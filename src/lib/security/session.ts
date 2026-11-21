@@ -1,0 +1,120 @@
+import { sealData, unsealData } from "iron-session";
+import { cookies } from "next/headers";
+
+const SESSION_COOKIE = "lnwcost_session";
+const STATE_COOKIE = "lnwcost_oauth_state";
+
+export interface SessionData {
+  sub: string;
+  email: string;
+  name: string;
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+}
+
+function password(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) throw new Error("session_secret");
+  return secret;
+}
+
+function cookieOptions(maxAge: number) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge,
+  };
+}
+
+export async function readSession(): Promise<SessionData | null> {
+  try {
+    const jar = await cookies();
+    const raw = jar.get(SESSION_COOKIE)?.value;
+    if (!raw) return null;
+    return await unsealData<SessionData>(raw, { password: password() });
+  } catch {
+    return null;
+  }
+}
+
+export async function writeSession(data: SessionData): Promise<void> {
+  const jar = await cookies();
+  const sealed = await sealData(data, { password: password(), ttl: 60 * 60 * 24 * 30 });
+  jar.set(SESSION_COOKIE, sealed, cookieOptions(60 * 60 * 24 * 30));
+}
+
+export async function clearSession(): Promise<void> {
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, "", cookieOptions(0));
+}
+
+export async function beginOAuth(): Promise<string> {
+  const state = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+  const jar = await cookies();
+  const sealed = await sealData({ state }, { password: password(), ttl: 60 * 10 });
+  jar.set(STATE_COOKIE, sealed, cookieOptions(60 * 10));
+  return state;
+}
+
+export async function readOAuthState(): Promise<string | null> {
+  try {
+    const jar = await cookies();
+    const raw = jar.get(STATE_COOKIE)?.value;
+    if (!raw) return null;
+    const data = await unsealData<{ state: string }>(raw, { password: password() });
+    return data.state;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearOAuthState(): Promise<void> {
+  const jar = await cookies();
+  jar.set(STATE_COOKIE, "", cookieOptions(0));
+}
+
+export async function refreshAccessToken(refreshToken: string): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+}> {
+  const body = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID ?? "",
+    client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  });
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  if (!response.ok) {
+    await response.text();
+    throw new Error("refresh_failed");
+  }
+  const json = (await response.json()) as { access_token?: string; expires_in?: number; refresh_token?: string };
+  if (!json.access_token || !json.expires_in) throw new Error("refresh_failed");
+  return {
+    accessToken: json.access_token,
+    refreshToken: json.refresh_token ?? refreshToken,
+    expiresAt: Date.now() + json.expires_in * 1000,
+  };
+}
+
+export async function requireSession(): Promise<SessionData | null> {
+  const session = await readSession();
+  if (!session) return null;
+  if (session.expiresAt > Date.now() + 60_000 || !session.refreshToken) return session;
+  try {
+    const refreshed = await refreshAccessToken(session.refreshToken);
+    const next = { ...session, ...refreshed };
+    await writeSession(next);
+    return next;
+  } catch {
+    return session;
+  }
+}

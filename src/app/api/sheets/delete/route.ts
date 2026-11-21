@@ -1,0 +1,38 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { guardRequest, logDone } from "@/lib/security/guard";
+import { requireSession } from "@/lib/security/session";
+import { deleteOwnedDocuments } from "@/lib/sheets/google";
+import { parseSpreadsheetId } from "@/lib/sheets/ids";
+import { sheetsFailure } from "@/lib/sheets/messages";
+
+const bodySchema = z.object({
+  spreadsheetId: z.string().min(20).max(200),
+  docIds: z.array(z.string().regex(/^[a-zA-Z0-9:_-]{8,80}$/)).min(1).max(100),
+});
+
+export async function POST(request: Request) {
+  const guard = guardRequest(request, "standard", true);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/sheets/delete";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบก่อนลบเอกสาร" }, { status: 401 });
+  }
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const spreadsheetId = parsed.success ? parseSpreadsheetId(parsed.data.spreadsheetId) : null;
+  if (!parsed.success || !spreadsheetId) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "เลือกเอกสารที่จะลบจากชีตให้ถูกต้อง" }, { status: 400 });
+  }
+  try {
+    const removed = await deleteOwnedDocuments(session.accessToken, spreadsheetId, parsed.data.docIds, session.sub);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({ removed });
+  } catch (error) {
+    const failure = sheetsFailure(error);
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
+  }
+}

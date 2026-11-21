@@ -1,0 +1,309 @@
+"use client";
+
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { draftToPricing } from "@/lib/draft";
+import { bufferToBase64 } from "@/lib/hash";
+import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
+import { priceBill } from "@/lib/pricing-engine";
+import type { AiConsent } from "@/types/procurement";
+import { EMPTY_CONSENT } from "@/types/procurement";
+
+interface SessionState {
+  ready: boolean;
+  configured: boolean;
+  sub: string;
+  email: string;
+  name: string;
+}
+
+interface Prefs {
+  consent: AiConsent;
+  sheet: string;
+}
+
+interface QueueState {
+  key: string;
+  items: QueueRecord[];
+  localCount: number;
+}
+
+interface AppValue {
+  ready: boolean;
+  configured: boolean;
+  signedIn: boolean;
+  accountId: string;
+  email: string;
+  name: string;
+  online: boolean;
+  consent: AiConsent;
+  setConsent: (consent: AiConsent) => void;
+  spreadsheetId: string;
+  setSpreadsheetId: (id: string) => void;
+  items: QueueRecord[];
+  refreshQueue: () => Promise<void>;
+  localCount: number;
+  moveLocalQueue: () => Promise<void>;
+  refreshSession: () => Promise<void>;
+}
+
+const AppContext = createContext<AppValue | null>(null);
+const EMPTY_PREFS: Prefs = { consent: EMPTY_CONSENT, sheet: "" };
+const serverSession: SessionState = { ready: false, configured: false, sub: "", email: "", name: "" };
+
+type Listener = () => void;
+
+let sessionState = serverSession;
+const sessionListeners = new Set<Listener>();
+let sessionRequest: Promise<void> | null = null;
+
+function emit(listeners: Set<Listener>) {
+  listeners.forEach((listener) => listener());
+}
+
+function loadSession(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (!sessionRequest) {
+    sessionRequest = fetch("/api/auth/session")
+      .then((response) => response.json())
+      .then((data: { configured?: boolean; user?: { sub: string; email: string; name: string } | null }) => {
+        sessionState = {
+          ready: true,
+          configured: Boolean(data.configured),
+          sub: data.user?.sub ?? "",
+          email: data.user?.email ?? "",
+          name: data.user?.name ?? "",
+        };
+        emit(sessionListeners);
+      })
+      .catch(() => {
+        sessionState = { ...serverSession, ready: true };
+        emit(sessionListeners);
+      });
+  }
+  return sessionRequest;
+}
+
+function subscribeSession(listener: Listener) {
+  sessionListeners.add(listener);
+  void loadSession();
+  return () => sessionListeners.delete(listener);
+}
+
+async function refreshSession() {
+  sessionRequest = null;
+  await loadSession();
+}
+
+const prefCache = new Map<string, Prefs>();
+const prefListeners = new Set<Listener>();
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function prefsFor(accountId: string): Prefs {
+  const cached = prefCache.get(accountId);
+  if (cached) return cached;
+  if (typeof window === "undefined") return EMPTY_PREFS;
+  const next = {
+    consent: readJson<AiConsent>(`lnwcost:consent:${accountId}`, EMPTY_CONSENT),
+    sheet: localStorage.getItem(`lnwcost:sheet:${accountId}`) ?? "",
+  };
+  prefCache.set(accountId, next);
+  return next;
+}
+
+function subscribePrefs(listener: Listener) {
+  prefListeners.add(listener);
+  return () => prefListeners.delete(listener);
+}
+
+function writePrefs(accountId: string, next: Prefs) {
+  prefCache.set(accountId, next);
+  localStorage.setItem(`lnwcost:consent:${accountId}`, JSON.stringify(next.consent));
+  if (next.sheet) localStorage.setItem(`lnwcost:sheet:${accountId}`, next.sheet);
+  else localStorage.removeItem(`lnwcost:sheet:${accountId}`);
+  emit(prefListeners);
+}
+
+let queueState: QueueState = { key: "", items: [], localCount: 0 };
+const queueListeners = new Set<Listener>();
+
+async function refreshQueue(accountId: string, signedIn: boolean) {
+  const [own, local] = await Promise.all([
+    listQueue(accountId),
+    signedIn ? listQueue("__local__") : Promise.resolve([] as QueueRecord[]),
+  ]);
+  queueState = {
+    key: accountId,
+    items: own.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
+    localCount: local.length,
+  };
+  emit(queueListeners);
+}
+
+function subscribeQueue(listener: Listener) {
+  queueListeners.add(listener);
+  return () => queueListeners.delete(listener);
+}
+
+function subscribeOnline(listener: Listener) {
+  window.addEventListener("online", listener);
+  window.addEventListener("offline", listener);
+  return () => {
+    window.removeEventListener("online", listener);
+    window.removeEventListener("offline", listener);
+  };
+}
+
+async function syncDraft(spreadsheetId: string, draft: QueueRecord["draft"]): Promise<{ ok: boolean; error?: string }> {
+  const response = await fetch("/api/sheets/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spreadsheetId, draft }),
+  });
+  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) return { ok: false, error: data.error ?? "ซิงก์ไม่สำเร็จ" };
+  return { ok: true };
+}
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const session = useSyncExternalStore(subscribeSession, () => sessionState, () => serverSession);
+  const accountId = session.sub || "__local__";
+  const prefs = useSyncExternalStore(subscribePrefs, () => prefsFor(accountId), () => EMPTY_PREFS);
+  const queue = useSyncExternalStore(subscribeQueue, () => queueState, () => queueState);
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+  const visibleQueue = queue.key === accountId ? queue : { key: accountId, items: [], localCount: 0 };
+
+  useEffect(() => {
+    void refreshQueue(accountId, Boolean(session.sub));
+  }, [accountId, session.sub]);
+
+  useEffect(() => {
+    if (!online || !session.sub || !prefs.sheet) return;
+    let cancelled = false;
+    void (async () => {
+      const queued = await listQueue(accountId);
+      let changed = false;
+      for (const item of queued) {
+        if (cancelled || item.status !== "queued") continue;
+        let draft = item.draft;
+        let dirty = false;
+        if (item.blob && draft.lines.length === 0 && item.mimeType.startsWith("image/") && prefs.consent.ocr && !item.error) {
+          const bytes = await item.blob.arrayBuffer();
+          const response = await fetch("/api/extract", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              consent: { ocr: true },
+              mediaType: "image/jpeg",
+              dataBase64: bufferToBase64(bytes),
+            }),
+          });
+          const data = (await response.json().catch(() => ({}))) as {
+            error?: string;
+            supplierName?: string;
+            docType?: string;
+            docNumber?: string;
+            vatMode?: "inclusive" | "exclusive" | "none";
+            billDiscount?: string;
+            statedTotal?: string;
+            lines?: { name: string; quantity: string; unit: string; amount: string; freeQuantity?: string }[];
+          };
+          if (!response.ok) {
+            await putQueueItem({ ...item, error: data.error ?? "อ่านรูปไม่สำเร็จ", updatedAt: new Date().toISOString() });
+            changed = true;
+            continue;
+          }
+          dirty = true;
+          draft = {
+            ...draft,
+            supplierName: draft.supplierName || data.supplierName || "",
+            docType: data.docType === "quote" ? "quote" : draft.docType,
+            docNumber: data.docNumber || draft.docNumber,
+            vatMode: data.vatMode || draft.vatMode,
+            billDiscount: data.billDiscount || draft.billDiscount,
+            statedTotal: data.statedTotal || draft.statedTotal,
+            lines: (data.lines ?? []).map((line, index) => ({
+              rowId: `ocr-${index + 1}`,
+              name: line.name,
+              quantity: line.quantity || "0",
+              unit: line.unit || "หน่วย",
+              amount: String(line.amount ?? "0").replace(/,/g, ""),
+              freeQuantity: line.freeQuantity || "0",
+              isFreeGift: false,
+            })),
+          };
+        }
+        const pricing = priceBill(draftToPricing(draft));
+        if (!pricing.canSync || !draft.supplierName.trim()) {
+          if (dirty) {
+            await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
+            changed = true;
+          }
+          continue;
+        }
+        const result = await syncDraft(prefs.sheet, draft);
+        if (cancelled) return;
+        await putQueueItem({
+          ...item,
+          draft,
+          status: result.ok ? "synced" : "failed",
+          blob: result.ok ? undefined : item.blob,
+          error: result.error,
+          updatedAt: new Date().toISOString(),
+        });
+        changed = true;
+      }
+      if (!cancelled && changed) await refreshQueue(accountId, true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, online, prefs.consent.ocr, prefs.sheet, session.sub]);
+
+  const value = useMemo<AppValue>(
+    () => ({
+      ready: session.ready,
+      configured: session.configured,
+      signedIn: Boolean(session.sub),
+      accountId,
+      email: session.email,
+      name: session.name,
+      online,
+      consent: prefs.consent,
+      setConsent: (consent) => writePrefs(accountId, { ...prefsFor(accountId), consent }),
+      spreadsheetId: prefs.sheet,
+      setSpreadsheetId: (sheet) => writePrefs(accountId, { ...prefsFor(accountId), sheet }),
+      items: visibleQueue.items,
+      refreshQueue: () => refreshQueue(accountId, Boolean(session.sub)),
+      localCount: visibleQueue.localCount,
+      moveLocalQueue: async () => {
+        if (!session.sub) return;
+        const local = await listQueue("__local__");
+        for (const item of local) {
+          const nextId = queueId(session.sub, item.hash);
+          if (visibleQueue.items.some((row) => row.id === nextId)) continue;
+          await putQueueItem({ ...item, id: nextId, accountId: session.sub, updatedAt: new Date().toISOString() });
+          await deleteQueueItem(item.id);
+        }
+        await refreshQueue(session.sub, true);
+      },
+      refreshSession,
+    }),
+    [accountId, online, prefs.consent, prefs.sheet, session, visibleQueue.items, visibleQueue.localCount],
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppValue {
+  const value = useContext(AppContext);
+  if (!value) throw new Error("useApp ต้องอยู่ใน AppProvider");
+  return value;
+}

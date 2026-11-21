@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { analyzePrices } from "@/lib/compare";
+
+describe("analyzePrices", () => {
+  it("highlights the lowest supplier and a price increase for the same part", () => {
+    const groups = analyzePrices([
+      {
+        supplierId: "a",
+        supplierName: "ร้านเอ",
+        itemName: "ลูกปืน 6205",
+        standardUnit: "ชิ้น",
+        unitPrice: "30.0000",
+        recordedAt: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        supplierId: "a",
+        supplierName: "ร้านเอ",
+        itemName: "ลูกปืน 6205",
+        standardUnit: "ชิ้น",
+        unitPrice: "35.0000",
+        recordedAt: "2026-02-01T00:00:00.000Z",
+      },
+      {
+        supplierId: "b",
+        supplierName: "ร้านบี",
+        itemName: "ลูกปืน6205",
+        standardUnit: "ชิ้น",
+        unitPrice: "28.0000",
+        recordedAt: "2026-02-01T00:00:00.000Z",
+      },
+      {
+        supplierId: "c",
+        supplierName: "โรงงานซี",
+        itemName: "มอเตอร์ 2 แรงม้า",
+        standardUnit: "ชิ้น",
+        unitPrice: "18000.0000",
+        recordedAt: "2026-02-01T00:00:00.000Z",
+      },
+      {
+        supplierId: "d",
+        supplierName: "ร้านดี",
+        itemName: "ลูกปืน 6205",
+        standardUnit: "กก.",
+        unitPrice: "1.0000",
+        recordedAt: "2026-02-01T00:00:00.000Z",
+      },
+    ]);
+
+    const bearing = groups.find((group) => group.standardUnit === "ชิ้น" && group.title.includes("6205"));
+    expect(bearing?.bestSupplierId).toBe("b");
+    expect(bearing?.bestPrice).toBe("28.0000");
+    expect(bearing?.rows).toHaveLength(2);
+    expect(bearing?.rows.find((row) => row.supplierId === "a")).toMatchObject({
+      unitPrice: "35.0000",
+      previousPrice: "30.0000",
+      increased: true,
+    });
+    expect(bearing?.rows.find((row) => row.supplierId === "b")?.increased).toBe(false);
+
+    expect(groups.some((group) => group.title.includes("มอเตอร์"))).toBe(true);
+    expect(groups.some((group) => group.standardUnit === "กก.")).toBe(true);
+    expect(bearing?.rows.some((row) => row.supplierId === "d")).toBe(false);
+  });
+});

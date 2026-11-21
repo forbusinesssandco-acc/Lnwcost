@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { priceBill } from "@/lib/pricing-engine";
+import { QUOTE_HEADERS } from "@/constants/sheets";
+import { buildSyncRecords, cellsFor, mergeExistingRow } from "@/lib/sheets/rows";
+
+describe("cellsFor", () => {
+  it("writes values under header names when the columns are reordered", () => {
+    expect(cellsFor(["stated_total", "doc_id"], { doc_id: "d1", stated_total: "10.00" })).toEqual([
+      "10.00",
+      "d1",
+    ]);
+  });
+});
+
+describe("buildSyncRecords", () => {
+  it("builds idempotent rows for a bill that matches", () => {
+    const pricing = priceBill({
+      vatMode: "none",
+      statedTotal: "100",
+      lines: [
+        { rowId: "r1", name: "ลูกปืน 6205", quantity: "1", unit: "ชิ้น", amount: "100" },
+      ],
+    });
+
+    const records = buildSyncRecords(
+      {
+        docId: "doc-1",
+        docType: "bill",
+        docNumber: "INV-1",
+        docDate: "2026-03-01",
+        supplierName: "ร้านเอ",
+        vatMode: "none",
+        billDiscount: "0",
+        statedTotal: "100",
+        currency: "THB",
+        source: "image",
+        contentHash: "abc",
+        note: "",
+        lines: [
+          {
+            rowId: "r1",
+            name: "ลูกปืน 6205",
+            quantity: "1",
+            unit: "ชิ้น",
+            amount: "100",
+            freeQuantity: "0",
+            isFreeGift: false,
+          },
+        ],
+      },
+      pricing,
+      { createdBy: "sub-1", supplierId: "sup-1", now: "2026-03-02T00:00:00.000Z" },
+    );
+
+    expect(Object.keys(records.quote).sort()).toEqual([...QUOTE_HEADERS].sort());
+    expect(records.quote.doc_id).toBe("doc-1");
+    expect(records.quote.created_by).toBe("sub-1");
+    expect(records.quote.totals_match).toBe("TRUE");
+    expect(records.quote.calculated_total).toBe("100.00");
+    expect(records.lines).toHaveLength(1);
+    expect(records.lines[0]).toMatchObject({
+      doc_id: "doc-1",
+      item_row_id: "r1",
+      effective_unit_price: "100.0000",
+      match_key: "ลูกปืน6205|ชิ้น",
+      is_free_gift: "FALSE",
+    });
+    expect(records.history[0]).toMatchObject({
+      history_id: "doc-1:r1",
+      supplier_id: "sup-1",
+      effective_unit_price: "100.0000",
+    });
+    expect(records.supplier.supplier_id).toBe("sup-1");
+  });
+});
+
+describe("mergeExistingRow", () => {
+  it("keeps the original created_at when a row is written again", () => {
+    const merged = mergeExistingRow(
+      { doc_id: "doc-1", created_at: "2026-01-01T00:00:00.000Z", note: "เก่า" },
+      { doc_id: "doc-1", created_at: "2026-02-01T00:00:00.000Z", updated_at: "2026-02-01T00:00:00.000Z", note: "ใหม่" },
+    );
+
+    expect(merged.created_at).toBe("2026-01-01T00:00:00.000Z");
+    expect(merged.updated_at).toBe("2026-02-01T00:00:00.000Z");
+    expect(merged.note).toBe("ใหม่");
+  });
+});
