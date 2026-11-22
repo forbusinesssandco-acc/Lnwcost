@@ -6,6 +6,7 @@
   --ink: #3f4d5e;
   --emerald: #4a9382;
   --emerald-ink: #2d6b5b;
+  --emerald-ink-sync: #1a4d42;
   --amber: #c9915e;
   --amber-ink: #8f5c32;
   --muted: #5c6778;
@@ -131,6 +132,11 @@ body {
 
 .glass-btn.glass-btn-confirm {
   color: var(--emerald-ink) !important;
+}
+
+.glass-btn.glass-btn-sync-done:disabled {
+  cursor: default;
+  opacity: 1;
 }
 
 .glass-btn-label {
@@ -282,13 +288,62 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
 }
 
 .quick-compare-panel .lnw-editable-group-name-face,
-.quick-compare-panel .lnw-editable-group-name,
-.home-import-stack .lnw-editable-group-name-face,
-.home-import-stack .lnw-editable-group-name {
+.quick-compare-panel .lnw-editable-group-name {
   font-size: 0.8125rem;
   line-height: 1.7;
   min-height: 2.4rem;
   padding: 0.5rem 0.75rem 0.35rem;
+}
+
+.home-import-stack .home-import-group-heading {
+  align-items: center;
+}
+
+.home-import-stack .lnw-editable-group-name-wrap {
+  display: inline-flex;
+  align-items: center;
+  height: 2.4rem;
+}
+
+.home-import-stack .lnw-editable-group-name-sizer.lnw-editable-group-name {
+  margin: 0;
+  padding: 0 0.75rem;
+  min-height: 0;
+  height: auto;
+  line-height: 1.3125rem;
+}
+
+.home-import-stack .lnw-editable-group-name-face,
+.home-import-stack .lnw-editable-group-name,
+.home-import-stack .home-import-seller-count {
+  box-sizing: border-box;
+  height: 2.4rem;
+  min-height: 2.4rem;
+  font-family: var(--font-sarabun), sans-serif;
+  font-size: 0.8125rem;
+  line-height: 1.3125rem;
+  padding: 0 0.75rem;
+}
+
+.home-import-stack .lnw-editable-group-name-face,
+.home-import-stack .home-import-seller-count {
+  display: inline-flex;
+  align-items: center;
+}
+
+.home-import-stack .home-import-seller-count {
+  border-color: transparent;
+  gap: 1ch;
+}
+
+.home-import-stack .home-import-seller-count .num {
+  line-height: inherit;
+}
+
+.home-import-stack input.lnw-editable-group-name {
+  display: flex;
+  align-items: center;
+  line-height: 1.3125rem;
 }
 
 .quick-compare-panel .lnw-editable-group-name-face,
@@ -328,10 +383,14 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
   border-color: color-mix(in srgb, var(--glass-edge) 85%, transparent);
 }
 
-.quick-compare-panel .lnw-editable-group-name--live,
-.home-import-stack .lnw-editable-group-name--live {
+.quick-compare-panel .lnw-editable-group-name--live {
   padding-top: 0.5rem;
   padding-bottom: 0.35rem;
+}
+
+.home-import-stack .lnw-editable-group-name--live {
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 /* Quick compare modal — white glass surface, no hover brighten */
@@ -603,6 +662,44 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
   }
   50% {
     opacity: 0.5;
+  }
+}
+
+/* Sheet sync — ripple while uploading, paired with emerald icon */
+.sheet-sync-wave {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.875rem 0 0 -0.875rem;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--emerald-ink-sync) 72%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  animation: sheet-sync-wave 1.55s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sheet-sync-wave--delay {
+  animation-delay: 0.52s;
+}
+
+@keyframes sheet-sync-wave {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-sync-wave {
+    animation: none;
+    opacity: 0.28;
+    transform: scale(1.05);
   }
 }
 

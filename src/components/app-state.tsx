@@ -321,7 +321,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...item,
           draft,
           status: result.ok ? "synced" : "failed",
-          blob: result.ok ? undefined : item.blob,
+          blob: item.blob,
+          previewBlob: item.previewBlob ?? item.blob,
           error: result.error,
           updatedAt: new Date().toISOString(),
         });

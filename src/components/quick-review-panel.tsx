@@ -90,7 +90,8 @@ export function QuickReviewPanel({
       await putQueueItem({
         ...base,
         status: response.ok ? "synced" : "failed",
-        blob: response.ok ? undefined : existing?.blob,
+        blob: existing?.blob,
+        previewBlob: existing?.previewBlob ?? existing?.blob,
         error: data.error,
       });
       setMessage(response.ok ? "เขียนลงชีตแล้ว — เทียบราคาด้านล่างอัปเดตแล้ว" : data.error ?? "ซิงก์ไม่สำเร็จ");

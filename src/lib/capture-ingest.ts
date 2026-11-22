@@ -55,7 +55,19 @@ export async function ingestCaptureFile(
   const id = queueId(ctx.accountId, hash);
   const existing = await getQueueItem(id);
   const hasPricedLines = existing?.draft.lines.some((line) => Number.parseFloat(line.amount) > 0) === true;
-  if (existing && existing.draft.supplierName.trim() && hasPricedLines) return { ok: true, id, existing: true };
+  if (existing && existing.draft.supplierName.trim() && hasPricedLines) {
+    if (!existing.blob && !existing.previewBlob) {
+      await putQueueItem({
+        ...existing,
+        blob,
+        previewBlob: blob,
+        mimeType: mime,
+        fileName: file.name || existing.fileName,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return { ok: true, id, existing: true };
+  }
 
   const draft: DraftDocument = emptyDraft(hash, source);
   if (isAnydocFileName(file.name)) {
@@ -111,6 +123,7 @@ export async function ingestCaptureFile(
     fileName: file.name,
     mimeType: mime,
     blob,
+    previewBlob: blob,
     draft,
     updatedAt: new Date().toISOString(),
   });

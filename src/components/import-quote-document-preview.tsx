@@ -221,6 +221,7 @@ export function ImportQuoteDocumentPreview({
   className = "h-40 w-32",
   cacheKey,
   onRemove,
+  sheetSynced = false,
 }: {
   blob?: Blob;
   mimeType: string;
@@ -230,6 +231,8 @@ export function ImportQuoteDocumentPreview({
   cacheKey?: string;
   /** ลบเอกสารนี้จากกลุ่ม (ปุ่มถังขยะมุมขวาบน) */
   onRemove?: () => void;
+  /** บันทึกลง Google Sheet แล้ว */
+  sheetSynced?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -285,6 +288,9 @@ export function ImportQuoteDocumentPreview({
           <span className="flex size-full flex-col items-center justify-center gap-2 px-2 text-center text-xs text-muted">
             <LucideGlyph icon={UiIcons.filePdf} size={28} />
             <span className="line-clamp-2">{fileName}</span>
+            {sheetSynced ? (
+              <span className="text-[10px] leading-snug text-muted">กด + แล้วเลือกไฟล์เดิมเพื่อดูตัวอย่าง</span>
+            ) : null}
           </span>
         ) : null}
         {url ? (
@@ -296,18 +302,31 @@ export function ImportQuoteDocumentPreview({
           </span>
         ) : null}
         </button>
-        {onRemove && url ? (
-          <button
-            type="button"
-            className={`absolute top-1.5 right-1.5 z-30 flex size-7 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
-            aria-label={`ลบ ${fileName}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onRemove();
-            }}
-          >
-            <LucideGlyph icon={Trash2} size={16} className="text-ink/45" />
-          </button>
+        {sheetSynced || (onRemove && url) ? (
+          <div className="absolute top-1.5 right-1.5 z-30 flex items-center gap-0.5">
+            {sheetSynced ? (
+              <span
+                className="flex size-7 items-center justify-center rounded-lg"
+                title="บันทึกลงชีตแล้ว"
+                aria-label="บันทึกลงชีตแล้ว"
+              >
+                <LucideGlyph icon={UiIcons.syncSaved} size={16} className="text-[var(--emerald-ink-sync)]" />
+              </span>
+            ) : null}
+            {onRemove && url ? (
+              <button
+                type="button"
+                className={`flex size-7 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+                aria-label={`ลบ ${fileName}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRemove();
+                }}
+              >
+                <LucideGlyph icon={Trash2} size={16} className="text-[var(--color-destructive)]" />
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
 

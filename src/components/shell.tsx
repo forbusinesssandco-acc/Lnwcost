@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { AppProvider, useApp } from "@/components/app-state";
-import { NavRouteIcon } from "@/components/icons";
-import { focusRing } from "@/components/ui";
+import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
+import { focusRing, glassHintTooltipClass } from "@/components/ui";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
 
@@ -23,7 +23,41 @@ function useNavShrunk() {
   return useSyncExternalStore(subscribeScroll, () => window.scrollY > 12, () => false);
 }
 
-function MobileBar({ brand: name, account, online }: { brand: string; account: string; online: boolean }) {
+function ShellAccountAccess({
+  signedIn,
+  account,
+  compact = false,
+}: {
+  signedIn: boolean;
+  account: string;
+  compact?: boolean;
+}) {
+  if (signedIn) {
+    return (
+      <p
+        className={`truncate text-muted ${compact ? "max-w-[48%] text-right text-xs" : "max-w-full text-sm"}`}
+      >
+        {account}
+      </p>
+    );
+  }
+  return (
+    <span className="group/glass-hint relative inline-flex shrink-0">
+      <Link
+        href="/api/auth/google"
+        aria-label="เข้าสู่ระบบ"
+        className={`glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation ${focusRing}`}
+      >
+        <LucideGlyph icon={UiIcons.signIn} size={22} className="text-ink" />
+      </Link>
+      <span role="tooltip" className={glassHintTooltipClass}>
+        เข้าสู่ระบบ
+      </span>
+    </span>
+  );
+}
+
+function MobileBar({ brand: name, account, online, signedIn }: { brand: string; account: string; online: boolean; signedIn: boolean }) {
   return (
     <div className="glass mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
       <div className="min-w-0">
@@ -33,7 +67,7 @@ function MobileBar({ brand: name, account, online }: { brand: string; account: s
           {online ? "ออนไลน์" : "ออฟไลน์"}
         </p>
       </div>
-      <p className="max-w-[48%] truncate text-right text-xs text-muted">{account}</p>
+      <ShellAccountAccess signedIn={signedIn} account={account} compact />
     </div>
   );
 }
@@ -92,11 +126,11 @@ function Frame({ children }: { children: ReactNode }) {
         </nav>
       </aside>
       <header className="mx-auto hidden h-14 w-full max-w-6xl items-center justify-end px-5 pt-4 md:flex">
-        <p className="max-w-full truncate text-sm text-muted">{account}</p>
+        <ShellAccountAccess signedIn={app.signedIn} account={account} />
       </header>
       <main id="content" className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:px-5 md:pt-2 md:pb-28">
         <RouteMotion>
-        <MobileBar brand={brand.name} account={account} online={app.online} />
+        <MobileBar brand={brand.name} account={account} online={app.online} signedIn={app.signedIn} />
         {app.signedIn && app.localCount > 0 ? (
           <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
             <p className="text-sm">เอกสารยังไม่ผูกบัญชี</p>

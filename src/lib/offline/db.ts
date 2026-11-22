@@ -11,6 +11,8 @@ export interface QueueRecord {
   fileName: string;
   mimeType: string;
   blob?: Blob;
+  /** เก็บสำหรับ thumbnail — ไม่ลบตอนซิงก์ชีต */
+  previewBlob?: Blob;
   draft: DraftDocument;
   error?: string;
   updatedAt: string;
@@ -76,4 +78,8 @@ export async function deleteQueueItem(id: string): Promise<void> {
 
 export function queueId(accountId: string, hash: string): string {
   return `${accountId}:${hash}`;
+}
+
+export function queuePreviewBlob(item: QueueRecord): Blob | undefined {
+  return item.blob ?? item.previewBlob;
 }

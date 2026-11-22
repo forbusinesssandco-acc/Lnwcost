@@ -28,7 +28,7 @@ export const draftSchema = z.object({
   billDiscount: decimal,
   statedTotal: decimal,
   currency: z.literal("THB"),
-  source: z.enum(["camera", "image", "pdf", "xlsx", "csv", "manual"]),
+  source: z.enum(["camera", "image", "pdf", "xlsx", "csv", "document", "manual"]),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/),
   note: cleaned(1000),
   sellerAddress: cleaned(300).optional().default(""),

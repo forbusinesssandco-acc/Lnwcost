@@ -2,8 +2,8 @@
 
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout, motion } from "@/components/motion-provider";
-import { ChevronDown, Minus, Trash2 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { ChevronDown, CloudOff, Minus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
@@ -20,13 +20,29 @@ import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import { draftToPricing } from "@/lib/draft";
-import { deleteQueueItem, getQueueItem, putQueueItem, type QueueRecord } from "@/lib/offline/db";
+import {
+  deleteQueueItem,
+  getQueueItem,
+  putQueueItem,
+  queuePreviewBlob,
+  type QueueRecord,
+} from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
 import { formatBaht } from "@/utils/format";
 
+const SHEET_PRESENCE_GRACE_MS = 20_000;
+
+async function fetchSheetDocIds(spreadsheetId: string): Promise<Set<string> | null> {
+  const response = await fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
+  const data = (await response.json().catch(() => ({}))) as { quotes?: { docId: string }[] };
+  if (!response.ok) return null;
+  return new Set((data.quotes ?? []).map((row) => row.docId).filter(Boolean));
+}
+
 type QuoteView = {
   id: string;
+  docId: string;
   seller: string;
   docNumber: string;
   note: string;
@@ -47,12 +63,13 @@ function toView(item: QueueRecord): QuoteView {
   const pricing = priceBill(draftToPricing(item.draft));
   return {
     id: item.id,
+    docId: item.draft.docId,
     seller: item.draft.supplierName.trim() || item.fileName || "ไม่พบชื่อผู้ขาย",
     docNumber: item.draft.docNumber.trim(),
     note: item.draft.note,
     fileName: item.fileName,
     mimeType: item.mimeType,
-    blob: item.blob,
+    blob: queuePreviewBlob(item),
     lines: pricing.lines.map((line) => ({
       name: line.name,
       quantity: line.originalQuantity,
@@ -280,6 +297,84 @@ function stackSourceIcon(source: HomeImportStackSource) {
   return source === "quick-compare" ? UiIcons.chart : UiIcons.recordBill;
 }
 
+function ImportStackSheetSyncButton({
+  syncing,
+  sheetSaved,
+  syncPercent,
+  onClick,
+}: {
+  syncing: boolean;
+  sheetSaved: boolean;
+  syncPercent: number | null;
+  onClick: () => void;
+}) {
+  const reduceMotion = useReducedMotion();
+  const hint =
+    syncing && syncPercent != null
+      ? `กำลังบันทึก… ${syncPercent}%`
+      : syncing
+        ? "กำลังบันทึก…"
+        : sheetSaved
+          ? "บันทึกลงชีตแล้ว"
+          : "บันทึกลง Google Sheet";
+  const ariaLabel =
+    syncing && syncPercent != null
+      ? `กำลังบันทึก ${syncPercent} เปอร์เซ็นต์`
+      : sheetSaved
+        ? "บันทึกลงชีตแล้ว"
+        : "บันทึกลง Google Sheet";
+  const showWaves = syncing && !reduceMotion;
+  const iconTone = syncing
+    ? "text-[var(--emerald-ink-sync)]"
+    : sheetSaved
+      ? "text-[var(--emerald-ink)]"
+      : "text-ink";
+  const percentTone = syncing ? "text-[var(--emerald-ink-sync)]" : "text-[var(--emerald-ink)]";
+
+  return (
+    <GlassHintIconButton
+      hint={hint}
+      ariaLabel={ariaLabel}
+      disabled={syncing || sheetSaved}
+      aria-busy={syncing}
+      aria-valuenow={syncing && syncPercent != null ? syncPercent : undefined}
+      aria-valuemin={syncing ? 0 : undefined}
+      aria-valuemax={syncing ? 100 : undefined}
+      className={`${showWaves || sheetSaved || syncing ? "overflow-visible" : ""}${
+        sheetSaved ? " glass-btn-sync-done" : ""
+      }`}
+      onClick={onClick}
+    >
+      <span className="relative flex size-[1.125rem] items-center justify-center">
+        {showWaves ? (
+          <>
+            <span className="sheet-sync-wave" aria-hidden />
+            <span className="sheet-sync-wave sheet-sync-wave--delay" aria-hidden />
+          </>
+        ) : null}
+        <motion.span
+          className="relative z-[1] inline-flex"
+          animate={reduceMotion ? false : { scale: sheetSaved ? 1.14 : syncing ? 1.06 : 1 }}
+          transition={lnwSpringLayout}
+        >
+          <LucideGlyph
+            icon={sheetSaved ? UiIcons.syncSaved : UiIcons.sync}
+            size={17}
+            className={iconTone}
+          />
+        </motion.span>
+        {syncing && syncPercent != null ? (
+          <span
+            className={`num pointer-events-none absolute top-full left-1/2 z-[1] mt-0.5 -translate-x-1/2 text-[11px] leading-none tracking-tight tabular-nums ${percentTone}`}
+          >
+            {syncPercent}%
+          </span>
+        ) : null}
+      </span>
+    </GlassHintIconButton>
+  );
+}
+
 export function HomeImportStack({
   queueIds,
   groupName,
@@ -308,8 +403,13 @@ export function HomeImportStack({
   const [quotes, setQuotes] = useState<QuoteView[]>([]);
   const [expanded, setExpanded] = useState(initialExpanded);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
+  const [confirmUnsync, setConfirmUnsync] = useState(false);
+  const [unsyncing, setUnsyncing] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [syncPercent, setSyncPercent] = useState<number | null>(null);
+  const [sheetDocIds, setSheetDocIds] = useState<Set<string> | null>(null);
+  const syncedAtRef = useRef<Map<string, number>>(new Map());
   const [syncNote, setSyncNote] = useState("");
   const prevQueueLen = useRef(queueIds.length);
   const confirmTitleId = useId();
@@ -348,7 +448,7 @@ export function HomeImportStack({
     return () => {
       cancelled = true;
     };
-  }, [queueIds]);
+  }, [queueIds, app.items]);
 
   const ranks = useMemo(() => {
     const ranked = quotes
@@ -392,12 +492,73 @@ export function HomeImportStack({
 
   const lineCount = useMemo(() => quotes.reduce((sum, quote) => sum + quote.lines.length, 0), [quotes]);
 
+  const refreshSheetPresence = useCallback(async () => {
+    if (!app.signedIn || !app.spreadsheetId) {
+      setSheetDocIds(null);
+      return;
+    }
+    const remote = await fetchSheetDocIds(app.spreadsheetId);
+    const now = Date.now();
+    setSheetDocIds((prev) => {
+      if (remote === null) return prev;
+      const next = new Set(remote);
+      for (const [docId, at] of syncedAtRef.current) {
+        if (now - at < SHEET_PRESENCE_GRACE_MS) next.add(docId);
+        else if (!remote.has(docId)) syncedAtRef.current.delete(docId);
+      }
+      return next;
+    });
+  }, [app.signedIn, app.spreadsheetId]);
+
+  useEffect(() => {
+    if (source !== "upload" || syncing) return;
+    void refreshSheetPresence();
+  }, [refreshSheetPresence, syncing, queueIds.length, source]);
+
+  useEffect(() => {
+    if (source !== "upload" || sheetDocIds === null || syncing || !app.signedIn) return;
+    let cancelled = false;
+    void (async () => {
+      let changed = false;
+      for (const id of queueIds) {
+        const item = await getQueueItem(id);
+        if (!item || item.status !== "synced") continue;
+        if (sheetDocIds.has(item.draft.docId)) continue;
+        const syncedAt = syncedAtRef.current.get(item.draft.docId);
+        if (syncedAt != null && Date.now() - syncedAt < SHEET_PRESENCE_GRACE_MS) continue;
+        if (cancelled) return;
+        await putQueueItem({
+          ...item,
+          status: "queued",
+          error: undefined,
+          updatedAt: new Date().toISOString(),
+        });
+        changed = true;
+      }
+      if (!cancelled && changed) await app.refreshQueue();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [app, queueIds, sheetDocIds, syncing, source]);
+
+  const onSheetByQueueId = useMemo(() => {
+    const map = new Map<string, boolean>();
+    if (sheetDocIds === null) return map;
+    for (const id of queueIds) {
+      const item = app.items.find((row) => row.id === id);
+      map.set(id, item ? sheetDocIds.has(item.draft.docId) : false);
+    }
+    return map;
+  }, [app.items, queueIds, sheetDocIds]);
+
   const sheetSaved = useMemo(() => {
-    if (queueIds.length === 0) return false;
-    return queueIds.every((id) => app.items.some((item) => item.id === id && item.status === "synced"));
-  }, [app.items, queueIds]);
+    if (queueIds.length === 0 || sheetDocIds === null) return false;
+    return queueIds.every((id) => onSheetByQueueId.get(id) === true);
+  }, [onSheetByQueueId, queueIds, sheetDocIds]);
 
   async function saveToSheet() {
+    if (sheetSaved) return;
     if (!app.online) {
       setSyncNote("ออฟไลน์ — บันทึกเมื่อเชื่อมต่อได้");
       return;
@@ -407,9 +568,13 @@ export function HomeImportStack({
       return;
     }
     setSyncing(true);
+    setSyncPercent(0);
     setSyncNote("");
+    const total = queueIds.length;
     let ok = 0;
     let failed = 0;
+    let lastError = "";
+    let processed = 0;
     try {
       for (const id of queueIds) {
         const item = await getQueueItem(id);
@@ -423,17 +588,86 @@ export function HomeImportStack({
         await putQueueItem({
           ...item,
           status: response.ok ? "synced" : "failed",
-          blob: response.ok ? undefined : item.blob,
+          blob: item.blob,
+          previewBlob: item.previewBlob ?? item.blob,
           error: data.error,
           updatedAt: new Date().toISOString(),
         });
-        if (response.ok) ok += 1;
-        else failed += 1;
+        if (response.ok) {
+          ok += 1;
+          syncedAtRef.current.set(item.draft.docId, Date.now());
+          setSheetDocIds((prev) => {
+            const next = new Set(prev ?? []);
+            next.add(item.draft.docId);
+            return next;
+          });
+        } else {
+          failed += 1;
+          if (data.error) lastError = data.error;
+        }
+        processed += 1;
+        setSyncPercent(total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 100);
       }
       await app.refreshQueue();
-      setSyncNote(failed === 0 ? `บันทึกลงชีตแล้ว ${ok} ใบ` : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`);
+      await refreshSheetPresence();
+      const summary =
+        failed === 0
+          ? `บันทึกลงชีตแล้ว ${ok} ใบ`
+          : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`;
+      setSyncNote(lastError && failed > 0 ? `${summary} — ${lastError}` : summary);
     } finally {
       setSyncing(false);
+      setSyncPercent(null);
+    }
+  }
+
+  async function unsyncGroupFromSheet() {
+    if (!app.signedIn || !app.spreadsheetId || sheetDocIds === null) return;
+    const docIds: string[] = [];
+    for (const id of queueIds) {
+      const item = await getQueueItem(id);
+      if (!item) continue;
+      if (!sheetDocIds.has(item.draft.docId)) continue;
+      docIds.push(item.draft.docId);
+    }
+    if (docIds.length === 0) {
+      setSyncNote("ยังไม่มีข้อมูลชุดนี้ในชีต");
+      return;
+    }
+    setUnsyncing(true);
+    try {
+      const response = await fetch("/api/sheets/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spreadsheetId: app.spreadsheetId, docIds }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string; removed?: number };
+      if (!response.ok) {
+        setSyncNote(data.error ?? "ยกเลิกการซิงก์ไม่สำเร็จ");
+        return;
+      }
+      for (const id of queueIds) {
+        const item = await getQueueItem(id);
+        if (!item || !docIds.includes(item.draft.docId)) continue;
+        syncedAtRef.current.delete(item.draft.docId);
+        await putQueueItem({
+          ...item,
+          status: "queued",
+          error: undefined,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      setSheetDocIds((prev) => {
+        if (!prev) return prev;
+        const next = new Set(prev);
+        for (const docId of docIds) next.delete(docId);
+        return next;
+      });
+      await app.refreshQueue();
+      await refreshSheetPresence();
+      setSyncNote(`นำข้อมูลออกจากชีตแล้ว ${data.removed ?? docIds.length} ใบ`);
+    } finally {
+      setUnsyncing(false);
     }
   }
 
@@ -489,21 +723,37 @@ export function HomeImportStack({
           <LucideGlyph icon={UiIcons.plus} size={17} />
         </GlassHintIconButton>
       )}
-      <GlassHintIconButton hint="ลบรายการนำเข้า" ariaLabel="ลบรายการนำเข้า" onClick={() => setConfirmDismiss(true)}>
-        <LucideGlyph icon={Trash2} size={17} />
-      </GlassHintIconButton>
       <GlassHintIconButton
-        hint={syncing ? "กำลังบันทึก…" : sheetSaved ? "บันทึกลงชีตแล้ว" : "บันทึกลง Google Sheet"}
-        ariaLabel={sheetSaved ? "บันทึกลงชีตแล้ว" : "บันทึกลง Google Sheet"}
-        disabled={syncing}
-        onClick={() => void saveToSheet()}
+        hint={
+          source === "upload" && sheetSaved ? "นำกลุ่มออกจากหน้าหลัก" : "ลบรายการนำเข้า"
+        }
+        ariaLabel={
+          source === "upload" && sheetSaved ? "นำกลุ่มออกจากหน้าหลัก" : "ลบรายการนำเข้า"
+        }
+        className="glass-btn-danger"
+        onClick={() => setConfirmDismiss(true)}
       >
-        <LucideGlyph
-          icon={sheetSaved ? UiIcons.syncSaved : UiIcons.sync}
-          size={17}
-          className={sheetSaved ? "text-emerald" : undefined}
-        />
+        <LucideGlyph icon={Trash2} size={17} className="text-[var(--color-destructive)]" />
       </GlassHintIconButton>
+      {source === "upload" && sheetSaved ? (
+        <GlassHintIconButton
+          hint="ยกเลิกการซิงก์ชุดนี้"
+          ariaLabel="ยกเลิกการซิงก์ชุดนี้"
+          className="glass-btn-danger"
+          disabled={unsyncing || syncing}
+          onClick={() => setConfirmUnsync(true)}
+        >
+          <LucideGlyph icon={CloudOff} size={17} className="text-[var(--color-destructive)]" />
+        </GlassHintIconButton>
+      ) : null}
+      {source === "upload" ? (
+        <ImportStackSheetSyncButton
+          syncing={syncing}
+          sheetSaved={sheetSaved}
+          syncPercent={syncPercent}
+          onClick={() => void saveToSheet()}
+        />
+      ) : null}
       {expanded ? (
         <GlassHintIconButton hint="หุบแผง" ariaLabel="หุบแผง" onClick={() => setExpanded(false)}>
           <LucideGlyph icon={Minus} size={17} />
@@ -563,7 +813,7 @@ export function HomeImportStack({
         )}
         <div className="pointer-events-none relative flex min-h-11 items-center justify-between gap-2 rounded-2xl">
           <div className="pointer-events-none relative z-10 flex min-h-11 min-w-0 flex-1 items-center">
-            <div className="flex max-w-full items-center gap-1.5 sm:gap-2">
+            <div className="home-import-group-heading flex max-w-full items-center gap-1.5 sm:gap-2">
               <LucideGlyph
                 icon={stackSourceIcon(source)}
                 size={18}
@@ -599,8 +849,9 @@ export function HomeImportStack({
                 wrapperClassName="relative z-20 pointer-events-auto"
                 className={editableGroupNameFieldClass(groupNameEditing)}
               />
-              <span className="glass-chip num pointer-events-none shrink-0 rounded-2xl px-2.5 py-1.5 text-sm text-ink whitespace-nowrap">
-                {sellerGroups.length} ผู้ขาย
+              <span className="glass-chip home-import-seller-count pointer-events-none shrink-0 rounded-2xl text-ink whitespace-nowrap">
+                <span className="num">{sellerGroups.length}</span>
+                <span>ซัพพลายเออร์</span>
               </span>
             </div>
           </div>
@@ -664,6 +915,7 @@ export function HomeImportStack({
                     fileName={quote.fileName}
                     cacheKey={quote.id}
                     className="aspect-[3/4] min-h-[11.5rem] w-full"
+                    sheetSynced={onSheetByQueueId.get(quote.id) === true}
                     onRemove={() => setConfirmRemoveId(quote.id)}
                   />
                   <div className="mt-2 flex min-h-[6.75rem] flex-1 flex-col gap-1.5">
@@ -779,6 +1031,37 @@ export function HomeImportStack({
       </div>
     </DismissibleOverlay>
 
+    <DismissibleOverlay open={confirmUnsync} onDismiss={() => setConfirmUnsync(false)} contentClassName="w-fit max-w-[calc(100%-0.5rem)]">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={`${confirmTitleId}-unsync`}
+        className="glass-card flex w-fit max-w-[20rem] flex-col items-center gap-3 rounded-3xl p-4 text-center sm:gap-4 sm:p-5"
+      >
+        <h2 id={`${confirmTitleId}-unsync`} className="w-full text-base">
+          ยกเลิกการซิงก์ชุดนี้?
+        </h2>
+        <p className="text-sm text-muted">ลบข้อมูลของกลุ่มนี้ออกจาก Google Sheet เอกสารในหน้านี้ยังอยู่</p>
+        <div className="flex w-full items-center justify-center gap-2">
+          <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmUnsync(false)}>
+            ไม่ลบ
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            className="min-h-11"
+            disabled={unsyncing}
+            onClick={() => {
+              setConfirmUnsync(false);
+              void unsyncGroupFromSheet();
+            }}
+          >
+            ลบจากชีต
+          </Button>
+        </div>
+      </div>
+    </DismissibleOverlay>
+
     <DismissibleOverlay open={confirmDismiss} onDismiss={() => setConfirmDismiss(false)} contentClassName="w-fit max-w-[calc(100%-0.5rem)]">
       <div
         role="alertdialog"
@@ -787,22 +1070,25 @@ export function HomeImportStack({
         className="glass-card flex w-fit flex-col items-center gap-3 rounded-3xl p-4 text-center sm:gap-4 sm:p-5"
       >
         <h2 id={confirmTitleId} className="w-full text-base whitespace-nowrap">
-          ลบรายการนำเข้า?
+          {source === "upload" && sheetSaved ? "นำกลุ่มออกจากหน้าหลัก?" : "ลบรายการนำเข้า?"}
         </h2>
+        {source === "upload" && sheetSaved ? (
+          <p className="max-w-[18rem] text-sm text-muted">ข้อมูลในชีตยังอยู่ — นำแค่การ์ดนี้ออกจากหน้านี้</p>
+        ) : null}
         <div className="flex w-full items-center justify-center gap-2">
           <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmDismiss(false)}>
             ยกเลิก
           </Button>
           <Button
             type="button"
-            variant="danger"
+            variant={source === "upload" && sheetSaved ? "quiet" : "danger"}
             className="min-h-11"
             onClick={() => {
               setConfirmDismiss(false);
               onDismiss();
             }}
           >
-            ลบ
+            {source === "upload" && sheetSaved ? "นำออก" : "ลบ"}
           </Button>
         </div>
       </div>
