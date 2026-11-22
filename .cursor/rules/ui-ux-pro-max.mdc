@@ -11,7 +11,7 @@ When designing or changing interface code:
 1. Read `design-system/lnwcost/MASTER.md` and `design-system/lnwcost/tokens.css` first.
 2. Follow the **ui-ux-pro-max** skill priority order: accessibility → touch targets (min 44×44px) → responsive → typography/color tokens → motion (`prefers-reduced-motion`).
 3. **Typography:** Sarabun/Inter weight **400 only** — no `font-medium` / bold in UI.
-4. **Buttons:** glassmorphism — `glass-btn` + `glass-btn-emphasis` / `glass-btn-quiet` (translucent fill + backdrop blur, no solid brand fills). See `src/app/globals.css`.
+4. **Buttons:** `glass-btn` — transparent, **no border**. Quick compare hover = **icon scale only**. Mobile pill: `liquid-glass-*`. No solid brand fills. See `globals.css` + `DESIGN.md`.
 5. **Brand tokens:** pastel canvas + accent dots for status (not button backgrounds) — `globals.css`.
 6. Reuse `focusRing` / `Button` / `Card` / `GlassTextLink` from `src/components/ui.tsx` instead of one-off styles.
 7. **Icons:** UI จาก [Lucide](https://lucide.dev/icons/) via `src/components/icons.tsx` (`LucideGlyph`, `NavRouteIcon`). สัญลักษณ์แบบเติมจาก [Simple Icons](https://simpleicons.org/) เฉพาะ slug ใน `SIMPLE_ICON_ALLOWLIST` — **ห้าม** โลโก้แบรนด์ (Google, Microsoft, Apple ฯลฯ). ไม่ใช้ emoji. **ไอคอนไม่มีพื้นหลัง** (ไม่ใช้ `glass-icon-well` / chip หลัง glyph); ปุ่ม glass เป็นพื้นที่กดเท่านั้น — ดู `DESIGN.md` + `IconAction*` ใน `ui.tsx`.

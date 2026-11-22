@@ -119,7 +119,7 @@ The page canvas is never flat white. Three large radial pastels (`--pastel-lilac
 **Key characteristics:**
 
 - Weight **400 everywhere** in UI (Sarabun body, Inter tabular numbers).
-- **Glass buttons** (`glass-btn*`) — translucent fills and blur, not solid primary fills.
+- **Glass buttons** (`glass-btn*`) — **transparent at rest**, no border. Quick compare hover **scales icon/label only** (no lens frame). Not solid primary fills.
 - **Lucide** icons via `LucideGlyph` / `NavRouteIcon`; no emoji or trademark Simple Icons.
 - **Mobile-first shell**: bottom `glass-pill` nav (shrinks on scroll), fixed desktop sidebar (`w-60`, `rounded-[28px]`).
 - Canonical CSS: `src/app/globals.css` + `design-system/lnwcost/tokens.css` (older `tokens.json` may lag—trust shipped CSS).
@@ -146,12 +146,13 @@ Cool paper canvas with sage **emerald** accents and warm **amber** warnings; ink
 - **Ink Body** (`#3f4d5e` / `var(--ink)`): default text on glass surfaces.
 - **Quiet Label** (`#5c6778` / `var(--color-muted-foreground)`): eyebrows, helper lines, secondary metadata (≥4.5:1 on light glass).
 - **Hairline** (`rgba(146, 165, 190, 0.34)` / `var(--line)`): borders, ticket perforation dots.
-- **Frost Stack** (`rgba(255,255,255,0.48–0.78)`): `--glass-fill`, `--glass-fill-strong`, `--glass-fill-subtle` for cards/chrome/buttons.
+- **Frost Stack** (`rgba(255,255,255,0.48–0.78)`): `--glass-fill* ` for cards/chrome/inputs — **not** button fills.
+- **Liquid glass** (`--liquid-glass-*`): mobile `liquid-glass-pill` / `liquid-glass-blob` only — borderless blur + soft shadow.
 - **Pastel Atmosphere** (`#e3e8f9`, `#fde5d6`, `#e3f6f0`): ambient page gradients only—not button fills.
 
 ### Named Rules
 
-**The No Fill Button Rule.** Primary actions never use `bg-emerald` or solid accent fills. Affordance comes from glass opacity tiers (`glass-btn-emphasis` vs `glass-btn-quiet`).
+**The No Fill Button Rule.** Primary actions never use `bg-emerald` or solid accent fills. Buttons stay transparent with **no border**; affordance on quick compare is **icon scale on hover** only.
 
 **The Dot-Not-Badge Rule.** State colors appear as `status-dot`, queue badges, or ticket ticks—not full-width colored banners.
 
@@ -194,7 +195,7 @@ Cool paper canvas with sage **emerald** accents and warm **amber** warnings; ink
 
 **TypeUI layered glass.** Depth is conveyed by blur intensity (light 10px, medium 18px, heavy 28px), semi-transparent white fills (48–78%), and soft elevation shadows—not iOS-style liquid gradients.
 
-Flat-at-rest surfaces use `.glass` / `.glass-card` / `.glass-chip`. Interactive targets use `.glass-btn` with emphasis or quiet variants. Hover (pointer devices) **raises opacity** on the fill and border, not scale-lift gimmicks.
+Flat-at-rest surfaces use `.glass` / `.glass-card` / `.glass-chip`. `.glass-btn` stays **transparent, borderless**. Mobile pill uses **liquid glass**; quick-compare controls scale icons on hover.
 
 ### Blur & Fill Vocabulary
 
@@ -216,15 +217,17 @@ Soft **superellipse corners**: controls at `rounded-[1.25rem]` (20px), cards at 
 
 Borders are light white or `glass-edge`, often 1–1.5px. `PriceTicket` uses a perforated dot strip (`radial-gradient` tick marks)—signature “receipt” silhouette.
 
-Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); active `nav-item-active` restores frosted glass fill.
+Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `nav-item-active` has no fill or border. Mobile: `liquid-glass-pill` + `liquid-glass-blob`.
 
 ## Components
 
 ### Buttons
 
 - **Shape:** `rounded-[1.25rem]` (20px), `min-h-12`, `px-4`, class `spring` + `touch-manipulation`.
-- **Primary / danger:** `glass-btn glass-btn-emphasis` (no solid brand fill).
-- **Quiet:** `glass-btn glass-btn-quiet`.
+- **Primary / danger:** `glass-btn glass-btn-emphasis` — transparent, borderless.
+- **Quiet:** `glass-btn glass-btn-quiet` — transparent, borderless.
+- **All `glass-btn`:** hover scales direct children **`--icon-hover-scale` (1.08)** — no fill, border, or lens.
+- **Quick compare:** **`--icon-hover-scale-dense` (1.16)** on icon actions; **1.1×** on `spring` text button.
 - **Focus:** `focus-visible:outline-2 outline-offset-2 outline-emerald` (`focusRing` export).
 - **Disabled:** `opacity-45`, no transform.
 - **Active:** scale `0.98`, slight opacity dip (`.glass-btn:active`).
@@ -248,7 +251,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); active `nav-item-
 ### Navigation
 
 - **Desktop sidebar links:** `nav-item` + `glass-btn-ghost`; active adds `nav-item-active`.
-- **Mobile pill:** `.glass-pill` fixed bottom center; `.glass-pill-shrunk` hides labels.
+- **Mobile pill:** `.liquid-glass-pill.glass-pill` (grid 4 cols) + `.liquid-glass-blob`; `.glass-pill-shrunk` hides labels.
 - **Skip link:** `sr-only` → visible on focus with white bg.
 
 ### Links / Tiles

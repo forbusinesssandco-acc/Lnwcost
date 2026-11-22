@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return [{ source: "/capture", destination: "/", permanent: true }];
+  },
   async headers() {
     return [
       {

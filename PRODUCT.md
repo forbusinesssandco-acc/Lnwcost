@@ -26,7 +26,7 @@ B2B productivity PWA — not a generic marketplace. The product is the **compari
 
 - Thai-first UI copy and typography (Sarabun body; tabular numbers in Inter).
 - Pastel glass visual language is intentional; do not revert to default “AI SaaS” purple gradients or purple-to-blue hero treatments.
-- Buttons use TypeUI-style glassmorphism (translucent fill + backdrop blur), not solid filled brand-color buttons — see `src/app/globals.css` and `.cursor/rules/ui-ux-pro-max.mdc`.
+- Buttons: **transparent, borderless**; quick compare hover **scales icons only**. Mobile nav: `liquid-glass-pill` (`--liquid-glass-*`). No solid brand fills — see `DESIGN.md`.
 - Lucide for UI icons; Simple Icons only from `SIMPLE_ICON_ALLOWLIST` (no trademark logos).
 - Design tokens: `design-system/lnwcost/MASTER.md`, `tokens.css`, and shipped `src/app/globals.css`.
 - Marketing / OG illustrations: **Stageshow** (`.agents/skills/stageshow`) with Lnwcost look `design-system/stageshow/lnwcost-look.css` — not a substitute for the live PWA UI.

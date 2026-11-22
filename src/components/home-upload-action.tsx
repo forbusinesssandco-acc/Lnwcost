@@ -1,16 +1,20 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
+import { CameraCaptureOverlay } from "@/components/camera-capture-overlay";
 import { UiIcons } from "@/components/icons";
 import { IconActionButton } from "@/components/ui";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import {
   captureBatchMessage,
+  ingestCaptureFile,
   ingestCaptureFiles,
   type CaptureBatchProgress,
 } from "@/lib/capture-ingest";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
+import type { SourceKind } from "@/types/procurement";
 
 export function HomeUploadAction({
   onError,
@@ -78,6 +82,54 @@ export function HomeUploadAction({
         icon={UiIcons.recordBill}
         label={busy ? "กำลังประมวลผล…" : "อัปโหลด"}
         onClick={() => fileRef.current?.click()}
+      />
+    </>
+  );
+}
+
+/** ถ่ายรูปบิล — พฤติกรรมเดียวกับหน้าอัปโหลด (ไปตรวจยอดทันที) */
+export function HomeCameraAction({
+  onError,
+}: {
+  onError?: (message: string) => void;
+}) {
+  const app = useApp();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+
+  async function take(file: File, source: SourceKind) {
+    setBusy(true);
+    try {
+      const result = await ingestCaptureFile(file, source, {
+        accountId: app.accountId,
+        online: app.online,
+        consent: app.consent,
+      });
+      if (!result.ok) {
+        onError?.(result.message);
+        return;
+      }
+      await app.refreshQueue();
+      router.push(`/review?id=${encodeURIComponent(result.id)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <IconActionButton
+        disabled={busy}
+        icon={UiIcons.camera}
+        label={busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
+        onClick={() => setCameraOpen(true)}
+      />
+      <CameraCaptureOverlay
+        open={cameraOpen}
+        onDismiss={() => setCameraOpen(false)}
+        onError={onError}
+        onCapture={(file) => take(file, "camera")}
       />
     </>
   );

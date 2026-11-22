@@ -50,11 +50,11 @@ export function DismissibleOverlay({
     <div className={`fixed inset-0 ${zIndexClass} flex p-2 sm:p-4 ${alignClass}`}>
       <button
         type="button"
-        aria-label="ปิด"
+        aria-label="หุบ"
         className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
         onClick={onDismiss}
       />
-      <div className={`relative z-10 w-full outline-none ${contentClassName}`}>{children}</div>
+      <div className={`relative z-10 outline-none ${contentClassName || "w-full"}`}>{children}</div>
     </div>,
     document.body,
   );

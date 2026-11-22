@@ -46,7 +46,6 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   "/": Home,
-  "/capture": Upload,
   "/compare": ChartNoAxesColumn,
   "/queue": List,
   "/settings": Settings,

@@ -6,7 +6,8 @@ const HOME_IMPORT_QUEUE_KEY = "lnwcost:home-import-queue";
 import { HomeComparePanel } from "@/components/home-compare-panel";
 import { HomeImportProgress } from "@/components/home-import-progress";
 import { HomeImportStack } from "@/components/home-import-stack";
-import { HomeUploadAction } from "@/components/home-upload-action";
+import { HomeCameraAction, HomeUploadAction } from "@/components/home-upload-action";
+import { useApp } from "@/components/app-state";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { QuickCompareOpenIcon, QuickPriceCompare, useQuickCompareOpenState } from "@/components/quick-price-compare";
 import { PriceTicket } from "@/components/price-ticket";
@@ -16,7 +17,9 @@ import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { usePriceGroups } from "@/hooks/usePriceGroups";
 
 export function HomeScreen() {
+  const app = useApp();
   const { groups, message: priceMessage, loading: pricesLoading, refresh: refreshPrices } = usePriceGroups();
+  const compareReady = app.signedIn && Boolean(app.spreadsheetId);
   const quickCompare = useQuickCompareOpenState();
   const [uploadMessage, setUploadMessage] = useState("");
   const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
@@ -59,7 +62,7 @@ export function HomeScreen() {
 
   return (
     <div className="page-enter bento-home pb-6 md:pb-8">
-      <BentoTile span="bento-span-2" className="grid grid-cols-2 gap-2 p-3">
+      <BentoTile plain span="bento-span-3" className="grid grid-cols-3 gap-2">
         <HomeUploadAction
           onError={setUploadMessage}
           onProgress={setImportProgress}
@@ -67,6 +70,7 @@ export function HomeScreen() {
             setImportQueueIds((current) => [...ids, ...current.filter((id) => !ids.includes(id))]);
           }}
         />
+        <HomeCameraAction onError={setUploadMessage} />
         <QuickCompareOpenIcon open={quickCompare.open} onOpenChange={quickCompare.setOpen} />
       </BentoTile>
 
@@ -100,23 +104,28 @@ export function HomeScreen() {
       ) : null}
 
       {quickCompare.open ? (
-        <DismissibleOverlay onDismiss={() => quickCompare.setOpen(false)} contentClassName="max-w-[52rem]">
-          <div className="glass-card rounded-3xl p-3 md:p-4">
+        <DismissibleOverlay
+          onDismiss={() => quickCompare.setOpen(false)}
+          contentClassName="mx-auto w-fit max-w-[calc(100%-0.5rem)]"
+        >
+          <div className="glass-card quick-compare-shell w-fit max-w-full rounded-3xl p-3 md:p-4">
             <QuickPriceCompare anchored open={quickCompare.open} onOpenChange={quickCompare.setOpen} />
           </div>
         </DismissibleOverlay>
       ) : null}
 
-      <BentoTile span="bento-span-6" className="p-3 md:p-4">
-        <HomeComparePanel
-          bare
-          home
-          groups={groups}
-          message={priceMessage}
-          loading={pricesLoading}
-          refresh={refreshPrices}
-        />
-      </BentoTile>
+      {compareReady ? (
+        <BentoTile span="bento-span-6" className="p-3 md:p-4">
+          <HomeComparePanel
+            bare
+            home
+            groups={groups}
+            message={priceMessage}
+            loading={pricesLoading}
+            refresh={refreshPrices}
+          />
+        </BentoTile>
+      ) : null}
     </div>
   );
 }

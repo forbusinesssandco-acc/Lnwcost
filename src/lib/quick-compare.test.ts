@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { analyzeQuickCompare, buildQuickCompareShareText } from "@/lib/quick-compare";
+import {
+  analyzeQuickCompare,
+  buildQuickCompareShareText,
+  formatQuickCompareAmount,
+  sanitizeDecimalFieldInput,
+} from "@/lib/quick-compare";
+
+describe("sanitizeDecimalFieldInput", () => {
+  it("keeps digits and a single decimal point", () => {
+    expect(sanitizeDecimalFieldInput("10b0.5")).toBe("100.5");
+    expect(sanitizeDecimalFieldInput("1,234.50")).toBe("1234.50");
+    expect(sanitizeDecimalFieldInput("12.34.56")).toBe("12.34");
+  });
+});
+
+describe("formatQuickCompareAmount", () => {
+  it("trims empty fraction and limits to two places", () => {
+    expect(formatQuickCompareAmount("100")).toBe("100");
+    expect(formatQuickCompareAmount("100.00")).toBe("100");
+    expect(formatQuickCompareAmount("3.335")).toBe("3.34");
+    expect(formatQuickCompareAmount("10.50")).toBe("10.5");
+    expect(formatQuickCompareAmount("0.10")).toBe("0.1");
+  });
+});
 
 describe("analyzeQuickCompare", () => {
   it("picks the lowest unit price and marks others as more expensive", () => {
@@ -14,7 +37,24 @@ describe("analyzeQuickCompare", () => {
     const shopA = outcome.lines.find((line) => line.id === "a");
     expect(shopA?.pctAboveBest).toBe("11.11");
     const unnamed = outcome.lines.find((line) => line.id === "c");
-    expect(unnamed?.name).toBe("ไม่ระบุชื่อ");
+    expect(unnamed?.name).toBe("ไม่ระบุรายการ");
+  });
+
+  it("marks tied lowest unit prices with peers and group ref for above", () => {
+    const outcome = analyzeQuickCompare([
+      { id: "a", name: "A", totalPrice: "100", quantity: "10" },
+      { id: "b", name: "B", totalPrice: "100", quantity: "10" },
+      { id: "c", name: "C", totalPrice: "110", quantity: "10" },
+    ]);
+    const a = outcome.lines.find((line) => line.id === "a");
+    const b = outcome.lines.find((line) => line.id === "b");
+    const c = outcome.lines.find((line) => line.id === "c");
+    expect(a?.compareTone).toBe("best");
+    expect(a?.tiedBestCount).toBe(2);
+    expect(a?.tiedBestPeerNames).toBe("B");
+    expect(b?.tiedBestPeerNames).toBe("A");
+    expect(c?.compareTone).toBe("above");
+    expect(c?.cheapestRefNames).toBe("A / B");
   });
 
   it("ignores incomplete rows and supports decimal quantity", () => {

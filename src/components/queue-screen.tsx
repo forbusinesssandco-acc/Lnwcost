@@ -23,7 +23,7 @@ export function QueueScreen() {
           title="คิวว่าง"
           description="อัปโหลดบิลใหม่"
           icon={UiIcons.recordBill}
-          action={<PrimaryCtaLink href="/capture">อัปโหลด</PrimaryCtaLink>}
+          action={<PrimaryCtaLink href="/">อัปโหลด</PrimaryCtaLink>}
         />
       ) : null}
       {app.items.map((item) => (

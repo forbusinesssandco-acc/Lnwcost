@@ -37,7 +37,7 @@ export function CompareScreen() {
           title="ยังไม่มีราคา"
           description="อัปโหลดแล้วซิงก์"
           icon={UiIcons.recordBill}
-          action={<PrimaryCtaLink href="/capture">อัปโหลด</PrimaryCtaLink>}
+          action={<PrimaryCtaLink href="/">อัปโหลด</PrimaryCtaLink>}
         />
       ) : (
         <HomeComparePanel groups={groups} message="" loading={loading} refresh={refresh} bare showAll />

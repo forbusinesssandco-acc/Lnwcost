@@ -1,5 +1,5 @@
-const CACHE = "lnwcost-shell-v1";
-const SHELL = ["/", "/capture", "/compare", "/queue", "/settings", "/privacy"];
+const CACHE = "lnwcost-shell-v2";
+const SHELL = ["/", "/compare", "/queue", "/settings", "/privacy"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

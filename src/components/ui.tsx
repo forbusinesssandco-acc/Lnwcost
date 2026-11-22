@@ -59,14 +59,16 @@ export function BentoTile({
   children,
   className = "",
   span = "bento-span-6",
+  plain = false,
 }: {
   children: ReactNode;
   className?: string;
   span?: "bento-span-6" | "bento-span-4" | "bento-span-3" | "bento-span-2";
+  /** No glass fill, border, or shadow — e.g. icon rail on home */
+  plain?: boolean;
 }) {
-  return (
-    <section className={`glass-card bento-tile rounded-3xl p-4 ${span} ${className}`}>{children}</section>
-  );
+  const surface = plain ? "bento-tile" : "glass-card bento-tile rounded-3xl p-4";
+  return <section className={`${surface} ${span} ${className}`}>{children}</section>;
 }
 
 export function PageHeader({

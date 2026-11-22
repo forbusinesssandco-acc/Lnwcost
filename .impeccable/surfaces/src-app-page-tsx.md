@@ -35,4 +35,4 @@ Thai, concise, no marketing hype.
 
 ## Constraints
 
-Preserve glassmorphism CTAs (`glass-btn*`); no solid emerald fills. JSON-LD stays in `page.tsx` only.
+Transparent borderless `glass-btn*`; quick-compare hover scales icons only. No solid emerald fills. JSON-LD in `page.tsx` only.

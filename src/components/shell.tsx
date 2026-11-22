@@ -10,7 +10,6 @@ import { brand } from "@/config/brand";
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
-  { href: "/capture", label: "อัปโหลด" },
   { href: "/compare", label: "เทียบราคา" },
   { href: "/queue", label: "คิว" },
   { href: "/settings", label: "ตั้งค่า" },
@@ -40,7 +39,7 @@ function MobileBar({ brand: name, account, online }: { brand: string; account: s
   );
 }
 
-function NavLinks() {
+function NavLinks({ pill = false }: { pill?: boolean }) {
   const pathname = usePathname();
   const currentPath = useSyncExternalStore(
     () => () => {},
@@ -49,9 +48,20 @@ function NavLinks() {
   );
   const app = useApp();
   const queued = app.items.filter((item) => item.status === "queued" || item.status === "failed").length;
+  const activeIndex = Math.max(0, links.findIndex((link) => link.href === currentPath));
 
   return (
     <>
+      {pill ? (
+        <span
+          className="liquid-glass-blob"
+          style={{
+            width: `calc((100% - 0.75rem) / ${links.length})`,
+            transform: `translateX(${activeIndex * 100}%)`,
+          }}
+          aria-hidden
+        />
+      ) : null}
       {links.map((link) => {
         const active = currentPath === link.href;
         return (
@@ -62,7 +72,7 @@ function NavLinks() {
             aria-label={
               link.href === "/queue" && queued > 0 ? `${link.label}, คิวรอซิงก์ ${queued} รายการ` : undefined
             }
-            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${focusRing} ${active ? "nav-item-active font-normal" : "text-ink"}`}
+            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${focusRing} ${pill ? "relative z-[1] w-full min-w-0 justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
           >
             <span className="relative inline-flex">
               <NavRouteIcon href={link.href} />
@@ -96,8 +106,8 @@ function Frame({ children }: { children: ReactNode }) {
           <NavLinks />
         </nav>
       </aside>
-      <header className="glass-chrome fixed top-4 right-4 left-[18.5rem] z-30 hidden h-14 items-center justify-end rounded-[22px] border-0 px-5 shadow-none md:flex">
-        <p className="max-w-full truncate text-sm">{account}</p>
+      <header className="pointer-events-none fixed top-4 right-4 left-[18.5rem] z-30 hidden h-14 items-center justify-end px-5 md:flex">
+        <p className="max-w-full truncate text-sm text-muted">{account}</p>
       </header>
       <main id="content" className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:px-5 md:pt-24 md:pb-28">
         <MobileBar brand={brand.name} account={account} online={app.online} />
@@ -117,11 +127,11 @@ function Frame({ children }: { children: ReactNode }) {
         {children}
       </main>
       <nav
-        className={`glass glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-1.25rem)] -translate-x-1/2 gap-1 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+        className={`liquid-glass-pill glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[min(100%,22.5rem)] grid-cols-4 -translate-x-1/2 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
         aria-label="หลัก"
         aria-live="polite"
       >
-          <NavLinks />
+          <NavLinks pill />
       </nav>
     </div>
   );

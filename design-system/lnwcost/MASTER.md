@@ -80,33 +80,43 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 ---
 
+## Interactive baseline (shipped)
+
+| Surface | Rule |
+|---------|------|
+| `glass-btn` | Transparent, no border/shadow at rest |
+| Hover (pointer) | Scale direct children: `var(--icon-hover-scale)` (1.08) |
+| Quick compare | `var(--icon-hover-scale-dense)` (1.16); text actions 1.1× |
+| Mobile nav | `liquid-glass-pill` + `liquid-glass-blob` (`--liquid-glass-*`) |
+
+Canonical CSS: `src/app/globals.css`. Narrative: `DESIGN.md`.
+
 ## Component Specs
 
 ### Buttons
 
 ```css
-/* Use shipped classes in src/app/globals.css — do not invent solid fills */
+/* Shipped: src/app/globals.css — transparent buttons; liquid glass for pill + quick-compare hover */
 .btn-primary {
   /* glass-btn glass-btn-emphasis */
-  background: rgba(255, 255, 255, 0.78);
+  background: transparent;
   color: #3f4d5e;
-  border: 1px solid rgba(255, 255, 255, 0.38);
+  border: none;
   border-radius: 20px;
   min-height: 48px;
   font-weight: 400;
-  backdrop-filter: blur(28px) saturate(1.32);
 }
 
-.btn-secondary {
+.btn-quiet {
   /* glass-btn glass-btn-quiet */
-  background: rgba(255, 255, 255, 0.48);
-  color: #3f4d5e;
-  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: transparent;
+  border: none;
   border-radius: 20px;
   min-height: 48px;
   font-weight: 400;
-  backdrop-filter: blur(18px) saturate(1.3);
 }
+
+/* Quick compare: icon scale on hover. Mobile: --liquid-glass-* pill/blob */
 ```
 
 ### Cards
