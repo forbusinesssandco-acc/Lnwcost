@@ -1,9 +1,18 @@
 "use client";
 
-import { Check, ChevronDown, Copy, Eraser, Minus, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Copy, Eraser, Minus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
-import { Button, IconActionButton, SectionHead, TextInput, focusRing } from "@/components/ui";
+import {
+  Button,
+  EditableGroupNameInput,
+  editableGroupNameFieldClass,
+  IconActionButton,
+  SectionHead,
+  TextInput,
+  focusRing,
+} from "@/components/ui";
 import {
   analyzeQuickCompare,
   buildQuickCompareShareText,
@@ -17,6 +26,50 @@ import { formatBaht } from "@/utils/format";
 const STORAGE_KEY = "lnwcost:quick-compare:v2";
 const STORAGE_KEY_LEGACY = "lnwcost:quick-compare:v1";
 const OPEN_KEY = "lnwcost:quick-compare:open";
+
+const QC_FIELD_ORDER = ["name", "price", "qty"] as const;
+
+function focusQuickCompareNeighbor(current: HTMLInputElement, key: string) {
+  const match = current.id.match(/^qc-(.+)-(name|price|qty)$/);
+  if (!match) return false;
+  const col = QC_FIELD_ORDER.indexOf(match[2] as (typeof QC_FIELD_ORDER)[number]);
+  if (col < 0) return false;
+
+  const allSelected =
+    current.selectionStart === 0 && current.selectionEnd === current.value.length;
+  const caretAtStart = current.selectionStart === 0 && current.selectionEnd === 0;
+  const caretAtEnd =
+    current.selectionStart === current.value.length && current.selectionEnd === current.value.length;
+  let nextCol = col;
+  let rowDelta = 0;
+  if (key === "ArrowLeft") {
+    if (!allSelected && !caretAtStart) return false;
+    nextCol -= 1;
+  } else if (key === "ArrowRight") {
+    if (!allSelected && !caretAtEnd) return false;
+    nextCol += 1;
+  } else if (key === "ArrowUp") {
+    rowDelta = -1;
+  } else if (key === "ArrowDown") {
+    rowDelta = 1;
+  } else {
+    return false;
+  }
+  if (nextCol < 0 || nextCol >= QC_FIELD_ORDER.length) return false;
+
+  const list = current.closest("ul");
+  const row = current.closest("li");
+  if (!list || !row) return false;
+  const rows = [...list.querySelectorAll("li")].filter((item) => item.querySelector("input"));
+  const rowIndex = rows.indexOf(row);
+  const nextRow = rows[rowIndex + rowDelta];
+  if (!nextRow) return false;
+  const target = nextRow.querySelector<HTMLInputElement>(`input[id$="-${QC_FIELD_ORDER[nextCol]}"]`);
+  if (!target) return false;
+  target.focus();
+  target.select();
+  return true;
+}
 
 function optionLetter(index: number): string {
   if (index >= 1 && index <= 26) return String.fromCharCode(64 + index);
@@ -48,28 +101,60 @@ function migrateLegacyRowName(name: string, rowIndex: number): string {
   return name;
 }
 
-function parseStoredRows(raw: string): QuickCompareRowInput[] | null {
+type QuickCompareSession = {
+  rows: QuickCompareRowInput[];
+  groupName: string;
+};
+
+function parseRowsPayload(data: unknown): QuickCompareRowInput[] | null {
+  if (!Array.isArray(data)) return null;
+  const rows = data
+    .map((item, index) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      if (typeof row.id !== "string") return null;
+      const nameRaw = typeof row.name === "string" ? row.name : "";
+      return {
+        id: row.id,
+        name: migrateLegacyRowName(nameRaw, index + 1),
+        totalPrice: typeof row.totalPrice === "string" ? row.totalPrice : "",
+        quantity: typeof row.quantity === "string" ? row.quantity : "",
+      } satisfies QuickCompareRowInput;
+    })
+    .filter((row): row is QuickCompareRowInput => row !== null);
+  return rows.length > 0 ? rows : null;
+}
+
+function parseStoredSession(raw: string): QuickCompareSession | null {
   try {
     const data = JSON.parse(raw) as unknown;
-    if (!Array.isArray(data)) return null;
-    const rows = data
-      .map((item, index) => {
-        if (!item || typeof item !== "object") return null;
-        const row = item as Record<string, unknown>;
-        if (typeof row.id !== "string") return null;
-        const nameRaw = typeof row.name === "string" ? row.name : "";
-        return {
-          id: row.id,
-          name: migrateLegacyRowName(nameRaw, index + 1),
-          totalPrice: typeof row.totalPrice === "string" ? row.totalPrice : "",
-          quantity: typeof row.quantity === "string" ? row.quantity : "",
-        } satisfies QuickCompareRowInput;
-      })
-      .filter((row): row is QuickCompareRowInput => row !== null);
-    return rows.length > 0 ? rows : null;
+    if (Array.isArray(data)) {
+      const rows = parseRowsPayload(data);
+      return rows ? { rows, groupName: "" } : null;
+    }
+    if (data && typeof data === "object") {
+      const record = data as { rows?: unknown; groupName?: unknown };
+      const rows = parseRowsPayload(record.rows);
+      if (!rows) return null;
+      const groupName = typeof record.groupName === "string" ? record.groupName : "";
+      return { rows, groupName };
+    }
   } catch {
     return null;
   }
+  return null;
+}
+
+export function saveQuickCompareSession(session: QuickCompareSession) {
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+}
+
+function saveStoredSession(session: QuickCompareSession) {
+  saveQuickCompareSession(session);
+}
+
+export function defaultQuickCompareRows(): QuickCompareRowInput[] {
+  return defaultRows();
 }
 
 const qcReadoutShell =
@@ -121,15 +206,15 @@ function CompareCell({ line, multi }: { line: QuickCompareLine | undefined; mult
   return null;
 }
 
-function loadStoredRows(): QuickCompareRowInput[] | null {
+function loadStoredSession(): QuickCompareSession | null {
   const current = sessionStorage.getItem(STORAGE_KEY);
   if (current) {
-    const parsed = parseStoredRows(current);
+    const parsed = parseStoredSession(current);
     if (parsed) return parsed;
   }
   const legacy = sessionStorage.getItem(STORAGE_KEY_LEGACY);
   if (!legacy) return null;
-  const parsed = parseStoredRows(legacy);
+  const parsed = parseStoredSession(legacy);
   if (!parsed) return null;
   sessionStorage.removeItem(STORAGE_KEY_LEGACY);
   return parsed;
@@ -140,6 +225,10 @@ type QuickPriceCompareProps = {
   anchored?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** ปิดโดยไม่กดถังขยะ — ส่งข้อมูลไปกลุ่มนำเข้าหน้าแรก */
+  onPromoteRows?: (rows: QuickCompareRowInput[], groupName: string) => void | Promise<void>;
+  /** ให้ overlay ภายนอกปิดผ่านเส้นทางเดียวกับปุ่มหุบ */
+  closeRef?: { current: () => void };
 };
 
 export function useQuickCompareOpenState() {
@@ -184,25 +273,54 @@ function CopySummaryIcon({ phase }: { phase: CopyVisualPhase }) {
   );
 }
 
-export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChange }: QuickPriceCompareProps = {}) {
+export function QuickPriceCompare({
+  anchored = false,
+  open: openProp,
+  onOpenChange,
+  onPromoteRows,
+  closeRef,
+}: QuickPriceCompareProps = {}) {
   const [rows, setRows] = useState<QuickCompareRowInput[]>(defaultRows);
+  const [groupName, setGroupName] = useState("");
+  const [groupNameDraft, setGroupNameDraft] = useState("");
+  const [groupNameEditing, setGroupNameEditing] = useState(false);
   const [openInternal, setOpenInternal] = useState(false);
   const [ready, setReady] = useState(false);
   const [copyPhase, setCopyPhase] = useState<CopyVisualPhase>("idle");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const discardConfirmTitleId = useId();
   const copyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const skipPromoteRef = useRef(false);
+  const rowsRef = useRef(rows);
+  const groupNameRef = useRef(groupName);
+  rowsRef.current = rows;
+  groupNameRef.current = groupName;
 
   const open = openProp ?? openInternal;
+  const applyStoredSession = useCallback(() => {
+    const parsed = loadStoredSession();
+    if (parsed) {
+      setRows(parsed.rows);
+      setGroupName(parsed.groupName);
+      setGroupNameDraft(parsed.groupName);
+    }
+  }, []);
+
   useEffect(() => {
-    const parsed = loadStoredRows();
-    if (parsed) setRows(parsed);
+    applyStoredSession();
     if (openProp === undefined) setOpenInternal(sessionStorage.getItem(OPEN_KEY) === "1");
     setReady(true);
-  }, [openProp]);
+  }, [applyStoredSession, openProp]);
+
+  useEffect(() => {
+    if (!open || !ready) return;
+    applyStoredSession();
+  }, [open, ready, applyStoredSession]);
 
   useEffect(() => {
     if (!ready) return;
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
-  }, [rows, ready]);
+    saveStoredSession({ rows, groupName });
+  }, [groupName, rows, ready]);
 
   useEffect(() => {
     return () => {
@@ -210,14 +328,37 @@ export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChan
     };
   }, []);
 
+  const promoteCurrentRows = useCallback(() => {
+    if (!anchored || !onPromoteRows || skipPromoteRef.current) return;
+    const current = rowsRef.current;
+    const outcome = analyzeQuickCompare(current);
+    if (outcome.lines.length === 0) return;
+    const name = groupNameRef.current.trim();
+    void Promise.resolve(onPromoteRows(current, name)).then(() => {
+      const fresh = defaultRows();
+      setRows(fresh);
+      setGroupName("");
+      setGroupNameDraft("");
+      saveStoredSession({ rows: fresh, groupName: "" });
+    });
+  }, [anchored, onPromoteRows]);
+
   const setExpanded = useCallback(
     (next: boolean) => {
+      const wasOpen = openProp ?? openInternal;
+      if (!next && wasOpen) promoteCurrentRows();
+      if (!next) skipPromoteRef.current = false;
       if (openProp === undefined) setOpenInternal(next);
       onOpenChange?.(next);
       sessionStorage.setItem(OPEN_KEY, next ? "1" : "0");
     },
-    [onOpenChange, openProp],
+    [onOpenChange, openInternal, openProp, promoteCurrentRows],
   );
+
+  useEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = () => setExpanded(false);
+  }, [closeRef, setExpanded]);
 
   const outcome = useMemo(() => analyzeQuickCompare(rows), [rows]);
   const showWinner = outcome.winner && outcome.lines.length >= 2;
@@ -245,10 +386,19 @@ export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChan
   const resetRows = useCallback(() => {
     const fresh = defaultRows();
     setRows(fresh);
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    setGroupName("");
+    setGroupNameDraft("");
+    saveStoredSession({ rows: fresh, groupName: "" });
   }, []);
 
-  const closeAndClear = useCallback(() => {
+  function commitGroupName() {
+    const trimmed = groupNameDraft.trim();
+    setGroupNameDraft(trimmed);
+    setGroupName(trimmed);
+  }
+
+  const discardSession = useCallback(() => {
+    skipPromoteRef.current = true;
     resetRows();
     setExpanded(false);
   }, [resetRows, setExpanded]);
@@ -282,8 +432,38 @@ export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChan
           className="quick-compare-panel w-fit max-w-full space-y-4"
         >
           {anchored ? (
-            <div className="flex items-start justify-between gap-2">
-              <SectionHead icon={UiIcons.chart} title="เทียบเร็ว" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative z-10 flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span className="inline-flex shrink-0 text-ink" aria-hidden>
+                  <LucideGlyph icon={UiIcons.chart} size={22} />
+                </span>
+                <EditableGroupNameInput
+                  value={groupNameDraft}
+                  onChange={(event) => setGroupNameDraft(event.target.value)}
+                  onFocus={(event) => {
+                    setGroupNameEditing(true);
+                    event.currentTarget.select();
+                  }}
+                  onBlur={() => {
+                    commitGroupName();
+                    setGroupNameEditing(false);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      event.currentTarget.blur();
+                    }
+                    if (event.key === "Escape") {
+                      setGroupNameDraft(groupName);
+                      event.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="ตั้งชื่อ"
+                  title="ตั้งชื่อกลุ่ม"
+                  aria-label="ชื่อกลุ่มเทียบเร็ว"
+                  className={editableGroupNameFieldClass(groupNameEditing)}
+                />
+              </div>
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
@@ -296,14 +476,19 @@ export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChan
                 </button>
                 <button
                   type="button"
-                  aria-label="หุบหน้าต่าง"
+                  aria-label="ลบและไม่บันทึก"
+                  className={`${qcIconBtn} ${focusRing}`}
+                  onClick={() => setConfirmDiscard(true)}
+                >
+                  <LucideGlyph icon={Trash2} size={17} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="หุบและไปหน้าหลัก"
                   className={`${qcIconBtn} ${focusRing}`}
                   onClick={() => setExpanded(false)}
                 >
                   <LucideGlyph icon={Minus} size={17} />
-                </button>
-                <button type="button" aria-label="ปิดและล้างข้อมูล" className={`${qcIconBtn} ${focusRing}`} onClick={closeAndClear}>
-                  <LucideGlyph icon={X} size={17} />
                 </button>
               </div>
             </div>
@@ -335,6 +520,10 @@ export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChan
                       <TextInput
                       id={`qc-${row.id}-name`}
                       aria-labelledby="qc-h-name"
+                      onKeyDown={(event) => {
+                        if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+                        if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
+                      }}
                       value={row.name}
                       onChange={(event) => updateRow(row.id, { name: event.target.value })}
                       placeholder="รายการ"
@@ -345,6 +534,10 @@ export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChan
                     <TextInput
                       id={`qc-${row.id}-price`}
                       aria-labelledby="qc-h-price"
+                      onKeyDown={(event) => {
+                        if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+                        if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
+                      }}
                       value={row.totalPrice}
                       onChange={(event) =>
                         updateRow(row.id, { totalPrice: sanitizeDecimalFieldInput(event.target.value) })
@@ -361,6 +554,10 @@ export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChan
                     <TextInput
                       id={`qc-${row.id}-qty`}
                       aria-labelledby="qc-h-qty"
+                      onKeyDown={(event) => {
+                        if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+                        if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
+                      }}
                       value={row.quantity}
                       onChange={(event) =>
                         updateRow(row.id, { quantity: sanitizeDecimalFieldInput(event.target.value) })
@@ -429,8 +626,48 @@ export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChan
         </div>
   ) : null;
 
+  const discardConfirmDialog = (
+    <DismissibleOverlay
+      open={confirmDiscard}
+      onDismiss={() => setConfirmDiscard(false)}
+      contentClassName="w-fit max-w-[calc(100%-0.5rem)]"
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={discardConfirmTitleId}
+        className="glass-card flex w-fit flex-col items-center gap-3 rounded-3xl p-4 text-center sm:gap-4 sm:p-5"
+      >
+        <h2 id={discardConfirmTitleId} className="w-full text-base whitespace-nowrap">
+          ลบข้อมูลเทียบเร็ว?
+        </h2>
+        <div className="flex w-full items-center justify-center gap-2">
+          <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmDiscard(false)}>
+            ยกเลิก
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            className="min-h-11"
+            onClick={() => {
+              setConfirmDiscard(false);
+              discardSession();
+            }}
+          >
+            ลบ
+          </Button>
+        </div>
+      </div>
+    </DismissibleOverlay>
+  );
+
   if (anchored) {
-    return <div className="space-y-3">{panel}</div>;
+    return (
+      <>
+        <div className="space-y-3">{panel}</div>
+        {discardConfirmDialog}
+      </>
+    );
   }
 
   return (
@@ -486,6 +723,7 @@ export function QuickCompareOpenIcon({
       label="เทียบเร็ว"
       icon={UiIcons.chart}
       emphasis={open}
+      className="home-bento-action-btn"
       aria-expanded={open}
       aria-controls="home-quick-compare"
       onClick={() => onOpenChange(!open)}

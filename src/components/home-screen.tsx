@@ -1,20 +1,35 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const HOME_IMPORT_QUEUE_KEY = "lnwcost:home-import-queue";
 import { HomeComparePanel } from "@/components/home-compare-panel";
 import { HomeImportProgress } from "@/components/home-import-progress";
 import { HomeImportStack } from "@/components/home-import-stack";
 import { HomeCameraAction, HomeUploadAction } from "@/components/home-upload-action";
 import { useApp } from "@/components/app-state";
 import { LucideGlyph, UiIcons } from "@/components/icons";
-import { QuickCompareOpenIcon, QuickPriceCompare, useQuickCompareOpenState } from "@/components/quick-price-compare";
+import {
+  QuickCompareOpenIcon,
+  QuickPriceCompare,
+  defaultQuickCompareRows,
+  saveQuickCompareSession,
+  useQuickCompareOpenState,
+} from "@/components/quick-price-compare";
 import { PriceTicket } from "@/components/price-ticket";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { BentoTile, Card } from "@/components/ui";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { usePriceGroups } from "@/hooks/usePriceGroups";
+import {
+  HOME_IMPORT_SESSION_KEY,
+  createImportStack,
+  parseHomeImportSession,
+  serializeHomeImportSession,
+  type HomeImportStackRecord,
+} from "@/lib/home-import-session";
+import { archiveQuickCompareToQueue, loadQuickCompareRowsFromQueue } from "@/lib/quick-compare-queue";
+import { deleteQueueItem } from "@/lib/offline/db";
+import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
 export function HomeScreen() {
   const app = useApp();
@@ -23,34 +38,73 @@ export function HomeScreen() {
   const quickCompare = useQuickCompareOpenState();
   const [uploadMessage, setUploadMessage] = useState("");
   const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
-  const [importQueueIds, setImportQueueIds] = useState<string[]>([]);
+  const [importStacks, setImportStacks] = useState<HomeImportStackRecord[]>([]);
   const [importQueueReady, setImportQueueReady] = useState(false);
+  const closeQuickCompareRef = useRef<() => void>(() => quickCompare.setOpen(false));
+  const [quickCompareEditStackId, setQuickCompareEditStackId] = useState<string | null>(null);
+  const quickCompareEditQueueIdsRef = useRef<string[]>([]);
 
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(HOME_IMPORT_QUEUE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed) && parsed.every((id) => typeof id === "string")) {
-          setImportQueueIds(parsed);
-        }
-      }
-    } catch {
-      /* ignore corrupt session */
-    }
+    const session = parseHomeImportSession(sessionStorage.getItem(HOME_IMPORT_SESSION_KEY));
+    setImportStacks(session.stacks);
     setImportQueueReady(true);
   }, []);
 
   useEffect(() => {
     if (!importQueueReady) return;
-    if (importQueueIds.length === 0) sessionStorage.removeItem(HOME_IMPORT_QUEUE_KEY);
-    else sessionStorage.setItem(HOME_IMPORT_QUEUE_KEY, JSON.stringify(importQueueIds));
-  }, [importQueueIds, importQueueReady]);
+    const payload = serializeHomeImportSession({ stacks: importStacks });
+    if (payload === null) sessionStorage.removeItem(HOME_IMPORT_SESSION_KEY);
+    else sessionStorage.setItem(HOME_IMPORT_SESSION_KEY, payload);
+  }, [importStacks, importQueueReady]);
 
-  const clearImportQueue = () => {
-    setImportQueueIds([]);
-    sessionStorage.removeItem(HOME_IMPORT_QUEUE_KEY);
-  };
+  const dismissImportStack = useCallback((stackId: string) => {
+    setImportStacks((current) => current.filter((stack) => stack.id !== stackId));
+  }, []);
+
+  const setImportStackGroupName = useCallback((stackId: string, groupName: string) => {
+    setImportStacks((current) =>
+      current.map((stack) => (stack.id === stackId ? { ...stack, groupName } : stack)),
+    );
+  }, []);
+
+  const openQuickCompareForStack = useCallback(
+    async (stack: HomeImportStackRecord) => {
+      const loaded = await loadQuickCompareRowsFromQueue(stack.queueIds);
+      const rows = loaded.length > 0 ? loaded : defaultQuickCompareRows();
+      saveQuickCompareSession({ rows, groupName: stack.groupName });
+      quickCompareEditQueueIdsRef.current = [...stack.queueIds];
+      setQuickCompareEditStackId(stack.id);
+      quickCompare.setOpen(true);
+    },
+    [quickCompare],
+  );
+
+  const promoteQuickCompare = useCallback(
+    async (rows: QuickCompareRowInput[], groupName: string) => {
+      const ids = await archiveQuickCompareToQueue(rows, app.accountId);
+      if (ids.length === 0) return;
+
+      const editingId = quickCompareEditStackId;
+      const previousIds = quickCompareEditQueueIdsRef.current;
+
+      if (editingId) {
+        for (const id of previousIds) await deleteQueueItem(id);
+        setImportStacks((current) =>
+          current.map((stack) =>
+            stack.id === editingId
+              ? { ...stack, queueIds: ids, groupName: groupName.trim() || stack.groupName }
+              : stack,
+          ),
+        );
+        setQuickCompareEditStackId(null);
+        quickCompareEditQueueIdsRef.current = [];
+      } else {
+        setImportStacks((current) => [createImportStack(ids, groupName, "quick-compare"), ...current]);
+      }
+      await app.refreshQueue();
+    },
+    [app, quickCompareEditStackId],
+  );
 
   const hero = useMemo(() => {
     if (groups.length === 0) return null;
@@ -62,16 +116,26 @@ export function HomeScreen() {
 
   return (
     <div className="bento-home pb-6 md:pb-8">
-      <BentoTile plain span="bento-span-3" className="grid grid-cols-3 gap-2">
+      <BentoTile plain span="bento-span-3" className="home-bento-actions grid grid-cols-3 gap-3">
         <HomeUploadAction
           onError={setUploadMessage}
           onProgress={setImportProgress}
           onComplete={(ids) => {
-            setImportQueueIds((current) => [...ids, ...current.filter((id) => !ids.includes(id))]);
+            if (ids.length === 0) return;
+            setImportStacks((current) => [createImportStack(ids), ...current]);
           }}
         />
         <HomeCameraAction onError={setUploadMessage} />
-        <QuickCompareOpenIcon open={quickCompare.open} onOpenChange={quickCompare.setOpen} />
+        <QuickCompareOpenIcon
+          open={quickCompare.open}
+          onOpenChange={(next) => {
+            if (next) {
+              setQuickCompareEditStackId(null);
+              quickCompareEditQueueIdsRef.current = [];
+            }
+            quickCompare.setOpen(next);
+          }}
+        />
       </BentoTile>
 
       {importProgress ? (
@@ -88,7 +152,40 @@ export function HomeScreen() {
         </BentoTile>
       ) : null}
 
-      {importQueueReady ? <HomeImportStack queueIds={importQueueIds} onClear={clearImportQueue} /> : null}
+      {importQueueReady
+        ? importStacks.map((stack) => (
+            <HomeImportStack
+              key={stack.id}
+              queueIds={stack.queueIds}
+              groupName={stack.groupName}
+              source={stack.source}
+              initialExpanded={stack.expandOnMount === true}
+              onGroupNameChange={(name) => setImportStackGroupName(stack.id, name)}
+              onDismiss={() => dismissImportStack(stack.id)}
+              onAppendQueueIds={(ids) =>
+                setImportStacks((current) =>
+                  current.map((item) =>
+                    item.id === stack.id ? { ...item, queueIds: [...item.queueIds, ...ids] } : item,
+                  ),
+                )
+              }
+              onOpenQuickCompare={
+                stack.source === "quick-compare" ? () => void openQuickCompareForStack(stack) : undefined
+              }
+              onRemoveQueueId={(removedId) => {
+                setImportStacks((current) =>
+                  current
+                    .map((item) =>
+                      item.id === stack.id
+                        ? { ...item, queueIds: item.queueIds.filter((id) => id !== removedId) }
+                        : item,
+                    )
+                    .filter((item) => item.queueIds.length > 0),
+                );
+              }}
+            />
+          ))
+        : null}
 
       {hero ? (
         <BentoTile span="bento-span-6" className="grid gap-3 md:grid-cols-[1fr_auto] md:items-center">
@@ -105,11 +202,17 @@ export function HomeScreen() {
 
       <DismissibleOverlay
         open={quickCompare.open}
-        onDismiss={() => quickCompare.setOpen(false)}
+        onDismiss={() => closeQuickCompareRef.current()}
         contentClassName="mx-auto w-fit max-w-[calc(100%-0.5rem)]"
       >
         <div className="glass-card quick-compare-shell w-fit max-w-full rounded-3xl p-3 md:p-4">
-          <QuickPriceCompare anchored open={quickCompare.open} onOpenChange={quickCompare.setOpen} />
+          <QuickPriceCompare
+            anchored
+            open={quickCompare.open}
+            onOpenChange={quickCompare.setOpen}
+            onPromoteRows={promoteQuickCompare}
+            closeRef={closeQuickCompareRef}
+          />
         </div>
       </DismissibleOverlay>
 

@@ -81,6 +81,7 @@ export function HomeUploadAction({
         disabled={busy}
         icon={UiIcons.recordBill}
         label={busy ? "กำลังประมวลผล…" : "อัปโหลด"}
+        className="home-bento-action-btn"
         onClick={() => fileRef.current?.click()}
       />
     </>
@@ -123,6 +124,7 @@ export function HomeCameraAction({
         disabled={busy}
         icon={UiIcons.camera}
         label={busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
+        className="home-bento-action-btn"
         onClick={() => setCameraOpen(true)}
       />
       <CameraCaptureOverlay

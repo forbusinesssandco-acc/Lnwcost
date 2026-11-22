@@ -18,7 +18,11 @@ const nextConfig: NextConfig = {
     },
   },
   async redirects() {
-    return [{ source: "/capture", destination: "/", permanent: true }];
+    return [
+      { source: "/capture", destination: "/", permanent: true },
+      { source: "/compare", destination: "/", permanent: true },
+      { source: "/queue", destination: "/", permanent: true },
+    ];
   },
   async headers() {
     return [

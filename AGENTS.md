@@ -12,7 +12,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - **Impeccable (mandatory for frontend):** skill at `.cursor/skills/impeccable` (also `.agents/skills/impeccable`). Rule: `.cursor/rules/impeccable.mdc`. Context: `PRODUCT.md`, `DESIGN.md`, `.impeccable/surfaces/*` (one brief per route). Hooks: `.cursor/hooks.json`. Config: `.impeccable/config.json` (`buildPath: code`, design-system detector on). Live: `.impeccable/live/config.json`. Session: `.\.cursor\skills\impeccable\scripts\impeccable.cmd context --target <page>`. Pinned shortcuts: `/audit`, `/critique`. CI runs `npm test` + `npx impeccable detect src/`.
 - **Lnwcost tokens:** `design-system/lnwcost/MASTER.md` and `design-system/lnwcost/tokens.css`.
-- **Buttons (baseline):** `glass-btn` = transparent, borderless; hover = **scale children** (`--icon-hover-scale` 1.08; quick compare 1.16). Mobile nav: `liquid-glass-pill` + blob (`--liquid-glass-*`). See `DESIGN.md` § Buttons.
+- **Buttons (baseline):** `glass-btn` = transparent, borderless; hover = **scale children** + `.glass-btn-label` (`--icon-hover-scale` **1.14**; dense **1.22**). Mobile nav: `liquid-glass-pill` + blob (`--liquid-glass-*`). See `DESIGN.md` § Buttons.
 - **Motion:** `framer-motion` via `AppMotion` / `RouteMotion` / shared springs in `src/components/motion-provider.tsx`; mobile nav `LayoutGroup` + `layoutId="liquid-nav-blob"`; overlays `DismissibleOverlay` + `AnimatePresence`. Hover scale stays CSS. Respect `reducedMotion="user"`.
 - **Cursor rule:** `.cursor/rules/ui-ux-pro-max.mdc` (project-specific overrides).
 - **ui-ux-pro-max skill:** `~/.agents/skills/ui-ux-pro-max` and `.agents/skills/ui-ux-pro-max`.

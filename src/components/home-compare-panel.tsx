@@ -93,11 +93,6 @@ export function HomeComparePanel({
       <ToolChip label="AI" onClick={() => void askAi()}>
         <LucideGlyph icon={UiIcons.matchAi} size={20} />
       </ToolChip>
-      {home ? (
-        <ToolChip label="เต็มจอ" href="/compare">
-          <LucideGlyph icon={UiIcons.chart} size={20} />
-        </ToolChip>
-      ) : null}
     </div>
   );
 

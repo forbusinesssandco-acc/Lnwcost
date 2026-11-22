@@ -85,8 +85,8 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 | Surface | Rule |
 |---------|------|
 | `glass-btn` | Transparent, no border/shadow at rest |
-| Hover (pointer) | Scale direct children: `var(--icon-hover-scale)` (1.08) |
-| Quick compare | `var(--icon-hover-scale-dense)` (1.16); text actions 1.1× |
+| Hover (pointer) | Scale direct children + `.glass-btn-label`: `var(--icon-hover-scale)` (**1.14**) |
+| Quick compare / dense UI | `var(--icon-hover-scale-dense)` (**1.22**) |
 | Mobile nav | `liquid-glass-pill` + `liquid-glass-blob` (`--liquid-glass-*`) |
 
 Canonical CSS: `src/app/globals.css`. Narrative: `DESIGN.md`.

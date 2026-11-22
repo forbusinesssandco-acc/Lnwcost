@@ -11,11 +11,11 @@ export function ReviewScreen() {
   const router = useRouter();
 
   useEffect(() => {
-    if (!id) router.replace("/queue");
+    if (!id) router.replace("/");
   }, [id, router]);
 
   if (!id) {
-    return <p className="pt-6 text-xs text-muted">ไปคิว…</p>;
+    return <p className="pt-6 text-xs text-muted">กลับหน้าหลัก…</p>;
   }
 
   return (

@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Minus, Plus, RotateCcw, ZoomIn } from "lucide-react";
+import { Minus, Plus, RotateCcw, Trash2, X, ZoomIn } from "lucide-react";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
-import { focusRing } from "@/components/ui";
+import { focusRing, GlassHintIconButton } from "@/components/ui";
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 4;
@@ -133,13 +133,15 @@ function DocumentLightbox({
         aria-describedby={zoomLabelId}
         className={`relative z-10 flex flex-col overflow-hidden border border-line shadow-lg ${
           pdfReady
-            ? "h-[min(96dvh,100%)] w-[min(98vw,64rem)] max-w-full rounded-2xl bg-ink/90"
+            ? "glass-card h-[min(96dvh,100%)] w-[min(98vw,64rem)] max-w-full rounded-2xl"
             : "glass-card h-[min(92dvh,56rem)] w-[min(96vw,52rem)] max-w-full rounded-3xl"
         }`}
       >
         <header
           className={`flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 ${
-            pdfReady ? "absolute inset-x-0 top-0 z-10 border-b border-line/40 bg-ink/70 text-canvas backdrop-blur-md" : "border-b border-line"
+            pdfReady
+              ? "absolute inset-x-0 top-0 z-10 border-b border-line bg-canvas/95 text-ink backdrop-blur-md"
+              : "border-b border-line"
           }`}
         >
           <p id={dialogTitleId} className="min-w-0 flex-1 truncate text-sm">
@@ -152,39 +154,18 @@ function DocumentLightbox({
             <span className="num hidden min-w-[3.25rem] text-center text-xs text-muted sm:inline" aria-hidden>
               {percent}%
             </span>
-            <button
-              type="button"
-              aria-label="ซูมออก"
-              className={`glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation disabled:opacity-40 ${focusRing}`}
-              disabled={scale <= ZOOM_MIN}
-              onClick={zoomOut}
-            >
+            <GlassHintIconButton hint="ย่อภาพ" ariaLabel="ซูมออก" disabled={scale <= ZOOM_MIN} onClick={zoomOut}>
               <LucideGlyph icon={Minus} size={20} />
-            </button>
-            <button
-              type="button"
-              aria-label="ซูมเข้า"
-              className={`glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation disabled:opacity-40 ${focusRing}`}
-              disabled={scale >= ZOOM_MAX}
-              onClick={zoomIn}
-            >
+            </GlassHintIconButton>
+            <GlassHintIconButton hint="ขยายภาพ" ariaLabel="ซูมเข้า" disabled={scale >= ZOOM_MAX} onClick={zoomIn}>
               <LucideGlyph icon={Plus} size={20} />
-            </button>
-            <button
-              type="button"
-              aria-label="รีเซ็ตการซูม"
-              className={`glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation ${focusRing}`}
-              onClick={resetView}
-            >
+            </GlassHintIconButton>
+            <GlassHintIconButton hint="รีเซ็ตซูม" ariaLabel="รีเซ็ตการซูม" onClick={resetView}>
               <LucideGlyph icon={RotateCcw} size={18} />
-            </button>
-            <button
-              type="button"
-              className={`glass-btn glass-btn-quiet spring min-h-11 rounded-2xl px-3 text-sm ${focusRing}`}
-              onClick={close}
-            >
-              ปิด
-            </button>
+            </GlassHintIconButton>
+            <GlassHintIconButton hint="ปิดหน้าต่าง" ariaLabel="ปิด" onClick={close}>
+              <LucideGlyph icon={X} size={20} />
+            </GlassHintIconButton>
           </div>
         </header>
 
@@ -226,14 +207,7 @@ function DocumentLightbox({
           <footer className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line px-3 py-2 text-center text-xs text-muted sm:px-4">
             <span>ลูกกลิ้งซูม · ลากเมื่อซูมแล้ว · ปุ่ม + / − หรือ 0 รีเซ็ต</span>
           </footer>
-        ) : (
-          <footer className="absolute inset-x-0 bottom-0 z-10 border-t border-line/40 bg-ink/70 px-3 py-1.5 text-center text-xs text-canvas/90 backdrop-blur-md">
-            เลื่อนดูเอกสาร · ซูมย่อขยายภาพที่วาดไว้แล้ว ·{" "}
-            <a href={url} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">
-              เปิดในแท็บใหม่
-            </a>
-          </footer>
-        )}
+        ) : null}
       </div>
     </div>,
     document.body,
@@ -246,6 +220,7 @@ export function ImportQuoteDocumentPreview({
   fileName,
   className = "h-40 w-32",
   cacheKey,
+  onRemove,
 }: {
   blob?: Blob;
   mimeType: string;
@@ -253,6 +228,8 @@ export function ImportQuoteDocumentPreview({
   className?: string;
   /** Stable id for PDF thumbnail cache (e.g. queue item id). */
   cacheKey?: string;
+  /** ลบเอกสารนี้จากกลุ่ม (ปุ่มถังขยะมุมขวาบน) */
+  onRemove?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -287,15 +264,16 @@ export function ImportQuoteDocumentPreview({
 
   return (
     <>
-      <button
-        type="button"
-        className={`spring relative flex shrink-0 flex-col overflow-hidden rounded-xl border border-line bg-white/40 touch-manipulation ${focusRing} ${className}`}
-        onClick={() => (url ? setExpanded(true) : undefined)}
-        disabled={!url}
-        aria-haspopup="dialog"
-        aria-expanded={expanded}
-        aria-label={url ? `ขยายดูใบเสนอราคา ${fileName}` : `ไม่มีตัวอย่างภาพสำหรับ ${fileName}`}
-      >
+      <div className={`relative shrink-0 ${className}`} dir="ltr">
+        <button
+          type="button"
+          className={`spring absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white/40 touch-manipulation ${focusRing}`}
+          onClick={() => (url ? setExpanded(true) : undefined)}
+          disabled={!url}
+          aria-haspopup="dialog"
+          aria-expanded={expanded}
+          aria-label={url ? `ขยายดูใบเสนอราคา ${fileName}` : `ไม่มีตัวอย่างภาพสำหรับ ${fileName}`}
+        >
         {image && url ? (
           // eslint-disable-next-line @next/next/no-img-element -- blob preview from IndexedDB
           <img src={url} alt="" className="size-full object-cover object-top" />
@@ -317,7 +295,21 @@ export function ImportQuoteDocumentPreview({
             <LucideGlyph icon={ZoomIn} size={28} className="text-ink/35" />
           </span>
         ) : null}
-      </button>
+        </button>
+        {onRemove && url ? (
+          <button
+            type="button"
+            className={`absolute top-1.5 right-1.5 z-30 flex size-7 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+            aria-label={`ลบ ${fileName}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onRemove();
+            }}
+          >
+            <LucideGlyph icon={Trash2} size={16} className="text-ink/45" />
+          </button>
+        ) : null}
+      </div>
 
       {expanded && url && portalReady ? (
         <DocumentLightbox

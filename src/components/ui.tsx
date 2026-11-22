@@ -1,4 +1,8 @@
+"use client";
+
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import { forwardRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
@@ -6,23 +10,63 @@ import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 export const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald";
 
+/** Shared compact glass chip for EditableGroupNameInput (home import + quick compare). */
+export function editableGroupNameFieldClass(editing: boolean) {
+  return `glass-chip rounded-xl text-sm outline-none ${
+    editing ? "lnw-editable-group-name--editing focus:border-emerald/35 focus:ring-2 focus:ring-emerald/12" : ""
+  } ${focusRing}`;
+}
+
 const focus = focusRing;
+
+const glassIconBtnClass = `glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation disabled:opacity-40 ${focusRing}`;
+
+/** ป้ายคำอธิบายเมื่อโฮเวอร์ — พื้นขาวทึบ (ดู `.glass-hint-tooltip` ใน globals.css) */
+export const glassHintTooltipClass = "glass-hint-tooltip";
+
+/** ปุ่มไอคอน glass พร้อมป้ายคำอธิบายเมื่อโฮเวอร์ (เดสก์ท็อป) */
+export function GlassHintIconButton({
+  hint,
+  ariaLabel,
+  className = "",
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  hint: string;
+  ariaLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className="group/glass-hint relative inline-flex shrink-0">
+      <button type="button" aria-label={ariaLabel} className={`${glassIconBtnClass} ${className}`} {...props}>
+        {children}
+      </button>
+      <span role="tooltip" className={glassHintTooltipClass}>
+        {hint}
+      </span>
+    </span>
+  );
+}
 
 export function Button({
   variant = "primary",
   className = "",
+  children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger" }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger" | "confirm" }) {
   const styles = {
     primary: "glass-btn glass-btn-emphasis",
     quiet: "glass-btn glass-btn-quiet",
-    danger: "glass-btn glass-btn-emphasis",
+    danger: "glass-btn glass-btn-quiet glass-btn-danger",
+    confirm: "glass-btn glass-btn-quiet glass-btn-confirm",
   }[variant];
   return (
     <button
       className={`spring min-h-12 rounded-[1.25rem] px-4 touch-manipulation disabled:opacity-45 disabled:transform-none ${styles} ${focus} ${className}`}
       {...props}
-    />
+    >
+      <span className="glass-btn-label inline-flex items-center justify-center gap-2">{children}</span>
+    </button>
   );
 }
 
@@ -49,6 +93,59 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
     />
   );
 }
+
+/** Inline group name — one native input only (a second painted label doubles glyphs when selecting). */
+export const EditableGroupNameInput = forwardRef<
+  HTMLInputElement,
+  InputHTMLAttributes<HTMLInputElement> & { wrapperClassName?: string }
+>(function EditableGroupNameInput(
+  { className = "", wrapperClassName = "", value, placeholder, onFocus, onBlur, onPointerDown, ...props },
+  ref,
+) {
+  const [live, setLive] = useState(false);
+  const text = typeof value === "string" ? value : String(value ?? "");
+  const empty = text.length === 0;
+  const measure = text.length > 0 ? text : placeholder || "\u00a0";
+  const shown = empty ? placeholder || "\u00a0" : text;
+  const fieldClass = `lnw-editable-group-name ${className}`.trim();
+  const wrapClass = `lnw-editable-group-name-wrap shrink-0${live ? " lnw-editable-group-name-wrap--live" : ""} ${wrapperClassName}`.trim();
+
+  return (
+    <span className={wrapClass}>
+      <span className={`lnw-editable-group-name-sizer ${fieldClass}`} aria-hidden>
+        {measure}
+      </span>
+      {live ? null : (
+        <span
+          className={`lnw-editable-group-name-face ${fieldClass}${empty ? " lnw-editable-group-name-face--empty" : ""}`}
+          aria-hidden
+        >
+          {shown}
+        </span>
+      )}
+      <input
+        ref={ref}
+        type="text"
+        value={value}
+        placeholder={live ? placeholder : ""}
+        className={`${fieldClass}${live ? " lnw-editable-group-name--live" : " lnw-editable-group-name--idle"}`}
+        onPointerDown={(event) => {
+          flushSync(() => setLive(true));
+          onPointerDown?.(event);
+        }}
+        onFocus={(event) => {
+          setLive(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setLive(false);
+          onBlur?.(event);
+        }}
+        {...props}
+      />
+    </span>
+  );
+});
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`glass-card rounded-3xl p-4 ${className}`}>{children}</section>;

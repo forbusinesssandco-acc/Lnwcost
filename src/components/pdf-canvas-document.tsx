@@ -87,7 +87,16 @@ export function PdfCanvasThumbnail({
   }
 
   if (!shot) {
-    return <span className={`block animate-pulse bg-white/80 ${className}`} aria-hidden />;
+    return (
+      <span
+        className={`flex items-center justify-center ${className}`}
+        role="status"
+        aria-live="polite"
+        aria-label="กำลังโหลดตัวอย่างเอกสาร"
+      >
+        <LucideGlyph icon={LoaderCircle} size={28} className="animate-spin text-emerald" aria-hidden />
+      </span>
+    );
   }
 
   return (
@@ -130,21 +139,19 @@ export function PdfCanvasViewer({ bytes, zoom }: { bytes: ArrayBuffer; zoom: num
   }, [bytes]);
 
   if (status === "error") {
-    return <p className="p-6 text-center text-sm text-canvas">แสดง PDF ไม่ได้</p>;
+    return <p className="p-6 text-center text-sm text-muted">แสดง PDF ไม่ได้</p>;
   }
 
   return (
-    <div className="size-full overflow-auto bg-ink/80 p-3 sm:p-5">
+    <div className="size-full overflow-auto bg-canvas p-3 sm:p-5">
       {status === "loading" ? (
-        <div className="flex min-h-[min(72dvh,28rem)] w-full items-center justify-center">
-          <div
-            className="glass-chip flex h-14 w-full items-center justify-center rounded-full"
-            role="status"
-            aria-live="polite"
-            aria-label="กำลังวาดเอกสาร"
-          >
-            <LucideGlyph icon={LoaderCircle} size={36} className="animate-spin text-emerald" aria-hidden />
-          </div>
+        <div
+          className="flex min-h-[min(72dvh,28rem)] w-full items-center justify-center"
+          role="status"
+          aria-live="polite"
+          aria-label="กำลังวาดเอกสาร"
+        >
+          <LucideGlyph icon={LoaderCircle} size={36} className="animate-spin text-emerald" aria-hidden />
         </div>
       ) : (
       <div className="mx-auto flex w-fit flex-col gap-3">

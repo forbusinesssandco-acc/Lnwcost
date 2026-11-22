@@ -189,7 +189,7 @@ Cool paper canvas with sage **emerald** accents and warm **amber** warnings; ink
 
 **Density:** card padding `p-4`; controls `min-h-12` (48px) with `--touch-min: 44px` on nav icons. Main routes use full-width tiles on small screens.
 
-**Motion:** Framer via `AppMotion` / `motion-provider.tsx` — `MotionConfig reducedMotion="user"`. **Route:** `RouteMotion` (spring ~420/38, fade + 6px slide). **Mobile nav:** `LayoutGroup` + `layoutId="liquid-nav-blob"` (spring ~380/32). **Overlays:** `DismissibleOverlay` + `AnimatePresence` (spring ~460/36 on panel). **Buttons:** hover scale stays CSS (`--icon-hover-scale`, quick-compare dense 1.16).
+**Motion:** Framer via `AppMotion` / `motion-provider.tsx` — `MotionConfig reducedMotion="user"`. **Route:** `RouteMotion` (spring ~420/38, fade + 6px slide). **Mobile nav:** `LayoutGroup` + `layoutId="liquid-nav-blob"` (spring ~380/32). **Overlays:** `DismissibleOverlay` + `AnimatePresence` (spring ~460/36 on panel). **Buttons:** hover scale stays CSS (`--icon-hover-scale` 1.14; dense 1.22).
 
 ## Elevation & Depth
 
@@ -221,13 +221,29 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `n
 
 ## Components
 
+### Scrollbars
+
+- **Classes:** `.lnw-scrollbar-h` (แนวนอน — แถบการ์ดนำเข้า ฯลฯ), `.lnw-scrollbar-v` (แนวตั้ง)
+- **ลักษณะ:** track โทน line อ่อน, thumb โทน emerald มน pill — `scrollbar-width: thin` + WebKit pseudo-elements ใน `globals.css`
+- ใส่ padding ด้านล่างเล็กน้อยในพื้นที่เลื่อนแนวนอนเพื่อไม่ให้ thumb ชิดเนื้อหา
+
+### Hover hints (tooltips)
+
+- **Baseline:** พื้นหลัง **ขาวทึบ** (`#fff`) — ห้ามใช้ canvas โปร่งใสหรือ glass blur เป็นพื้นป้าย
+- **Class:** `.glass-hint-tooltip` ใน `globals.css` — pill, `border-line`, `text-muted`, เงาอ่อน
+- **Composition:** ห่อปุ่มด้วย `group/glass-hint`; ใช้ `GlassHintIconButton` ใน `ui.tsx` แทน one-off
+- **ช่วยเหลือ:** แสดงเมื่อ `@media (hover: hover)`; ปุ่มต้องมี `aria-label` เสมอ (มือถือ)
+
 ### Buttons
 
 - **Shape:** `rounded-[1.25rem]` (20px), `min-h-12`, `px-4`, class `spring` + `touch-manipulation`.
 - **Primary / danger:** `glass-btn glass-btn-emphasis` — transparent, borderless.
 - **Quiet:** `glass-btn glass-btn-quiet` — transparent, borderless.
-- **All `glass-btn`:** hover scales direct children **`--icon-hover-scale` (1.08)** — no fill, border, or lens.
-- **Quick compare:** **`--icon-hover-scale-dense` (1.16)** on icon actions; **1.1×** on `spring` text button.
+- **Confirm (รับทราบ / ยืนยัน):** `glass-btn-confirm` — ข้อความสีเขียว (`--emerald-ink`), hover สเกลผ่าน `.glass-btn-label`.
+- **Danger (ลบ):** `glass-btn-danger` — ข้อความสีแดง (`--color-destructive`).
+- **`Button` (`ui.tsx`):** ห่อข้อความใน `.glass-btn-label` เพื่อให้ hover สเกลครบทุกปุ่มข้อความ.
+- **All `glass-btn`:** hover scales direct children + `.glass-btn-label` ด้วย **`--icon-hover-scale` (1.14)** — no fill, border, or lens.
+- **Quick compare / แผงแน่น:** **`--icon-hover-scale-dense` (1.22)**.
 - **Focus:** `focus-visible:outline-2 outline-offset-2 outline-emerald` (`focusRing` export).
 - **Disabled:** `opacity-45`, no transform.
 - **Active:** scale `0.98`, slight opacity dip (`.glass-btn:active`).

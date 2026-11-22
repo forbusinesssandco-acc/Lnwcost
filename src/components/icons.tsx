@@ -9,6 +9,7 @@ import {
   Image,
   List,
   ListTree,
+  CloudCheck,
   CloudUpload,
   LogOut,
   FileUp,
@@ -46,8 +47,6 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   "/": Home,
-  "/compare": ChartNoAxesColumn,
-  "/queue": List,
   "/settings": Settings,
   "/review": FileText,
   "/history": FileSpreadsheet,
@@ -130,4 +129,5 @@ export const UiIcons = {
   /** ซิงก์ขึ้นชีต (ไม่ใช่เลือกไฟล์) */
   syncSheet: CloudUpload,
   sync: CloudUpload,
+  syncSaved: CloudCheck,
 } as const;
