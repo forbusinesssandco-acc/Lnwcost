@@ -2,6 +2,9 @@
 
 PWA สำหรับบันทึกบิล/ใบเสนอราคา เทียบ **ราคาต่อหน่วย** และซิงก์ลง Google Sheet
 
+- สเปครวม (Prompt + grill): [`docs/SPEC.md`](docs/SPEC.md)
+- แผนที่ path เทียบ scaffold เดิม: [`docs/ROUTE_MAP.md`](docs/ROUTE_MAP.md)
+
 ## Requirements
 
 - Node.js 22+

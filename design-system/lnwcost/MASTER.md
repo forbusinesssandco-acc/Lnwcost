@@ -14,7 +14,7 @@
 ### Shipped overrides (authoritative over auto-generated palette)
 
 - **Typography:** Sarabun (Thai body) + Inter (tabular numbers) via `next/font` — not Plus Jakarta.
-- **Visual language:** Glass chrome + soft gradients (`globals.css`).
+- **Visual language:** Pastel glassmorphism (TypeUI blur/opacity tiers) + ambient pastel radials (`globals.css`).
 - **Tokens:** `tokens.css` matches `--emerald`, `--amber`, `--canvas` in `src/app/globals.css`.
 **CSS variables:** `tokens.css` (`:root` custom properties).
 Token files are master-level only; `--page` overrides do not emit tokens.

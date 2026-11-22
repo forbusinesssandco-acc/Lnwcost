@@ -1,62 +1,115 @@
 "use client";
 
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useMemo } from "react";
 import { useApp } from "@/components/app-state";
+import { HomeComparePanel } from "@/components/home-compare-panel";
+import { HomeQueueStrip } from "@/components/home-queue-strip";
+import { HomeSheetStrip } from "@/components/home-sheet-strip";
+import { QuickCaptureCard } from "@/components/quick-capture-card";
+import { QuickReviewPanel } from "@/components/quick-review-panel";
 import { PriceTicket } from "@/components/price-ticket";
-import { ActionTile, GlassTextLink, PageHeader, PrimaryCtaLink, StatusChip } from "@/components/ui";
-
-const steps = [
-  { n: "1", text: "ถ่ายหรือนำเข้าบิล" },
-  { n: "2", text: "ตรวจยอดและหน่วย" },
-  { n: "3", text: "เทียบราคาต่อหน่วย" },
-];
+import { PageHeader, StatusChip, focusRing } from "@/components/ui";
+import { pilot, pilotActive } from "@/config/pilot";
+import { usePriceGroups } from "@/hooks/usePriceGroups";
 
 export function HomeScreen({ description }: { description: string }) {
   const app = useApp();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const paramId = searchParams.get("id") ?? "";
+  const { groups, message: priceMessage, loading: pricesLoading, refresh: refreshPrices } = usePriceGroups();
+
+  const activeId = paramId;
   const waiting = app.items.filter((item) => item.status === "queued" || item.status === "failed").length;
-  const synced = app.items.filter((item) => item.status === "synced").length;
+
+  const hero = useMemo(() => {
+    if (groups.length === 0) return null;
+    const group = groups[0];
+    const best = group.rows.find((row) => row.supplierId === group.bestSupplierId);
+    if (!best) return null;
+    return { price: best.unitPrice, unit: group.standardUnit, title: group.title };
+  }, [groups]);
+
+  const setActiveId = useCallback(
+    (id: string) => {
+      const next = new URLSearchParams(searchParams.toString());
+      if (id) next.set("id", id);
+      else next.delete("id");
+      const q = next.toString();
+      router.replace(q ? `/?${q}` : "/", { scroll: false });
+    },
+    [router, searchParams],
+  );
 
   return (
-    <div className="page-enter space-y-5">
-      <section className="hero-panel p-5 md:p-7">
+    <div className="page-enter space-y-5 pb-8">
+      <section className="space-y-4">
         <PageHeader
-          eyebrow="ราคาต่อหน่วย"
-          title="บิลไหนถูกกว่า เมื่อคิดเป็นหน่วยเดียวกัน"
+          eyebrow="วงจรจัดซื้อครบในหน้าเดียว"
+          title="อัปโหลด ตรวจยอด ซิงก์ เทียบราคา"
           lead={description}
         />
-        <div className="mt-5 flex flex-wrap gap-2">
-          <StatusChip tone={app.online ? "ok" : "warn"}>{app.online ? "ออนไลน์ — พร้อมซิงก์" : "ออฟไลน์ — เก็บในเครื่องก่อน"}</StatusChip>
+        <div className="flex flex-wrap gap-2">
+          {pilotActive() ? (
+            <StatusChip tone="neutral">
+              ทดสอบกับ{pilot.name ? ` ${pilot.name}` : "พาร์ทเนอร์นำร่อง"}
+              {pilot.url ? (
+                <>
+                  {" "}
+                  <a href={pilot.url} className={`underline underline-offset-2 ${focusRing}`}>
+                    ดูบริบทธุรกิจ
+                  </a>
+                </>
+              ) : null}
+            </StatusChip>
+          ) : null}
+          <StatusChip tone={app.online ? "ok" : "warn"}>{app.online ? "ออนไลน์" : "ออฟไลน์"}</StatusChip>
           <StatusChip tone={app.signedIn ? "ok" : "neutral"}>
-            {app.signedIn ? "เชื่อม Google แล้ว" : "ยังไม่ได้เข้าสู่ระบบ"}
+            {app.signedIn ? "Google พร้อม" : "ยังไม่ได้ล็อกอิน"}
           </StatusChip>
-          {waiting > 0 ? <StatusChip tone="warn">คิวรอ {waiting} รายการ</StatusChip> : null}
+          {waiting > 0 ? <StatusChip tone="warn">คิว {waiting}</StatusChip> : null}
         </div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_minmax(9rem,11rem)] sm:items-end">
-          <ol className="steps-rail grid gap-2 sm:gap-3">
-            {steps.map((step) => (
-              <li key={step.n} className="glass-chip flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm">
-                <span className="num glass-chip flex size-8 shrink-0 items-center justify-center rounded-full text-sm">
-                  {step.n}
-                </span>
-                <span>{step.text}</span>
-              </li>
-            ))}
-          </ol>
-          <PriceTicket display="—" unit="หน่วยมาตรฐาน" tone="plain" size="compact" />
-        </div>
+        {hero ? (
+          <PriceTicket
+            price={hero.price}
+            unit={hero.unit}
+            tone="best"
+            display={undefined}
+            size="compact"
+            embedded
+          />
+        ) : (
+          <PriceTicket display="—" unit="หน่วยมาตรฐาน" tone="plain" size="compact" embedded />
+        )}
+        {hero ? <p className="text-sm text-muted">ราคาต่ำสุดล่าสุดสำหรับ {hero.title}</p> : null}
       </section>
 
-      <section className="cta-glass-stack grid gap-3 rounded-[1.75rem] p-3 md:p-4">
-        <PrimaryCtaLink href="/capture">ถ่ายหรือนำเข้าบิล</PrimaryCtaLink>
-        <div className="grid grid-cols-2 gap-3">
-          <ActionTile href="/compare" title="เทียบราคา" detail={synced > 0 ? `มีข้อมูลในชีตแล้ว` : "ดูประวัติในชีต"} />
-          <ActionTile
-            href="/queue"
-            title="คิวซิงก์"
-            detail={waiting > 0 ? `${waiting} รายการรอ` : "ไม่มีคิวค้าง"}
+      <HomeSheetStrip />
+
+      <QuickCaptureCard
+        onQueued={(id) => {
+          setActiveId(id);
+        }}
+      />
+
+      <section className="space-y-3">
+        <h2 className="font-normal">ขั้นที่ 2 — ใส่ข้อมูลและซิงก์</h2>
+        <HomeQueueStrip activeId={activeId} onSelect={setActiveId} />
+        {activeId ? (
+          <QuickReviewPanel
+            queueId={activeId}
+            layout="inline"
+            onSynced={() => {
+              void refreshPrices();
+            }}
           />
-        </div>
-        <GlassTextLink href="/settings">ตั้งค่าบัญชีและชีต</GlassTextLink>
+        ) : (
+          <p className="text-sm text-muted">เลือกเอกสารจากคิวหรืออัปโหลดใหม่</p>
+        )}
       </section>
+
+      <HomeComparePanel groups={groups} message={priceMessage} loading={pricesLoading} refresh={refreshPrices} />
     </div>
   );
 }

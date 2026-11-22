@@ -21,7 +21,7 @@ export function QueueScreen() {
         <EmptyState
           title="คิวว่าง"
           description="ถ่ายหรือนำเข้าบิลใหม่ได้จากหน้าบันทึก เอกสารจะอยู่ในคิวจนกว่าจะซิงก์สำเร็จ"
-          action={<PrimaryCtaLink href="/capture">บันทึกบิล</PrimaryCtaLink>}
+          action={<PrimaryCtaLink href="/">บันทึกบิลที่หน้าหลัก</PrimaryCtaLink>}
         />
       ) : null}
       {app.items.map((item) => (
@@ -36,8 +36,8 @@ export function QueueScreen() {
           {item.error ? <p className="text-sm text-amber">{item.error}</p> : null}
           <div className="flex gap-2">
             <Link
-              href={`/review?id=${encodeURIComponent(item.id)}`}
-              className={`interactive-liquid interactive-liquid-raised spring flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-[1.25rem] px-3 py-3 text-center touch-manipulation ${focusRing}`}
+              href={`/?id=${encodeURIComponent(item.id)}`}
+              className={`glass-btn glass-btn-emphasis spring flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-[1.25rem] px-3 py-3 text-center touch-manipulation ${focusRing}`}
             >
               เปิดตรวจยอด
             </Link>

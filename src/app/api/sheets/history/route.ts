@@ -21,9 +21,10 @@ export async function GET(request: Request) {
   }
   try {
     const healed = await healSpreadsheet(session.accessToken, spreadsheetId);
-    const [quotes, history, ownerEmail] = await Promise.all([
+    const [quotes, history, suppliers, ownerEmail] = await Promise.all([
       readTable(session.accessToken, spreadsheetId, "quotes_and_bills"),
       readTable(session.accessToken, spreadsheetId, "price_history"),
+      readTable(session.accessToken, spreadsheetId, "suppliers"),
       readOwner(session.accessToken, spreadsheetId),
     ]);
     logDone(guard.requestId, route, 200);
@@ -47,6 +48,13 @@ export async function GET(request: Request) {
         standardUnit: row.standard_unit ?? "",
         unitPrice: row.effective_unit_price ?? "",
         recordedAt: row.recorded_at ?? "",
+      })),
+      suppliers: suppliers.map((row) => ({
+        supplierId: row.supplier_id ?? "",
+        supplierName: row.supplier_name ?? "",
+        taxId: row.tax_id ?? "",
+        note: row.note ?? "",
+        createdAt: row.created_at ?? "",
       })),
     });
   } catch (error) {

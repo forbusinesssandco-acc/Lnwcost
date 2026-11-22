@@ -110,7 +110,7 @@ export function SettingsScreen() {
         ) : (
           <a
             href="/api/auth/google"
-            className={`interactive-liquid interactive-liquid-raised spring flex min-h-12 items-center justify-center gap-2 rounded-[1.25rem] px-4 touch-manipulation ${focusRing}`}
+            className={`glass-btn glass-btn-emphasis spring flex min-h-12 items-center justify-center gap-2 rounded-[1.25rem] px-4 touch-manipulation ${focusRing}`}
           >
             <LucideGlyph icon={UiIcons.login} size={20} />
             เข้าสู่ระบบด้วย Google
@@ -128,7 +128,7 @@ export function SettingsScreen() {
         </Field>
         <Button variant="quiet" disabled={!app.signedIn} onClick={() => void connectSheet()}>เชื่อมชีตนี้</Button>
         {app.spreadsheetId ? (
-          <GlassTextLink href={`/api/sheets/export?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`}>ส่งออก Excel</GlassTextLink>
+          <GlassTextLink href={`/api/sheets/export?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`}>ส่งออก Excel (PDPA: พกพาข้อมูลของคุณ)</GlassTextLink>
         ) : null}
       </Card>
       <div>

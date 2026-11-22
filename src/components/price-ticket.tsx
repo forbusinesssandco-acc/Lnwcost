@@ -6,19 +6,22 @@ export function PriceTicket({
   tone,
   display,
   size = "default",
+  embedded = false,
 }: {
   price?: string;
   unit: string;
   tone: "best" | "up" | "plain";
   display?: string;
   size?: "default" | "compact";
+  embedded?: boolean;
 }) {
+  const surface = embedded ? "glass-chip border-line border text-ink" : "glass-card border-line text-ink";
   const toneClass =
     tone === "best"
-      ? "ticket-best glass-card border-line text-ink"
+      ? `ticket-best ${surface}`
       : tone === "up"
-        ? "ticket-elevated-warn glass-card border-line text-ink"
-        : "glass-card border-line text-ink";
+        ? `ticket-elevated-warn ${surface}`
+        : surface;
   const label = tone === "best" ? "ถูกที่สุด" : tone === "up" ? "ราคาขึ้น" : "ราคาต่อหน่วย";
   const amountSize = size === "compact" ? "text-[1.35rem]" : "text-[1.85rem]";
   return (

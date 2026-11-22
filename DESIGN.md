@@ -3,20 +3,26 @@ name: Lnwcost
 description: Pastel glass procurement PWA for Thai unit-price comparison
 colors:
   canvas: "#ebf1f8"
+  glass-shadow: "rgba(58, 82, 120, 0.06–0.12)"
   ink: "#3f4d5e"
+  muted-foreground: "#5c6778"
   emerald: "#4a9382"
   emerald-ink: "#2d6b5b"
   amber: "#c9915e"
   amber-ink: "#8f5c32"
-  muted: "#7a8798"
+  muted-foreground: "#5c6778"
   line: "rgba(146, 165, 190, 0.34)"
   pastel-mint: "#cceee4"
   pastel-mint-soft: "#e3f6f0"
   pastel-peach: "#fde5d6"
   pastel-lilac: "#e3e8f9"
-  glass-bg: "rgba(255, 255, 255, 0.52)"
-  glass-bg-strong: "rgba(255, 255, 255, 0.68)"
-  glass-edge: "rgba(155, 175, 205, 0.22)"
+  glass-fill: "rgba(255, 255, 255, 0.62)"
+  glass-fill-strong: "rgba(255, 255, 255, 0.74)"
+  glass-fill-subtle: "rgba(255, 255, 255, 0.48)"
+  glass-edge: "rgba(255, 255, 255, 0.38)"
+  glass-blur-light: "10px"
+  glass-blur-medium: "18px"
+  glass-blur-heavy: "28px"
   destructive: "#d48484"
   reduced-transparency-fallback: "#f8fafc"
 typography:
@@ -88,13 +94,13 @@ components:
     padding: "12px 16px"
     height: "48px"
   input-field:
-    backgroundColor: "rgba(255, 255, 255, 0.45)"
+    backgroundColor: "rgba(255, 255, 255, 0.48)"
     textColor: "{colors.ink}"
     rounded: "{rounded.card}"
     padding: "12px"
     height: "48px"
   card-container:
-    backgroundColor: "{colors.glass-bg-strong}"
+    backgroundColor: "{colors.glass-fill-strong}"
     textColor: "{colors.ink}"
     rounded: "{rounded.card}"
     padding: "16px"
@@ -104,16 +110,16 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Glass Ledger"**
+**Creative North Star: "Pastel Glassmorphism"**
 
-Lnwcost is an **Operate-mode** productivity PWA: buyers scan numbers, compare unit prices, and move documents through a queue. The interface reads like organized paperwork seen through frosted glass—calm pastel atmosphere, legible Thai copy, and tactile liquid controls that communicate depth without painting buttons in brand green.
+Lnwcost is an **Operate-mode** productivity PWA: buyers scan numbers, compare unit prices, and move documents through a queue. The visual system follows **[TypeUI Glassmorphism](https://www.typeui.sh/design-skills/glassmorphism)** — layered translucent surfaces, `backdrop-filter` blur tiers, and edge-light borders — while keeping Lnwcost’s **sage/amber pastel palette** on a rich ambient canvas.
 
-The page canvas is never flat white. Three large radial pastels (`--pastel-lilac`, `--pastel-peach`, `--pastel-mint-soft`) sit on `--canvas`, while chrome (nav, header, cards) uses translucent white stacks with hairline borders and inner highlights. Status is communicated with **colored dots and ticket ticks**, not filled CTA blocks.
+The page canvas is never flat white. Three large radial pastels (`--pastel-lilac`, `--pastel-peach`, `--pastel-mint-soft`) sit on `--canvas` (`#ebf1f8`), while chrome (nav, header, cards) uses frosted glass at light / medium / heavy blur. Status is communicated with **colored dots and ticket ticks**, not filled CTA blocks.
 
 **Key characteristics:**
 
 - Weight **400 everywhere** in UI (Sarabun body, Inter tabular numbers).
-- **Liquid glass buttons** (`interactive-liquid*`) instead of solid primary fills.
+- **Glass buttons** (`glass-btn*`) — translucent fills and blur, not solid primary fills.
 - **Lucide** icons via `LucideGlyph` / `NavRouteIcon`; no emoji or trademark Simple Icons.
 - **Mobile-first shell**: bottom `glass-pill` nav (shrinks on scroll), fixed desktop sidebar (`w-60`, `rounded-[28px]`).
 - Canonical CSS: `src/app/globals.css` + `design-system/lnwcost/tokens.css` (older `tokens.json` may lag—trust shipped CSS).
@@ -138,14 +144,14 @@ Cool paper canvas with sage **emerald** accents and warm **amber** warnings; ink
 
 - **Cool Canvas** (`#ebf1f8` / `var(--canvas)`): body background base beneath pastel radials.
 - **Ink Body** (`#3f4d5e` / `var(--ink)`): default text on glass surfaces.
-- **Quiet Label** (`#7a8798` / `var(--muted)`): eyebrows, helper lines, secondary metadata.
+- **Quiet Label** (`#5c6778` / `var(--color-muted-foreground)`): eyebrows, helper lines, secondary metadata (≥4.5:1 on light glass).
 - **Hairline** (`rgba(146, 165, 190, 0.34)` / `var(--line)`): borders, ticket perforation dots.
-- **Frost Stack** (`rgba(255,255,255,0.52–0.68)`): `glass-bg`, `glass-bg-strong` for cards/chrome.
+- **Frost Stack** (`rgba(255,255,255,0.48–0.78)`): `--glass-fill`, `--glass-fill-strong`, `--glass-fill-subtle` for cards/chrome/buttons.
 - **Pastel Atmosphere** (`#e3e8f9`, `#fde5d6`, `#e3f6f0`): ambient page gradients only—not button fills.
 
 ### Named Rules
 
-**The No Fill Button Rule.** Primary actions never use `bg-emerald` or solid accent fills. Elevation and white glass gradients carry affordance (`interactive-liquid-raised` vs `interactive-liquid-quiet`).
+**The No Fill Button Rule.** Primary actions never use `bg-emerald` or solid accent fills. Affordance comes from glass opacity tiers (`glass-btn-emphasis` vs `glass-btn-quiet`).
 
 **The Dot-Not-Badge Rule.** State colors appear as `status-dot`, queue badges, or ticket ticks—not full-width colored banners.
 
@@ -186,16 +192,17 @@ Cool paper canvas with sage **emerald** accents and warm **amber** warnings; ink
 
 ## Elevation & Depth
 
-Hybrid **tonal glass + directional shadow**. Depth is conveyed by stacked translucent whites, inset hairlines, and blue-gray drop shadows—not Material gray elevation steps.
+**TypeUI layered glass.** Depth is conveyed by blur intensity (light 10px, medium 18px, heavy 28px), semi-transparent white fills (48–78%), and soft elevation shadows—not iOS-style liquid gradients.
 
-Flat-at-rest surfaces use `.glass` / `.glass-card`. Interactive targets add `interactive-liquid` multi-layer shadow stacks. Hover (pointer devices) lifts `translateY(-2px) scale(1.01)` on liquid controls.
+Flat-at-rest surfaces use `.glass` / `.glass-card` / `.glass-chip`. Interactive targets use `.glass-btn` with emphasis or quiet variants. Hover (pointer devices) **raises opacity** on the fill and border, not scale-lift gimmicks.
 
-### Shadow Vocabulary
+### Blur & Fill Vocabulary
 
-- **Glass hairline** (`inset 0 1px 0 var(--glass-hairline)`): default glass rim light.
-- **Liquid raised** (`0 14px 36px rgba(58, 82, 120, 0.16)` + insets): primary CTAs (`interactive-liquid-raised`).
-- **Liquid quiet** (`0 6px 18px rgba(58, 82, 120, 0.1)`): secondary tiles and ghost actions.
-- **Ticket best** (`0 12px 28px rgba(58, 82, 120, 0.14)`): winning price card emphasis.
+- **Light** (`--glass-blur-light`): chips, inputs, status pills.
+- **Medium** (`--glass-blur-medium`): buttons, mobile bar, default `.glass`.
+- **Heavy** (`--glass-blur-heavy`): sidebar/header chrome (`.glass-chrome`), cards, hero.
+- **Edge light** (`--glass-edge`): `rgba(255,255,255,0.38)` on pastel backdrop.
+- **Ticket best / warn**: tinted soft shadows on glass cards, not nested gray shells.
 
 ### Named Rules
 
@@ -209,18 +216,18 @@ Soft **superellipse corners**: controls at `rounded-[1.25rem]` (20px), cards at 
 
 Borders are light white or `glass-edge`, often 1–1.5px. `PriceTicket` uses a perforated dot strip (`radial-gradient` tick marks)—signature “receipt” silhouette.
 
-Nav items: `border-radius: 16px` inactive; active `nav-item-active` restores liquid glass fill.
+Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); active `nav-item-active` restores frosted glass fill.
 
 ## Components
 
 ### Buttons
 
 - **Shape:** `rounded-[1.25rem]` (20px), `min-h-12`, `px-4`, class `spring` + `touch-manipulation`.
-- **Primary / danger:** `interactive-liquid interactive-liquid-raised` (no fill color).
-- **Quiet:** `interactive-liquid interactive-liquid-quiet`.
+- **Primary / danger:** `glass-btn glass-btn-emphasis` (no solid brand fill).
+- **Quiet:** `glass-btn glass-btn-quiet`.
 - **Focus:** `focus-visible:outline-2 outline-offset-2 outline-emerald` (`focusRing` export).
 - **Disabled:** `opacity-45`, no transform.
-- **Active:** scale `0.97`, inset shadow (`.interactive-liquid:active`).
+- **Active:** scale `0.98`, slight opacity dip (`.glass-btn:active`).
 
 ### Inputs
 
@@ -240,13 +247,13 @@ Nav items: `border-radius: 16px` inactive; active `nav-item-active` restores liq
 
 ### Navigation
 
-- **Desktop sidebar links:** `nav-item` + `interactive-liquid-subtle`; active adds `nav-item-active`.
+- **Desktop sidebar links:** `nav-item` + `glass-btn-ghost`; active adds `nav-item-active`.
 - **Mobile pill:** `.glass-pill` fixed bottom center; `.glass-pill-shrunk` hides labels.
 - **Skip link:** `sr-only` → visible on focus with white bg.
 
 ### Links / Tiles
 
-- **ActionTile / GlassTextLink / PrimaryCtaLink:** liquid quiet or raised variants, chevron `ChevronEnd`, icon ring on primary CTA (`liquid-icon-ring size-10 rounded-xl`).
+- **ActionTile / GlassTextLink / PrimaryCtaLink:** `glass-btn` quiet or emphasis, chevron `ChevronEnd`, icon well on primary CTA (`glass-icon-well size-10 rounded-xl`).
 
 ### PriceTicket (signature)
 
@@ -265,7 +272,7 @@ Nav items: `border-radius: 16px` inactive; active `nav-item-active` restores liq
 ### Don't:
 
 - **Don't** ship purple-to-blue marketing gradients, gradient text, or glow shadows on Operate screens.
-- **Don't** use bounce/elastic easing on new surfaces (`cubic-bezier(0.34, 1.25, 0.64, 1)` exists on legacy `.spring`—avoid extending it).
+- **Don't** reintroduce **liquid-glass** gradients, thick white borders, or heavy multi-layer iOS shadows — superseded by TypeUI glassmorphism.
 - **Don't** add `font-medium`/`bold` for hierarchy; use size and `text-muted` instead.
 - **Don't** treat `design-system/lnwcost/tokens.json` as runtime truth when it conflicts with `globals.css` / `tokens.css`.
 - **Don't** use emoji or unapproved Simple Icons as UI decoration.

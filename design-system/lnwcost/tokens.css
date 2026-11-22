@@ -1,4 +1,4 @@
-/* Lnwcost — pastel glass / flat clean */
+/* Lnwcost — pastel glassmorphism (TypeUI-aligned) */
 
 :root {
   --color-primary: #4a9382;
@@ -7,12 +7,12 @@
   --color-on-secondary: #2f6b5c;
   --color-accent: #c9915e;
   --color-on-accent: #8f5c32;
-  --color-background: #ebf1f8;
+  --color-background: #ffffff;
   --color-foreground: #3f4d5e;
   --color-card: rgba(255, 255, 255, 0.68);
   --color-card-foreground: #3f4d5e;
   --color-muted: #e3e8f0;
-  --color-muted-foreground: #7a8798;
+  --color-muted-foreground: #5c6778;
   --color-border: rgba(146, 165, 190, 0.32);
   --color-destructive: #d48484;
   --color-on-destructive: #6b3333;

@@ -1,5 +1,10 @@
+import { Suspense } from "react";
 import { HomeScreen } from "@/components/home-screen";
 import { brand } from "@/config/brand";
+
+function HomeFallback() {
+  return <p className="page-enter text-muted">กำลังโหลด…</p>;
+}
 
 export default function Page() {
   const jsonLd = {
@@ -21,7 +26,9 @@ export default function Page() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <HomeScreen description={brand.description} />
+      <Suspense fallback={<HomeFallback />}>
+        <HomeScreen description={brand.description} />
+      </Suspense>
     </>
   );
 }

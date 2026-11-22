@@ -15,15 +15,15 @@ Operate
 
 ## Visitor job
 
-Orient to the capture → review → sync → compare workflow and jump to the next task.
+Complete capture → review → sync → compare on `/` without leaving the page.
 
 ## Success
 
-User picks the right tile (capture, compare, queue) within one glance; account/sync status is visible on mobile header.
+User can upload or create a quote, edit inline, sync to sheet, and see compare preview; sheet onboarding visible when disconnected.
 
 ## Layout strategy
 
-`PageHeader` + hero-style panel (`hero-panel`) + `ActionTile` grid + primary CTA (`PrimaryCtaLink`). Max width follows shell `max-w-3xl`.
+`PageHeader` + status chips + steps rail (flat rows, no nested glass cards) + embedded `PriceTicket`. CTA block is a plain grid, not a stacked card shell.
 
 ## Components (incumbent)
 
@@ -35,4 +35,4 @@ Thai, concise, no marketing hype.
 
 ## Constraints
 
-Preserve liquid-glass CTAs; no solid emerald fills. JSON-LD stays in `page.tsx` only.
+Preserve glassmorphism CTAs (`glass-btn*`); no solid emerald fills. JSON-LD stays in `page.tsx` only.

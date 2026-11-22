@@ -13,9 +13,9 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger" }) {
   const styles = {
-    primary: "interactive-liquid interactive-liquid-raised",
-    quiet: "interactive-liquid interactive-liquid-quiet",
-    danger: "interactive-liquid interactive-liquid-raised",
+    primary: "glass-btn glass-btn-emphasis",
+    quiet: "glass-btn glass-btn-quiet",
+    danger: "glass-btn glass-btn-emphasis",
   }[variant];
   return (
     <button
@@ -128,7 +128,7 @@ export function ActionTile({
   return (
     <Link
       href={href}
-      className={`interactive-liquid interactive-liquid-quiet spring flex min-h-[5.25rem] flex-col justify-center rounded-[1.25rem] p-4 touch-manipulation ${focusRing}`}
+      className={`glass-btn glass-btn-quiet spring flex min-h-[5.25rem] flex-col justify-center rounded-[1.25rem] p-4 touch-manipulation ${focusRing}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 text-left">
@@ -145,10 +145,10 @@ export function PrimaryCtaLink({ href, children }: { href: string; children: Rea
   return (
     <Link
       href={href}
-      className={`interactive-liquid interactive-liquid-raised spring flex min-h-[3.35rem] w-full items-center justify-between gap-3 rounded-[1.25rem] px-4 text-base touch-manipulation ${focusRing}`}
+      className={`glass-btn glass-btn-emphasis spring flex min-h-[3.35rem] w-full items-center justify-between gap-3 rounded-[1.25rem] px-4 text-base touch-manipulation ${focusRing}`}
     >
       <span className="flex min-w-0 items-center gap-3">
-        <span className="liquid-icon-ring flex size-10 shrink-0 items-center justify-center rounded-xl">
+        <span className="glass-icon-well flex size-10 shrink-0 items-center justify-center rounded-xl">
           <LucideGlyph icon={UiIcons.camera} size={22} />
         </span>
         <span>{children}</span>
@@ -162,7 +162,7 @@ export function GlassTextLink({ href, children }: { href: string; children: Reac
   return (
     <Link
       href={href}
-      className={`interactive-liquid interactive-liquid-quiet spring flex min-h-11 w-full items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation ${focusRing}`}
+      className={`glass-btn glass-btn-quiet spring flex min-h-11 w-full items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation ${focusRing}`}
     >
       <span>{children}</span>
       <ChevronEnd />

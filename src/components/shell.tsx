@@ -62,12 +62,12 @@ function NavLinks() {
             aria-label={
               link.href === "/queue" && queued > 0 ? `${link.label}, คิวรอซิงก์ ${queued} รายการ` : undefined
             }
-            className={`nav-item interactive-liquid-subtle spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${focusRing} ${active ? "nav-item-active font-normal" : "text-ink"}`}
+            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${focusRing} ${active ? "nav-item-active font-normal" : "text-ink"}`}
           >
             <span className="relative inline-flex">
               <NavRouteIcon href={link.href} />
               {link.href === "/queue" && queued > 0 ? (
-                <span className="num glass-chip absolute -top-1.5 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] shadow-[0_4px_12px_rgba(58,82,120,0.14)]">
+                <span className="num glass-chip absolute -top-1.5 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px]">
                   {queued > 9 ? "9+" : queued}
                 </span>
               ) : null}
@@ -87,7 +87,7 @@ function Frame({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh md:pl-[18.5rem]">
-      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:bg-white focus:px-3 focus:py-2">
+      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
         ข้ามไปเนื้อหา
       </a>
       <aside className="glass glass-chrome fixed top-4 bottom-4 left-4 z-30 hidden w-60 flex-col rounded-[28px] p-3 md:flex">
@@ -107,7 +107,7 @@ function Frame({ children }: { children: ReactNode }) {
             <p>มีเอกสารในเครื่องที่ยังไม่ผูกบัญชี</p>
             <button
               type="button"
-              className={`interactive-liquid interactive-liquid-quiet spring mt-3 min-h-11 w-full rounded-[1.25rem] px-3 touch-manipulation ${focusRing}`}
+              className={`glass-btn glass-btn-quiet spring mt-3 min-h-11 w-full rounded-[1.25rem] px-3 touch-manipulation ${focusRing}`}
               onClick={() => void app.moveLocalQueue()}
             >
               ย้ายไปบัญชีนี้

@@ -26,7 +26,7 @@ B2B productivity PWA — not a generic marketplace. The product is the **compari
 
 - Thai-first UI copy and typography (Sarabun body; tabular numbers in Inter).
 - Pastel glass visual language is intentional; do not revert to default “AI SaaS” purple gradients or purple-to-blue hero treatments.
-- Buttons use liquid-glass interaction (shadow depth), not solid filled brand-color buttons — see `src/app/globals.css` and `.cursor/rules/ui-ux-pro-max.mdc`.
+- Buttons use TypeUI-style glassmorphism (translucent fill + backdrop blur), not solid filled brand-color buttons — see `src/app/globals.css` and `.cursor/rules/ui-ux-pro-max.mdc`.
 - Lucide for UI icons; Simple Icons only from `SIMPLE_ICON_ALLOWLIST` (no trademark logos).
 - Design tokens: `design-system/lnwcost/MASTER.md`, `tokens.css`, and shipped `src/app/globals.css`.
 
@@ -40,4 +40,6 @@ Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; la
 
 ## Open decisions
 
-- *(Inferred from repository — confirm with team if any audience or compliance requirement is missing.)*
+- Pilot tenant: `NEXT_PUBLIC_PILOT_*` (default example: 4 Engineering Solution). Full contract: `docs/SPEC.md`.
+- Post-pilot paid feature list and payment provider (during pilot all features free per grill).
+- AI vendor env (`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`) when OCR/match AI is enabled in production.
