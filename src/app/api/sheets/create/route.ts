@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { brand } from "@/config/brand";
+import { setUserSpreadsheetId } from "@/lib/db/users";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 import { createSpreadsheet } from "@/lib/sheets/google";
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
   try {
     const title = brand.name ? `${brand.name} ข้อมูลจัดซื้อ` : "ข้อมูลจัดซื้อ";
     const created = await createSpreadsheet(session.accessToken, title);
+    await setUserSpreadsheetId(session.sub, created.spreadsheetId);
     logDone(guard.requestId, route, 200);
     return NextResponse.json({
       spreadsheetId: created.spreadsheetId,

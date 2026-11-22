@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { setUserSpreadsheetId } from "@/lib/db/users";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 import { healSpreadsheet, readOwner } from "@/lib/sheets/google";
@@ -26,6 +27,7 @@ export async function POST(request: Request) {
   try {
     const healed = await healSpreadsheet(session.accessToken, spreadsheetId);
     const ownerEmail = await readOwner(session.accessToken, spreadsheetId);
+    await setUserSpreadsheetId(session.sub, spreadsheetId);
     logDone(guard.requestId, route, 200);
     return NextResponse.json({
       spreadsheetId,

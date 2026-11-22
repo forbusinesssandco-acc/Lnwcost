@@ -11,14 +11,15 @@ import { EMPTY_CONSENT } from "@/types/procurement";
 interface SessionState {
   ready: boolean;
   configured: boolean;
+  dbConfigured: boolean;
   sub: string;
   email: string;
   name: string;
+  spreadsheetId: string;
 }
 
 interface Prefs {
   consent: AiConsent;
-  sheet: string;
 }
 
 interface QueueState {
@@ -47,8 +48,16 @@ interface AppValue {
 }
 
 const AppContext = createContext<AppValue | null>(null);
-const EMPTY_PREFS: Prefs = { consent: EMPTY_CONSENT, sheet: "" };
-const serverSession: SessionState = { ready: false, configured: false, sub: "", email: "", name: "" };
+const EMPTY_PREFS: Prefs = { consent: EMPTY_CONSENT };
+const serverSession: SessionState = {
+  ready: false,
+  configured: false,
+  dbConfigured: false,
+  sub: "",
+  email: "",
+  name: "",
+  spreadsheetId: "",
+};
 
 type Listener = () => void;
 
@@ -65,16 +74,43 @@ function loadSession(): Promise<void> {
   if (!sessionRequest) {
     sessionRequest = fetch("/api/auth/session")
       .then((response) => response.json())
-      .then((data: { configured?: boolean; user?: { sub: string; email: string; name: string } | null }) => {
-        sessionState = {
-          ready: true,
-          configured: Boolean(data.configured),
-          sub: data.user?.sub ?? "",
-          email: data.user?.email ?? "",
-          name: data.user?.name ?? "",
-        };
-        emit(sessionListeners);
-      })
+      .then(
+        async (data: {
+          configured?: boolean;
+          dbConfigured?: boolean;
+          user?: { sub: string; email: string; name: string; spreadsheetId?: string | null } | null;
+        }) => {
+          const sub = data.user?.sub ?? "";
+          const dbConfigured = Boolean(data.dbConfigured);
+          let spreadsheetId = data.user?.spreadsheetId?.trim() ?? "";
+          if (sub && dbConfigured && !spreadsheetId) {
+            const legacy = localStorage.getItem(`lnwcost:sheet:${sub}`) ?? "";
+            if (legacy) {
+              const response = await fetch("/api/user/spreadsheet", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ spreadsheetId: legacy }),
+              });
+              if (response.ok) {
+                spreadsheetId = legacy;
+                localStorage.removeItem(`lnwcost:sheet:${sub}`);
+              }
+            }
+          } else if (sub && !dbConfigured) {
+            spreadsheetId = localStorage.getItem(`lnwcost:sheet:${sub}`) ?? spreadsheetId;
+          }
+          sessionState = {
+            ready: true,
+            configured: Boolean(data.configured),
+            dbConfigured,
+            sub,
+            email: data.user?.email ?? "",
+            name: data.user?.name ?? "",
+            spreadsheetId,
+          };
+          emit(sessionListeners);
+        },
+      )
       .catch(() => {
         sessionState = { ...serverSession, ready: true };
         emit(sessionListeners);
@@ -112,7 +148,6 @@ function prefsFor(accountId: string): Prefs {
   if (typeof window === "undefined") return EMPTY_PREFS;
   const next = {
     consent: readJson<AiConsent>(`lnwcost:consent:${accountId}`, EMPTY_CONSENT),
-    sheet: localStorage.getItem(`lnwcost:sheet:${accountId}`) ?? "",
   };
   prefCache.set(accountId, next);
   return next;
@@ -126,9 +161,24 @@ function subscribePrefs(listener: Listener) {
 function writePrefs(accountId: string, next: Prefs) {
   prefCache.set(accountId, next);
   localStorage.setItem(`lnwcost:consent:${accountId}`, JSON.stringify(next.consent));
-  if (next.sheet) localStorage.setItem(`lnwcost:sheet:${accountId}`, next.sheet);
-  else localStorage.removeItem(`lnwcost:sheet:${accountId}`);
   emit(prefListeners);
+}
+
+function setSpreadsheetIdForSession(sheet: string) {
+  sessionState = { ...sessionState, spreadsheetId: sheet };
+  emit(sessionListeners);
+  const accountId = sessionState.sub || "__local__";
+  if (!sessionState.dbConfigured && sessionState.sub) {
+    if (sheet) localStorage.setItem(`lnwcost:sheet:${accountId}`, sheet);
+    else localStorage.removeItem(`lnwcost:sheet:${accountId}`);
+  }
+  if (sessionState.dbConfigured && sessionState.sub && sheet) {
+    void fetch("/api/user/spreadsheet", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spreadsheetId: sheet }),
+    });
+  }
 }
 
 let queueState: QueueState = { key: "", items: [], localCount: 0 };
@@ -185,7 +235,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [accountId, session.sub]);
 
   useEffect(() => {
-    if (!online || !session.sub || !prefs.sheet) return;
+    if (!online || !session.sub || !session.spreadsheetId) return;
     let cancelled = false;
     void (async () => {
       const queued = await listQueue(accountId);
@@ -248,7 +298,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
           continue;
         }
-        const result = await syncDraft(prefs.sheet, draft);
+        const result = await syncDraft(session.spreadsheetId, draft);
         if (cancelled) return;
         await putQueueItem({
           ...item,
@@ -265,7 +315,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accountId, online, prefs.consent.ocr, prefs.sheet, session.sub]);
+  }, [accountId, online, prefs.consent.ocr, session.spreadsheetId, session.sub]);
 
   const value = useMemo<AppValue>(
     () => ({
@@ -278,8 +328,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       online,
       consent: prefs.consent,
       setConsent: (consent) => writePrefs(accountId, { ...prefsFor(accountId), consent }),
-      spreadsheetId: prefs.sheet,
-      setSpreadsheetId: (sheet) => writePrefs(accountId, { ...prefsFor(accountId), sheet }),
+      spreadsheetId: session.spreadsheetId,
+      setSpreadsheetId: setSpreadsheetIdForSession,
       items: visibleQueue.items,
       refreshQueue: () => refreshQueue(accountId, Boolean(session.sub)),
       localCount: visibleQueue.localCount,
@@ -296,7 +346,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       refreshSession,
     }),
-    [accountId, online, prefs.consent, prefs.sheet, session, visibleQueue.items, visibleQueue.localCount],
+    [accountId, online, prefs.consent, session, visibleQueue.items, visibleQueue.localCount],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
