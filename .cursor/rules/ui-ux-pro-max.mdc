@@ -1,0 +1,25 @@
+---
+description: UI/UX standards from ui-ux-pro-max for Lnwcost (Thai procurement PWA)
+globs: src/**/*.{tsx,css}
+alwaysApply: false
+---
+
+# Lnwcost UI/UX
+
+When designing or changing interface code:
+
+1. Read `design-system/lnwcost/MASTER.md` and `design-system/lnwcost/tokens.css` first.
+2. Follow the **ui-ux-pro-max** skill priority order: accessibility → touch targets (min 44×44px) → responsive → typography/color tokens → motion (`prefers-reduced-motion`).
+3. **Typography:** Sarabun/Inter weight **400 only** — no `font-medium` / bold in UI.
+4. **Buttons:** no colored fills — `interactive-liquid` + `interactive-liquid-raised` / `interactive-liquid-quiet` (shadow depth only). See `src/app/globals.css`.
+5. **Brand tokens:** pastel canvas + accent dots for status (not button backgrounds) — `globals.css`.
+6. Reuse `focusRing` / `Button` / `Card` / `GlassTextLink` from `src/components/ui.tsx` instead of one-off styles.
+7. **Icons:** UI จาก [Lucide](https://lucide.dev/icons/) via `src/components/icons.tsx` (`LucideGlyph`, `NavRouteIcon`). สัญลักษณ์แบบเติมจาก [Simple Icons](https://simpleicons.org/) เฉพาะ slug ใน `SIMPLE_ICON_ALLOWLIST` — **ห้าม** โลโก้แบรนด์ (Google, Microsoft, Apple ฯลฯ). ไม่ใช้ emoji.
+8. For new pages, optionally add `design-system/lnwcost/pages/<route>.md` overrides.
+
+Skill search (from repo root):
+
+```bash
+py -3 "$USERPROFILE/.agents/skills/ui-ux-pro-max/scripts/search.py" "<query>" --domain ux
+py -3 "$USERPROFILE/.agents/skills/ui-ux-pro-max/scripts/search.py" "<query>" --stack nextjs
+```

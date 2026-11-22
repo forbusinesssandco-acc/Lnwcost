@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { AppProvider, useApp } from "@/components/app-state";
+import { NavRouteIcon } from "@/components/icons";
+import { focusRing } from "@/components/ui";
 import { brand } from "@/config/brand";
 
 const links = [
@@ -23,18 +25,18 @@ function useNavShrunk() {
   return useSyncExternalStore(subscribeScroll, () => window.scrollY > 12, () => false);
 }
 
-function NavIcon({ href }: { href: string }) {
-  const paths: Record<string, string> = {
-    "/": "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z",
-    "/capture": "M8 7h2l1-2h2l1 2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm4 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
-    "/compare": "M5 19V9m7 10V5m7 14v-7",
-    "/queue": "M6 7h12M6 12h12M6 17h8",
-    "/settings": "M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM4 12h2m12 0h2M12 4v2m0 12v2",
-  };
+function MobileBar({ brand: name, account, online }: { brand: string; account: string; online: boolean }) {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d={paths[href] ?? ""} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <div className="glass mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
+      <div className="min-w-0">
+        <p className="truncate font-normal">{name}</p>
+        <p className="flex items-center gap-1.5 truncate text-xs text-muted">
+          <span className={`size-1.5 shrink-0 rounded-full ${online ? "bg-emerald" : "bg-amber"}`} aria-hidden />
+          {online ? "ออนไลน์" : "ออฟไลน์"}
+        </p>
+      </div>
+      <p className="max-w-[48%] truncate text-right text-xs text-muted">{account}</p>
+    </div>
   );
 }
 
@@ -57,11 +59,20 @@ function NavLinks() {
             key={link.href}
             href={link.href}
             aria-current={active ? "page" : undefined}
-            className={`nav-item spring flex min-h-12 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:min-h-0 max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-[10px] md:w-full md:justify-start ${active ? "bg-white/45 font-medium text-emerald" : "text-ink"}`}
+            aria-label={
+              link.href === "/queue" && queued > 0 ? `${link.label}, คิวรอซิงก์ ${queued} รายการ` : undefined
+            }
+            className={`nav-item interactive-liquid-subtle spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${focusRing} ${active ? "nav-item-active font-normal" : "text-ink"}`}
           >
-            <NavIcon href={link.href} />
+            <span className="relative inline-flex">
+              <NavRouteIcon href={link.href} />
+              {link.href === "/queue" && queued > 0 ? (
+                <span className="num glass-chip absolute -top-1.5 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] shadow-[0_4px_12px_rgba(58,82,120,0.14)]">
+                  {queued > 9 ? "9+" : queued}
+                </span>
+              ) : null}
+            </span>
             <span className="nav-label whitespace-nowrap">{link.label}</span>
-            {link.href === "/queue" && queued > 0 ? <span className="num text-xs">{queued}</span> : null}
           </Link>
         );
       })}
@@ -80,7 +91,7 @@ function Frame({ children }: { children: ReactNode }) {
         ข้ามไปเนื้อหา
       </a>
       <aside className="glass glass-chrome fixed top-4 bottom-4 left-4 z-30 hidden w-60 flex-col rounded-[28px] p-3 md:flex">
-        <p className="px-3 py-3 text-lg font-medium">{brand.name}</p>
+        <p className="px-3 py-3 text-lg font-normal">{brand.name}</p>
         <nav className="flex flex-1 flex-col gap-1" aria-label="หลัก">
           <NavLinks />
         </nav>
@@ -90,14 +101,15 @@ function Frame({ children }: { children: ReactNode }) {
         <p className="max-w-[50%] truncate text-sm">{account}</p>
       </header>
       <main id="content" className="mx-auto min-h-dvh max-w-3xl px-4 pt-4 pb-36 md:px-6 md:pt-24 md:pb-28">
-        <div className="mb-4 flex items-center justify-between md:hidden">
-          <p className="font-medium">{brand.name}</p>
-          <p className="max-w-[55%] truncate text-sm text-muted">{account}</p>
-        </div>
+        <MobileBar brand={brand.name} account={account} online={app.online} />
         {app.signedIn && app.localCount > 0 ? (
-          <div className="mb-4 rounded-3xl bg-white p-4 shadow-[0_8px_30px_rgba(10,10,10,0.04)]">
+          <div className="glass-card mb-4 rounded-3xl p-4">
             <p>มีเอกสารในเครื่องที่ยังไม่ผูกบัญชี</p>
-            <button type="button" className="spring mt-3 min-h-11 rounded-2xl px-3 font-medium text-emerald" onClick={() => void app.moveLocalQueue()}>
+            <button
+              type="button"
+              className={`interactive-liquid interactive-liquid-quiet spring mt-3 min-h-11 w-full rounded-[1.25rem] px-3 touch-manipulation ${focusRing}`}
+              onClick={() => void app.moveLocalQueue()}
+            >
               ย้ายไปบัญชีนี้
             </button>
           </div>
@@ -107,6 +119,7 @@ function Frame({ children }: { children: ReactNode }) {
       <nav
         className={`glass glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex max-w-[calc(100%-1.25rem)] -translate-x-1/2 gap-1 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
         aria-label="หลัก"
+        aria-live="polite"
       >
           <NavLinks />
       </nav>

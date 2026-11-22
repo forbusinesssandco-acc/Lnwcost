@@ -7,14 +7,18 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "impeccable:detect": "npx impeccable detect src/",
+    "impeccable:detect:live": "npx impeccable detect http://localhost:3000"
   },
   "dependencies": {
     "decimal.js": "^10.6.0",
     "iron-session": "^9.1.0",
+    "lucide-react": "^1.77.0",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "simple-icons": "^16.38.1",
     "unpdf": "^2.2.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"

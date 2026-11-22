@@ -1,0 +1,50 @@
+---
+description: Impeccable UI quality — mandatory for all frontend work in Lnwcost
+globs: src/**/*.{tsx,ts,css}
+alwaysApply: true
+---
+
+# Impeccable (project standard)
+
+Every UI-related task in this repo **must** follow the **impeccable** skill (`.cursor/skills/impeccable/SKILL.md`). Pair it with Lnwcost rules in `ui-ux-pro-max.mdc` and `design-system/lnwcost/`.
+
+## Session setup (required)
+
+1. Run once per agent session before editing UI:
+   ```powershell
+   .\.cursor\skills\impeccable\scripts\impeccable.cmd context --target <file-or-route>
+   ```
+2. Read `PRODUCT.md` and `DESIGN.md` at repo root; honor **Operate** mode for app screens.
+3. Immediately before any UI code change, read `.cursor/skills/impeccable/reference/craft-floor.md`.
+
+## Finish line
+
+- After substantive UI work: verify in the browser at real breakpoints; use `impeccable shot <route>` when the dev server is up.
+- Run detector before claiming done:
+  ```powershell
+  npx impeccable detect src/
+  npx impeccable detect http://localhost:3000
+  ```
+- Design hook is enabled (`.cursor/hooks.json`); fix P0–P2 findings instead of ignoring unless user-approved.
+
+## Surfaces (mode + strategy)
+
+| Route | Brief | Mode |
+|-------|-------|------|
+| `/` | `.impeccable/surfaces/src-app-page-tsx.md` | Operate |
+| `/capture` | `src-app-capture-page-tsx.md` | Operate |
+| `/review` | `src-app-review-page-tsx.md` | Operate |
+| `/compare` | `src-app-compare-page-tsx.md` | Operate |
+| `/queue` | `src-app-queue-page-tsx.md` | Operate |
+| `/settings` | `src-app-settings-page-tsx.md` | Operate |
+| `/privacy`, `/terms` | `src-app-privacy-page-tsx.md` (+ terms) | Read |
+
+Pass `--target src/app/<route>/page.tsx` to `impeccable context`.
+
+## Commands (use via chat)
+
+Pinned: `/audit`, `/critique`. Also `/impeccable polish`, `harden`, `adapt`, `live`, `foundations`. Build path: **code** (`.impeccable/config.json`).
+
+## Conflicts
+
+Lnwcost-specific constraints (Sarabun 400-only, liquid buttons, Lucide/Simple Icons policy) **override** generic Impeccable taste suggestions when they disagree.

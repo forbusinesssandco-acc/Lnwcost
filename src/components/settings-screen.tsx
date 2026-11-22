@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { ConsentSwitches } from "@/components/consent-switches";
-import { Button, Card, Field, TextInput } from "@/components/ui";
+import { LucideGlyph, UiIcons } from "@/components/icons";
+import { Button, Card, Field, GlassTextLink, PageHeader, TextInput, focusRing } from "@/components/ui";
 
 interface QuoteRow {
   docId: string;
@@ -97,10 +97,10 @@ export function SettingsScreen() {
   const mine = quotes.filter((quote) => quote.createdBy && quote.createdBy === app.accountId);
 
   return (
-    <div className="space-y-4 pt-5">
-      <h1 className="text-2xl font-medium">ตั้งค่า</h1>
+    <div className="page-enter space-y-4">
+      <PageHeader title="ตั้งค่า" lead="บัญชี Google ชีตหลัก และความยินยอม AI" />
       <Card className="space-y-3">
-        <h2 className="font-medium">บัญชี Google</h2>
+        <h2 className="font-normal">บัญชี Google</h2>
         {app.signedIn ? (
           <>
             <p>{app.name || app.email}</p>
@@ -110,15 +110,16 @@ export function SettingsScreen() {
         ) : (
           <a
             href="/api/auth/google"
-            className="spring flex min-h-12 items-center justify-center rounded-2xl bg-emerald px-4 font-medium text-white"
+            className={`interactive-liquid interactive-liquid-raised spring flex min-h-12 items-center justify-center gap-2 rounded-[1.25rem] px-4 touch-manipulation ${focusRing}`}
           >
+            <LucideGlyph icon={UiIcons.login} size={20} />
             เข้าสู่ระบบด้วย Google
           </a>
         )}
         {!app.configured ? <p className="text-sm text-amber">เซิร์ฟเวอร์ยังไม่ได้ตั้งค่า Google OAuth</p> : null}
       </Card>
       <Card className="space-y-3">
-        <h2 className="font-medium">ชีตหลัก</h2>
+        <h2 className="font-normal">ชีตหลัก</h2>
         <p className="text-sm text-muted">เจ้าของไฟล์บน Google Drive คือเจ้าของข้อมูลของธุรกิจ</p>
         {owner ? <p className="text-sm">เจ้าของไฟล์ {owner}</p> : null}
         <Button disabled={!app.signedIn} onClick={() => void createSheet()}>สร้างชีตใหม่จากแม่แบบ</Button>
@@ -127,17 +128,15 @@ export function SettingsScreen() {
         </Field>
         <Button variant="quiet" disabled={!app.signedIn} onClick={() => void connectSheet()}>เชื่อมชีตนี้</Button>
         {app.spreadsheetId ? (
-          <a className="inline-flex min-h-11 items-center font-medium text-emerald" href={`/api/sheets/export?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`}>
-            ส่งออก Excel
-          </a>
+          <GlassTextLink href={`/api/sheets/export?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`}>ส่งออก Excel</GlassTextLink>
         ) : null}
       </Card>
       <div>
-        <h2 className="mb-3 font-medium">ความยินยอม AI</h2>
+        <h2 className="mb-3 font-normal">ความยินยอม AI</h2>
         <ConsentSwitches consent={app.consent} onChange={app.setConsent} />
       </div>
       <Card className="space-y-3">
-        <h2 className="font-medium">เอกสารที่คุณบันทึก</h2>
+        <h2 className="font-normal">เอกสารที่คุณบันทึก</h2>
         {mine.length === 0 ? <p className="text-sm text-muted">ยังไม่มีแถวที่บัญชีนี้เป็นผู้บันทึก</p> : null}
         {mine.map((quote) => (
           <label key={quote.docId} className="flex min-h-11 items-center gap-3">
@@ -159,9 +158,12 @@ export function SettingsScreen() {
           </Button>
         ) : null}
       </Card>
-      {message ? <p className="rounded-2xl bg-white p-4 text-sm shadow-[0_8px_30px_rgba(10,10,10,0.04)]">{message}</p> : null}
+      {message ? <p className="glass-chip rounded-2xl p-4 text-sm">{message}</p> : null}
       <p className="text-sm text-muted">ช่วงทดสอบใช้ได้ทุกฟีเจอร์โดยไม่มีค่าใช้จ่าย</p>
-      <Link href="/privacy" className="inline-flex min-h-11 items-center font-medium text-emerald">นโยบายความเป็นส่วนตัว</Link>
+      <div className="flex flex-col gap-3">
+        <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
+        <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
+      </div>
     </div>
   );
 }

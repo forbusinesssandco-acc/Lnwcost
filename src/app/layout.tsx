@@ -7,14 +7,14 @@ import "./globals.css";
 
 const sarabun = Sarabun({
   subsets: ["thai", "latin"],
-  weight: ["400", "500"],
+  weight: ["400"],
   variable: "--font-sarabun",
   display: "swap",
 });
 
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400"],
   variable: "--font-inter",
   display: "swap",
 });
@@ -63,7 +63,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F5F6F8",
+  themeColor: "#EBF1F8",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

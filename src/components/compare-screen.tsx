@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
-import { Button, Card } from "@/components/ui";
+import { Button, Card, EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
 import { analyzePrices, type PriceGroup, type PriceOffer } from "@/lib/compare";
 
 export function CompareScreen() {
@@ -55,22 +55,38 @@ export function CompareScreen() {
 
   if (!app.signedIn || !app.spreadsheetId) {
     return (
-      <div className="space-y-3 pt-6">
-        <h1 className="text-2xl font-medium">เทียบราคา</h1>
-        <p>เชื่อมบัญชี Google และชีตหลักก่อน ราคาในชีตเป็นข้อมูลหลัก</p>
+      <div className="page-enter space-y-4">
+        <PageHeader title="เทียบราคา" lead="เชื่อมบัญชี Google และชีตหลักก่อน ราคาในชีตเป็นข้อมูลหลัก" />
+        <EmptyState
+          title="ยังไม่ได้เชื่อมชีต"
+          description="เข้าสู่ระบบและสร้างหรือเชื่อมชีตหลักในการตั้งค่า แล้วซิงก์บิลเข้าไปก่อน"
+          action={<PrimaryCtaLink href="/settings">ไปตั้งค่า</PrimaryCtaLink>}
+        />
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 pt-5">
-      <h1 className="text-2xl font-medium">เทียบราคา</h1>
-      <p className="text-sm text-muted">จับคู่ในแอปจากชื่อและหน่วยมาตรฐาน ตัวเลขมาจากสูตร ไม่ได้ให้ AI คำนวณ</p>
-      {message ? <Card><p>{message}</p></Card> : null}
-      {groups.length === 0 ? <p className="text-muted">ยังไม่มีประวัติราคาในชีต</p> : null}
+    <div className="page-enter space-y-4">
+      <PageHeader
+        title="เทียบราคา"
+        lead="จับคู่ในแอปจากชื่อและหน่วยมาตรฐาน ตัวเลขมาจากสูตร ไม่ได้ให้ AI คำนวณ"
+      />
+      {message ? (
+        <Card className="status-chip-warn border">
+          <p className="text-sm">{message}</p>
+        </Card>
+      ) : null}
+      {groups.length === 0 ? (
+        <EmptyState
+          title="ยังไม่มีประวัติราคา"
+          description="บันทึกและซิงก์บิลเข้าชีตก่อน แล้วกลับมาเทียบราคาต่อหน่วย"
+          action={<PrimaryCtaLink href="/capture">บันทึกบิล</PrimaryCtaLink>}
+        />
+      ) : null}
       {groups.map((group) => (
         <Card key={`${group.title}-${group.standardUnit}`} className="space-y-3">
-          <h2 className="font-medium">{group.title}</h2>
+          <h2 className="font-normal">{group.title}</h2>
           <p className="text-sm text-muted">หน่วยมาตรฐาน {group.standardUnit}</p>
           {group.rows.map((row) => (
             <div key={row.supplierId} className="grid grid-cols-[1fr_auto] items-center gap-3">

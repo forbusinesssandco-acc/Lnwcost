@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-22T03:12:00.000Z",
+  "title": "Design System: Lnwcost",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Cool Canvas",
+        "canonical": "#ebf1f8",
+        "tonalRamp": ["#2a3340", "#3f4d5e", "#5a6a7d", "#7a8798", "#a8b4c3", "#c5ced8", "#dbe2ea", "#ebf1f8"]
+      },
+      "emerald": {
+        "role": "primary",
+        "displayName": "Sage Signal",
+        "canonical": "#4a9382",
+        "tonalRamp": ["#1a3d34", "#2d6b5b", "#4a9382", "#5fa896", "#7eb8aa", "#9dccc0", "#b8ddd4", "#cceee4"]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Warm Ticket",
+        "canonical": "#c9915e",
+        "tonalRamp": ["#4a3020", "#8f5c32", "#a87244", "#c9915e", "#d9a878", "#e5c09a", "#f2d7bd", "#fde5d6"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink Body",
+        "canonical": "#3f4d5e",
+        "tonalRamp": ["#1e252e", "#2a3340", "#3f4d5e", "#556375", "#6b7889", "#8792a0", "#a8b0bb", "#c5ccd4"]
+      }
+    },
+    "typographyMeta": {
+      "body": { "displayName": "Body", "purpose": "All Thai UI copy, headings included (weight 400)." },
+      "numeric": { "displayName": "Tabular numbers", "purpose": "Prices, queue counts, comparisons." },
+      "display": { "displayName": "Page title", "purpose": "PageHeader h1 only." }
+    },
+    "shadows": [
+      {
+        "name": "liquid-raised",
+        "value": "0 14px 36px rgba(58, 82, 120, 0.16), 0 4px 12px rgba(58, 82, 120, 0.1), inset 0 1px 0 rgba(255, 255, 255, 1)",
+        "purpose": "Primary liquid buttons and main CTAs."
+      },
+      {
+        "name": "liquid-quiet",
+        "value": "0 6px 18px rgba(58, 82, 120, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.95)",
+        "purpose": "Secondary tiles and quiet actions."
+      },
+      {
+        "name": "glass-card",
+        "value": "inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 1px 0 rgba(255, 255, 255, 0.4)",
+        "purpose": "Static glass cards and chips at rest."
+      }
+    ],
+    "motion": [
+      {
+        "name": "spring-interactive",
+        "value": "transform 260ms ease, box-shadow 220ms ease, border-color 220ms ease",
+        "purpose": "Prefer ease over legacy bounce-bezier on new work."
+      },
+      {
+        "name": "page-enter",
+        "value": "400ms ease",
+        "purpose": "Route content fade/slide in."
+      }
+    ],
+    "breakpoints": [
+      { "name": "md", "value": "768px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main actions; no fill color—liquid glass elevation only.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">บันทึก</button>",
+      "css": ".ds-btn-primary { position: relative; min-height: 48px; padding: 12px 16px; border-radius: 20px; border: 1.5px solid rgba(255, 255, 255, 0.94); cursor: pointer; color: #3f4d5e; font-family: 'Sarabun', sans-serif; font-weight: 400; font-size: 1rem; background: linear-gradient(168deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.62) 42%, rgba(227, 232, 249, 0.55) 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -1px 0 rgba(100, 125, 160, 0.08), 0 14px 36px rgba(58, 82, 120, 0.16), 0 4px 12px rgba(58, 82, 120, 0.1); transition: transform 220ms ease, box-shadow 220ms ease; } .ds-btn-primary:hover { transform: translateY(-2px) scale(1.01); } .ds-btn-primary:focus-visible { outline: 2px solid #4a9382; outline-offset: 2px; } .ds-btn-primary:active { transform: scale(0.97); }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary actions and inline actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-quiet\">ยกเลิก</button>",
+      "css": ".ds-btn-quiet { min-height: 48px; padding: 12px 16px; border-radius: 20px; border: 1.5px solid rgba(255, 255, 255, 0.94); cursor: pointer; color: #3f4d5e; font-family: 'Sarabun', sans-serif; font-weight: 400; background: linear-gradient(168deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.62)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 6px 18px rgba(58, 82, 120, 0.1); } .ds-btn-quiet:focus-visible { outline: 2px solid #4a9382; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Glass chip input for forms and settings.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">ชื่อเอกสาร</span><input class=\"ds-input\" type=\"text\" placeholder=\"เช่น ใบเสนอราคา\" /></label>",
+      "css": ".ds-field { display: block; font-family: 'Sarabun', sans-serif; } .ds-field-label { display: block; margin-bottom: 6px; font-size: 0.875rem; color: #3f4d5e; } .ds-input { width: 100%; min-height: 48px; padding: 12px; border-radius: 16px; border: 1px solid rgba(155, 175, 205, 0.22); background: rgba(255, 255, 255, 0.45); color: #3f4d5e; font-size: 1rem; font-family: 'Sarabun', sans-serif; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 0 rgba(255, 255, 255, 0.4); } .ds-input:focus-visible { outline: 2px solid #4a9382; outline-offset: 2px; border-color: rgba(74, 147, 130, 0.4); box-shadow: 0 0 0 2px rgba(74, 147, 130, 0.15); }"
+    },
+    {
+      "name": "Glass Card",
+      "kind": "card",
+      "refersTo": "card-container",
+      "description": "Default grouping surface for forms and lists.",
+      "html": "<section class=\"ds-card\"><h2 class=\"ds-card-title\">รายการ</h2><p class=\"ds-card-body\">รายละเอียด</p></section>",
+      "css": ".ds-card { padding: 16px; border-radius: 24px; border: 1px solid rgba(155, 175, 205, 0.22); background: rgba(255, 255, 255, 0.68); color: #3f4d5e; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 1px 0 rgba(255, 255, 255, 0.4); } .ds-card-title { margin: 0 0 8px; font-size: 1.125rem; font-weight: 400; font-family: 'Sarabun', sans-serif; } .ds-card-body { margin: 0; font-size: 0.875rem; color: #7a8798; line-height: 1.5; }"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "Sync / queue / health labels with tonal dot.",
+      "html": "<span class=\"ds-status ds-status-ok\"><span class=\"ds-dot\" aria-hidden=\"true\"></span>ซิงก์แล้ว</span>",
+      "css": ".ds-status { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.88); background: rgba(255, 255, 255, 0.5); font-size: 0.875rem; color: #3f4d5e; font-family: 'Sarabun', sans-serif; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 14px rgba(58, 82, 120, 0.08); } .ds-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); } .ds-status-ok .ds-dot { background: #4a9382; }"
+    },
+    {
+      "name": "Price Ticket",
+      "kind": "custom",
+      "refersTo": "price-ticket",
+      "description": "Unit price comparison ticket with perforated edge.",
+      "html": "<input class=\"ds-ticket ds-ticket-best\" readonly value=\"฿42.50\" aria-label=\"ราคาต่อหน่วย\">",
+      "css": ".ds-ticket { position: relative; display: block; width: 100%; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(146, 165, 190, 0.34); padding: 12px 12px 12px 28px; font-family: 'Inter', sans-serif; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 400; line-height: 1; color: #3f4d5e; background: rgba(255, 255, 255, 0.68); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 12px 28px rgba(58, 82, 120, 0.14); } .ds-ticket::before { content: ''; position: absolute; left: 6px; top: 12px; bottom: 12px; width: 8px; background-image: radial-gradient(circle, rgba(146, 165, 190, 0.34) 3px, transparent 3.5px); background-size: 8px 12px; background-repeat: repeat-y; }"
+    },
+    {
+      "name": "Mobile Nav Pill",
+      "kind": "nav",
+      "refersTo": "nav-pill",
+      "description": "Bottom glass navigation on small viewports.",
+      "html": "<nav class=\"ds-nav-pill\" aria-label=\"หลัก\"><a href=\"#\" class=\"ds-nav-item ds-nav-active\" aria-current=\"page\">หน้าหลัก</a><a href=\"#\" class=\"ds-nav-item\">บันทึก</a></nav>",
+      "css": ".ds-nav-pill { display: flex; gap: 4px; padding: 6px; border-radius: 999px; border: 1px solid rgba(155, 175, 205, 0.22); background: rgba(255, 255, 255, 0.52); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 1px 0 rgba(255, 255, 255, 0.4); } .ds-nav-item { min-height: 44px; min-width: 44px; padding: 8px 12px; border-radius: 999px; text-decoration: none; font-size: 0.75rem; color: #3f4d5e; font-family: 'Sarabun', sans-serif; text-align: center; } .ds-nav-active { background: linear-gradient(168deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.55)); border: 1px solid rgba(255, 255, 255, 0.94); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 8px 22px rgba(58, 82, 120, 0.14); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Glass Ledger",
+    "overview": "Operate-mode procurement PWA: frosted glass layers, pastel atmosphere, liquid controls without filled buttons, Thai Sarabun at weight 400 with Inter tabular numbers.",
+    "keyCharacteristics": [
+      "Weight 400 everywhere",
+      "Liquid glass buttons, no primary fills",
+      "Lucide icons only",
+      "Mobile glass-pill nav + desktop sidebar",
+      "globals.css is runtime source of truth"
+    ],
+    "rules": [
+      { "name": "The No Fill Button Rule", "body": "Primary actions never use solid emerald/amber button backgrounds.", "section": "colors" },
+      { "name": "The Single Weight Rule", "body": "No font-medium or bold in UI; hierarchy via size and muted color.", "section": "typography" },
+      { "name": "The Glass Not Gray Rule", "body": "Avoid nested gray cards; separate with spacing.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do reuse src/components/ui.tsx primitives",
+      "Do run impeccable detect on src and localhost after visual edits",
+      "Do honor reduced-motion and reduced-transparency media queries"
+    ],
+    "donts": [
+      "Don't ship purple marketing gradients or gradient text",
+      "Don't treat stale tokens.json over globals.css",
+      "Don't use emoji or unapproved Simple Icons"
+    ]
+  }
+}

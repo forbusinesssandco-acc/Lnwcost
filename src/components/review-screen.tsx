@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
-import { Button, Field, TextInput } from "@/components/ui";
+import { Button, Field, PageHeader, TextInput } from "@/components/ui";
 import { draftToPricing, newLine } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
@@ -88,9 +88,9 @@ export function ReviewScreen() {
 
   const warnings = issueMessages(pricing);
   return (
-    <div className="space-y-4 pt-2 pb-36 md:pt-0">
-      <h1 className="text-2xl font-medium">ตรวจยอด</h1>
-      <div className="space-y-4 rounded-3xl bg-white p-4 shadow-[0_8px_30px_rgba(10,10,10,0.04)]">
+    <div className="page-enter space-y-4 pt-2 pb-36 md:pt-0">
+      <PageHeader title="ตรวจยอด" lead="แก้รายการและยอดให้ตรงบิลก่อนซิงก์เข้าชีต" />
+      <div className="glass-card space-y-4 rounded-3xl p-4">
         <Field label="ซัพพลายเออร์">
           <TextInput value={draft.supplierName} onChange={(event) => setDraft({ ...draft, supplierName: event.target.value })} />
         </Field>
@@ -103,7 +103,7 @@ export function ReviewScreen() {
           </Field>
         </div>
         <fieldset>
-          <legend className="mb-2 text-sm font-medium">ภาษีมูลค่าเพิ่ม</legend>
+          <legend className="mb-2 text-sm font-normal">ภาษีมูลค่าเพิ่ม</legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(
               [
@@ -191,8 +191,8 @@ export function ReviewScreen() {
           <p className="num text-right">{formatBaht(pricing.netPreVat)}</p>
           <p>ภาษี</p>
           <p className="num text-right">{formatBaht(pricing.vatAmount)}</p>
-          <p className="font-medium">ยอดที่คำนวณได้</p>
-          <p className="num text-right font-medium">{formatBaht(pricing.calculatedTotal)}</p>
+          <p className="font-normal">ยอดที่คำนวณได้</p>
+          <p className="num text-right font-normal">{formatBaht(pricing.calculatedTotal)}</p>
         </div>
         {warnings.map((warning) => (
           <p key={warning} className="rounded-2xl bg-amber/10 p-3 text-sm text-amber">{warning}</p>

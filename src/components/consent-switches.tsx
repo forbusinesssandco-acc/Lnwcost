@@ -30,9 +30,12 @@ export function ConsentSwitches({
   return (
     <div className="space-y-3">
       {switches.map((item) => (
-        <label key={item.key} className="flex items-start justify-between gap-4 rounded-3xl bg-white p-4 shadow-[0_8px_30px_rgba(10,10,10,0.04)]">
+        <label
+          key={item.key}
+          className="glass-card flex items-start justify-between gap-4 rounded-3xl p-4"
+        >
           <span>
-            <span className="block font-medium">{item.title}</span>
+            <span className="block font-normal">{item.title}</span>
             <span className="mt-1 block text-sm text-muted">{item.detail}</span>
           </span>
           <input

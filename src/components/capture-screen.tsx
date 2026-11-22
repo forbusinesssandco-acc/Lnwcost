@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { ConsentSwitches } from "@/components/consent-switches";
-import { Button, Card } from "@/components/ui";
+import { CaptureFormatHints } from "@/components/capture-format-hints";
+import { LucideGlyph, UiIcons } from "@/components/icons";
+import { Button, Card, PageHeader } from "@/components/ui";
 import { emptyDraft } from "@/lib/draft";
 import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { compressImage } from "@/lib/image";
@@ -148,9 +150,11 @@ export function CaptureScreen() {
   }
 
   return (
-    <div className="space-y-4 pt-5">
-      <h1 className="text-2xl font-medium">บันทึกบิล</h1>
-      <p className="text-sm text-muted">รูปจะถูกอ่านด้วย AI เฉพาะเมื่อเปิดสวิตช์ด้านล่าง PDF, Excel และ CSV แปลงด้วยโปรแกรม</p>
+    <div className="page-enter space-y-4">
+      <PageHeader
+        title="บันทึกบิล"
+        lead="รูปจะถูกอ่านด้วย AI เฉพาะเมื่อเปิดสวิตช์ด้านล่าง PDF, Excel และ CSV แปลงด้วยโปรแกรม"
+      />
       <input ref={cameraRef} className="sr-only" type="file" accept="image/*" capture="environment" onChange={(event) => {
         const file = event.target.files?.[0];
         if (file) void take(file, "camera");
@@ -163,10 +167,22 @@ export function CaptureScreen() {
         void take(file, source);
       }} />
       <div className="grid grid-cols-2 gap-3">
-        <Button disabled={busy} onClick={() => cameraRef.current?.click()}>ถ่ายรูป</Button>
-        <Button variant="quiet" disabled={busy} onClick={() => fileRef.current?.click()}>นำเข้าไฟล์</Button>
+        <Button disabled={busy} onClick={() => cameraRef.current?.click()} className="inline-flex items-center justify-center gap-2">
+          <LucideGlyph icon={UiIcons.camera} size={20} />
+          {busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
+        </Button>
+        <Button variant="quiet" disabled={busy} onClick={() => fileRef.current?.click()} className="inline-flex items-center justify-center gap-2">
+          <LucideGlyph icon={UiIcons.fileSheet} size={20} />
+          นำเข้าไฟล์
+        </Button>
       </div>
-      {message ? <Card><p>{message}</p></Card> : null}
+      <CaptureFormatHints />
+      {busy ? <p className="text-center text-sm text-muted">กำลังบันทึกและเตรียมหน้าตรวจยอด…</p> : null}
+      {message ? (
+        <Card className="status-chip-warn border">
+          <p className="text-sm">{message}</p>
+        </Card>
+      ) : null}
       <ConsentSwitches consent={app.consent} onChange={app.setConsent} />
     </div>
   );

@@ -5,20 +5,32 @@ export function PriceTicket({
   unit,
   tone,
   display,
+  size = "default",
 }: {
   price?: string;
   unit: string;
   tone: "best" | "up" | "plain";
   display?: string;
+  size?: "default" | "compact";
 }) {
   const toneClass =
-    tone === "best" ? "border-emerald text-emerald" : tone === "up" ? "border-amber text-amber" : "border-line text-ink";
+    tone === "best"
+      ? "ticket-best glass-card border-line text-ink"
+      : tone === "up"
+        ? "ticket-elevated-warn glass-card border-line text-ink"
+        : "glass-card border-line text-ink";
   const label = tone === "best" ? "ถูกที่สุด" : tone === "up" ? "ราคาขึ้น" : "ราคาต่อหน่วย";
+  const amountSize = size === "compact" ? "text-[1.35rem]" : "text-[1.85rem]";
   return (
-    <div className={`relative overflow-hidden rounded-2xl border-2 bg-white px-3 py-3 ${toneClass}`}>
-      <div className="absolute inset-y-3 left-1.5 w-2 bg-[radial-gradient(circle,#F5F6F8_3px,transparent_3.5px)] bg-[length:8px_12px] bg-repeat-y" />
-      <p className="pl-4 text-xs font-medium">{label}</p>
-      <p className="num pl-4 text-[1.7rem] leading-none font-medium">{display ?? formatUnitPrice(price ?? "0")}</p>
+    <div className={`relative overflow-hidden rounded-2xl border px-3 py-3 ${toneClass}`}>
+      <div
+        className="absolute inset-y-3 left-1.5 w-2 bg-[length:8px_12px] bg-repeat-y"
+        style={{
+          backgroundImage: "radial-gradient(circle, var(--line) 3px, transparent 3.5px)",
+        }}
+      />
+      <p className="pl-4 text-xs font-normal text-muted">{label}</p>
+      <p className={`num pl-4 leading-none font-normal ${amountSize}`}>{display ?? formatUnitPrice(price ?? "0")}</p>
       <p className="mt-1 pl-4 text-sm text-muted">บาท/{unit}</p>
     </div>
   );
