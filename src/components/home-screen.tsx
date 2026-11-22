@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useApp } from "@/components/app-state";
 import { HomeComparePanel } from "@/components/home-compare-panel";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { QuickPriceCompare } from "@/components/quick-price-compare";
 import { PriceTicket } from "@/components/price-ticket";
 import { BentoTile, IconActionLink } from "@/components/ui";
 import { usePriceGroups } from "@/hooks/usePriceGroups";
@@ -67,6 +68,10 @@ export function HomeScreen() {
           <PriceTicket price={hero.price} unit={hero.unit} tone="best" size="compact" embedded />
         </BentoTile>
       ) : null}
+
+      <BentoTile span="bento-span-6" className="p-3 md:p-4">
+        <QuickPriceCompare />
+      </BentoTile>
 
       <BentoTile span="bento-span-6" className="p-3 md:p-4">
         <HomeComparePanel
