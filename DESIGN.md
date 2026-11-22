@@ -189,7 +189,7 @@ Cool paper canvas with sage **emerald** accents and warm **amber** warnings; ink
 
 **Density:** card padding `p-4`; controls `min-h-12` (48px) with `--touch-min: 44px` on nav icons. Main routes use full-width tiles on small screens.
 
-**Motion entry:** `.page-enter` 400ms ease fade/slide on route content; respect `prefers-reduced-motion` (globals hard-resets durations).
+**Motion:** Framer via `AppMotion` / `motion-provider.tsx` — `MotionConfig reducedMotion="user"`. **Route:** `RouteMotion` (spring ~420/38, fade + 6px slide). **Mobile nav:** `LayoutGroup` + `layoutId="liquid-nav-blob"` (spring ~380/32). **Overlays:** `DismissibleOverlay` + `AnimatePresence` (spring ~460/36 on panel). **Buttons:** hover scale stays CSS (`--icon-hover-scale`, quick-compare dense 1.16).
 
 ## Elevation & Depth
 

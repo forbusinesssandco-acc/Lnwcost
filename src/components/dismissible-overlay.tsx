@@ -1,10 +1,13 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { lnwSpringOverlay } from "@/components/motion-provider";
 import { focusRing } from "@/components/ui";
 
 type DismissibleOverlayProps = {
+  open: boolean;
   onDismiss: () => void;
   children: ReactNode;
   /** Extra classes on the content shell (not the scrim). */
@@ -14,6 +17,7 @@ type DismissibleOverlayProps = {
 };
 
 export function DismissibleOverlay({
+  open,
   onDismiss,
   children,
   contentClassName = "",
@@ -21,12 +25,14 @@ export function DismissibleOverlay({
   zIndexClass = "z-[100]",
 }: DismissibleOverlayProps) {
   const [mounted, setMounted] = useState(false);
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
+    if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
@@ -37,7 +43,7 @@ export function DismissibleOverlay({
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [onDismiss]);
+  }, [onDismiss, open]);
 
   if (!mounted) return null;
 
@@ -46,16 +52,43 @@ export function DismissibleOverlay({
       ? "items-end justify-center pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-0"
       : "items-center justify-center";
 
+  const panelEnter = reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.97, y: 10 };
+  const panelAnimate = { opacity: 1, scale: 1, y: 0 };
+  const panelExit = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 8 };
+
   return createPortal(
-    <div className={`fixed inset-0 ${zIndexClass} flex p-2 sm:p-4 ${alignClass}`}>
-      <button
-        type="button"
-        aria-label="หุบ"
-        className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
-        onClick={onDismiss}
-      />
-      <div className={`relative z-10 outline-none ${contentClassName || "w-full"}`}>{children}</div>
-    </div>,
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          key="lnw-overlay"
+          className={`fixed inset-0 ${zIndexClass} flex p-2 sm:p-4 ${alignClass}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduce ? 0 : 0.22, ease: "easeOut" }}
+        >
+          <motion.button
+            type="button"
+            aria-label="หุบ"
+            className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.2 }}
+            onClick={onDismiss}
+          />
+          <motion.div
+            className={`relative z-10 outline-none ${contentClassName || "w-full"}`}
+            initial={panelEnter}
+            animate={panelAnimate}
+            exit={panelExit}
+            transition={reduce ? { duration: 0 } : lnwSpringOverlay}
+          >
+            {children}
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
     document.body,
   );
 }

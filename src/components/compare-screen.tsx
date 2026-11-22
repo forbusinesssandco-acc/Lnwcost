@@ -12,7 +12,7 @@ export function CompareScreen() {
 
   if (!app.signedIn || !app.spreadsheetId) {
     return (
-      <div className="page-enter space-y-4">
+      <div className="space-y-4">
         <PageHeader title="เทียบราคา" hint="เชื่อมชีตก่อน" icon={UiIcons.chart} />
         <EmptyState
           title="ยังไม่ได้เชื่อมชีต"
@@ -25,7 +25,7 @@ export function CompareScreen() {
   }
 
   return (
-    <div className="page-enter space-y-4">
+    <div className="space-y-4">
       <PageHeader title="เทียบราคา" hint="ราคาต่อหน่วยจากชีต" icon={UiIcons.chart} />
       {message ? (
         <Card className="status-chip-warn border">

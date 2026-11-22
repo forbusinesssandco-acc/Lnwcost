@@ -16,7 +16,7 @@ const statusLabel = {
 export function QueueScreen() {
   const app = useApp();
   return (
-    <div className="page-enter space-y-4">
+    <div className="space-y-4">
       <PageHeader title="คิว" hint="ซิงก์เข้าชีต" icon={UiIcons.queue} />
       {app.items.length === 0 ? (
         <EmptyState

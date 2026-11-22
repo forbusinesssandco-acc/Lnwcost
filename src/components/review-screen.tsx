@@ -19,7 +19,7 @@ export function ReviewScreen() {
   }
 
   return (
-    <div className="page-enter space-y-4 pt-2 md:pt-0">
+    <div className="space-y-4 pt-2 md:pt-0">
       <PageHeader title="ตรวจยอด" hint="แก้แล้วซิงก์" icon={UiIcons.review} />
       <QuickReviewPanel queueId={id} layout="page" />
     </div>

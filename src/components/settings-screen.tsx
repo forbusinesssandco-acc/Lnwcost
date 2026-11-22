@@ -108,7 +108,7 @@ export function SettingsScreen() {
   const mine = quotes.filter((quote) => quote.createdBy && quote.createdBy === app.accountId);
 
   return (
-    <div className="page-enter space-y-4">
+    <div className="space-y-4">
       <PageHeader title="ตั้งค่า" hint="บัญชี · ชีต · AI" icon={UiIcons.settings} />
       <Card className="space-y-3">
         <SectionHead icon={UiIcons.signIn} title="บัญชี Google" hint="ล็อกอินก่อนใช้ชีต" />

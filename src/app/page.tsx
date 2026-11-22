@@ -3,7 +3,7 @@ import { HomeScreen } from "@/components/home-screen";
 import { brand } from "@/config/brand";
 
 function HomeFallback() {
-  return <p className="page-enter text-muted">กำลังโหลด…</p>;
+  return <p className="text-muted">กำลังโหลด…</p>;
 }
 
 export default function Page() {

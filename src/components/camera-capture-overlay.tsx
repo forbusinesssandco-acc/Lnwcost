@@ -97,10 +97,8 @@ export function CameraCaptureOverlay({
     }
   }
 
-  if (!open) return null;
-
   return (
-    <DismissibleOverlay onDismiss={onDismiss} contentClassName="max-w-lg">
+    <DismissibleOverlay open={open} onDismiss={onDismiss} contentClassName="max-w-lg">
       <div className="glass-card rounded-3xl p-3 md:p-4">
         <p className="mb-2 text-center text-sm text-muted">จัดบิลให้อยู่ในกรอบแล้วกดถ่าย</p>
         <div className="overflow-hidden rounded-2xl bg-ink/90">

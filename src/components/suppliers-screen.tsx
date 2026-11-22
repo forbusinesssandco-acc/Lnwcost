@@ -42,7 +42,7 @@ export function SuppliersScreen() {
 
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
-      <div className="page-enter space-y-4">
+      <div className="space-y-4">
         <PageHeader title="ซัพพลายเออร์" hint="จากชีต" icon={UiIcons.suppliers} />
         <EmptyState
           title="ยังไม่ได้เชื่อมชีต"
@@ -55,7 +55,7 @@ export function SuppliersScreen() {
   }
 
   return (
-    <div className="page-enter space-y-4">
+    <div className="space-y-4">
       <PageHeader title="ซัพพลายเออร์" hint="แท็บ suppliers" icon={UiIcons.suppliers} />
       {message ? (
         <Card className="status-chip-warn border">

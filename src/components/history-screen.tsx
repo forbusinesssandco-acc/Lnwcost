@@ -43,7 +43,7 @@ export function HistoryScreen() {
 
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
-      <div className="page-enter space-y-4">
+      <div className="space-y-4">
         <PageHeader title="ประวัติบิล" hint="อ่านจากชีต" icon={UiIcons.history} />
         <EmptyState
           title="ยังไม่ได้เชื่อมชีต"
@@ -56,7 +56,7 @@ export function HistoryScreen() {
   }
 
   return (
-    <div className="page-enter space-y-4">
+    <div className="space-y-4">
       <PageHeader
         title="ประวัติบิล"
         hint={title ? title : "บิลที่ซิงก์แล้ว"}

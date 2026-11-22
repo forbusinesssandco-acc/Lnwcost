@@ -6,6 +6,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { AppProvider, useApp } from "@/components/app-state";
 import { NavRouteIcon } from "@/components/icons";
 import { focusRing } from "@/components/ui";
+import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
 
 const links = [
@@ -48,20 +49,9 @@ function NavLinks({ pill = false }: { pill?: boolean }) {
   );
   const app = useApp();
   const queued = app.items.filter((item) => item.status === "queued" || item.status === "failed").length;
-  const activeIndex = Math.max(0, links.findIndex((link) => link.href === currentPath));
 
   return (
     <>
-      {pill ? (
-        <span
-          className="liquid-glass-blob"
-          style={{
-            width: `calc((100% - 0.75rem) / ${links.length})`,
-            transform: `translateX(${activeIndex * 100}%)`,
-          }}
-          aria-hidden
-        />
-      ) : null}
       {links.map((link) => {
         const active = currentPath === link.href;
         return (
@@ -74,7 +64,15 @@ function NavLinks({ pill = false }: { pill?: boolean }) {
             }
             className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${focusRing} ${pill ? "relative z-[1] w-full min-w-0 justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
           >
-            <span className="relative inline-flex">
+            {pill && active ? (
+              <motion.span
+                layoutId="liquid-nav-blob"
+                className="liquid-glass-blob"
+                transition={lnwSpringLayout}
+                aria-hidden
+              />
+            ) : null}
+            <span className="relative z-[1] inline-flex">
               <NavRouteIcon href={link.href} />
               {link.href === "/queue" && queued > 0 ? (
                 <span className="num glass-chip absolute -top-1.5 -right-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px]">
@@ -82,7 +80,7 @@ function NavLinks({ pill = false }: { pill?: boolean }) {
                 </span>
               ) : null}
             </span>
-            <span className="nav-label whitespace-nowrap">{link.label}</span>
+            <span className="nav-label relative z-[1] whitespace-nowrap">{link.label}</span>
           </Link>
         );
       })}
@@ -110,6 +108,7 @@ function Frame({ children }: { children: ReactNode }) {
         <p className="max-w-full truncate text-sm text-muted">{account}</p>
       </header>
       <main id="content" className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:px-5 md:pt-24 md:pb-28">
+        <RouteMotion>
         <MobileBar brand={brand.name} account={account} online={app.online} />
         {app.signedIn && app.localCount > 0 ? (
           <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
@@ -125,14 +124,17 @@ function Frame({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         {children}
+        </RouteMotion>
       </main>
-      <nav
-        className={`liquid-glass-pill glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[min(100%,22.5rem)] grid-cols-4 -translate-x-1/2 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
-        aria-label="หลัก"
-        aria-live="polite"
-      >
+      <LayoutGroup id="mobile-nav">
+        <nav
+          className={`liquid-glass-pill glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[min(100%,22.5rem)] grid-cols-4 -translate-x-1/2 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+          aria-label="หลัก"
+          aria-live="polite"
+        >
           <NavLinks pill />
-      </nav>
+        </nav>
+      </LayoutGroup>
     </div>
   );
 }
@@ -140,7 +142,9 @@ function Frame({ children }: { children: ReactNode }) {
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <AppProvider>
-      <Frame>{children}</Frame>
+      <AppMotion>
+        <Frame>{children}</Frame>
+      </AppMotion>
     </AppProvider>
   );
 }

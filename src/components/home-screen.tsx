@@ -61,7 +61,7 @@ export function HomeScreen() {
   }, [groups]);
 
   return (
-    <div className="page-enter bento-home pb-6 md:pb-8">
+    <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-3" className="grid grid-cols-3 gap-2">
         <HomeUploadAction
           onError={setUploadMessage}
@@ -103,16 +103,15 @@ export function HomeScreen() {
         </BentoTile>
       ) : null}
 
-      {quickCompare.open ? (
-        <DismissibleOverlay
-          onDismiss={() => quickCompare.setOpen(false)}
-          contentClassName="mx-auto w-fit max-w-[calc(100%-0.5rem)]"
-        >
-          <div className="glass-card quick-compare-shell w-fit max-w-full rounded-3xl p-3 md:p-4">
-            <QuickPriceCompare anchored open={quickCompare.open} onOpenChange={quickCompare.setOpen} />
-          </div>
-        </DismissibleOverlay>
-      ) : null}
+      <DismissibleOverlay
+        open={quickCompare.open}
+        onDismiss={() => quickCompare.setOpen(false)}
+        contentClassName="mx-auto w-fit max-w-[calc(100%-0.5rem)]"
+      >
+        <div className="glass-card quick-compare-shell w-fit max-w-full rounded-3xl p-3 md:p-4">
+          <QuickPriceCompare anchored open={quickCompare.open} onOpenChange={quickCompare.setOpen} />
+        </div>
+      </DismissibleOverlay>
 
       {compareReady ? (
         <BentoTile span="bento-span-6" className="p-3 md:p-4">

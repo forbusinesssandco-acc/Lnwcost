@@ -296,21 +296,6 @@ body {
   box-shadow: 0 12px 40px rgba(58, 82, 120, 0.1);
 }
 
-.page-enter {
-  animation: page-enter 400ms ease both;
-}
-
-@keyframes page-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .ticket-best {
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 12px 36px rgba(74, 147, 130, 0.12);
@@ -373,9 +358,7 @@ body {
 
 .liquid-glass-blob {
   position: absolute;
-  top: 0.375rem;
-  bottom: 0.375rem;
-  left: 0.375rem;
+  inset: 0.2rem;
   z-index: 0;
   border-radius: 999px;
   pointer-events: none;
@@ -384,7 +367,6 @@ body {
   backdrop-filter: blur(var(--liquid-glass-blob-blur)) saturate(var(--liquid-glass-saturate-low));
   -webkit-backdrop-filter: blur(var(--liquid-glass-blob-blur)) saturate(var(--liquid-glass-saturate-low));
   box-shadow: var(--liquid-glass-shadow-blob);
-  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .glass-pill .nav-item {
@@ -503,8 +485,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .glass-btn:hover:not(:disabled) > *,
   .nav-item:not(.nav-item-active):hover > *,
-  .quick-compare-panel .glass-btn.spring:hover:not(:disabled) > *,
-  .liquid-glass-blob {
+  .quick-compare-panel .glass-btn.spring:hover:not(:disabled) > * {
     transform: none;
     transition: none;
   }
