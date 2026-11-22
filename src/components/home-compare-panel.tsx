@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useApp } from "@/components/app-state";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PriceTicket } from "@/components/price-ticket";
-import { Card, EmptyState, IconActionLink, focusRing } from "@/components/ui";
+import { Card, EmptyState, focusRing } from "@/components/ui";
 import type { PriceGroup } from "@/lib/compare";
 
 export function HomeComparePanel({
@@ -108,10 +108,6 @@ export function HomeComparePanel({
           <>
             <LucideGlyph icon={UiIcons.chart} size={36} className="text-ink" />
             <p className="text-sm text-muted">เชื่อมชีตก่อน</p>
-            <div className="grid w-full max-w-[13rem] grid-cols-2 gap-2">
-              <IconActionLink href="/api/auth/google" icon={UiIcons.signIn} label="เข้าสู่ระบบ" emphasis />
-              <IconActionLink href="/settings" icon={UiIcons.settings} label="ตั้งค่าชีต" />
-            </div>
           </>
         ) : (
           <>

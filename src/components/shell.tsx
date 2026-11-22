@@ -96,9 +96,8 @@ function Frame({ children }: { children: ReactNode }) {
           <NavLinks />
         </nav>
       </aside>
-      <header className="glass glass-chrome fixed top-4 right-4 left-[18.5rem] z-30 hidden h-14 items-center justify-between rounded-[22px] px-5 md:flex">
-        <p className="text-sm text-muted">เทียบราคาต่อหน่วย</p>
-        <p className="max-w-[50%] truncate text-sm">{account}</p>
+      <header className="glass glass-chrome fixed top-4 right-4 left-[18.5rem] z-30 hidden h-14 items-center justify-end rounded-[22px] px-5 md:flex">
+        <p className="max-w-full truncate text-sm">{account}</p>
       </header>
       <main id="content" className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:px-5 md:pt-24 md:pb-28">
         <MobileBar brand={brand.name} account={account} online={app.online} />

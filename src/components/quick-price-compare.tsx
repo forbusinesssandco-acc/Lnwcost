@@ -4,7 +4,7 @@ import { ChevronDown, ClipboardCopy, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PriceTicket } from "@/components/price-ticket";
-import { Button, Field, SectionHead, TextInput, focusRing } from "@/components/ui";
+import { Button, Field, IconActionButton, SectionHead, TextInput, focusRing } from "@/components/ui";
 import {
   analyzeQuickCompare,
   buildQuickCompareShareText,
@@ -51,11 +51,37 @@ function parseStoredRows(raw: string): QuickCompareRowInput[] | null {
   }
 }
 
-export function QuickPriceCompare() {
-  const [rows, setRows] = useState<QuickCompareRowInput[]>(defaultRows);
+type QuickPriceCompareProps = {
+  /** เปิดจากไอคอนหน้าหลัก — ไม่แสดงหัวพับ / ปุ่มใช้เทียบเร็ว */
+  anchored?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+};
+
+export function useQuickCompareOpenState() {
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setOpen(sessionStorage.getItem(OPEN_KEY) === "1");
+    setReady(true);
+  }, []);
+
+  const setOpenPersisted = useCallback((next: boolean) => {
+    setOpen(next);
+    sessionStorage.setItem(OPEN_KEY, next ? "1" : "0");
+  }, []);
+
+  return { open, setOpen: setOpenPersisted, ready };
+}
+
+export function QuickPriceCompare({ anchored = false, open: openProp, onOpenChange }: QuickPriceCompareProps = {}) {
+  const [rows, setRows] = useState<QuickCompareRowInput[]>(defaultRows);
+  const [openInternal, setOpenInternal] = useState(false);
+  const [ready, setReady] = useState(false);
   const [copyNote, setCopyNote] = useState<string | null>(null);
+
+  const open = openProp ?? openInternal;
 
   useEffect(() => {
     const stored = sessionStorage.getItem(STORAGE_KEY);
@@ -63,19 +89,23 @@ export function QuickPriceCompare() {
       const parsed = parseStoredRows(stored);
       if (parsed) setRows(parsed);
     }
-    setOpen(sessionStorage.getItem(OPEN_KEY) === "1");
+    if (openProp === undefined) setOpenInternal(sessionStorage.getItem(OPEN_KEY) === "1");
     setReady(true);
-  }, []);
+  }, [openProp]);
 
   useEffect(() => {
     if (!ready) return;
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
   }, [rows, ready]);
 
-  const setExpanded = useCallback((next: boolean) => {
-    setOpen(next);
-    sessionStorage.setItem(OPEN_KEY, next ? "1" : "0");
-  }, []);
+  const setExpanded = useCallback(
+    (next: boolean) => {
+      if (openProp === undefined) setOpenInternal(next);
+      onOpenChange?.(next);
+      sessionStorage.setItem(OPEN_KEY, next ? "1" : "0");
+    },
+    [onOpenChange, openProp],
+  );
 
   const outcome = useMemo(() => analyzeQuickCompare(rows), [rows]);
   const showWinner = outcome.winner && outcome.lines.length >= 2;
@@ -104,37 +134,11 @@ export function QuickPriceCompare() {
     window.setTimeout(() => setCopyNote(null), 2000);
   }, [outcome, rows, showWinner]);
 
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <button
-          type="button"
-          className={`flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-2xl text-left touch-manipulation ${focusRing}`}
-          aria-expanded={open}
-          onClick={() => setExpanded(!open)}
-        >
-          <LucideGlyph
-            icon={ChevronDown}
-            size={22}
-            className={`mt-0.5 shrink-0 text-ink transition-transform ${open ? "rotate-180" : ""}`}
-          />
-          <span className="min-w-0">
-            <SectionHead icon={UiIcons.chart} title="เทียบเร็ว" hint="ราคารวม ÷ จำนวน → บาท/หน่วย (ทศนิยม 2 ตำแหน่ง)" />
-          </span>
-        </button>
-        {!open && showWinner && outcome.winner ? (
-          <p className="text-sm text-muted">
-            ถูกสุด <span className="num text-ink">{formatBaht(outcome.winner.unitPrice)}</span> บาท/หน่วย
-          </p>
-        ) : null}
-      </div>
+  if (anchored && !open) return null;
 
-      {!open ? (
-        <Button type="button" variant="quiet" className="w-full sm:w-auto" onClick={() => setExpanded(true)}>
-          ใช้เทียบเร็ว
-        </Button>
-      ) : (
-        <div className="space-y-4">
+  const panel = open ? (
+        <div id={anchored ? "home-quick-compare" : undefined} className="space-y-4">
+          {anchored ? <SectionHead icon={UiIcons.chart} title="เทียบเร็ว" /> : null}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               type="button"
@@ -239,7 +243,63 @@ export function QuickPriceCompare() {
             <p className="text-sm text-muted">กรอกอย่างน้อย 2 ตัวเลือกให้ครบ ราคารวมและจำนวน</p>
           )}
         </div>
+  ) : null;
+
+  if (anchored) {
+    return <div className="space-y-3">{panel}</div>;
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <button
+          type="button"
+          className={`flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-2xl text-left touch-manipulation ${focusRing}`}
+          aria-expanded={open}
+          onClick={() => setExpanded(!open)}
+        >
+          <LucideGlyph
+            icon={ChevronDown}
+            size={22}
+            className={`mt-0.5 shrink-0 text-ink transition-transform ${open ? "rotate-180" : ""}`}
+          />
+          <span className="min-w-0">
+            <SectionHead icon={UiIcons.chart} title="เทียบเร็ว" />
+          </span>
+        </button>
+        {!open && showWinner && outcome.winner ? (
+          <p className="text-sm text-muted">
+            ถูกสุด <span className="num text-ink">{formatBaht(outcome.winner.unitPrice)}</span> บาท/หน่วย
+          </p>
+        ) : null}
+      </div>
+
+      {!open ? (
+        <Button type="button" variant="quiet" className="w-full sm:w-auto" onClick={() => setExpanded(true)}>
+          ใช้เทียบเร็ว
+        </Button>
+      ) : (
+        panel
       )}
     </div>
+  );
+}
+
+export function QuickCompareOpenIcon({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <IconActionButton
+      label="เทียบเร็ว"
+      icon={UiIcons.chart}
+      emphasis={open}
+      aria-expanded={open}
+      aria-controls="home-quick-compare"
+      onClick={() => onOpenChange(!open)}
+    />
   );
 }
