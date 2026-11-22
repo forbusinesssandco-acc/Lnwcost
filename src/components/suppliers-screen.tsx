@@ -63,7 +63,7 @@ export function SuppliersScreen() {
         </Card>
       ) : null}
       {rows.length === 0 ? (
-        <EmptyState title="ยังไม่มีรายชื่อ" description="บันทึกบิลแล้วซิงก์" icon={UiIcons.recordBill} />
+        <EmptyState title="ยังไม่มีรายชื่อ" description="อัปโหลดบิลแล้วซิงก์" icon={UiIcons.recordBill} />
       ) : (
         <ul className="space-y-3">
           {rows.map((row) => (

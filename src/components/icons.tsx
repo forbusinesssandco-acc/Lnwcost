@@ -11,8 +11,8 @@ import {
   ListTree,
   CloudUpload,
   LogOut,
+  FileUp,
   Plus,
-  ReceiptText,
   RefreshCw,
   Settings,
   Sparkles,
@@ -46,7 +46,7 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   "/": Home,
-  "/capture": ReceiptText,
+  "/capture": Upload,
   "/compare": ChartNoAxesColumn,
   "/queue": List,
   "/settings": Settings,
@@ -104,9 +104,9 @@ export function SimpleGlyph({
 export const UiIcons = {
   /** ถ่ายรูปบิล */
   camera: Camera,
-  /** บันทึกบิล / หน้า capture */
-  recordBill: ReceiptText,
-  capture: ReceiptText,
+  /** อัปโหลดบิล — นำเข้าเอกสาร (เมนู / CTA) */
+  recordBill: Upload,
+  capture: Upload,
   chart: ChartNoAxesColumn,
   chevron: ChevronRight,
   emptyList: ListTree,
@@ -127,7 +127,7 @@ export const UiIcons = {
   settings: Settings,
   suppliers: Users,
   /** เลือกไฟล์จากเครื่อง — PDF รูป ตาราง */
-  uploadFile: Upload,
+  uploadFile: FileUp,
   /** ซิงก์ขึ้นชีต (ไม่ใช่เลือกไฟล์) */
   syncSheet: CloudUpload,
   sync: CloudUpload,

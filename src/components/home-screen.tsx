@@ -49,7 +49,7 @@ export function HomeScreen() {
       </BentoTile>
 
       <BentoTile span="bento-span-2" className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
-        <IconActionLink href="/capture" label="บันทึก" icon={UiIcons.recordBill} />
+        <IconActionLink href="/capture" label="อัปโหลด" icon={UiIcons.recordBill} />
         <IconActionLink href="/queue" label="คิว" icon={UiIcons.queue} />
         <IconActionLink href="/compare" label="เทียบ" icon={UiIcons.chart} />
         <IconActionLink href="/settings" label="ตั้งค่า" icon={UiIcons.settings} />

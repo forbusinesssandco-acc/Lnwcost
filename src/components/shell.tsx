@@ -10,7 +10,7 @@ import { brand } from "@/config/brand";
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
-  { href: "/capture", label: "บันทึก" },
+  { href: "/capture", label: "อัปโหลด" },
   { href: "/compare", label: "เทียบราคา" },
   { href: "/queue", label: "คิว" },
   { href: "/settings", label: "ตั้งค่า" },

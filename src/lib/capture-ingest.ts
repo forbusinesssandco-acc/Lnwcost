@@ -45,7 +45,7 @@ export async function ingestCaptureFile(
       mime = compressed.mediaType;
       source = source === "camera" ? "camera" : "image";
     } catch {
-      return { ok: false, message: "เปิดรูปนี้ไม่ได้ ลองบันทึกเป็น JPG หรือ PNG" };
+      return { ok: false, message: "เปิดรูปนี้ไม่ได้ ลองอัปโหลดเป็น JPG หรือ PNG" };
     }
   }
   const bytes = await blob.arrayBuffer();

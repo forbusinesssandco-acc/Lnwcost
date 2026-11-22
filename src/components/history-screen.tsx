@@ -68,7 +68,7 @@ export function HistoryScreen() {
         </Card>
       ) : null}
       {quotes.length === 0 ? (
-        <EmptyState title="ยังไม่มีบิล" description="บันทึกแล้วซิงก์" icon={UiIcons.recordBill} />
+        <EmptyState title="ยังไม่มีบิล" description="อัปโหลดแล้วซิงก์" icon={UiIcons.recordBill} />
       ) : (
         <ul className="space-y-3">
           {quotes.map((quote) => (

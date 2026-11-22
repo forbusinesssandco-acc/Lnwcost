@@ -35,9 +35,9 @@ export function CompareScreen() {
       {groups.length === 0 ? (
         <EmptyState
           title="ยังไม่มีราคา"
-          description="บันทึกแล้วซิงก์"
+          description="อัปโหลดแล้วซิงก์"
           icon={UiIcons.recordBill}
-          action={<PrimaryCtaLink href="/capture">บันทึก</PrimaryCtaLink>}
+          action={<PrimaryCtaLink href="/capture">อัปโหลด</PrimaryCtaLink>}
         />
       ) : (
         <HomeComparePanel groups={groups} message="" loading={loading} refresh={refresh} bare showAll />

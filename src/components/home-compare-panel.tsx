@@ -144,7 +144,7 @@ export function HomeComparePanel({
             <p className="text-sm text-muted">ยังไม่มีราคาในชีต</p>
             <Link
               href="/capture"
-              aria-label="บันทึกบิล"
+              aria-label="อัปโหลดบิล"
               className={`glass-btn glass-btn-emphasis spring flex size-12 items-center justify-center rounded-[1.25rem] ${focusRing}`}
             >
               <LucideGlyph icon={UiIcons.recordBill} size={22} />

@@ -23,7 +23,7 @@ Read the upstream skill first: `.agents/skills/stageshow/SKILL.md` (also `.curso
 
 1. Import `design-system/stageshow/lnwcost-look.css` in every Stage.
 2. Use `<Stage className="look-lnwcost" theme="glass" palette="accent" ...>` unless the brief is explicitly dark; then keep `look-lnwcost` and set `theme="dark"` with the same accent tokens.
-3. Copy Thai labels from real routes (`หน้าหลัก`, `บันทึก`, `เทียบราคา`, `คิว`, `ตั้งค่า`, `ราคาต่อหน่วย`, `ซิงก์`).
+3. Copy Thai labels from real routes (`หน้าหลัก`, `อัปโหลด`, `เทียบราคา`, `คิว`, `ตั้งค่า`, `ราคาต่อหน่วย`, `ซิงก์`).
 4. **No** purple gradients, sparkles, or marketing-SaaS palettes. **No** Simple Icons brand marks in demos.
 5. Status uses **dots** (emerald / amber), not solid button fills — same as `DESIGN.md`.
 

@@ -42,7 +42,7 @@ export function CaptureScreen() {
 
   return (
     <div className="page-enter space-y-4">
-      <PageHeader title="บันทึกบิล" hint="ถ่ายหรือนำเข้า" icon={UiIcons.recordBill} />
+      <PageHeader title="อัปโหลดบิล" hint="ถ่ายรูปหรือเลือกไฟล์" icon={UiIcons.recordBill} />
       <input
         ref={cameraRef}
         className="sr-only"
@@ -67,13 +67,13 @@ export function CaptureScreen() {
       />
       <div className="grid grid-cols-2 gap-3">
         <IconActionButton
-          emphasis
           disabled={busy}
           icon={UiIcons.camera}
           label={busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
           onClick={() => cameraRef.current?.click()}
         />
         <IconActionButton
+          emphasis
           disabled={busy}
           icon={UiIcons.uploadFile}
           label="อัปโหลดไฟล์"

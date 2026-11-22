@@ -67,7 +67,7 @@ export function QuickReviewPanel({
       }
       if (!syncNow || !app.online || !app.signedIn || !app.spreadsheetId) {
         await putQueueItem({ ...base, status: "queued" });
-        setMessage(app.online ? "บันทึกในคิวแล้ว เชื่อมชีตก่อนจึงจะเขียนขึ้น Google Sheet" : "บันทึกในเครื่องแล้ว จะซิงก์เมื่อออนไลน์");
+        setMessage(app.online ? "อัปโหลดในคิวแล้ว เชื่อมชีตก่อนจึงจะเขียนขึ้น Google Sheet" : "อัปโหลดในเครื่องแล้ว จะซิงก์เมื่อออนไลน์");
         return;
       }
       const response = await fetch("/api/sheets/sync", {

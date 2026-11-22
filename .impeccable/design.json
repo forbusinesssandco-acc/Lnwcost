@@ -73,7 +73,7 @@
       "kind": "button",
       "refersTo": "button-primary",
       "description": "Main actions; glassmorphism emphasis tier, no solid brand fill.",
-      "html": "<button type=\"button\" class=\"ds-btn-primary\">บันทึก</button>",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">อัปโหลด</button>",
       "css": ".ds-btn-primary { min-height: 48px; padding: 12px 16px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.38); cursor: pointer; color: #3f4d5e; font-family: 'Sarabun', sans-serif; font-weight: 400; font-size: 1rem; background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(28px) saturate(1.32); box-shadow: 0 6px 24px rgba(58, 82, 120, 0.1); transition: background-color 200ms ease, border-color 200ms ease, opacity 200ms ease; } .ds-btn-primary:hover { background: rgba(255, 255, 255, 0.82); border-color: rgba(255, 255, 255, 0.52); } .ds-btn-primary:focus-visible { outline: 2px solid #4a9382; outline-offset: 2px; } .ds-btn-primary:active { transform: scale(0.98); opacity: 0.92; }"
     },
     {
@@ -121,7 +121,7 @@
       "kind": "nav",
       "refersTo": "nav-pill",
       "description": "Bottom glass navigation on small viewports.",
-      "html": "<nav class=\"ds-nav-pill\" aria-label=\"หลัก\"><a href=\"#\" class=\"ds-nav-item ds-nav-active\" aria-current=\"page\">หน้าหลัก</a><a href=\"#\" class=\"ds-nav-item\">บันทึก</a></nav>",
+      "html": "<nav class=\"ds-nav-pill\" aria-label=\"หลัก\"><a href=\"#\" class=\"ds-nav-item ds-nav-active\" aria-current=\"page\">หน้าหลัก</a><a href=\"#\" class=\"ds-nav-item\">อัปโหลด</a></nav>",
       "css": ".ds-nav-pill { display: flex; gap: 4px; padding: 6px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.38); background: rgba(255, 255, 255, 0.62); backdrop-filter: blur(18px) saturate(1.25); box-shadow: 0 8px 32px rgba(58, 82, 120, 0.08); } .ds-nav-item { min-height: 44px; min-width: 44px; padding: 8px 12px; border-radius: 999px; text-decoration: none; font-size: 0.75rem; color: #3f4d5e; font-family: 'Sarabun', sans-serif; text-align: center; } .ds-nav-active { background: rgba(255, 255, 255, 0.74); border: 1px solid rgba(255, 255, 255, 0.38); backdrop-filter: blur(18px) saturate(1.28); box-shadow: 0 6px 22px rgba(58, 82, 120, 0.1); }"
     }
   ],

@@ -94,7 +94,7 @@ export function SettingsScreen() {
     });
     const data = (await response.json()) as { error?: string; removed?: number };
     setConfirmDelete(false);
-    setMessage(response.ok ? `ลบเอกสารที่คุณบันทึกแล้ว ${data.removed ?? 0} รายการ` : data.error ?? "ลบไม่สำเร็จ");
+    setMessage(response.ok ? `ลบเอกสารที่คุณอัปโหลดแล้ว ${data.removed ?? 0} รายการ` : data.error ?? "ลบไม่สำเร็จ");
     if (response.ok) setQuotes((current) => current.filter((quote) => !selected.includes(quote.docId)));
     setSelected([]);
   }

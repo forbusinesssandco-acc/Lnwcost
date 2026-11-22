@@ -21,9 +21,9 @@ export function QueueScreen() {
       {app.items.length === 0 ? (
         <EmptyState
           title="คิวว่าง"
-          description="บันทึกบิลใหม่"
+          description="อัปโหลดบิลใหม่"
           icon={UiIcons.recordBill}
-          action={<PrimaryCtaLink href="/capture">บันทึก</PrimaryCtaLink>}
+          action={<PrimaryCtaLink href="/capture">อัปโหลด</PrimaryCtaLink>}
         />
       ) : null}
       {app.items.map((item) => (
