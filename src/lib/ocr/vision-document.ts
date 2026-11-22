@@ -2,6 +2,7 @@ import { visionDocumentText, VisionNotConfiguredError } from "@/lib/ocr/google-v
 import { pdfFirstPagePng } from "@/lib/ocr/pdf-page-image";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import type { DocumentConvertResult } from "@/lib/anydoc/convert";
+import { presentDocumentFields } from "@/lib/parse/document-facts";
 
 export function visionConfigured(): boolean {
   return Boolean(process.env.GOOGLE_VISION_API_KEY?.trim());
@@ -34,6 +35,7 @@ export async function convertWithGoogleVision(bytes: Uint8Array, fileName: strin
       docDate: parsed.meta.docDate || undefined,
       statedTotal: parsed.meta.statedTotal !== "0" ? parsed.meta.statedTotal : undefined,
       docType: parsed.meta.docType,
+      ...presentDocumentFields(parsed.meta, parsed.payments),
     };
   } catch (error) {
     if (error instanceof VisionNotConfiguredError) return null;

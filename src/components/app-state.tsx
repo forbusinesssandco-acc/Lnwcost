@@ -3,11 +3,11 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
-import { draftToPricing } from "@/lib/draft";
+import { assignDocumentFacts, draftToPricing, readLine } from "@/lib/draft";
 import { bufferToBase64 } from "@/lib/hash";
 import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
-import type { AiConsent } from "@/types/procurement";
+import type { AiConsent, DraftDocument } from "@/types/procurement";
 import { EMPTY_CONSENT } from "@/types/procurement";
 
 interface SessionState {
@@ -303,16 +303,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             vatMode: data.vatMode || draft.vatMode,
             billDiscount: data.billDiscount || draft.billDiscount,
             statedTotal: data.statedTotal || draft.statedTotal,
-            lines: (data.lines ?? []).map((line, index) => ({
-              rowId: `ocr-${index + 1}`,
-              name: line.name,
-              quantity: line.quantity || "0",
-              unit: line.unit || "หน่วย",
-              amount: String(line.amount ?? "0").replace(/,/g, ""),
-              freeQuantity: line.freeQuantity || "0",
-              isFreeGift: false,
-            })),
+            lines: (data.lines ?? []).map((line, index) => readLine(line, `ocr-${index + 1}`)),
           };
+          assignDocumentFacts(draft, data as Partial<DraftDocument>);
         }
         const pricing = priceBill(draftToPricing(draft));
         if (!pricing.canSync || !draft.supplierName.trim()) {

@@ -8,6 +8,7 @@ export interface PriceOffer {
   standardUnit: string;
   unitPrice: string;
   recordedAt: string;
+  sku?: string;
 }
 
 export interface SupplierPriceRow {
@@ -27,15 +28,21 @@ export interface PriceGroup {
 }
 
 export function analyzePrices(offers: PriceOffer[]): PriceGroup[] {
-  const groups: { seed: string; unit: string; offers: PriceOffer[] }[] = [];
+  const groups: { seed: string; unit: string; sku: string; offers: PriceOffer[] }[] = [];
   const ordered = [...offers].sort((left, right) => left.recordedAt.localeCompare(right.recordedAt));
 
   for (const offer of ordered) {
-    const existing = groups.find(
-      (group) => group.unit === offer.standardUnit && namesComparable(group.seed, offer.itemName),
-    );
-    if (existing) existing.offers.push(offer);
-    else groups.push({ seed: offer.itemName, unit: offer.standardUnit, offers: [offer] });
+    const code = (offer.sku ?? "").trim().toLowerCase();
+    const existing = groups.find((group) => {
+      if (group.unit !== offer.standardUnit) return false;
+      const groupCode = group.sku.trim().toLowerCase();
+      if (groupCode && code) return groupCode === code;
+      return namesComparable(group.seed, offer.itemName);
+    });
+    if (existing) {
+      existing.offers.push(offer);
+      if (!existing.sku && code) existing.sku = offer.sku?.trim() ?? "";
+    } else groups.push({ seed: offer.itemName, unit: offer.standardUnit, sku: offer.sku?.trim() ?? "", offers: [offer] });
   }
 
   return groups.map((group) => {

@@ -22,6 +22,7 @@ export interface PricingLineInput {
   freeQuantity?: string;
   isFreeGift?: boolean;
   giftOfRowId?: string;
+  sku?: string;
 }
 
 export interface PricingInput {
@@ -71,6 +72,7 @@ interface WorkingLine {
   amount: Decimal | null;
   isFreeGift: boolean;
   giftOfRowId?: string;
+  sku?: string;
   folded: boolean;
   invalid: boolean;
 }
@@ -107,6 +109,7 @@ export function priceBill(input: PricingInput): PricingResult {
       amount: resolved,
       isFreeGift: line.isFreeGift === true,
       giftOfRowId: line.giftOfRowId,
+      sku: line.sku?.trim() ?? "",
       folded: false,
       invalid: !quantity || !freeQuantity,
     };
@@ -177,7 +180,7 @@ export function priceBill(input: PricingInput): PricingResult {
       discountShare: money(share),
       netPreVat: money(netExact),
       effectiveUnitPrice: unitPrice(price),
-      matchKey: matchKey(line.name, standard.unit),
+      matchKey: matchKey(line.name, standard.unit, line.sku),
       isGiftOnly: (line.amount ?? new Decimal(0)).isZero(),
     };
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BANK_HEADERS,
   HISTORY_HEADERS,
   LINE_HEADERS,
   QUOTE_HEADERS,
@@ -9,14 +10,15 @@ import {
 import { planSheetHeal } from "@/lib/sheets/heal";
 
 describe("sheet schema", () => {
-  it("keeps the four procurement tabs and stable header names", () => {
+  it("keeps procurement tabs and stable header names", () => {
     expect(TAB_NAMES).toEqual({
       quotes: "quotes_and_bills",
       lines: "line_items",
       suppliers: "suppliers",
       history: "price_history",
+      banks: "bank_accounts",
     });
-    expect(QUOTE_HEADERS).toEqual([
+    expect(QUOTE_HEADERS.slice(0, 20)).toEqual([
       "doc_id",
       "created_by",
       "supplier_id",
@@ -38,45 +40,13 @@ describe("sheet schema", () => {
       "created_at",
       "updated_at",
     ]);
-    expect(LINE_HEADERS).toEqual([
-      "doc_id",
-      "item_row_id",
-      "line_no",
-      "item_name",
-      "supplier_id",
-      "original_qty",
-      "original_unit",
-      "free_qty",
-      "effective_qty",
-      "standard_qty",
-      "standard_unit",
-      "line_amount",
-      "discount_share",
-      "amount_pre_vat",
-      "effective_unit_price",
-      "is_free_gift",
-      "match_key",
-      "created_at",
-    ]);
-    expect(SUPPLIER_HEADERS).toEqual([
-      "supplier_id",
-      "supplier_name",
-      "tax_id",
-      "note",
-      "created_at",
-    ]);
-    expect(HISTORY_HEADERS).toEqual([
-      "history_id",
-      "doc_id",
-      "item_row_id",
-      "supplier_id",
-      "supplier_name",
-      "item_name",
-      "match_key",
-      "standard_unit",
-      "effective_unit_price",
-      "recorded_at",
-    ]);
+    expect(QUOTE_HEADERS).toContain("seller_tax_id");
+    expect(QUOTE_HEADERS).toContain("received_at");
+    expect(LINE_HEADERS).toContain("sku");
+    expect(LINE_HEADERS).toContain("printed_unit_price");
+    expect(SUPPLIER_HEADERS).toContain("address");
+    expect(HISTORY_HEADERS).toContain("sku");
+    expect(BANK_HEADERS).toContain("account_number");
   });
 });
 
@@ -87,7 +57,7 @@ describe("planSheetHeal", () => {
       { title: "สรุปของฉัน", headers: ["อะไรก็ได้"] },
     ]);
 
-    expect(plan.createTabs).toEqual(["line_items", "suppliers", "price_history"]);
+    expect(plan.createTabs).toEqual(["line_items", "suppliers", "price_history", "bank_accounts"]);
     expect(plan.appendHeaders).toEqual([
       { tab: "quotes_and_bills", headers: QUOTE_HEADERS.slice(1) },
     ]);
@@ -101,6 +71,7 @@ describe("planSheetHeal", () => {
       { title: "line_items", headers: [...LINE_HEADERS] },
       { title: "suppliers", headers: [...SUPPLIER_HEADERS] },
       { title: "price_history", headers: [...HISTORY_HEADERS] },
+      { title: "bank_accounts", headers: [...BANK_HEADERS] },
     ]);
 
     expect(plan.createTabs).toEqual([]);

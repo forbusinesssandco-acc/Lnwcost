@@ -48,6 +48,8 @@ export function namesComparable(left: string, right: string): boolean {
   return nameSimilarity(left, right) >= 0.9;
 }
 
-export function matchKey(name: string, standardUnit: string): string {
+export function matchKey(name: string, standardUnit: string, sku = ""): string {
+  const code = normalizeName(sku);
+  if (code) return `sku:${code}|${standardUnit}`;
   return `${normalizeName(name)}|${standardUnit}`;
 }

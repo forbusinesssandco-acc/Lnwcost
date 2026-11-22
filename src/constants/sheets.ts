@@ -3,6 +3,7 @@ export const TAB_NAMES = {
   lines: "line_items",
   suppliers: "suppliers",
   history: "price_history",
+  banks: "bank_accounts",
 } as const;
 
 export const QUOTE_HEADERS = [
@@ -26,6 +27,29 @@ export const QUOTE_HEADERS = [
   "note",
   "created_at",
   "updated_at",
+  "seller_address",
+  "seller_tax_id",
+  "seller_phone",
+  "seller_mobile",
+  "seller_email",
+  "seller_website",
+  "salesperson",
+  "customer_name",
+  "customer_address",
+  "customer_tax_id",
+  "customer_phone",
+  "customer_email",
+  "reference_no",
+  "validity_text",
+  "due_date",
+  "wht_amount",
+  "payment_amount",
+  "prepared_by",
+  "prepared_at",
+  "approved_by",
+  "approved_at",
+  "received_by",
+  "received_at",
 ] as const;
 
 export const LINE_HEADERS = [
@@ -47,6 +71,11 @@ export const LINE_HEADERS = [
   "is_free_gift",
   "match_key",
   "created_at",
+  "sku",
+  "spec",
+  "printed_unit_price",
+  "line_discount",
+  "vat_rate",
 ] as const;
 
 export const SUPPLIER_HEADERS = [
@@ -54,6 +83,20 @@ export const SUPPLIER_HEADERS = [
   "supplier_name",
   "tax_id",
   "note",
+  "created_at",
+  "address",
+  "phone",
+  "email",
+  "website",
+] as const;
+
+export const BANK_HEADERS = [
+  "doc_id",
+  "account_row_id",
+  "bank_name",
+  "account_type",
+  "account_number",
+  "account_name",
   "created_at",
 ] as const;
 
@@ -68,6 +111,7 @@ export const HISTORY_HEADERS = [
   "standard_unit",
   "effective_unit_price",
   "recorded_at",
+  "sku",
 ] as const;
 
 export const REQUIRED_TABS = [
@@ -75,4 +119,5 @@ export const REQUIRED_TABS = [
   { title: TAB_NAMES.lines, headers: LINE_HEADERS },
   { title: TAB_NAMES.suppliers, headers: SUPPLIER_HEADERS },
   { title: TAB_NAMES.history, headers: HISTORY_HEADERS },
+  { title: TAB_NAMES.banks, headers: BANK_HEADERS },
 ] as const;

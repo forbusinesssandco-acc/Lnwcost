@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
-import { UiIcons } from "@/components/icons";
+import { ChevronEnd, UiIcons } from "@/components/icons";
 import { Button, Field, IconActionButton, TextInput } from "@/components/ui";
-import { draftToPricing, newLine } from "@/lib/draft";
+import { draftToPricing, newLine, readLine, assignDocumentFacts } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
-import type { DraftDocument, DraftLine, VatMode } from "@/types/procurement";
+import type { DraftDocument, DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 import { formatBaht } from "@/utils/format";
 import { issueMessages } from "@/utils/pricing-copy";
 
@@ -41,6 +41,17 @@ export function QuickReviewPanel({
     setDraft((current) =>
       current
         ? { ...current, lines: current.lines.map((line) => (line.rowId === rowId ? { ...line, ...patch } : line)) }
+        : current,
+    );
+  }
+
+  function patchPayment(rowId: string, patch: Partial<DraftPayment>) {
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            payments: (current.payments ?? []).map((payment) => (payment.rowId === rowId ? { ...payment, ...patch } : payment)),
+          }
         : current,
     );
   }
@@ -157,6 +168,135 @@ export function QuickReviewPanel({
           <TextInput className="num" inputMode="decimal" value={draft.statedTotal} onChange={(event) => setDraft({ ...draft, statedTotal: event.target.value })} />
         </Field>
       </div>
+      <details className="group/fold rounded-2xl">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm">
+          ที่อยู่และผู้ติดต่อ
+          <ChevronEnd className="transition-transform group-open/fold:rotate-90" />
+        </summary>
+        <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
+          <Field label="ที่อยู่ผู้ขาย">
+            <TextInput value={draft.sellerAddress ?? ""} onChange={(event) => setDraft({ ...draft, sellerAddress: event.target.value })} />
+          </Field>
+          <Field label="เลขภาษีผู้ขาย">
+            <TextInput className="num" value={draft.sellerTaxId ?? ""} onChange={(event) => setDraft({ ...draft, sellerTaxId: event.target.value })} />
+          </Field>
+          <Field label="โทรผู้ขาย">
+            <TextInput value={draft.sellerPhone ?? ""} onChange={(event) => setDraft({ ...draft, sellerPhone: event.target.value })} />
+          </Field>
+          <Field label="มือถือผู้ขาย">
+            <TextInput value={draft.sellerMobile ?? ""} onChange={(event) => setDraft({ ...draft, sellerMobile: event.target.value })} />
+          </Field>
+          <Field label="อีเมลผู้ขาย">
+            <TextInput value={draft.sellerEmail ?? ""} onChange={(event) => setDraft({ ...draft, sellerEmail: event.target.value })} />
+          </Field>
+          <Field label="เว็บไซต์">
+            <TextInput value={draft.sellerWebsite ?? ""} onChange={(event) => setDraft({ ...draft, sellerWebsite: event.target.value })} />
+          </Field>
+          <Field label="พนักงานขาย">
+            <TextInput value={draft.salesperson ?? ""} onChange={(event) => setDraft({ ...draft, salesperson: event.target.value })} />
+          </Field>
+          <Field label="ชื่อลูกค้า">
+            <TextInput value={draft.customerName ?? ""} onChange={(event) => setDraft({ ...draft, customerName: event.target.value })} />
+          </Field>
+          <Field label="ที่อยู่ลูกค้า">
+            <TextInput value={draft.customerAddress ?? ""} onChange={(event) => setDraft({ ...draft, customerAddress: event.target.value })} />
+          </Field>
+          <Field label="เลขภาษีลูกค้า">
+            <TextInput className="num" value={draft.customerTaxId ?? ""} onChange={(event) => setDraft({ ...draft, customerTaxId: event.target.value })} />
+          </Field>
+          <Field label="โทรลูกค้า">
+            <TextInput value={draft.customerPhone ?? ""} onChange={(event) => setDraft({ ...draft, customerPhone: event.target.value })} />
+          </Field>
+          <Field label="อีเมลลูกค้า">
+            <TextInput value={draft.customerEmail ?? ""} onChange={(event) => setDraft({ ...draft, customerEmail: event.target.value })} />
+          </Field>
+        </div>
+      </details>
+      <details className="group/fold rounded-2xl">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm">
+          บัญชีธนาคาร
+          <ChevronEnd className="transition-transform group-open/fold:rotate-90" />
+        </summary>
+        <div className="space-y-3 pt-3">
+          {(draft.payments ?? []).map((payment) => (
+            <div key={payment.rowId} className="grid grid-cols-2 gap-3">
+              <Field label="ธนาคาร">
+                <TextInput value={payment.bankName} onChange={(event) => patchPayment(payment.rowId, { bankName: event.target.value })} />
+              </Field>
+              <Field label="ประเภทบัญชี">
+                <TextInput value={payment.accountType} onChange={(event) => patchPayment(payment.rowId, { accountType: event.target.value })} />
+              </Field>
+              <Field label="เลขบัญชี">
+                <TextInput className="num" value={payment.accountNumber} onChange={(event) => patchPayment(payment.rowId, { accountNumber: event.target.value })} />
+              </Field>
+              <Field label="ชื่อบัญชี">
+                <TextInput value={payment.accountName} onChange={(event) => patchPayment(payment.rowId, { accountName: event.target.value })} />
+              </Field>
+              <button type="button" className="min-h-11 text-left text-sm text-amber" onClick={() => setDraft({ ...draft, payments: (draft.payments ?? []).filter((item) => item.rowId !== payment.rowId) })}>
+                ลบบัญชีนี้
+              </button>
+            </div>
+          ))}
+          <Button
+            variant="quiet"
+            onClick={() =>
+              setDraft({
+                ...draft,
+                payments: [
+                  ...(draft.payments ?? []),
+                  { rowId: `pay-${crypto.randomUUID().slice(0, 8)}`, bankName: "", accountType: "", accountNumber: "", accountName: "" },
+                ],
+              })
+            }
+          >
+            เพิ่มบัญชี
+          </Button>
+        </div>
+      </details>
+      <details className="group/fold rounded-2xl">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm">
+          กำหนดราคาและผู้เซ็น
+          <ChevronEnd className="transition-transform group-open/fold:rotate-90" />
+        </summary>
+        <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
+          <Field label="เลขอ้างอิง">
+            <TextInput value={draft.referenceNo ?? ""} onChange={(event) => setDraft({ ...draft, referenceNo: event.target.value })} />
+          </Field>
+          <Field label="กำหนดยืนราคา">
+            <TextInput value={draft.validityText ?? ""} onChange={(event) => setDraft({ ...draft, validityText: event.target.value })} />
+          </Field>
+          <Field label="วันครบกำหนด">
+            <TextInput type="date" value={draft.dueDate ?? ""} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
+          </Field>
+          <Field label="หัก ณ ที่จ่าย">
+            <TextInput className="num" inputMode="decimal" value={draft.whtAmount ?? ""} onChange={(event) => setDraft({ ...draft, whtAmount: event.target.value })} />
+          </Field>
+          <Field label="ยอดที่ต้องชำระ">
+            <TextInput className="num" inputMode="decimal" value={draft.paymentAmount ?? ""} onChange={(event) => setDraft({ ...draft, paymentAmount: event.target.value })} />
+          </Field>
+          <Field label="ผู้จัดทำ">
+            <TextInput value={draft.preparedBy ?? ""} onChange={(event) => setDraft({ ...draft, preparedBy: event.target.value })} />
+          </Field>
+          <Field label="วันที่จัดทำ">
+            <TextInput type="date" value={draft.preparedAt ?? ""} onChange={(event) => setDraft({ ...draft, preparedAt: event.target.value })} />
+          </Field>
+          <Field label="ผู้อนุมัติ">
+            <TextInput value={draft.approvedBy ?? ""} onChange={(event) => setDraft({ ...draft, approvedBy: event.target.value })} />
+          </Field>
+          <Field label="วันที่อนุมัติ">
+            <TextInput type="date" value={draft.approvedAt ?? ""} onChange={(event) => setDraft({ ...draft, approvedAt: event.target.value })} />
+          </Field>
+          <Field label="ผู้รับเอกสาร">
+            <TextInput value={draft.receivedBy ?? ""} onChange={(event) => setDraft({ ...draft, receivedBy: event.target.value })} />
+          </Field>
+          <Field label="วันที่รับ">
+            <TextInput type="date" value={draft.receivedAt ?? ""} onChange={(event) => setDraft({ ...draft, receivedAt: event.target.value })} />
+          </Field>
+          <Field label="หมายเหตุ">
+            <TextInput value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
+          </Field>
+        </div>
+      </details>
       {draft.lines.map((line) => {
         const priced = pricing.lines.find((item) => item.rowId === line.rowId);
         return (
@@ -164,7 +304,22 @@ export function QuickReviewPanel({
             <Field label="รายการ">
               <TextInput value={line.name} onChange={(event) => patchLine(line.rowId, { name: event.target.value })} />
             </Field>
+            <Field label="รายละเอียดเพิ่ม">
+              <TextInput value={line.spec ?? ""} onChange={(event) => patchLine(line.rowId, { spec: event.target.value })} />
+            </Field>
             <div className="grid grid-cols-2 gap-3">
+              <Field label="รหัสสินค้า">
+                <TextInput value={line.sku ?? ""} onChange={(event) => patchLine(line.rowId, { sku: event.target.value })} />
+              </Field>
+              <Field label="ราคาต่อหน่วยตามใบ">
+                <TextInput className="num" inputMode="decimal" value={line.unitPrice ?? ""} onChange={(event) => patchLine(line.rowId, { unitPrice: event.target.value })} />
+              </Field>
+              <Field label="ส่วนลดรายการ">
+                <TextInput className="num" inputMode="decimal" value={line.lineDiscount ?? ""} onChange={(event) => patchLine(line.rowId, { lineDiscount: event.target.value })} />
+              </Field>
+              <Field label="VAT %">
+                <TextInput className="num" inputMode="decimal" value={line.vatRate ?? ""} onChange={(event) => patchLine(line.rowId, { vatRate: event.target.value })} />
+              </Field>
               <Field label="จำนวน">
                 <TextInput className="num" inputMode="decimal" value={line.quantity} onChange={(event) => patchLine(line.rowId, { quantity: event.target.value })} />
               </Field>

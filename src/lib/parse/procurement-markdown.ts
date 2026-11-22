@@ -1,7 +1,8 @@
+import { EMPTY_FACTS, readDocumentFacts, splitProductSpec, peelSku, type DocumentFacts } from "@/lib/parse/document-facts";
 import { parseMarkdownTables } from "@/lib/parse/markdown-tables";
 import { parseTabular } from "@/lib/parse/tabular";
 import { parseVisionBlockQuotation } from "@/lib/parse/vision-block-quote";
-import type { DraftLine } from "@/types/procurement";
+import type { DraftLine, DraftPayment } from "@/types/procurement";
 
 export type ProcurementMeta = {
   supplierName: string;
@@ -9,7 +10,7 @@ export type ProcurementMeta = {
   docDate: string;
   statedTotal: string;
   docType: "quote" | "bill";
-};
+} & DocumentFacts;
 
 function cleanMoney(value: string): string {
   return value.trim().replace(/,/g, "").replace(/[^\d.]/g, "") || "0";
@@ -35,18 +36,26 @@ function parseLooseNumberedRows(markdown: string): { lines: DraftLine[]; warning
   const lines: DraftLine[] = [];
   const warnings: string[] = [];
   for (const raw of markdown.split(/\r?\n/)) {
-    const loose =
-      raw.trim().match(
-        /^(\d+)\.\s+\*\*(.+?)\*\*(?:\s*\([^)]*\))?\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+\d+%\s+([\d.,]+)/,
-      ) ??
-      raw.trim().match(/^(\d+)\.\s+(.+?)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+\d+%\s+([\d.,]+)\s*$/);
+    const trimmed = raw.trim();
+    const bold = trimmed.match(
+      /^(\d+)\.\s+\*\*(.+?)\*\*(?:\s*\(([^)]+)\))?\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+(\d+)%\s+([\d.,]+)(?:\s+(.+))?$/,
+    );
+    const plain = bold
+      ? null
+      : trimmed.match(/^(\d+)\.\s+(.+?)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+(\d+)%\s+([\d.,]+)\s*$/);
+    const loose = bold ?? plain;
     if (!loose) continue;
     lines.push({
       rowId: `quote-${lines.length + 1}`,
       name: loose[2]!.trim(),
-      quantity: cleanMoney(loose[3]!),
+      sku: bold ? (bold[3] ?? "").trim() : "",
+      quantity: cleanMoney((bold ? bold[4] : plain?.[3])!),
       unit: "ชิ้น",
-      amount: cleanMoney(loose[6]!),
+      unitPrice: cleanMoney((bold ? bold[5] : plain?.[4])!),
+      lineDiscount: cleanMoney((bold ? bold[6] : plain?.[5])!),
+      vatRate: (bold ? bold[7] : plain?.[6]) ?? "",
+      amount: cleanMoney((bold ? bold[8] : plain?.[7])!),
+      spec: bold ? (bold[9] ?? "").trim() : "",
       freeQuantity: "0",
       isFreeGift: false,
     });
@@ -87,6 +96,7 @@ function parseIndexedPipeRows(markdown: string): { lines: DraftLine[]; warnings:
       quantity,
       unit: "ชิ้น",
       amount,
+      unitPrice,
       freeQuantity: "0",
       isFreeGift: false,
     });
@@ -128,6 +138,7 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
   const docType = /ใบเสนอราคา|quotation/i.test(markdown) ? "quote" : "bill";
 
   return {
+    ...EMPTY_FACTS,
     supplierName,
     docNumber,
     docDate,
@@ -136,10 +147,36 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
   };
 }
 
+function finishParse(
+  markdown: string,
+  lines: DraftLine[],
+  meta: ProcurementMeta,
+  warnings: string[],
+): { lines: DraftLine[]; warnings: string[]; meta: ProcurementMeta; payments: DraftPayment[] } {
+  const { facts, payments } = readDocumentFacts(markdown, meta.docDate, meta.supplierName);
+  const filledFacts = Object.fromEntries(Object.entries(facts).filter(([, value]) => value.trim() !== ""));
+  return {
+    lines: lines.map((line) => {
+      const named = splitProductSpec(line.name);
+      const peeled = peelSku(named.name, line.sku);
+      return {
+        ...line,
+        name: peeled.name,
+        sku: peeled.sku,
+        spec: line.spec || named.spec,
+      };
+    }),
+    warnings,
+    payments,
+    meta: { ...meta, ...filledFacts },
+  };
+}
+
 export function parseProcurementMarkdown(markdown: string): {
   lines: DraftLine[];
   warnings: string[];
   meta: ProcurementMeta;
+  payments: DraftPayment[];
 } {
   const warnings: string[] = [];
   let meta = extractProcurementMeta(markdown);
@@ -147,30 +184,30 @@ export function parseProcurementMarkdown(markdown: string): {
   const visionBlock = parseVisionBlockQuotation(markdown);
   if (visionBlock.lines.length > 0) {
     meta = { ...meta, ...visionBlock.meta, supplierName: visionBlock.meta.supplierName || meta.supplierName, docNumber: visionBlock.meta.docNumber || meta.docNumber, statedTotal: visionBlock.meta.statedTotal || meta.statedTotal };
-    return { lines: visionBlock.lines, warnings: [], meta };
+    return finishParse(markdown, visionBlock.lines, meta, []);
   }
 
   const numbered = parseLooseNumberedRows(markdown);
   if (numbered.lines.length > 0) {
-    return { lines: numbered.lines, warnings: [...numbered.warnings], meta };
+    return finishParse(markdown, numbered.lines, meta, [...numbered.warnings]);
   }
 
   const pipeRows = parseIndexedPipeRows(markdown);
   if (pipeRows.lines.length > 0) {
-    return { lines: pipeRows.lines, warnings: pipeRows.warnings, meta };
+    return finishParse(markdown, pipeRows.lines, meta, pipeRows.warnings);
   }
 
   const table = parseMarkdownTables(markdown);
   if (table.lines.length > 0) {
-    return { lines: table.lines, warnings: [...table.warnings], meta };
+    return finishParse(markdown, table.lines, meta, [...table.warnings]);
   }
 
   const rawRows = parseTableRowsFromMarkdown(markdown);
   const tabular = parseTabular(rawRows);
   if (tabular.lines.length > 0) {
-    return { lines: tabular.lines, warnings: tabular.warnings, meta };
+    return finishParse(markdown, tabular.lines, meta, tabular.warnings);
   }
 
   warnings.push("แปลงเอกสารแล้วแต่จับรายการราคาไม่ได้ — กรอกมือได้");
-  return { lines: [], warnings, meta };
+  return finishParse(markdown, [], meta, warnings);
 }

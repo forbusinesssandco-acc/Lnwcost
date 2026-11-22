@@ -17,6 +17,10 @@ describe("parseProcurementMarkdown", () => {
     expect(parsed.lines.map((line) => line.amount)).toEqual(["4690.00", "6860.00"]);
     expect(parsed.meta.statedTotal).toBe("12358.50");
     expect(parsed.lines[0]?.name).toContain("ESD RUBBER MAT");
+    expect(parsed.lines[0]).toMatchObject({ sku: "P03221", unitPrice: "670.00", vatRate: "7" });
+    expect(parsed.meta.sellerTaxId).toBe("0105562098511");
+    expect(parsed.meta.dueDate).toBe("2026-12-05");
+    expect(parsed.payments.map((payment) => payment.accountNumber)).toEqual(["430-0-38270-8", "220-8-61525-7"]);
   });
 
   it("reads Thai pipe rows from engineering quote", async () => {
@@ -26,7 +30,10 @@ describe("parseProcurementMarkdown", () => {
     expect(parsed.meta.docNumber).toBe("QT2026110059");
     expect(parsed.meta.statedTotal).toBe("9630.00");
     expect(parsed.lines).toHaveLength(5);
-    expect(parsed.lines[0]).toMatchObject({ name: expect.stringMatching(/Shaft/i), quantity: "2", amount: "2600.00" });
+    expect(parsed.lines[0]).toMatchObject({ name: expect.stringMatching(/Shaft/i), quantity: "2", amount: "2600.00", unitPrice: "1300.00" });
+    expect(parsed.lines[0]?.spec).toMatch(/SS400/i);
+    expect(parsed.meta.sellerTaxId).toBe("0243556001142");
+    expect(parsed.meta.validityText).toBe("7 วัน");
     expect(parsed.lines.map((line) => line.amount)).toEqual(["2600.00", "2300.00", "1900.00", "1300.00", "900.00"]);
   });
 });

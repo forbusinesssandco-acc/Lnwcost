@@ -1,8 +1,9 @@
 import { toMarkdownBytes } from "@firecrawl/anydoc";
 import { anydocFormatFromFileName } from "@/lib/anydoc/formats";
 import { convertWithGoogleVision } from "@/lib/ocr/vision-document";
+import { presentDocumentFields } from "@/lib/parse/document-facts";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
-import type { DraftLine } from "@/types/procurement";
+import type { DraftLine, DraftPayment } from "@/types/procurement";
 
 type ConvertErr = Error & { code?: string; pages?: number[] };
 
@@ -33,6 +34,30 @@ export type DocumentConvertResult = {
   docDate?: string;
   statedTotal?: string;
   docType?: "quote" | "bill";
+  payments?: DraftPayment[];
+  sellerAddress?: string;
+  sellerTaxId?: string;
+  sellerPhone?: string;
+  sellerMobile?: string;
+  sellerEmail?: string;
+  sellerWebsite?: string;
+  salesperson?: string;
+  customerName?: string;
+  customerAddress?: string;
+  customerTaxId?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  referenceNo?: string;
+  validityText?: string;
+  dueDate?: string;
+  whtAmount?: string;
+  paymentAmount?: string;
+  preparedBy?: string;
+  preparedAt?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  receivedBy?: string;
+  receivedAt?: string;
 };
 
 export async function convertDocumentBytes(bytes: Uint8Array, fileName: string): Promise<DocumentConvertResult> {
@@ -55,6 +80,7 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
       docDate: parsed.meta.docDate || undefined,
       statedTotal: parsed.meta.statedTotal !== "0" ? parsed.meta.statedTotal : undefined,
       docType: parsed.meta.docType,
+      ...presentDocumentFields(parsed.meta, parsed.payments),
     };
     if (parsed.lines.length === 0 && format === "pdf") {
       const vision = await convertWithGoogleVision(bytes, fileName);

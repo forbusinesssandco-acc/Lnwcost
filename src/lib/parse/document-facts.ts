@@ -1,0 +1,196 @@
+import type { DraftPayment } from "@/types/procurement";
+
+export interface DocumentFacts {
+  sellerAddress: string;
+  sellerTaxId: string;
+  sellerPhone: string;
+  sellerMobile: string;
+  sellerEmail: string;
+  sellerWebsite: string;
+  salesperson: string;
+  customerName: string;
+  customerAddress: string;
+  customerTaxId: string;
+  customerPhone: string;
+  customerEmail: string;
+  referenceNo: string;
+  validityText: string;
+  dueDate: string;
+  whtAmount: string;
+  paymentAmount: string;
+  preparedBy: string;
+  preparedAt: string;
+  approvedBy: string;
+  approvedAt: string;
+  receivedBy: string;
+  receivedAt: string;
+}
+
+export const EMPTY_FACTS: DocumentFacts = {
+  sellerAddress: "",
+  sellerTaxId: "",
+  sellerPhone: "",
+  sellerMobile: "",
+  sellerEmail: "",
+  sellerWebsite: "",
+  salesperson: "",
+  customerName: "",
+  customerAddress: "",
+  customerTaxId: "",
+  customerPhone: "",
+  customerEmail: "",
+  referenceNo: "",
+  validityText: "",
+  dueDate: "",
+  whtAmount: "",
+  paymentAmount: "",
+  preparedBy: "",
+  preparedAt: "",
+  approvedBy: "",
+  approvedAt: "",
+  receivedBy: "",
+  receivedAt: "",
+};
+
+function cleanMoney(value: string): string {
+  return value.replace(/,/g, "").trim();
+}
+
+function toIsoDate(value: string): string {
+  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return "";
+  return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
+function unique(values: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    const key = value.trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(key);
+  }
+  return result;
+}
+
+export function splitProductSpec(name: string): { name: string; spec: string } {
+  const match = name.match(/^(.+?)\s+((?:SS\d|SUS\d|Dia\d).+)$/i);
+  if (!match?.[1] || !match[2]) return { name: name.trim(), spec: "" };
+  return { name: match[1].trim(), spec: match[2].trim() };
+}
+
+export function peelSku(name: string, sku = ""): { name: string; sku: string } {
+  if (sku.trim()) return { name: name.trim(), sku: sku.trim() };
+  const match = name.match(/^(.*?)\s*\(([A-Za-z][A-Za-z0-9-]{3,})\)\s*$/);
+  if (!match?.[2]) return { name: name.trim(), sku: "" };
+  return { name: (match[1] ?? name).trim() || name.trim(), sku: match[2].trim() };
+}
+
+export function readDocumentFacts(
+  markdown: string,
+  docDate = "",
+  supplierName = "",
+): { facts: DocumentFacts; payments: DraftPayment[] } {
+  const facts: DocumentFacts = { ...EMPTY_FACTS };
+  const taxIds = unique([...markdown.matchAll(/(?<!\d)(\d{13})(?!\d)/g)].map((match) => match[1] ?? ""));
+  facts.sellerTaxId = taxIds[0] ?? "";
+  facts.customerTaxId = taxIds[1] ?? "";
+
+  const phones = unique(
+    [...markdown.matchAll(/(?<!\d)(0\d{2}-?\d{6,7}|0\d{2}-?\d{3}-?\d{4})(?!\d)/g)].map((match) => match[1] ?? ""),
+  );
+  const mobileLabel = markdown.match(/เบอร์มือถือ\s*([0-9-]{9,})/)?.[1]?.replace(/-/g, "") ?? "";
+  facts.sellerPhone = phones[0] ?? "";
+  if (mobileLabel && mobileLabel !== facts.sellerPhone) facts.sellerMobile = mobileLabel;
+
+  const emails = unique([...markdown.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)].map((match) => match[0] ?? ""));
+  facts.sellerEmail = emails[0] ?? "";
+
+  facts.sellerWebsite = markdown.match(/https?:\/\/[^\s)\]]+/i)?.[0]?.replace(/[),.]+$/, "") ?? "";
+
+  const validity = markdown.match(/ยืนราคา\s*(\d+\s*วัน)/);
+  facts.validityText = validity?.[1]?.replace(/\s+/g, " ") ?? "";
+
+  const wht = markdown.match(/WHT Amount\s*\**\s*([\d,]+\.\d{2})/i)?.[1];
+  const payable = markdown.match(/Payment Amount\s*\**\s*([\d,]+\.\d{2})/i)?.[1];
+  facts.whtAmount = wht ? cleanMoney(wht) : "";
+  facts.paymentAmount = payable ? cleanMoney(payable) : "";
+
+  const dates = unique([...markdown.matchAll(/\b(\d{2}\/\d{2}\/\d{4})\b/g)].map((match) => toIsoDate(match[1] ?? ""))).filter(Boolean);
+  const due = dates.find((date) => date !== docDate);
+  facts.dueDate = due ?? "";
+
+  const salesperson = markdown.match(/Q[A-Z]?\d{6,}\s+([ก-๙][^\n|]{1,40})/)?.[1]?.trim();
+  const contact = markdown.match(/ติดต่อกลับ\s+([ก-๙A-Za-z.]{2,}\s*[ก-๙A-Za-z.]*)/)?.[1]?.trim();
+  const desk = markdown.match(/ฝ่ายบริการลูกค้า\s*\d+/)?.[0]?.trim();
+  facts.salesperson = salesperson || contact || "";
+  facts.preparedBy = desk || "";
+  facts.approvedBy = desk || "";
+  if (docDate && facts.preparedBy) {
+    facts.preparedAt = docDate;
+    facts.approvedAt = docDate;
+  }
+
+  const afterCustomer = markdown.split(/ลูกค้า|Customer\s*:/i).slice(1).join("\n");
+  const customerEnglish = markdown.match(/Customer\s*:\s*\**\s*([^*\n]{3,80})/i)?.[1]?.replace(/\s+/g, " ").trim();
+  const customerThai = afterCustomer.match(/บริษัท\s+[^\n|]{4,80}?จำา?กัด/)?.[0]?.replace(/\s+/g, " ").trim();
+  facts.customerName = customerThai || customerEnglish || "";
+
+  const sellerThaiAddress = markdown.match(/\d+\/\d+\s+ม\.[^\n|]{0,80}?\d{5}/)?.[0]?.replace(/\s+/g, " ").trim();
+  const customerThaiAddress = markdown.match(/\d+\/\d+\s+ถนน[^\n|]{0,120}?\d{5}/)?.[0]?.replace(/\s+/g, " ").trim();
+  const sellerEnglish = markdown.match(/Address\s*:\s*\**\s*([^*|\n]{6,80})/i)?.[1]?.replace(/\s+/g, " ").trim();
+  facts.sellerAddress = sellerThaiAddress || sellerEnglish || "";
+  facts.customerAddress = customerThaiAddress || "";
+
+  const banks = unique([...markdown.matchAll(/\b(SCB|KBANK|KTB|BBL|TTB|BAY|GSB|BAAC|UOB|CIMB)\b/gi)].map((match) => (match[1] ?? "").toUpperCase()));
+  const accounts = unique([...markdown.matchAll(/Saving\s+([\d-]{6,})/gi)].map((match) => match[1] ?? ""));
+  const payments: DraftPayment[] = accounts.map((accountNumber, index) => ({
+    rowId: `pay-${index + 1}`,
+    bankName: banks[index] ?? "",
+    accountType: "ออมทรัพย์",
+    accountNumber,
+    accountName: supplierName,
+  }));
+
+  return { facts, payments };
+}
+
+const FACT_KEYS = [
+  "sellerAddress",
+  "sellerTaxId",
+  "sellerPhone",
+  "sellerMobile",
+  "sellerEmail",
+  "sellerWebsite",
+  "salesperson",
+  "customerName",
+  "customerAddress",
+  "customerTaxId",
+  "customerPhone",
+  "customerEmail",
+  "referenceNo",
+  "validityText",
+  "dueDate",
+  "whtAmount",
+  "paymentAmount",
+  "preparedBy",
+  "preparedAt",
+  "approvedBy",
+  "approvedAt",
+  "receivedBy",
+  "receivedAt",
+] as const;
+
+export function presentDocumentFields(
+  facts: Partial<DocumentFacts>,
+  payments: DraftPayment[] = [],
+): Partial<DocumentFacts> & { payments?: DraftPayment[] } {
+  const present: Partial<DocumentFacts> & { payments?: DraftPayment[] } = {};
+  for (const key of FACT_KEYS) {
+    const value = facts[key];
+    if (value?.trim()) present[key] = value;
+  }
+  if (payments.length > 0) present.payments = payments;
+  return present;
+}

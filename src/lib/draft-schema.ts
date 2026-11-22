@@ -31,6 +31,42 @@ export const draftSchema = z.object({
   source: z.enum(["camera", "image", "pdf", "xlsx", "csv", "manual"]),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/),
   note: cleaned(1000),
+  sellerAddress: cleaned(300).optional().default(""),
+  sellerTaxId: cleaned(20).optional().default(""),
+  sellerPhone: cleaned(40).optional().default(""),
+  sellerMobile: cleaned(40).optional().default(""),
+  sellerEmail: cleaned(120).optional().default(""),
+  sellerWebsite: cleaned(200).optional().default(""),
+  salesperson: cleaned(120).optional().default(""),
+  customerName: cleaned(200).optional().default(""),
+  customerAddress: cleaned(300).optional().default(""),
+  customerTaxId: cleaned(20).optional().default(""),
+  customerPhone: cleaned(40).optional().default(""),
+  customerEmail: cleaned(120).optional().default(""),
+  referenceNo: cleaned(80).optional().default(""),
+  validityText: cleaned(80).optional().default(""),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  whtAmount: z.string().max(40).optional().default("").transform((value) => value.replace(/,/g, "").trim()).pipe(z.string().regex(/^$|^\d+(\.\d+)?$/)),
+  paymentAmount: z.string().max(40).optional().default("").transform((value) => value.replace(/,/g, "").trim()).pipe(z.string().regex(/^$|^\d+(\.\d+)?$/)),
+  preparedBy: cleaned(120).optional().default(""),
+  preparedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  approvedBy: cleaned(120).optional().default(""),
+  approvedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  receivedBy: cleaned(200).optional().default(""),
+  receivedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  payments: z
+    .array(
+      z.object({
+        rowId: z.string().regex(/^[a-zA-Z0-9:_-]{1,80}$/),
+        bankName: cleaned(80),
+        accountType: cleaned(40),
+        accountNumber: cleaned(40),
+        accountName: cleaned(200),
+      }),
+    )
+    .max(10)
+    .optional()
+    .default([]),
   lines: z
     .array(
       z.object({
@@ -42,6 +78,11 @@ export const draftSchema = z.object({
         freeQuantity: quantity,
         isFreeGift: z.boolean(),
         giftOfRowId: z.string().regex(/^[a-zA-Z0-9:_-]{1,80}$/).optional(),
+        sku: cleaned(80).optional().default(""),
+        spec: cleaned(300).optional().default(""),
+        unitPrice: z.string().max(40).optional().default("").transform((value) => value.replace(/,/g, "").trim()).pipe(z.string().regex(/^$|^\d+(\.\d+)?$/)),
+        lineDiscount: z.string().max(40).optional().default("").transform((value) => value.replace(/,/g, "").trim()).pipe(z.string().regex(/^$|^\d+(\.\d+)?$/)),
+        vatRate: cleaned(10).optional().default(""),
       }),
     )
     .max(300),

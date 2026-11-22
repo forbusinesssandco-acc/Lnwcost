@@ -1,6 +1,6 @@
 import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
 import { isAnydocFileName } from "@/lib/anydoc/formats-client";
-import { emptyDraft } from "@/lib/draft";
+import { assignDocumentFacts, emptyDraft, readLine } from "@/lib/draft";
 import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { compressImage } from "@/lib/image";
 import { getQueueItem, putQueueItem, queueId } from "@/lib/offline/db";
@@ -98,15 +98,8 @@ export async function ingestCaptureFile(
       draft.vatMode = data.vatMode ?? "exclusive";
       draft.billDiscount = data.billDiscount ?? "0";
       draft.statedTotal = data.statedTotal ?? "0";
-      draft.lines = (data.lines ?? []).map((line, index) => ({
-        rowId: `ocr-${index + 1}`,
-        name: line.name,
-        quantity: line.quantity || "0",
-        unit: line.unit || "หน่วย",
-        amount: String(line.amount ?? "0").replace(/,/g, ""),
-        freeQuantity: line.freeQuantity || "0",
-        isFreeGift: false,
-      }));
+      draft.lines = (data.lines ?? []).map((line, index) => readLine(line, `ocr-${index + 1}`));
+      assignDocumentFacts(draft, data as Partial<DraftDocument>);
     }
   }
 

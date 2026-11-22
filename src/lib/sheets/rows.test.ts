@@ -71,6 +71,58 @@ describe("buildSyncRecords", () => {
       effective_unit_price: "100.0000",
     });
     expect(records.supplier.supplier_id).toBe("sup-1");
+    expect(records.payments).toEqual([]);
+  });
+
+  it("keeps product code, contact, and bank rows", () => {
+    const pricing = priceBill({
+      vatMode: "none",
+      statedTotal: "100",
+      lines: [{ rowId: "r1", name: "แผ่นยาง", quantity: "1", unit: "ชิ้น", amount: "100", sku: "P03221" }],
+    });
+    const records = buildSyncRecords(
+      {
+        docId: "doc-1",
+        docType: "quote",
+        docNumber: "QO-1",
+        docDate: "2026-03-01",
+        supplierName: "ร้านเอ",
+        vatMode: "none",
+        billDiscount: "0",
+        statedTotal: "100",
+        currency: "THB",
+        source: "pdf",
+        contentHash: "abc",
+        note: "",
+        sellerTaxId: "0105562098511",
+        sellerPhone: "0989953993",
+        lines: [
+          {
+            rowId: "r1",
+            name: "แผ่นยาง",
+            quantity: "1",
+            unit: "ชิ้น",
+            amount: "100",
+            freeQuantity: "0",
+            isFreeGift: false,
+            sku: "P03221",
+            spec: "900*1300",
+            unitPrice: "100",
+          },
+        ],
+        payments: [
+          { rowId: "pay-1", bankName: "SCB", accountType: "ออมทรัพย์", accountNumber: "430-0-38270-8", accountName: "ร้านเอ" },
+        ],
+      },
+      pricing,
+      { createdBy: "sub-1", supplierId: "sup-1", now: "2026-03-02T00:00:00.000Z" },
+    );
+
+    expect(records.lines[0]).toMatchObject({ sku: "P03221", spec: "900*1300", printed_unit_price: "100", match_key: "sku:p03221|ชิ้น" });
+    expect(records.quote.seller_tax_id).toBe("0105562098511");
+    expect(records.supplier).toMatchObject({ tax_id: "0105562098511", phone: "0989953993" });
+    expect(records.payments[0]).toMatchObject({ bank_name: "SCB", account_number: "430-0-38270-8" });
+    expect(records.history[0]?.sku).toBe("P03221");
   });
 });
 

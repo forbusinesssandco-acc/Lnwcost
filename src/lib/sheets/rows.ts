@@ -1,4 +1,5 @@
 import {
+  BANK_HEADERS,
   HISTORY_HEADERS,
   LINE_HEADERS,
   QUOTE_HEADERS,
@@ -18,6 +19,7 @@ export interface SyncRecords {
   lines: Record<string, string>[];
   supplier: Record<string, string>;
   history: Record<string, string>[];
+  payments: Record<string, string>[];
 }
 
 export function cellsFor(headers: readonly string[], values: Record<string, string>): string[] {
@@ -34,6 +36,10 @@ export function mergeExistingRow(
 
 function filled(headers: readonly string[], values: Record<string, string>): Record<string, string> {
   return Object.fromEntries(headers.map((header) => [header, values[header] ?? ""]));
+}
+
+function text(value?: string): string {
+  return value?.trim() ?? "";
 }
 
 export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, meta: SyncMeta): SyncRecords {
@@ -58,10 +64,34 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     note: doc.note,
     created_at: meta.now,
     updated_at: meta.now,
+    seller_address: text(doc.sellerAddress),
+    seller_tax_id: text(doc.sellerTaxId),
+    seller_phone: text(doc.sellerPhone),
+    seller_mobile: text(doc.sellerMobile),
+    seller_email: text(doc.sellerEmail),
+    seller_website: text(doc.sellerWebsite),
+    salesperson: text(doc.salesperson),
+    customer_name: text(doc.customerName),
+    customer_address: text(doc.customerAddress),
+    customer_tax_id: text(doc.customerTaxId),
+    customer_phone: text(doc.customerPhone),
+    customer_email: text(doc.customerEmail),
+    reference_no: text(doc.referenceNo),
+    validity_text: text(doc.validityText),
+    due_date: text(doc.dueDate),
+    wht_amount: text(doc.whtAmount),
+    payment_amount: text(doc.paymentAmount),
+    prepared_by: text(doc.preparedBy),
+    prepared_at: text(doc.preparedAt),
+    approved_by: text(doc.approvedBy),
+    approved_at: text(doc.approvedAt),
+    received_by: text(doc.receivedBy),
+    received_at: text(doc.receivedAt),
   });
 
-  const lines = pricing.lines.map((line, index) =>
-    filled(LINE_HEADERS, {
+  const lines = pricing.lines.map((line, index) => {
+    const source = doc.lines.find((item) => item.rowId === line.rowId);
+    return filled(LINE_HEADERS, {
       doc_id: doc.docId,
       item_row_id: line.rowId,
       line_no: String(index + 1),
@@ -80,8 +110,13 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
       is_free_gift: line.isGiftOnly ? "TRUE" : "FALSE",
       match_key: line.matchKey,
       created_at: meta.now,
-    }),
-  );
+      sku: text(source?.sku),
+      spec: text(source?.spec),
+      printed_unit_price: text(source?.unitPrice),
+      line_discount: text(source?.lineDiscount),
+      vat_rate: text(source?.vatRate),
+    });
+  });
 
   const history = lines.map((line) =>
     filled(HISTORY_HEADERS, {
@@ -95,16 +130,35 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
       standard_unit: line.standard_unit ?? "",
       effective_unit_price: line.effective_unit_price ?? "",
       recorded_at: meta.now,
+      sku: line.sku ?? "",
     }),
   );
 
   const supplier = filled(SUPPLIER_HEADERS, {
     supplier_id: meta.supplierId,
     supplier_name: doc.supplierName,
-    tax_id: "",
+    tax_id: text(doc.sellerTaxId),
     note: "",
     created_at: meta.now,
+    address: text(doc.sellerAddress),
+    phone: [text(doc.sellerPhone), text(doc.sellerMobile)].filter(Boolean).join(" / "),
+    email: text(doc.sellerEmail),
+    website: text(doc.sellerWebsite),
   });
 
-  return { quote, lines, supplier, history };
+  const payments = (doc.payments ?? [])
+    .filter((payment) => text(payment.accountNumber) || text(payment.bankName))
+    .map((payment, index) =>
+      filled(BANK_HEADERS, {
+        doc_id: doc.docId,
+        account_row_id: payment.rowId || `pay-${index + 1}`,
+        bank_name: text(payment.bankName),
+        account_type: text(payment.accountType),
+        account_number: text(payment.accountNumber),
+        account_name: text(payment.accountName) || doc.supplierName,
+        created_at: meta.now,
+      }),
+    );
+
+  return { quote, lines, supplier, history, payments };
 }

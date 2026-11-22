@@ -1,4 +1,5 @@
 import { bufferToBase64 } from "@/lib/hash";
+import { assignDocumentFacts } from "@/lib/draft";
 import type { DraftDocument } from "@/types/procurement";
 
 export async function fillDraftFromAnydoc(
@@ -16,16 +17,10 @@ export async function fillDraftFromAnydoc(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ fileName, dataBase64: bufferToBase64(bytes) }),
   });
-  const data = (await response.json().catch(() => ({}))) as {
+  const data = (await response.json().catch(() => ({}))) as Partial<DraftDocument> & {
     error?: string;
-    lines?: DraftDocument["lines"];
     warnings?: string[];
     note?: string;
-    supplierName?: string;
-    docNumber?: string;
-    docDate?: string;
-    statedTotal?: string;
-    docType?: DraftDocument["docType"];
   };
   if (!response.ok) {
     draft.note = data.error ?? "แปลงเอกสารไม่สำเร็จ";
@@ -38,4 +33,5 @@ export async function fillDraftFromAnydoc(
   if (data.docDate) draft.docDate = data.docDate;
   if (data.statedTotal) draft.statedTotal = data.statedTotal;
   if (data.docType) draft.docType = data.docType;
+  assignDocumentFacts(draft, data);
 }

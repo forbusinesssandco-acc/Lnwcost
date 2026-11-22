@@ -15,6 +15,19 @@ export interface DraftLine {
   freeQuantity: string;
   isFreeGift: boolean;
   giftOfRowId?: string;
+  sku?: string;
+  spec?: string;
+  unitPrice?: string;
+  lineDiscount?: string;
+  vatRate?: string;
+}
+
+export interface DraftPayment {
+  rowId: string;
+  bankName: string;
+  accountType: string;
+  accountNumber: string;
+  accountName: string;
 }
 
 export interface DraftDocument {
@@ -31,6 +44,30 @@ export interface DraftDocument {
   contentHash: string;
   note: string;
   lines: DraftLine[];
+  sellerAddress?: string;
+  sellerTaxId?: string;
+  sellerPhone?: string;
+  sellerMobile?: string;
+  sellerEmail?: string;
+  sellerWebsite?: string;
+  salesperson?: string;
+  customerName?: string;
+  customerAddress?: string;
+  customerTaxId?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  referenceNo?: string;
+  validityText?: string;
+  dueDate?: string;
+  whtAmount?: string;
+  paymentAmount?: string;
+  preparedBy?: string;
+  preparedAt?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  receivedBy?: string;
+  receivedAt?: string;
+  payments?: DraftPayment[];
 }
 
 export interface AiConsent {

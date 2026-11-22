@@ -19,6 +19,30 @@ export function emptyDraft(hash: string, source: SourceKind, docId = crypto.rand
     contentHash: hash,
     note: "",
     lines: [],
+    sellerAddress: "",
+    sellerTaxId: "",
+    sellerPhone: "",
+    sellerMobile: "",
+    sellerEmail: "",
+    sellerWebsite: "",
+    salesperson: "",
+    customerName: "",
+    customerAddress: "",
+    customerTaxId: "",
+    customerPhone: "",
+    customerEmail: "",
+    referenceNo: "",
+    validityText: "",
+    dueDate: "",
+    whtAmount: "",
+    paymentAmount: "",
+    preparedBy: "",
+    preparedAt: "",
+    approvedBy: "",
+    approvedAt: "",
+    receivedBy: "",
+    receivedAt: "",
+    payments: [],
   };
 }
 
@@ -31,6 +55,57 @@ export function newLine(): DraftLine {
     amount: "0",
     freeQuantity: "0",
     isFreeGift: false,
+  };
+}
+
+export function assignDocumentFacts(draft: DraftDocument, source: Partial<DraftDocument>): void {
+  const keys = [
+    "sellerAddress",
+    "sellerTaxId",
+    "sellerPhone",
+    "sellerMobile",
+    "sellerEmail",
+    "sellerWebsite",
+    "salesperson",
+    "customerName",
+    "customerAddress",
+    "customerTaxId",
+    "customerPhone",
+    "customerEmail",
+    "referenceNo",
+    "validityText",
+    "dueDate",
+    "whtAmount",
+    "paymentAmount",
+    "preparedBy",
+    "preparedAt",
+    "approvedBy",
+    "approvedAt",
+    "receivedBy",
+    "receivedAt",
+  ] as const;
+  for (const key of keys) {
+    const value = source[key];
+    if (value?.trim()) draft[key] = value;
+  }
+  if (source.payments?.length) draft.payments = source.payments;
+}
+
+export function readLine(line: Partial<DraftLine> & Pick<DraftLine, "name" | "quantity" | "unit" | "amount">, rowId: string): DraftLine {
+  return {
+    rowId,
+    name: line.name,
+    quantity: line.quantity || "0",
+    unit: line.unit || "หน่วย",
+    amount: String(line.amount ?? "0").replace(/,/g, ""),
+    freeQuantity: line.freeQuantity || "0",
+    isFreeGift: line.isFreeGift ?? false,
+    giftOfRowId: line.giftOfRowId,
+    sku: line.sku ?? "",
+    spec: line.spec ?? "",
+    unitPrice: String(line.unitPrice ?? "").replace(/,/g, ""),
+    lineDiscount: String(line.lineDiscount ?? "").replace(/,/g, ""),
+    vatRate: line.vatRate ?? "",
   };
 }
 
@@ -48,6 +123,8 @@ export function draftToPricing(doc: DraftDocument): PricingInput {
       freeQuantity: line.freeQuantity || "0",
       isFreeGift: line.isFreeGift,
       giftOfRowId: line.giftOfRowId,
+      sku: line.sku,
+      ...(line.unitPrice && /^\d+(\.\d+)?$/.test(line.unitPrice) ? { unitPrice: line.unitPrice } : {}),
     })),
   };
 }

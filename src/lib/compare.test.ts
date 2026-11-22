@@ -61,4 +61,42 @@ describe("analyzePrices", () => {
     expect(groups.some((group) => group.standardUnit === "กก.")).toBe(true);
     expect(bearing?.rows.some((row) => row.supplierId === "d")).toBe(false);
   });
+
+  it("treats the same product code as one item even when the names differ", () => {
+    const groups = analyzePrices([
+      {
+        supplierId: "a",
+        supplierName: "ร้านเอ",
+        itemName: "ESD RUBBER MAT 900*1300",
+        sku: "P03221",
+        standardUnit: "ชิ้น",
+        unitPrice: "670.0000",
+        recordedAt: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        supplierId: "b",
+        supplierName: "ร้านบี",
+        itemName: "แผ่นยาง ESD 900x1300",
+        sku: "P03221",
+        standardUnit: "ชิ้น",
+        unitPrice: "640.0000",
+        recordedAt: "2026-02-01T00:00:00.000Z",
+      },
+      {
+        supplierId: "c",
+        supplierName: "ร้านซี",
+        itemName: "ESD RUBBER MAT 900*1900",
+        sku: "P03222",
+        standardUnit: "ชิ้น",
+        unitPrice: "980.0000",
+        recordedAt: "2026-02-01T00:00:00.000Z",
+      },
+    ]);
+
+    const sameCode = groups.filter((group) => group.rows.some((row) => row.unitPrice === "670.0000" || row.unitPrice === "640.0000"));
+    expect(sameCode).toHaveLength(1);
+    expect(sameCode[0]?.rows).toHaveLength(2);
+    expect(groups.some((group) => group.rows.some((row) => row.unitPrice === "980.0000"))).toBe(true);
+    expect(groups).toHaveLength(2);
+  });
 });

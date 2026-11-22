@@ -189,6 +189,7 @@ export async function upsertDocument(
     lines: Record<string, string>[];
     supplier: Record<string, string>;
     history: Record<string, string>[];
+    payments?: Record<string, string>[];
   },
   createdBy: string,
 ): Promise<void> {
@@ -196,8 +197,18 @@ export async function upsertDocument(
   const existing = quotes.find((row) => row.doc_id === records.quote.doc_id);
   if (existing?.created_by && existing.created_by !== createdBy) throw new SheetsError(403);
 
+  const suppliers = await readTable(token, spreadsheetId, "suppliers");
+  const previousSupplier = suppliers.find((row) => row.supplier_id === records.supplier.supplier_id);
+  const supplier = { ...records.supplier };
+  if (previousSupplier) {
+    for (const key of ["tax_id", "address", "phone", "email", "website", "note", "supplier_name"]) {
+      if (!supplier[key]?.trim() && previousSupplier[key]?.trim()) supplier[key] = previousSupplier[key] ?? "";
+    }
+  }
+
+  const payments = records.payments ?? [];
   await upsertTab(token, spreadsheetId, "quotes_and_bills", [records.quote], (row) => row.doc_id ?? "");
-  await upsertTab(token, spreadsheetId, "suppliers", [records.supplier], (row) => row.supplier_id ?? "");
+  await upsertTab(token, spreadsheetId, "suppliers", [supplier], (row) => row.supplier_id ?? "");
   await upsertTab(token, spreadsheetId, "line_items", records.lines, (row) => `${row.doc_id ?? ""}:${row.item_row_id ?? ""}`);
   await upsertTab(
     token,
@@ -206,14 +217,22 @@ export async function upsertDocument(
     records.history,
     (row) => row.history_id ?? "",
   );
+  await upsertTab(token, spreadsheetId, "bank_accounts", payments, (row) => `${row.doc_id ?? ""}:${row.account_row_id ?? ""}`);
 
   const keep = new Set(records.lines.map((line) => line.item_row_id));
+  const keepAccounts = new Set(payments.map((payment) => payment.account_row_id));
   await deleteRows(token, spreadsheetId, "line_items", (row) => row.doc_id === records.quote.doc_id && !keep.has(row.item_row_id ?? ""));
   await deleteRows(
     token,
     spreadsheetId,
     "price_history",
     (row) => row.doc_id === records.quote.doc_id && !keep.has(row.item_row_id ?? ""),
+  );
+  await deleteRows(
+    token,
+    spreadsheetId,
+    "bank_accounts",
+    (row) => row.doc_id === records.quote.doc_id && !keepAccounts.has(row.account_row_id ?? ""),
   );
 }
 

@@ -6,7 +6,14 @@ const lineSchema = z.object({
   unit: z.string(),
   amount: z.string(),
   freeQuantity: z.string().optional().default("0"),
+  sku: z.string().optional().default(""),
+  spec: z.string().optional().default(""),
+  unitPrice: z.string().optional().default(""),
+  lineDiscount: z.string().optional().default(""),
+  vatRate: z.string().optional().default(""),
 });
+
+const blank = z.string().optional().default("");
 
 export const extractionSchema = z.object({
   supplierName: z.string().optional().default(""),
@@ -16,6 +23,40 @@ export const extractionSchema = z.object({
   vatMode: z.enum(["inclusive", "exclusive", "none"]).optional().default("exclusive"),
   billDiscount: z.string().optional().default("0"),
   statedTotal: z.string(),
+  sellerAddress: blank,
+  sellerTaxId: blank,
+  sellerPhone: blank,
+  sellerMobile: blank,
+  sellerEmail: blank,
+  sellerWebsite: blank,
+  salesperson: blank,
+  customerName: blank,
+  customerAddress: blank,
+  customerTaxId: blank,
+  customerPhone: blank,
+  customerEmail: blank,
+  referenceNo: blank,
+  validityText: blank,
+  dueDate: blank,
+  whtAmount: blank,
+  paymentAmount: blank,
+  preparedBy: blank,
+  preparedAt: blank,
+  approvedBy: blank,
+  approvedAt: blank,
+  receivedBy: blank,
+  receivedAt: blank,
+  payments: z
+    .array(
+      z.object({
+        bankName: z.string().optional().default(""),
+        accountType: z.string().optional().default(""),
+        accountNumber: z.string().optional().default(""),
+        accountName: z.string().optional().default(""),
+      }),
+    )
+    .optional()
+    .default([]),
   lines: z.array(lineSchema).max(200),
 });
 
@@ -50,7 +91,7 @@ function aiConfig(): { base: string; key: string; model: string } {
 const extractionJsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["supplierName", "docType", "docNumber", "docDate", "vatMode", "billDiscount", "statedTotal", "lines"],
+  required: ["supplierName", "docType", "docNumber", "docDate", "vatMode", "billDiscount", "statedTotal", "sellerAddress", "sellerTaxId", "sellerPhone", "sellerMobile", "sellerEmail", "sellerWebsite", "salesperson", "customerName", "customerAddress", "customerTaxId", "customerPhone", "customerEmail", "referenceNo", "validityText", "dueDate", "whtAmount", "paymentAmount", "preparedBy", "preparedAt", "approvedBy", "approvedAt", "receivedBy", "receivedAt", "payments", "lines"],
   properties: {
     supplierName: { type: "string" },
     docType: { type: "string", enum: ["quote", "bill"] },
@@ -59,18 +100,60 @@ const extractionJsonSchema = {
     vatMode: { type: "string", enum: ["inclusive", "exclusive", "none"] },
     billDiscount: { type: "string" },
     statedTotal: { type: "string" },
+    sellerAddress: { type: "string" },
+    sellerTaxId: { type: "string" },
+    sellerPhone: { type: "string" },
+    sellerMobile: { type: "string" },
+    sellerEmail: { type: "string" },
+    sellerWebsite: { type: "string" },
+    salesperson: { type: "string" },
+    customerName: { type: "string" },
+    customerAddress: { type: "string" },
+    customerTaxId: { type: "string" },
+    customerPhone: { type: "string" },
+    customerEmail: { type: "string" },
+    referenceNo: { type: "string" },
+    validityText: { type: "string" },
+    dueDate: { type: "string" },
+    whtAmount: { type: "string" },
+    paymentAmount: { type: "string" },
+    preparedBy: { type: "string" },
+    preparedAt: { type: "string" },
+    approvedBy: { type: "string" },
+    approvedAt: { type: "string" },
+    receivedBy: { type: "string" },
+    receivedAt: { type: "string" },
+    payments: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["bankName", "accountType", "accountNumber", "accountName"],
+        properties: {
+          bankName: { type: "string" },
+          accountType: { type: "string" },
+          accountNumber: { type: "string" },
+          accountName: { type: "string" },
+        },
+      },
+    },
     lines: {
       type: "array",
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "quantity", "unit", "amount", "freeQuantity"],
+        required: ["name", "quantity", "unit", "amount", "freeQuantity", "sku", "spec", "unitPrice", "lineDiscount", "vatRate"],
         properties: {
           name: { type: "string" },
           quantity: { type: "string" },
           unit: { type: "string" },
           amount: { type: "string" },
           freeQuantity: { type: "string" },
+          sku: { type: "string" },
+          spec: { type: "string" },
+          unitPrice: { type: "string" },
+          lineDiscount: { type: "string" },
+          vatRate: { type: "string" },
         },
       },
     },
@@ -103,7 +186,7 @@ export async function extractBillFromImage(bytes: Uint8Array, mediaType: string)
       {
         role: "system",
         content:
-          "Extract the supplier document into the schema. Copy amounts as printed strings. Do not calculate unit prices or VAT.",
+          "Extract the supplier document into the schema. Copy amounts, contacts, product codes, bank accounts, and signer names as printed. Leave unknown fields empty. Do not invent values or calculate totals.",
       },
       {
         role: "user",

@@ -48,6 +48,7 @@ export async function GET(request: Request) {
         standardUnit: row.standard_unit ?? "",
         unitPrice: row.effective_unit_price ?? "",
         recordedAt: row.recorded_at ?? "",
+        sku: row.sku ?? "",
       })),
       suppliers: suppliers.map((row) => ({
         supplierId: row.supplier_id ?? "",
