@@ -1,16 +1,53 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+const HOME_IMPORT_QUEUE_KEY = "lnwcost:home-import-queue";
 import { HomeComparePanel } from "@/components/home-compare-panel";
+import { HomeImportProgress } from "@/components/home-import-progress";
+import { HomeImportStack } from "@/components/home-import-stack";
+import { HomeUploadAction } from "@/components/home-upload-action";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { QuickCompareOpenIcon, QuickPriceCompare, useQuickCompareOpenState } from "@/components/quick-price-compare";
 import { PriceTicket } from "@/components/price-ticket";
-import { BentoTile, IconActionLink } from "@/components/ui";
+import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { BentoTile, Card } from "@/components/ui";
+import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { usePriceGroups } from "@/hooks/usePriceGroups";
 
 export function HomeScreen() {
   const { groups, message: priceMessage, loading: pricesLoading, refresh: refreshPrices } = usePriceGroups();
   const quickCompare = useQuickCompareOpenState();
+  const [uploadMessage, setUploadMessage] = useState("");
+  const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
+  const [importQueueIds, setImportQueueIds] = useState<string[]>([]);
+  const [importQueueReady, setImportQueueReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(HOME_IMPORT_QUEUE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed) && parsed.every((id) => typeof id === "string")) {
+          setImportQueueIds(parsed);
+        }
+      }
+    } catch {
+      /* ignore corrupt session */
+    }
+    setImportQueueReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!importQueueReady) return;
+    if (importQueueIds.length === 0) sessionStorage.removeItem(HOME_IMPORT_QUEUE_KEY);
+    else sessionStorage.setItem(HOME_IMPORT_QUEUE_KEY, JSON.stringify(importQueueIds));
+  }, [importQueueIds, importQueueReady]);
+
+  const clearImportQueue = () => {
+    setImportQueueIds([]);
+    sessionStorage.removeItem(HOME_IMPORT_QUEUE_KEY);
+  };
 
   const hero = useMemo(() => {
     if (groups.length === 0) return null;
@@ -23,9 +60,31 @@ export function HomeScreen() {
   return (
     <div className="page-enter bento-home pb-6 md:pb-8">
       <BentoTile span="bento-span-2" className="grid grid-cols-2 gap-2 p-3">
-        <IconActionLink href="/capture" label="อัปโหลด" icon={UiIcons.recordBill} />
+        <HomeUploadAction
+          onError={setUploadMessage}
+          onProgress={setImportProgress}
+          onComplete={(ids) => {
+            setImportQueueIds((current) => [...ids, ...current.filter((id) => !ids.includes(id))]);
+          }}
+        />
         <QuickCompareOpenIcon open={quickCompare.open} onOpenChange={quickCompare.setOpen} />
       </BentoTile>
+
+      {importProgress ? (
+        <BentoTile span="bento-span-6">
+          <HomeImportProgress progress={importProgress} />
+        </BentoTile>
+      ) : null}
+
+      {uploadMessage ? (
+        <BentoTile span="bento-span-6">
+          <Card className="status-chip-warn border">
+            <p className="text-sm">{uploadMessage}</p>
+          </Card>
+        </BentoTile>
+      ) : null}
+
+      {importQueueReady ? <HomeImportStack queueIds={importQueueIds} onClear={clearImportQueue} /> : null}
 
       {hero ? (
         <BentoTile span="bento-span-6" className="grid gap-3 md:grid-cols-[1fr_auto] md:items-center">
@@ -41,13 +100,11 @@ export function HomeScreen() {
       ) : null}
 
       {quickCompare.open ? (
-        <BentoTile span="bento-span-6" className="p-3 md:p-4">
-          <QuickPriceCompare
-            anchored
-            open={quickCompare.open}
-            onOpenChange={quickCompare.setOpen}
-          />
-        </BentoTile>
+        <DismissibleOverlay onDismiss={() => quickCompare.setOpen(false)} contentClassName="max-w-[52rem]">
+          <div className="glass-card rounded-3xl p-3 md:p-4">
+            <QuickPriceCompare anchored open={quickCompare.open} onOpenChange={quickCompare.setOpen} />
+          </div>
+        </DismissibleOverlay>
       ) : null}
 
       <BentoTile span="bento-span-6" className="p-3 md:p-4">

@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { isAnydocFileName } from "@/lib/anydoc/formats-client";
+import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
 import { draftToPricing } from "@/lib/draft";
 import { bufferToBase64 } from "@/lib/hash";
 import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
@@ -233,6 +235,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refreshQueue(accountId, Boolean(session.sub));
   }, [accountId, session.sub]);
+
+  useEffect(() => {
+    if (!online) return;
+    let cancelled = false;
+    void (async () => {
+      const queued = await listQueue(accountId);
+      let changed = false;
+      for (const item of queued) {
+        if (cancelled || !item.blob || item.draft.lines.length > 0) continue;
+        if (!isAnydocFileName(item.fileName) || !item.draft.note.includes("ออฟไลน์")) continue;
+        const draft = { ...item.draft, lines: [...item.draft.lines] };
+        await fillDraftFromAnydoc(draft, await item.blob.arrayBuffer(), item.fileName, true);
+        if (cancelled) return;
+        await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
+        changed = true;
+      }
+      if (!cancelled && changed) await refreshQueue(accountId, Boolean(session.sub));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, online, session.sub]);
 
   useEffect(() => {
     if (!online || !session.sub || !session.spreadsheetId) return;

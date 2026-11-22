@@ -12,11 +12,14 @@
     "impeccable:detect:live": "npx impeccable detect http://localhost:3000"
   },
   "dependencies": {
+    "@firecrawl/anydoc": "^0.2.5",
     "@neondatabase/serverless": "^1.2.1",
     "decimal.js": "^10.6.0",
     "iron-session": "^9.1.0",
     "lucide-react": "^1.77.0",
     "next": "16.4.6",
+    "pdf-to-img": "^7.0.2",
+    "pdfjs-dist": "^6.4.299",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "simple-icons": "^16.38.1",

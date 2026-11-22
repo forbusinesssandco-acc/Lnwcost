@@ -6,7 +6,9 @@ import { CaptureFormatHints } from "@/components/capture-format-hints";
 import { ConsentSwitches } from "@/components/consent-switches";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { Button, Card } from "@/components/ui";
-import { ingestCaptureFile, ingestManualQuote, sourceFromFileName } from "@/lib/capture-ingest";
+import { selectedFiles } from "@/lib/capture-file-picker";
+import { captureBatchMessage, ingestCaptureFile, ingestCaptureFiles, ingestManualQuote } from "@/lib/capture-ingest";
+import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import type { SourceKind } from "@/types/procurement";
 
 export function QuickCaptureCard({ onQueued, bare = false }: { onQueued: (queueId: string) => void; bare?: boolean }) {
@@ -47,10 +49,31 @@ export function QuickCaptureCard({ onQueued, bare = false }: { onQueued: (queueI
     }
   }
 
+  async function runMany(files: File[]) {
+    if (files.length === 0) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const batch = await ingestCaptureFiles(files, {
+        accountId: app.accountId,
+        online: app.online,
+        consent: app.consent,
+      });
+      const notice = captureBatchMessage(batch);
+      if (notice) setMessage(notice);
+      if (batch.ids.length === 0) return;
+      await app.refreshQueue();
+      onQueued(batch.ids[batch.ids.length - 1]!);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
   return (
     <Shell className="space-y-3">
       <h2 className="font-normal">ขั้นที่ 1 — นำเข้าหรือสร้างใบเสนอราคา</h2>
-      <p className="text-sm text-muted">รูปใช้ AI เมื่อเปิดยินยอม PDF Excel CSV ไม่ใช้ AI</p>
+      <p className="text-sm text-muted">รูปใช้ AI เมื่อเปิดยินยอม เอกสารสำนักงานแปลงด้วย anydoc (ไม่ใช้ AI OCR)</p>
       <input
         ref={cameraRef}
         className="sr-only"
@@ -66,11 +89,11 @@ export function QuickCaptureCard({ onQueued, bare = false }: { onQueued: (queueI
         ref={fileRef}
         className="sr-only"
         type="file"
-        accept="image/*,.pdf,.xlsx,.xls,.csv,application/pdf,text/csv"
+        multiple
+        accept={`image/*,${ANYDOC_ACCEPT}`}
         onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (!file) return;
-          void run(file, sourceFromFileName(file.name));
+          const files = selectedFiles(event.target.files);
+          if (files.length > 0) void runMany(files);
         }}
       />
       <div className="grid grid-cols-2 gap-3">

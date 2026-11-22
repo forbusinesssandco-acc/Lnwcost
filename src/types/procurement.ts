@@ -2,7 +2,7 @@ export type VatMode = "inclusive" | "exclusive" | "none";
 
 export type DocType = "quote" | "bill";
 
-export type SourceKind = "camera" | "image" | "pdf" | "xlsx" | "csv" | "manual";
+export type SourceKind = "camera" | "image" | "pdf" | "xlsx" | "csv" | "document" | "manual";
 
 export type QueueStatus = "queued" | "processing" | "synced" | "failed";
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { isDbConfigured } from "@/lib/db/client";
 import { getUserByGoogleSub } from "@/lib/db/users";
+import { visionConfigured } from "@/lib/ocr/vision-document";
 import { readSession } from "@/lib/security/session";
 
 export async function GET(request: Request) {
@@ -13,6 +14,7 @@ export async function GET(request: Request) {
   logDone(guard.requestId, "/api/auth/session", 200);
   return NextResponse.json({
     configured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.SESSION_SECRET),
+    visionConfigured: visionConfigured(),
     dbConfigured,
     user: session
       ? {

@@ -7,7 +7,7 @@ type Hint =
 
 const items: Hint[] = [
   { key: "camera", label: "รูป", lucide: UiIcons.image },
-  { key: "pdf", label: "PDF", lucide: UiIcons.filePdf },
+  { key: "pdf", label: "PDF/Word", lucide: UiIcons.filePdf },
   { key: "sheet", label: "ตาราง", lucide: UiIcons.fileSpreadsheet },
   { key: "json", label: "JSON", simple: "json" },
   { key: "yaml", label: "YAML", simple: "yaml" },

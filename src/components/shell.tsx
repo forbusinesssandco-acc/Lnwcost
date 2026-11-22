@@ -96,7 +96,7 @@ function Frame({ children }: { children: ReactNode }) {
           <NavLinks />
         </nav>
       </aside>
-      <header className="glass glass-chrome fixed top-4 right-4 left-[18.5rem] z-30 hidden h-14 items-center justify-end rounded-[22px] px-5 md:flex">
+      <header className="glass-chrome fixed top-4 right-4 left-[18.5rem] z-30 hidden h-14 items-center justify-end rounded-[22px] border-0 px-5 shadow-none md:flex">
         <p className="max-w-full truncate text-sm">{account}</p>
       </header>
       <main id="content" className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:px-5 md:pt-24 md:pb-28">

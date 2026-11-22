@@ -1,3 +1,5 @@
+import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
+import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { emptyDraft } from "@/lib/draft";
 import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { compressImage } from "@/lib/image";
@@ -52,32 +54,17 @@ export async function ingestCaptureFile(
   const hash = await sha256Hex(bytes);
   const id = queueId(ctx.accountId, hash);
   const existing = await getQueueItem(id);
-  if (existing) return { ok: true, id, existing: true };
+  const hasPricedLines = existing?.draft.lines.some((line) => Number.parseFloat(line.amount) > 0) === true;
+  if (existing && existing.draft.supplierName.trim() && hasPricedLines) return { ok: true, id, existing: true };
 
   const draft: DraftDocument = emptyDraft(hash, source);
-  if (source === "xlsx" || source === "csv") {
-    const parsed = parseTabular(await tableRows(bytes));
-    draft.lines = parsed.lines;
-    draft.note = parsed.warnings.join(" ");
-  } else if (source === "pdf") {
-    if (!ctx.online) {
-      draft.note = "ออฟไลน์อยู่ จะแปลง PDF เมื่อเชื่อมต่อ โดยไม่ใช้ AI";
+  if (isAnydocFileName(file.name)) {
+    if (!ctx.online && (source === "xlsx" || source === "csv")) {
+      const parsed = parseTabular(await tableRows(bytes));
+      draft.lines = parsed.lines;
+      draft.note = parsed.warnings.join(" ");
     } else {
-      const response = await fetch("/api/convert/pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
-      });
-      const data = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        lines?: DraftDocument["lines"];
-        warnings?: string[];
-      };
-      if (!response.ok) draft.note = data.error ?? "แปลง PDF ไม่สำเร็จ";
-      else {
-        draft.lines = data.lines ?? [];
-        draft.note = (data.warnings ?? []).join(" ");
-      }
+      await fillDraftFromAnydoc(draft, bytes, file.name, ctx.online);
     }
   } else if (!ctx.consent.ocr) {
     draft.note = "ยังไม่เปิดการอ่านรูปด้วย AI กรอกรายการเองได้ หรือเปิดสวิตช์แล้วส่งใหม่";
@@ -170,6 +157,66 @@ export function sourceFromFileName(name: string): SourceKind {
   const lower = name.toLowerCase();
   if (lower.endsWith(".pdf")) return "pdf";
   if (lower.endsWith(".csv")) return "csv";
-  if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) return "xlsx";
+  if (/\.(xlsx|xls|xlsm|xlsb|ods)$/.test(lower)) return "xlsx";
+  if (isAnydocFileName(name)) return "document";
   return "image";
+}
+
+export type CaptureBatchItemError = { fileName: string; message: string };
+
+export type CaptureBatchResult = {
+  ids: string[];
+  errors: CaptureBatchItemError[];
+};
+
+export type CaptureBatchProgress = {
+  index: number;
+  total: number;
+  percent: number;
+  fileName: string;
+  status: "processing" | "done" | "error";
+};
+
+export async function ingestCaptureFiles(
+  files: File[],
+  ctx: IngestContext,
+  onProgress?: (progress: CaptureBatchProgress) => void,
+): Promise<CaptureBatchResult> {
+  const ids: string[] = [];
+  const errors: CaptureBatchItemError[] = [];
+  const total = files.length;
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index]!;
+    onProgress?.({
+      index,
+      total,
+      percent: total > 0 ? Math.round((index / total) * 100) : 0,
+      fileName: file.name,
+      status: "processing",
+    });
+    const result = await ingestCaptureFile(file, sourceFromFileName(file.name), ctx);
+    if (result.ok) ids.push(result.id);
+    else errors.push({ fileName: file.name, message: result.message });
+    onProgress?.({
+      index,
+      total,
+      percent: total > 0 ? Math.round(((index + 1) / total) * 100) : 100,
+      fileName: file.name,
+      status: result.ok ? "done" : "error",
+    });
+  }
+  return { ids, errors };
+}
+
+export function captureBatchMessage(result: CaptureBatchResult): string {
+  const count = result.ids.length;
+  const failed = result.errors.length;
+  if (count > 0 && failed === 0) {
+    return count === 1 ? "" : `อัปโหลด ${count} ไฟล์ในคิวแล้ว`;
+  }
+  if (count === 0 && failed > 0) {
+    return result.errors.map((item) => `${item.fileName}: ${item.message}`).join(" ");
+  }
+  const failNames = result.errors.map((item) => item.fileName).join(", ");
+  return `อัปโหลดสำเร็จ ${count} ไฟล์ — ไม่สำเร็จ ${failed} ไฟล์ (${failNames})`;
 }

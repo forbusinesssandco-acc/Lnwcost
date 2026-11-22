@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AiNotConfiguredError, extractBillFromImage } from "@/lib/ai/provider";
+import { extractionFromMarkdownText } from "@/lib/ocr/extraction-from-text";
+import { visionDocumentText } from "@/lib/ocr/google-vision";
 import { sniffImage } from "@/lib/image";
 import { guardRequest, logDone } from "@/lib/security/guard";
 
@@ -32,6 +34,18 @@ export async function POST(request: Request) {
         { error: "รับเฉพาะรูป JPG, PNG หรือ WEBP ไฟล์ PDF และตารางไม่ถูกส่งให้ AI" },
         { status: 415 },
       );
+    }
+    if (process.env.GOOGLE_VISION_API_KEY?.trim()) {
+      try {
+        const text = await visionDocumentText(bytes);
+        const vision = text ? extractionFromMarkdownText(text) : null;
+        if (vision) {
+          logDone(guard.requestId, route, 200);
+          return NextResponse.json(vision);
+        }
+      } catch {
+        // fall through to AI extract
+      }
     }
     const extraction = await extractBillFromImage(bytes, kind);
     logDone(guard.requestId, route, 200);

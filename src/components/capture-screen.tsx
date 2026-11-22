@@ -7,7 +7,9 @@ import { ConsentSwitches } from "@/components/consent-switches";
 import { CaptureFormatHints } from "@/components/capture-format-hints";
 import { UiIcons } from "@/components/icons";
 import { Card, IconActionButton, PageHeader } from "@/components/ui";
-import { ingestCaptureFile, sourceFromFileName } from "@/lib/capture-ingest";
+import { selectedFiles } from "@/lib/capture-file-picker";
+import { captureBatchMessage, ingestCaptureFile, ingestCaptureFiles } from "@/lib/capture-ingest";
+import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import type { SourceKind } from "@/types/procurement";
 
 export function CaptureScreen() {
@@ -40,9 +42,35 @@ export function CaptureScreen() {
     }
   }
 
+  async function takeMany(files: File[]) {
+    if (files.length === 0) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const ctx = {
+        accountId: app.accountId,
+        online: app.online,
+        consent: app.consent,
+      };
+      const batch = await ingestCaptureFiles(files, ctx);
+      const notice = captureBatchMessage(batch);
+      if (notice) setMessage(notice);
+      if (batch.ids.length === 0) return;
+      await app.refreshQueue();
+      if (batch.ids.length === 1) {
+        router.push(`/review?id=${encodeURIComponent(batch.ids[0]!)}`);
+      } else {
+        router.push("/queue");
+      }
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
   return (
     <div className="page-enter space-y-4">
-      <PageHeader title="อัปโหลดบิล" hint="ถ่ายรูปหรือเลือกไฟล์" icon={UiIcons.recordBill} />
+      <PageHeader title="อัปโหลดบิล" hint="ถ่ายรูปหรือเลือกไฟล์ (หลายไฟล์ได้)" icon={UiIcons.recordBill} />
       <input
         ref={cameraRef}
         className="sr-only"
@@ -58,11 +86,11 @@ export function CaptureScreen() {
         ref={fileRef}
         className="sr-only"
         type="file"
-        accept="image/*,.pdf,.xlsx,.xls,.csv,application/pdf,text/csv"
+        multiple
+        accept={`image/*,${ANYDOC_ACCEPT}`}
         onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (!file) return;
-          void take(file, sourceFromFileName(file.name));
+          const files = selectedFiles(event.target.files);
+          if (files.length > 0) void takeMany(files);
         }}
       />
       <div className="grid grid-cols-2 gap-3">

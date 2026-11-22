@@ -1,0 +1,167 @@
+"use client";
+
+import { LoaderCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { LucideGlyph } from "@/components/icons";
+import { rasterizePdf, renderPdfThumbnail } from "@/lib/pdf/client-render";
+import { getCachedPdfThumbnail, setCachedPdfThumbnail, type ThumbnailShot } from "@/lib/pdf/thumbnail-cache";
+
+function canvasToShot(
+  canvas: HTMLCanvasElement,
+  cssWidth: number,
+  cssHeight: number,
+): Promise<ThumbnailShot> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error("blob"));
+          return;
+        }
+        resolve({ url: URL.createObjectURL(blob), width: cssWidth, height: cssHeight });
+      },
+      "image/jpeg",
+      0.84,
+    );
+  });
+}
+
+export function PdfCanvasThumbnail({
+  bytes,
+  cacheKey,
+  className = "",
+  maxCssWidth = 200,
+}: {
+  bytes: ArrayBuffer;
+  cacheKey?: string;
+  className?: string;
+  maxCssWidth?: number;
+}) {
+  const [shot, setShot] = useState<ThumbnailShot | null>(() =>
+    cacheKey ? (getCachedPdfThumbnail(cacheKey) ?? null) : null,
+  );
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (cacheKey) {
+      const cached = getCachedPdfThumbnail(cacheKey);
+      if (cached) {
+        setShot(cached);
+        setFailed(false);
+        return;
+      }
+    }
+
+    let cancelled = false;
+    let localUrl: string | null = null;
+    setFailed(false);
+    setShot(null);
+
+    void (async () => {
+      try {
+        const rendered = await renderPdfThumbnail(bytes, maxCssWidth);
+        if (cancelled) return;
+        const next = await canvasToShot(rendered.canvas, rendered.cssWidth, rendered.cssHeight);
+        localUrl = next.url;
+        if (cancelled) {
+          URL.revokeObjectURL(next.url);
+          return;
+        }
+        if (cacheKey) setCachedPdfThumbnail(cacheKey, next);
+        setShot(next);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (localUrl && (!cacheKey || getCachedPdfThumbnail(cacheKey)?.url !== localUrl)) {
+        URL.revokeObjectURL(localUrl);
+      }
+    };
+  }, [bytes, cacheKey, maxCssWidth]);
+
+  if (failed) {
+    return <span className={`flex items-center justify-center text-xs text-muted ${className}`}>PDF</span>;
+  }
+
+  if (!shot) {
+    return <span className={`block animate-pulse bg-white/80 ${className}`} aria-hidden />;
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- rasterized PDF page
+    <img src={shot.url} alt="" className={`object-cover object-top ${className}`} decoding="async" />
+  );
+}
+
+export function PdfCanvasViewer({ bytes, zoom }: { bytes: ArrayBuffer; zoom: number }) {
+  const [shots, setShots] = useState<ThumbnailShot[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    const created: string[] = [];
+    setShots([]);
+    setStatus("loading");
+    void (async () => {
+      try {
+        const maxWidth = Math.min(window.innerWidth * 0.92, 980);
+        const pages = await rasterizePdf(bytes, maxWidth);
+        if (cancelled) return;
+        const next: ThumbnailShot[] = [];
+        for (const page of pages) {
+          const shot = await canvasToShot(page.canvas, page.cssWidth, page.cssHeight);
+          created.push(shot.url);
+          next.push(shot);
+        }
+        if (cancelled) return;
+        setShots(next);
+        setStatus("ready");
+      } catch {
+        if (!cancelled) setStatus("error");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      for (const url of created) URL.revokeObjectURL(url);
+    };
+  }, [bytes]);
+
+  if (status === "error") {
+    return <p className="p-6 text-center text-sm text-canvas">แสดง PDF ไม่ได้</p>;
+  }
+
+  return (
+    <div className="size-full overflow-auto bg-ink/80 p-3 sm:p-5">
+      {status === "loading" ? (
+        <div className="flex min-h-[min(72dvh,28rem)] w-full items-center justify-center">
+          <div
+            className="glass-chip flex h-14 w-full items-center justify-center rounded-full"
+            role="status"
+            aria-live="polite"
+            aria-label="กำลังวาดเอกสาร"
+          >
+            <LucideGlyph icon={LoaderCircle} size={36} className="animate-spin text-emerald" aria-hidden />
+          </div>
+        </div>
+      ) : (
+      <div className="mx-auto flex w-fit flex-col gap-3">
+        {shots.map((shot) => (
+          // eslint-disable-next-line @next/next/no-img-element -- rasterized PDF page
+          <img
+            key={shot.url}
+            src={shot.url}
+            alt=""
+            width={Math.round(shot.width * zoom)}
+            height={Math.round(shot.height * zoom)}
+            className="block bg-white shadow-sm"
+            draggable={false}
+          />
+        ))}
+      </div>
+      )}
+    </div>
+  );
+}

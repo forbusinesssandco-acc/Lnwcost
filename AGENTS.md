@@ -23,6 +23,12 @@ Source: [benjitaylor/skills](https://github.com/benjitaylor/skills) — skill `s
 - **Use for:** OG/social art, docs heroes, animated product walkthroughs — **not** Operate routes in `src/app/**` (those stay real components + glassmorphism).
 - **Update:** `npx skills add benjitaylor/skills --skill stageshow -y`
 
+## Anydoc (office document ingest)
+
+- **Skill:** `convert-documents-to-markdown` in `.agents/skills/convert-documents-to-markdown` (`npx skills add firecrawl/anydoc -y`).
+- **Runtime:** uploads of office/PDF/spreadsheet files call `@firecrawl/anydoc` on the server (`/api/convert/document`); images still use consent-gated AI OCR.
+- **Optional OCR:** `FIRECRAWL_API_KEY` for scanned PDFs via Firecrawl Parse; `GOOGLE_VISION_API_KEY` for in-app Vision OCR (PDF สแกน + รูปเมื่อเปิดความยินยอม).
+
 ## Icons
 
 - **Lucide** (`lucide-react`): navigation, actions, files — use `LucideGlyph` / `NavRouteIcon` from `src/components/icons.tsx`. **Bare glyphs only** (no glass/chip behind icons); see `DESIGN.md`.

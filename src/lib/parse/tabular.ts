@@ -9,12 +9,18 @@ type ColumnRole = "name" | "qty" | "unit" | "amount" | "price" | "free";
 
 function roleOf(cell: string): ColumnRole | null {
   const key = cell.trim().toLowerCase().replace(/\s+/g, "");
+  const raw = cell.trim().toLowerCase();
   if (["แถม", "ของแถม", "free", "freeqty"].includes(key)) return "free";
-  if (["จำนวนเงิน", "ยอด", "amount", "total"].includes(key)) return "amount";
-  if (["ราคาต่อหน่วย", "ราคา", "unitprice", "price"].includes(key)) return "price";
-  if (["จำนวน", "qty", "quantity"].includes(key)) return "qty";
+  if (["จำนวนเงิน", "ยอด", "amount", "total", "pre-vat"].includes(key) || raw.includes("ยอดรวม")) return "amount";
+  if (["ราคาต่อหน่วย", "ราคา", "unitprice", "price"].includes(key) || raw.includes("ราคาต่อ")) return "price";
+  if (["จำนวน", "qty", "quantity"].includes(key) || raw.includes("จำนวน")) return "qty";
   if (["หน่วย", "unit"].includes(key)) return "unit";
-  if (["ชื่อสินค้า", "ชื่อ", "รายการ", "สินค้า", "name", "item", "description"].includes(key)) return "name";
+  if (
+    ["ชื่อสินค้า", "ชื่อ", "รายการ", "สินค้า", "name", "item", "description"].includes(key) ||
+    raw.includes("รายละเอียด")
+  ) {
+    return "name";
+  }
   return null;
 }
 
