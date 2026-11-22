@@ -100,17 +100,18 @@ function Frame({ children }: { children: ReactNode }) {
         <p className="text-sm text-muted">เทียบราคาต่อหน่วย</p>
         <p className="max-w-[50%] truncate text-sm">{account}</p>
       </header>
-      <main id="content" className="mx-auto min-h-dvh max-w-3xl px-4 pt-4 pb-36 md:px-6 md:pt-24 md:pb-28">
+      <main id="content" className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:px-5 md:pt-24 md:pb-28">
         <MobileBar brand={brand.name} account={account} online={app.online} />
         {app.signedIn && app.localCount > 0 ? (
-          <div className="glass-card mb-4 rounded-3xl p-4">
-            <p>มีเอกสารในเครื่องที่ยังไม่ผูกบัญชี</p>
+          <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
+            <p className="text-sm">เอกสารยังไม่ผูกบัญชี</p>
             <button
               type="button"
-              className={`glass-btn glass-btn-quiet spring mt-3 min-h-11 w-full rounded-[1.25rem] px-3 touch-manipulation ${focusRing}`}
+              className={`glass-btn glass-btn-emphasis spring flex min-h-[3.5rem] min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-[1.25rem] px-2 touch-manipulation ${focusRing}`}
               onClick={() => void app.moveLocalQueue()}
             >
-              ย้ายไปบัญชีนี้
+              <NavRouteIcon href="/queue" />
+              <span className="text-[10px] text-muted">ย้ายคิว</span>
             </button>
           </div>
         ) : null}

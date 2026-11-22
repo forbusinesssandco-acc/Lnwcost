@@ -2,22 +2,33 @@ import {
   Camera,
   ChartNoAxesColumn,
   ChevronRight,
+  CircleUser,
   FileSpreadsheet,
   FileText,
   Home,
   Image,
   List,
   ListTree,
-  LogIn,
+  CloudUpload,
+  LogOut,
+  Plus,
+  ReceiptText,
+  RefreshCw,
   Settings,
+  Sparkles,
   Sheet,
+  Upload,
+  Users,
   type LucideIcon,
   type LucideProps,
 } from "lucide-react";
 import type { SimpleIcon } from "simple-icons";
 import { siJson, siMarkdown, siYaml } from "simple-icons";
 
-/** Lucide stroke width — matches shell + CTAs */
+/**
+ * Icons: Lucide / allowlisted Simple — stroke `LUCIDE_STROKE`, `currentColor`.
+ * **มาตรฐานโปรเจ็กต์:** ไอคอนไม่มีพื้นหลัง (ไม่ใช้ well/chip หลัง glyph) — ใช้ `LucideGlyph` / `SimpleGlyph` ตรงๆ หรือผ่าน `IconAction*`.
+ */
 export const LUCIDE_STROKE = 1.75;
 
 export function LucideGlyph({
@@ -35,10 +46,13 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   "/": Home,
-  "/capture": Camera,
+  "/capture": ReceiptText,
   "/compare": ChartNoAxesColumn,
   "/queue": List,
   "/settings": Settings,
+  "/review": FileText,
+  "/history": FileSpreadsheet,
+  "/suppliers": Users,
 };
 
 export function NavRouteIcon({ href }: { href: string }) {
@@ -88,14 +102,33 @@ export function SimpleGlyph({
 }
 
 export const UiIcons = {
+  /** ถ่ายรูปบิล */
   camera: Camera,
-  capture: Camera,
+  /** บันทึกบิล / หน้า capture */
+  recordBill: ReceiptText,
+  capture: ReceiptText,
   chart: ChartNoAxesColumn,
   chevron: ChevronRight,
   emptyList: ListTree,
   filePdf: FileText,
   fileSheet: Sheet,
   fileSpreadsheet: FileSpreadsheet,
+  history: FileSpreadsheet,
   image: Image,
-  login: LogIn,
+  /** เข้าสู่ระบบบัญชี */
+  signIn: CircleUser,
+  login: CircleUser,
+  signOut: LogOut,
+  plus: Plus,
+  queue: List,
+  refresh: RefreshCw,
+  review: FileText,
+  matchAi: Sparkles,
+  settings: Settings,
+  suppliers: Users,
+  /** เลือกไฟล์จากเครื่อง — PDF รูป ตาราง */
+  uploadFile: Upload,
+  /** ซิงก์ขึ้นชีต (ไม่ใช่เลือกไฟล์) */
+  syncSheet: CloudUpload,
+  sync: CloudUpload,
 } as const;

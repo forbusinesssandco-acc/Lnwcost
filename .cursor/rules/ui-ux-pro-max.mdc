@@ -14,7 +14,7 @@ When designing or changing interface code:
 4. **Buttons:** glassmorphism — `glass-btn` + `glass-btn-emphasis` / `glass-btn-quiet` (translucent fill + backdrop blur, no solid brand fills). See `src/app/globals.css`.
 5. **Brand tokens:** pastel canvas + accent dots for status (not button backgrounds) — `globals.css`.
 6. Reuse `focusRing` / `Button` / `Card` / `GlassTextLink` from `src/components/ui.tsx` instead of one-off styles.
-7. **Icons:** UI จาก [Lucide](https://lucide.dev/icons/) via `src/components/icons.tsx` (`LucideGlyph`, `NavRouteIcon`). สัญลักษณ์แบบเติมจาก [Simple Icons](https://simpleicons.org/) เฉพาะ slug ใน `SIMPLE_ICON_ALLOWLIST` — **ห้าม** โลโก้แบรนด์ (Google, Microsoft, Apple ฯลฯ). ไม่ใช้ emoji.
+7. **Icons:** UI จาก [Lucide](https://lucide.dev/icons/) via `src/components/icons.tsx` (`LucideGlyph`, `NavRouteIcon`). สัญลักษณ์แบบเติมจาก [Simple Icons](https://simpleicons.org/) เฉพาะ slug ใน `SIMPLE_ICON_ALLOWLIST` — **ห้าม** โลโก้แบรนด์ (Google, Microsoft, Apple ฯลฯ). ไม่ใช้ emoji. **ไอคอนไม่มีพื้นหลัง** (ไม่ใช้ `glass-icon-well` / chip หลัง glyph); ปุ่ม glass เป็นพื้นที่กดเท่านั้น — ดู `DESIGN.md` + `IconAction*` ใน `ui.tsx`.
 8. For new pages, optionally add `design-system/lnwcost/pages/<route>.md` overrides.
 
 Skill search (from repo root):

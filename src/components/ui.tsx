@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import Link from "next/link";
+import type { LucideIcon } from "lucide-react";
 import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 
 export const focusRing =
@@ -53,21 +54,111 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <section className={`glass-card rounded-3xl p-4 ${className}`}>{children}</section>;
 }
 
-export function PageHeader({
-  eyebrow,
-  title,
-  lead,
+/** Single glass surface for bento cells — avoid nesting Card inside Card */
+export function BentoTile({
+  children,
+  className = "",
+  span = "bento-span-6",
 }: {
-  eyebrow?: string;
-  title: string;
-  lead?: string;
+  children: ReactNode;
+  className?: string;
+  span?: "bento-span-6" | "bento-span-4" | "bento-span-3" | "bento-span-2";
 }) {
   return (
-    <header className="space-y-2">
-      {eyebrow ? <p className="text-sm text-muted">{eyebrow}</p> : null}
-      <h1 className="max-w-xl text-[1.75rem] leading-tight text-balance md:text-[2.125rem]">{title}</h1>
-      {lead ? <p className="max-w-lg text-base leading-relaxed text-muted">{lead}</p> : null}
+    <section className={`glass-card bento-tile rounded-3xl p-4 ${span} ${className}`}>{children}</section>
+  );
+}
+
+export function PageHeader({
+  title,
+  hint,
+  lead,
+  icon,
+}: {
+  title: string;
+  /** One short line under the title (preferred over `lead`) */
+  hint?: string;
+  /** @deprecated use `hint` — kept for gradual migration */
+  lead?: string;
+  icon?: LucideIcon;
+}) {
+  const caption = hint ?? lead;
+  return (
+    <header className="flex items-start gap-3">
+      {icon ? (
+        <span className="inline-flex shrink-0 text-ink" aria-hidden>
+          <LucideGlyph icon={icon} size={28} />
+        </span>
+      ) : null}
+      <div className="min-w-0">
+        <h1 className="text-[1.75rem] leading-tight text-balance md:text-[2rem]">{title}</h1>
+        {caption ? <p className="mt-0.5 max-w-md text-sm text-muted">{caption}</p> : null}
+      </div>
     </header>
+  );
+}
+
+export function SectionHead({ icon, title, hint }: { icon: LucideIcon; title: string; hint?: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="inline-flex shrink-0 text-ink" aria-hidden>
+        <LucideGlyph icon={icon} size={22} />
+      </span>
+      <div className="min-w-0">
+        <h2 className="font-normal">{title}</h2>
+        {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+const iconActionClass =
+  "glass-btn glass-btn-quiet spring flex min-h-[4.75rem] flex-col items-center justify-center gap-1.5 rounded-[1.25rem] px-3 py-3 text-center touch-manipulation";
+
+export function IconActionLink({
+  href,
+  label,
+  icon,
+  emphasis,
+}: {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  emphasis?: boolean;
+}) {
+  const labelClass = emphasis ? "text-ink" : "text-muted";
+  return (
+    <Link
+      href={href}
+      className={`${iconActionClass} ${emphasis ? "glass-btn-emphasis" : ""} ${focusRing}`}
+    >
+      <LucideGlyph icon={icon} size={28} className="text-ink" />
+      <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
+    </Link>
+  );
+}
+
+export function IconActionButton({
+  label,
+  icon,
+  emphasis,
+  className = "",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  label: string;
+  icon: LucideIcon;
+  emphasis?: boolean;
+}) {
+  const labelClass = emphasis ? "text-ink" : "text-muted";
+  return (
+    <button
+      type="button"
+      className={`${iconActionClass} ${emphasis ? "glass-btn-emphasis" : ""} disabled:opacity-45 ${focusRing} ${className}`}
+      {...props}
+    >
+      <LucideGlyph icon={icon} size={28} className="text-ink" />
+      <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
+    </button>
   );
 }
 
@@ -97,20 +188,20 @@ export function StatusChip({
 export function EmptyState({
   title,
   description,
+  icon = UiIcons.emptyList,
   action,
 }: {
   title: string;
   description: string;
+  icon?: LucideIcon;
   action?: ReactNode;
 }) {
   return (
-    <Card className="flex flex-col items-center py-10 text-center">
-      <div className="glass-chip flex size-14 items-center justify-center rounded-2xl text-ink">
-        <LucideGlyph icon={UiIcons.emptyList} size={28} />
-      </div>
-      <h2 className="mt-4 text-lg">{title}</h2>
-      <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">{description}</p>
-      {action ? <div className="mt-5 w-full max-w-xs">{action}</div> : null}
+    <Card className="flex flex-col items-center py-8 text-center">
+      <LucideGlyph icon={icon} size={32} className="text-ink" />
+      <h2 className="mt-3 text-base">{title}</h2>
+      <p className="mt-1 max-w-xs text-xs text-muted">{description}</p>
+      {action ? <div className="mt-4 w-full max-w-[9.5rem]">{action}</div> : null}
     </Card>
   );
 }
@@ -141,20 +232,17 @@ export function ActionTile({
   );
 }
 
-export function PrimaryCtaLink({ href, children }: { href: string; children: ReactNode }) {
+export function PrimaryCtaLink({
+  href,
+  children,
+  icon = UiIcons.recordBill,
+}: {
+  href: string;
+  children: ReactNode;
+  icon?: LucideIcon;
+}) {
   return (
-    <Link
-      href={href}
-      className={`glass-btn glass-btn-emphasis spring flex min-h-[3.35rem] w-full items-center justify-between gap-3 rounded-[1.25rem] px-4 text-base touch-manipulation ${focusRing}`}
-    >
-      <span className="flex min-w-0 items-center gap-3">
-        <span className="glass-icon-well flex size-10 shrink-0 items-center justify-center rounded-xl">
-          <LucideGlyph icon={UiIcons.camera} size={22} />
-        </span>
-        <span>{children}</span>
-      </span>
-      <ChevronEnd />
-    </Link>
+    <IconActionLink href={href} label={typeof children === "string" ? children : String(children)} icon={icon} emphasis />
   );
 }
 

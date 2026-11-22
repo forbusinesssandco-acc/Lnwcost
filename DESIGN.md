@@ -179,7 +179,7 @@ Cool paper canvas with sage **emerald** accents and warm **amber** warnings; ink
 
 ## Layout
 
-**Spatial model:** centered main column `max-w-3xl`, with desktop offset for fixed sidebar (`md:pl-[18.5rem]`). Content padding `px-4 pt-4 pb-36` mobile, `md:pt-24 md:pb-28` desktop (room for chrome).
+**Spatial model:** centered main column `max-w-6xl`, with desktop offset for fixed sidebar (`md:pl-[18.5rem]`). Home (`/`) uses `.bento-home` dense 6-column grid from `md+`. Content padding `px-3` mobile, `md:px-5`, bottom padding for mobile nav.
 
 **Chrome:**
 
@@ -238,7 +238,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); active `nav-item-
 
 - **Card:** `glass-card rounded-3xl p-4`.
 - **Hero panel:** `.hero-panel` gradient into pastel lilac at bottom edge.
-- **Empty state:** centered `Card` + `glass-chip` icon well `size-14 rounded-2xl`.
+- **Empty state:** centered `Card` + bare `LucideGlyph` (`text-ink`, no chip/well behind glyph).
 
 ### Chips / Status
 
@@ -253,7 +253,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); active `nav-item-
 
 ### Links / Tiles
 
-- **ActionTile / GlassTextLink / PrimaryCtaLink:** `glass-btn` quiet or emphasis, chevron `ChevronEnd`, icon well on primary CTA (`glass-icon-well size-10 rounded-xl`).
+- **ActionTile / GlassTextLink / PrimaryCtaLink / IconAction*:** `glass-btn` quiet or emphasis; icons via `LucideGlyph` only — **no** secondary glass behind glyphs (CTA glass is the touch target).
 
 ### PriceTicket (signature)
 
@@ -276,3 +276,4 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); active `nav-item-
 - **Don't** add `font-medium`/`bold` for hierarchy; use size and `text-muted` instead.
 - **Don't** treat `design-system/lnwcost/tokens.json` as runtime truth when it conflicts with `globals.css` / `tokens.css`.
 - **Don't** use emoji or unapproved Simple Icons as UI decoration.
+- **Don't** put glass/chip wells behind Lucide or Simple glyph icons (bare `currentColor` strokes only).

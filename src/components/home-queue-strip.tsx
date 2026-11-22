@@ -11,23 +11,32 @@ const statusLabel = {
   failed: "ซิงก์ไม่สำเร็จ",
 } as const;
 
-export function HomeQueueStrip({ activeId, onSelect }: { activeId: string; onSelect: (id: string) => void }) {
+export function HomeQueueStrip({
+  activeId,
+  onSelect,
+  bare = false,
+}: {
+  activeId: string;
+  onSelect: (id: string) => void;
+  bare?: boolean;
+}) {
+  const Shell = bare ? "div" : Card;
   const app = useApp();
   const recent = app.items.slice(0, 5);
 
   if (recent.length === 0) {
     return (
-      <Card className="space-y-1">
-        <h2 className="font-normal">คิวเอกสาร</h2>
+      <Shell className="space-y-1">
+        {!bare ? <h2 className="font-normal">คิวเอกสาร</h2> : null}
         <p className="text-sm text-muted">ยังไม่มีเอกสาร — เริ่มจากขั้นที่ 1</p>
-      </Card>
+      </Shell>
     );
   }
 
   return (
-    <Card className="space-y-3">
-      <h2 className="font-normal">คิวเอกสาร</h2>
-      <ul className="space-y-2">
+    <Shell className="space-y-2">
+      {!bare ? <h2 className="font-normal">คิวเอกสาร</h2> : null}
+      <ul className="max-h-[min(24rem,50vh)] space-y-2 overflow-y-auto overscroll-contain">
         {recent.map((item) => (
           <li key={item.id} className="glass-chip rounded-2xl p-3">
             <div className="flex items-start justify-between gap-2">
@@ -48,6 +57,6 @@ export function HomeQueueStrip({ activeId, onSelect }: { activeId: string; onSel
           </li>
         ))}
       </ul>
-    </Card>
+    </Shell>
   );
 }

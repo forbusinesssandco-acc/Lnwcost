@@ -1,0 +1,16 @@
+---
+description: Stageshow for Lnwcost marketing illustrations (not Operate app routes)
+globs: design-system/stageshow/**/*, public/og.png, docs/**/*.{md,mdx}, .impeccable/mocks/**/*
+alwaysApply: false
+---
+
+# Stageshow (Lnwcost)
+
+When the task is a **product illustration**, OG image, animated demo, or bento/feature art:
+
+1. Read `.cursor/skills/stageshow-lnwcost/SKILL.md` then `.cursor/skills/stageshow/SKILL.md`.
+2. Apply `design-system/stageshow/lnwcost-look.css` on every `Stage` (`className="look-lnwcost"`, `theme="glass"`).
+3. Keep pastel glass tokens from `DESIGN.md` / `src/app/globals.css`; no purple hero gradients.
+4. Thai copy, Sarabun tone; unit-price and VAT wording match production strings where possible.
+
+**Do not** replace `src/app/**` or `src/components/**` Operate UI with Stageshow kit parts — those routes stay Impeccable + real components (`glass-btn`, `glass-card`).

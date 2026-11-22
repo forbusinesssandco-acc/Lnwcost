@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
-import { Button, Field, TextInput } from "@/components/ui";
+import { UiIcons } from "@/components/icons";
+import { Button, Field, IconActionButton, TextInput } from "@/components/ui";
 import { draftToPricing, newLine } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
@@ -19,7 +20,7 @@ export function QuickReviewPanel({
   onSynced,
 }: {
   queueId: string;
-  layout?: "page" | "inline";
+  layout?: "page" | "inline" | "bento";
   onSynced?: () => void;
 }) {
   const app = useApp();
@@ -95,7 +96,15 @@ export function QuickReviewPanel({
 
   const warnings = issueMessages(pricing);
   const form = (
-    <div className={`space-y-4 ${layout === "inline" ? "glass rounded-3xl p-4" : "glass-card rounded-3xl p-4"}`}>
+    <div
+      className={`space-y-4 ${
+        layout === "bento"
+          ? ""
+          : layout === "inline"
+            ? "glass rounded-3xl p-4"
+            : "glass-card rounded-3xl p-4"
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-normal">ตรวจยอดและใบเสนอราคา</h2>
         <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -232,14 +241,15 @@ export function QuickReviewPanel({
       <div className="space-y-4 pb-36">
         {form}
         <div className="fixed inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-20 md:right-6 md:bottom-6 md:left-[18.5rem]">
-          <div className="glass mx-auto max-w-3xl rounded-full p-2">
-            <Button
-              className="w-full"
+          <div className="glass mx-auto flex max-w-3xl justify-center rounded-full p-2">
+            <IconActionButton
+              emphasis
+              className="min-w-[5.5rem]"
               disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
+              icon={UiIcons.syncSheet}
+              label={pricing.canSync && draft.supplierName.trim() ? "ซิงก์ชีต" : "ยังซิงก์ไม่ได้"}
               onClick={() => void save(true)}
-            >
-              {pricing.canSync && draft.supplierName.trim() ? "ซิงก์ขึ้นชีต" : "ยังซิงก์ไม่ได้"}
-            </Button>
+            />
           </div>
         </div>
       </div>

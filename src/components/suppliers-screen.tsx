@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
+import { UiIcons } from "@/components/icons";
 import { Card, EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
 
 interface SupplierRow {
@@ -42,11 +43,12 @@ export function SuppliersScreen() {
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="page-enter space-y-4">
-        <PageHeader title="ซัพพลายเออร์" lead="รายชื่อจากแท็บ suppliers ในชีตหลัก" />
+        <PageHeader title="ซัพพลายเออร์" hint="จากชีต" icon={UiIcons.suppliers} />
         <EmptyState
           title="ยังไม่ได้เชื่อมชีต"
-          description="ซิงก์บิลครั้งแรกเพื่อบันทึกซัพพลายเออร์ลงชีต"
-          action={<PrimaryCtaLink href="/settings">ไปตั้งค่า</PrimaryCtaLink>}
+          description="ตั้งค่าชีต"
+          icon={UiIcons.settings}
+          action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ตั้งค่า</PrimaryCtaLink>}
         />
       </div>
     );
@@ -54,14 +56,14 @@ export function SuppliersScreen() {
 
   return (
     <div className="page-enter space-y-4">
-      <PageHeader title="ซัพพลายเออร์" lead="หนึ่งธุรกิจใช้หนึ่งชีต — แชร์ทีมผ่าน Google" />
+      <PageHeader title="ซัพพลายเออร์" hint="แท็บ suppliers" icon={UiIcons.suppliers} />
       {message ? (
         <Card className="status-chip-warn border">
           <p className="text-sm">{message}</p>
         </Card>
       ) : null}
       {rows.length === 0 ? (
-        <EmptyState title="ยังไม่มีซัพพลายเออร์ในชีต" description="บันทึกบิลพร้อมชื่อร้านแล้วซิงก์" />
+        <EmptyState title="ยังไม่มีรายชื่อ" description="บันทึกบิลแล้วซิงก์" icon={UiIcons.recordBill} />
       ) : (
         <ul className="space-y-3">
           {rows.map((row) => (

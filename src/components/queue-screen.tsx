@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useApp } from "@/components/app-state";
-import { Button, Card, EmptyState, PageHeader, PrimaryCtaLink, focusRing } from "@/components/ui";
+import { LucideGlyph, UiIcons } from "@/components/icons";
+import { Card, EmptyState, PageHeader, PrimaryCtaLink, focusRing } from "@/components/ui";
 import { deleteQueueItem } from "@/lib/offline/db";
 
 const statusLabel = {
@@ -16,12 +17,13 @@ export function QueueScreen() {
   const app = useApp();
   return (
     <div className="page-enter space-y-4">
-      <PageHeader title="คิวของบัญชีนี้" lead="คิวแยกตามบัญชี Google ข้อมูลหลักอยู่ที่ชีต ไม่ได้อยู่ในเครื่อง" />
+      <PageHeader title="คิว" hint="ซิงก์เข้าชีต" icon={UiIcons.queue} />
       {app.items.length === 0 ? (
         <EmptyState
           title="คิวว่าง"
-          description="ถ่ายหรือนำเข้าบิลใหม่ได้จากหน้าบันทึก เอกสารจะอยู่ในคิวจนกว่าจะซิงก์สำเร็จ"
-          action={<PrimaryCtaLink href="/">บันทึกบิลที่หน้าหลัก</PrimaryCtaLink>}
+          description="บันทึกบิลใหม่"
+          icon={UiIcons.recordBill}
+          action={<PrimaryCtaLink href="/capture">บันทึก</PrimaryCtaLink>}
         />
       ) : null}
       {app.items.map((item) => (
@@ -34,19 +36,24 @@ export function QueueScreen() {
             <p className="num text-sm">{item.draft.lines.length} รายการ</p>
           </div>
           {item.error ? <p className="text-sm text-amber">{item.error}</p> : null}
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <Link
-              href={`/?id=${encodeURIComponent(item.id)}`}
-              className={`glass-btn glass-btn-emphasis spring flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-[1.25rem] px-3 py-3 text-center touch-manipulation ${focusRing}`}
+              href={`/review?id=${encodeURIComponent(item.id)}`}
+              className={`glass-btn glass-btn-emphasis spring flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-[1.25rem] touch-manipulation ${focusRing}`}
             >
-              เปิดตรวจยอด
+              <LucideGlyph icon={UiIcons.review} size={22} />
+              <span className="text-xs text-muted">ตรวจยอด</span>
             </Link>
-            <Button
-              variant="quiet"
+            <button
+              type="button"
+              className={`glass-btn glass-btn-quiet spring flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-[1.25rem] touch-manipulation ${focusRing}`}
               onClick={() => void deleteQueueItem(item.id).then(() => app.refreshQueue())}
             >
-              ลบจากเครื่อง
-            </Button>
+              <span className="text-lg leading-none text-amber" aria-hidden>
+                ×
+              </span>
+              <span className="text-xs text-muted">ลบ</span>
+            </button>
           </div>
         </Card>
       ))}

@@ -2,34 +2,34 @@
 
 import { useState } from "react";
 import { useApp } from "@/components/app-state";
-import { Button, Card, Field, TextInput } from "@/components/ui";
+import { UiIcons } from "@/components/icons";
+import { Button, Card, Field, IconActionLink, TextInput } from "@/components/ui";
 
-export function HomeSheetStrip() {
+export function HomeSheetStrip({ bare = false }: { bare?: boolean }) {
+  const Shell = bare ? "div" : Card;
+  const shellClass = bare ? "space-y-2" : "space-y-2";
   const app = useApp();
   const [sheetInput, setSheetInput] = useState("");
   const [message, setMessage] = useState("");
 
   if (!app.signedIn) {
     return (
-      <Card className="space-y-2">
+      <Shell className={shellClass}>
         <h2 className="font-normal">บัญชีและชีต</h2>
-        <p className="text-sm text-muted">เข้าสู่ระบบ Google ก่อนซิงก์ — ทำได้ที่ตั้งค่าหรือปุ่มด้านล่าง</p>
-        <a
-          href="/api/auth/google"
-          className="glass-btn glass-btn-emphasis spring flex min-h-12 items-center justify-center rounded-[1.25rem] px-4 touch-manipulation"
-        >
-          เข้าสู่ระบบด้วย Google
-        </a>
-      </Card>
+        <p className="text-xs text-muted">ล็อกอินก่อนซิงก์</p>
+        <div className="max-w-[9.5rem]">
+          <IconActionLink href="/api/auth/google" icon={UiIcons.signIn} label="เข้าสู่ระบบ" emphasis />
+        </div>
+      </Shell>
     );
   }
 
   if (app.spreadsheetId) {
     return (
-      <Card className="space-y-1">
+      <Shell className={bare ? "space-y-1" : "space-y-1"}>
         <h2 className="font-normal">ชีตหลักพร้อมใช้</h2>
         <p className="text-sm text-muted">ซิงก์ในขั้นที่ 2 จะเขียนลงชีตนี้โดยอัตโนมัติ</p>
-      </Card>
+      </Shell>
     );
   }
 
@@ -60,7 +60,7 @@ export function HomeSheetStrip() {
   }
 
   return (
-    <Card className="space-y-3">
+    <Shell className={bare ? "space-y-3" : "space-y-3"}>
       <h2 className="font-normal">เชื่อมชีตหลัก (ครั้งแรก)</h2>
       <p className="text-sm text-muted">หนึ่งธุรกิจต่อหนึ่งชีต — self-healing เพิ่มคอลัมน์ที่ขาด</p>
       <Button onClick={() => void createSheet()}>สร้างชีตใหม่จากแม่แบบ</Button>
@@ -71,6 +71,6 @@ export function HomeSheetStrip() {
         เชื่อมชีตนี้
       </Button>
       {message ? <p className="text-sm">{message}</p> : null}
-    </Card>
+    </Shell>
   );
 }

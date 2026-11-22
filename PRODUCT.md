@@ -29,6 +29,7 @@ B2B productivity PWA — not a generic marketplace. The product is the **compari
 - Buttons use TypeUI-style glassmorphism (translucent fill + backdrop blur), not solid filled brand-color buttons — see `src/app/globals.css` and `.cursor/rules/ui-ux-pro-max.mdc`.
 - Lucide for UI icons; Simple Icons only from `SIMPLE_ICON_ALLOWLIST` (no trademark logos).
 - Design tokens: `design-system/lnwcost/MASTER.md`, `tokens.css`, and shipped `src/app/globals.css`.
+- Marketing / OG illustrations: **Stageshow** (`.agents/skills/stageshow`) with Lnwcost look `design-system/stageshow/lnwcost-look.css` — not a substitute for the live PWA UI.
 
 ## Accessibility
 

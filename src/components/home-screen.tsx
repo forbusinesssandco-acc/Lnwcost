@@ -1,27 +1,31 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useApp } from "@/components/app-state";
 import { HomeComparePanel } from "@/components/home-compare-panel";
-import { HomeQueueStrip } from "@/components/home-queue-strip";
-import { HomeSheetStrip } from "@/components/home-sheet-strip";
-import { QuickCaptureCard } from "@/components/quick-capture-card";
-import { QuickReviewPanel } from "@/components/quick-review-panel";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PriceTicket } from "@/components/price-ticket";
-import { PageHeader, StatusChip, focusRing } from "@/components/ui";
-import { pilot, pilotActive } from "@/config/pilot";
+import { BentoTile, IconActionLink } from "@/components/ui";
 import { usePriceGroups } from "@/hooks/usePriceGroups";
 
-export function HomeScreen({ description }: { description: string }) {
-  const app = useApp();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const paramId = searchParams.get("id") ?? "";
-  const { groups, message: priceMessage, loading: pricesLoading, refresh: refreshPrices } = usePriceGroups();
+function StatusDot({ ok, warn, label }: { ok: boolean; warn?: boolean; label: string }) {
+  return (
+    <span
+      className="glass-chip flex size-10 items-center justify-center rounded-full"
+      title={label}
+      aria-label={label}
+    >
+      <span
+        className={`status-dot size-2.5 rounded-full ${ok ? "bg-emerald" : warn ? "bg-amber" : "bg-muted"}`}
+        aria-hidden
+      />
+    </span>
+  );
+}
 
-  const activeId = paramId;
-  const waiting = app.items.filter((item) => item.status === "queued" || item.status === "failed").length;
+export function HomeScreen() {
+  const app = useApp();
+  const { groups, message: priceMessage, loading: pricesLoading, refresh: refreshPrices } = usePriceGroups();
 
   const hero = useMemo(() => {
     if (groups.length === 0) return null;
@@ -31,85 +35,49 @@ export function HomeScreen({ description }: { description: string }) {
     return { price: best.unitPrice, unit: group.standardUnit, title: group.title };
   }, [groups]);
 
-  const setActiveId = useCallback(
-    (id: string) => {
-      const next = new URLSearchParams(searchParams.toString());
-      if (id) next.set("id", id);
-      else next.delete("id");
-      const q = next.toString();
-      router.replace(q ? `/?${q}` : "/", { scroll: false });
-    },
-    [router, searchParams],
-  );
+  const sheetReady = app.signedIn && Boolean(app.spreadsheetId);
 
   return (
-    <div className="page-enter space-y-5 pb-8">
-      <section className="space-y-4">
-        <PageHeader
-          eyebrow="วงจรจัดซื้อครบในหน้าเดียว"
-          title="อัปโหลด ตรวจยอด ซิงก์ เทียบราคา"
-          lead={description}
-        />
-        <div className="flex flex-wrap gap-2">
-          {pilotActive() ? (
-            <StatusChip tone="neutral">
-              ทดสอบกับ{pilot.name ? ` ${pilot.name}` : "พาร์ทเนอร์นำร่อง"}
-              {pilot.url ? (
-                <>
-                  {" "}
-                  <a href={pilot.url} className={`underline underline-offset-2 ${focusRing}`}>
-                    ดูบริบทธุรกิจ
-                  </a>
-                </>
-              ) : null}
-            </StatusChip>
-          ) : null}
-          <StatusChip tone={app.online ? "ok" : "warn"}>{app.online ? "ออนไลน์" : "ออฟไลน์"}</StatusChip>
-          <StatusChip tone={app.signedIn ? "ok" : "neutral"}>
-            {app.signedIn ? "Google พร้อม" : "ยังไม่ได้ล็อกอิน"}
-          </StatusChip>
-          {waiting > 0 ? <StatusChip tone="warn">คิว {waiting}</StatusChip> : null}
+    <div className="page-enter bento-home pb-6 md:pb-8">
+      <BentoTile span="bento-span-4" className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[1.75rem] leading-tight md:text-[2rem]">เทียบราคา</h1>
+        <div className="flex items-center gap-2">
+          <StatusDot ok={app.online} label={app.online ? "ออนไลน์" : "ออฟไลน์"} warn={!app.online} />
+          <StatusDot ok={app.signedIn} label={app.signedIn ? "ล็อกอินแล้ว" : "ยังไม่ล็อกอิน"} />
+          <StatusDot ok={sheetReady} label={sheetReady ? "ชีตพร้อม" : "ยังไม่มีชีต"} warn={app.signedIn && !app.spreadsheetId} />
         </div>
-        {hero ? (
-          <PriceTicket
-            price={hero.price}
-            unit={hero.unit}
-            tone="best"
-            display={undefined}
-            size="compact"
-            embedded
-          />
-        ) : (
-          <PriceTicket display="—" unit="หน่วยมาตรฐาน" tone="plain" size="compact" embedded />
-        )}
-        {hero ? <p className="text-sm text-muted">ราคาต่ำสุดล่าสุดสำหรับ {hero.title}</p> : null}
-      </section>
+      </BentoTile>
 
-      <HomeSheetStrip />
+      <BentoTile span="bento-span-2" className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
+        <IconActionLink href="/capture" label="บันทึก" icon={UiIcons.recordBill} />
+        <IconActionLink href="/queue" label="คิว" icon={UiIcons.queue} />
+        <IconActionLink href="/compare" label="เทียบ" icon={UiIcons.chart} />
+        <IconActionLink href="/settings" label="ตั้งค่า" icon={UiIcons.settings} />
+      </BentoTile>
 
-      <QuickCaptureCard
-        onQueued={(id) => {
-          setActiveId(id);
-        }}
-      />
+      {hero ? (
+        <BentoTile span="bento-span-6" className="grid gap-3 md:grid-cols-[1fr_auto] md:items-center">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-sm text-muted">
+              <LucideGlyph icon={UiIcons.chart} size={18} />
+              ต่ำสุดต่อหน่วย
+            </p>
+            <p className="truncate text-base">{hero.title}</p>
+          </div>
+          <PriceTicket price={hero.price} unit={hero.unit} tone="best" size="compact" embedded />
+        </BentoTile>
+      ) : null}
 
-      <section className="space-y-3">
-        <h2 className="font-normal">ขั้นที่ 2 — ใส่ข้อมูลและซิงก์</h2>
-        <HomeQueueStrip activeId={activeId} onSelect={setActiveId} />
-        {activeId ? (
-          <QuickReviewPanel
-            queueId={activeId}
-            layout="inline"
-            onSynced={() => {
-              void refreshPrices();
-            }}
-          />
-        ) : (
-          <p className="text-sm text-muted">เลือกเอกสารจากคิวหรืออัปโหลดใหม่</p>
-        )}
-      </section>
-
-      <HomeComparePanel groups={groups} message={priceMessage} loading={pricesLoading} refresh={refreshPrices} />
+      <BentoTile span="bento-span-6" className="p-3 md:p-4">
+        <HomeComparePanel
+          bare
+          home
+          groups={groups}
+          message={priceMessage}
+          loading={pricesLoading}
+          refresh={refreshPrices}
+        />
+      </BentoTile>
     </div>
   );
 }

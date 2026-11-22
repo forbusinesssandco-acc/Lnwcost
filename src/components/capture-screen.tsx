@@ -5,8 +5,8 @@ import { useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { ConsentSwitches } from "@/components/consent-switches";
 import { CaptureFormatHints } from "@/components/capture-format-hints";
-import { LucideGlyph, UiIcons } from "@/components/icons";
-import { Button, Card, PageHeader } from "@/components/ui";
+import { UiIcons } from "@/components/icons";
+import { Card, IconActionButton, PageHeader } from "@/components/ui";
 import { ingestCaptureFile, sourceFromFileName } from "@/lib/capture-ingest";
 import type { SourceKind } from "@/types/procurement";
 
@@ -32,7 +32,7 @@ export function CaptureScreen() {
         return;
       }
       await app.refreshQueue();
-      router.push(result.existing ? `/?id=${encodeURIComponent(result.id)}` : `/?id=${encodeURIComponent(result.id)}`);
+      router.push(`/review?id=${encodeURIComponent(result.id)}`);
     } finally {
       setBusy(false);
       if (cameraRef.current) cameraRef.current.value = "";
@@ -42,10 +42,7 @@ export function CaptureScreen() {
 
   return (
     <div className="page-enter space-y-4">
-      <PageHeader
-        title="บันทึกบิล"
-        lead="รูปจะถูกอ่านด้วย AI เฉพาะเมื่อเปิดสวิตช์ด้านล่าง PDF, Excel และ CSV แปลงด้วยโปรแกรม"
-      />
+      <PageHeader title="บันทึกบิล" hint="ถ่ายหรือนำเข้า" icon={UiIcons.recordBill} />
       <input
         ref={cameraRef}
         className="sr-only"
@@ -69,22 +66,22 @@ export function CaptureScreen() {
         }}
       />
       <div className="grid grid-cols-2 gap-3">
-        <Button disabled={busy} onClick={() => cameraRef.current?.click()} className="inline-flex items-center justify-center gap-2">
-          <LucideGlyph icon={UiIcons.camera} size={20} />
-          {busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
-        </Button>
-        <Button variant="quiet" disabled={busy} onClick={() => fileRef.current?.click()} className="inline-flex items-center justify-center gap-2">
-          <LucideGlyph icon={UiIcons.fileSheet} size={20} />
-          นำเข้าไฟล์
-        </Button>
+        <IconActionButton
+          emphasis
+          disabled={busy}
+          icon={UiIcons.camera}
+          label={busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
+          onClick={() => cameraRef.current?.click()}
+        />
+        <IconActionButton
+          disabled={busy}
+          icon={UiIcons.uploadFile}
+          label="อัปโหลดไฟล์"
+          onClick={() => fileRef.current?.click()}
+        />
       </div>
       <CaptureFormatHints />
-      <p className="text-sm text-muted">
-        <a href="/" className="underline underline-offset-2">
-          ใช้วงจรครบบนหน้าหลัก
-        </a>
-      </p>
-      {busy ? <p className="text-center text-sm text-muted">กำลังบันทึกและเตรียมหน้าตรวจยอด…</p> : null}
+      {busy ? <p className="text-center text-xs text-muted">เตรียมตรวจยอด…</p> : null}
       {message ? (
         <Card className="status-chip-warn border">
           <p className="text-sm">{message}</p>

@@ -15,15 +15,15 @@ Operate
 
 ## Visitor job
 
-Complete capture → review → sync → compare on `/` without leaving the page.
+Scan unit-price comparisons from the sheet; act via icon links to other routes for capture/queue/settings.
 
 ## Success
 
-User can upload or create a quote, edit inline, sync to sheet, and see compare preview; sheet onboarding visible when disconnected.
+Best price and full compare grid visible when sheet is connected; icon-only empty path to login/capture.
 
 ## Layout strategy
 
-`PageHeader` + status chips + steps rail (flat rows, no nested glass cards) + embedded `PriceTicket`. CTA block is a plain grid, not a stacked card shell.
+**Compare-only bento** on `/`: title + status dots + icon rail (capture, queue, compare, settings); hero best ticket; `HomeComparePanel` `home` with icon toolbar (refresh, AI, full compare). No capture/review/queue on home. JSON-LD stays in `page.tsx`.
 
 ## Components (incumbent)
 

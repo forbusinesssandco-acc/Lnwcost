@@ -1,22 +1,27 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
 import type { AiConsent } from "@/types/procurement";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 
-const switches: { key: keyof AiConsent; title: string; detail: string }[] = [
+const switches: { key: keyof AiConsent; title: string; hint: string; icon: LucideIcon }[] = [
   {
     key: "ocr",
-    title: "อ่านรูปบิลด้วย AI",
-    detail: "ส่งเฉพาะรูปที่คุณเลือกไปยังผู้ให้บริการ AI ระบบไม่เก็บรูปไว้บนดิสก์ของเซิร์ฟเวอร์",
+    title: "อ่านรูปด้วย AI",
+    hint: "เปิดก่อนถ่ายบิล",
+    icon: UiIcons.image,
   },
   {
     key: "match",
-    title: "แนะนำจับคู่ชื่อสินค้าด้วย AI",
-    detail: "ส่งเฉพาะชื่อรายการและหน่วย ไม่ส่งรูปบิล ใช้เมื่อคุณกดขอคำแนะนำ",
+    title: "จับคู่ชื่อสินค้า",
+    hint: "ใช้เมื่อกด AI",
+    icon: UiIcons.matchAi,
   },
   {
     key: "future",
-    title: "ฟีเจอร์ AI ในอนาคต",
-    detail: "ตอนนี้ยังไม่มีการส่งข้อมูลเพิ่ม แอปจะใช้สวิตช์นี้ก่อนเปิดฟีเจอร์ใหม่",
+    title: "AI อนาคต",
+    hint: "ยังไม่ส่งข้อมูล",
+    icon: UiIcons.matchAi,
   },
 ];
 
@@ -32,16 +37,21 @@ export function ConsentSwitches({
       {switches.map((item) => (
         <label
           key={item.key}
-          className="glass-card flex items-start justify-between gap-4 rounded-3xl p-4"
+          className="glass-card flex items-center justify-between gap-4 rounded-3xl p-4"
         >
-          <span>
-            <span className="block font-normal">{item.title}</span>
-            <span className="mt-1 block text-sm text-muted">{item.detail}</span>
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="inline-flex shrink-0 text-ink" aria-hidden>
+              <LucideGlyph icon={item.icon} size={22} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm">{item.title}</span>
+              <span className="block text-xs text-muted">{item.hint}</span>
+            </span>
           </span>
           <input
             type="checkbox"
             role="switch"
-            className="mt-1 size-6 shrink-0 accent-emerald"
+            className="size-6 shrink-0 accent-emerald"
             checked={consent[item.key]}
             onChange={(event) => onChange({ ...consent, [item.key]: event.target.checked })}
           />

@@ -28,36 +28,32 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 | Role | Hex | CSS Variable |
 |------|-----|--------------|
-| Primary | `#0D9488` | `--color-primary` |
-| On Primary | `#000000` | `--color-on-primary` |
-| Secondary | `#14B8A6` | `--color-secondary` |
-| On Secondary | `#0F172A` | `--color-on-secondary` |
-| Accent/CTA | `#EA580C` | `--color-accent` |
-| On Accent/CTA | `#000000` | `--color-on-accent` |
-| Background | `#F0FDFA` | `--color-background` |
-| Foreground | `#134E4A` | `--color-foreground` |
-| Card | `#FFFFFF` | `--color-card` |
-| Card Foreground | `#134E4A` | `--color-card-foreground` |
-| Muted | `#E8F1F4` | `--color-muted` |
-| Muted Foreground | `#475569` | `--color-muted-foreground` |
-| Border | `#99F6E4` | `--color-border` |
-| Destructive | `#DC2626` | `--color-destructive` |
-| On Destructive | `#FFFFFF` | `--color-on-destructive` |
-| Ring | `#0D9488` | `--color-ring` |
+| Primary | `#4a9382` | `--color-primary` |
+| On Primary | `#2f6b5c` | `--color-on-primary` |
+| Secondary | `#7eb8aa` | `--color-secondary` |
+| On Secondary | `#2f6b5c` | `--color-on-secondary` |
+| Accent | `#c9915e` | `--color-accent` |
+| On Accent | `#8f5c32` | `--color-on-accent` |
+| Background | `#ebf1f8` | `--color-background` |
+| Foreground | `#3f4d5e` | `--color-foreground` |
+| Card | `rgba(255,255,255,0.74)` | `--color-card` |
+| Card Foreground | `#3f4d5e` | `--color-card-foreground` |
+| Muted | `#e3e8f0` | `--color-muted` |
+| Muted Foreground | `#5c6778` | `--color-muted-foreground` |
+| Border | `rgba(255,255,255,0.38)` | `--color-border` |
+| Destructive | `#d48484` | `--color-destructive` |
+| On Destructive | `#6b3333` | `--color-on-destructive` |
+| Ring | `#4a9382` | `--color-ring` |
 
-**Color Notes:** Teal focus + action orange [Accent adjusted from #F97316]
+**Color Notes:** Pastel sage + amber on a cool canvas. Surfaces are translucent glass, not solid fills. Runtime source: `src/app/globals.css`.
 
 ### Typography
 
-- **Heading Font:** Plus Jakarta Sans
-- **Body Font:** Plus Jakarta Sans
-- **Mood:** friendly, modern, saas, clean, approachable, professional
-- **Google Fonts:** [Plus Jakarta Sans + Plus Jakarta Sans](https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap)
-
-**CSS Import:**
-```css
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
-```
+- **Heading Font:** Sarabun (weight 400)
+- **Body Font:** Sarabun (weight 400)
+- **Numeric Font:** Inter (weight 400, tabular)
+- **Mood:** calm procurement desk, pastel glass
+- Loaded in `src/app/layout.tsx` via `next/font` — not Plus Jakarta Sans.
 
 ### Spacing Variables
 
@@ -89,32 +85,27 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 ### Buttons
 
 ```css
-/* Primary Button */
+/* Use shipped classes in src/app/globals.css — do not invent solid fills */
 .btn-primary {
-  background: #EA580C;
-  color: #000000;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
+  /* glass-btn glass-btn-emphasis */
+  background: rgba(255, 255, 255, 0.78);
+  color: #3f4d5e;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 20px;
+  min-height: 48px;
+  font-weight: 400;
+  backdrop-filter: blur(28px) saturate(1.32);
 }
 
-.btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
-
-/* Secondary Button */
 .btn-secondary {
-  background: transparent;
-  color: #134E4A;
-  border: 2px solid #0D9488;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
+  /* glass-btn glass-btn-quiet */
+  background: rgba(255, 255, 255, 0.48);
+  color: #3f4d5e;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 20px;
+  min-height: 48px;
+  font-weight: 400;
+  backdrop-filter: blur(18px) saturate(1.3);
 }
 ```
 
@@ -122,17 +113,13 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 ```css
 .card {
-  background: #F0FDFA;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: var(--shadow-md);
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
+  /* glass-card */
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 24px;
+  padding: 16px;
+  backdrop-filter: blur(28px) saturate(1.28);
+  box-shadow: 0 8px 32px rgba(58, 82, 120, 0.08);
 }
 ```
 
@@ -140,17 +127,19 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 ```css
 .input {
-  padding: 12px 16px;
-  border: 1px solid #E2E8F0;
-  border-radius: 8px;
+  /* glass-chip */
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.48);
+  backdrop-filter: blur(10px) saturate(1.2);
   font-size: 16px;
-  transition: border-color 200ms ease;
+  color: #3f4d5e;
 }
 
 .input:focus {
-  border-color: #0D9488;
-  outline: none;
-  box-shadow: 0 0 0 3px #0D948820;
+  outline: 2px solid #4a9382;
+  outline-offset: 2px;
 }
 ```
 
@@ -163,7 +152,9 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 }
 
 .modal {
-  background: white;
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(28px) saturate(1.28);
   border-radius: 16px;
   padding: 32px;
   box-shadow: var(--shadow-xl);

@@ -1,46 +1,24 @@
 "use client";
 
-import { useState } from "react";
 import { useApp } from "@/components/app-state";
-import { PriceTicket } from "@/components/price-ticket";
-import { Button, Card, EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
+import { HomeComparePanel } from "@/components/home-compare-panel";
+import { UiIcons } from "@/components/icons";
+import { Card, EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
 import { usePriceGroups } from "@/hooks/usePriceGroups";
 
 export function CompareScreen() {
   const app = useApp();
-  const { groups, message, refresh } = usePriceGroups();
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-
-  async function askAi() {
-    if (!app.consent.match) {
-      setSuggestions(["เปิดสวิตช์แนะนำจับคู่สินค้าก่อน จึงจะส่งชื่อรายการให้ AI"]);
-      return;
-    }
-    const lines = groups.map((group) => ({ name: group.title, unit: group.standardUnit }));
-    const response = await fetch("/api/match", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ consent: { match: true }, lines, catalog: lines }),
-    });
-    const data = (await response.json().catch(() => ({}))) as {
-      error?: string;
-      suggestions?: { lineName: string; suggestion: string }[];
-    };
-    if (!response.ok) {
-      setSuggestions([data.error ?? "ขอคำแนะนำไม่สำเร็จ"]);
-      return;
-    }
-    setSuggestions((data.suggestions ?? []).map((item) => `${item.lineName} อาจเป็นรายการเดียวกับ ${item.suggestion}`));
-  }
+  const { groups, message, loading, refresh } = usePriceGroups();
 
   if (!app.signedIn || !app.spreadsheetId) {
     return (
       <div className="page-enter space-y-4">
-        <PageHeader title="เทียบราคา" lead="เชื่อมบัญชี Google และชีตหลักก่อน ราคาในชีตเป็นข้อมูลหลัก" />
+        <PageHeader title="เทียบราคา" hint="เชื่อมชีตก่อน" icon={UiIcons.chart} />
         <EmptyState
           title="ยังไม่ได้เชื่อมชีต"
-          description="เข้าสู่ระบบและสร้างหรือเชื่อมชีตหลักในการตั้งค่า แล้วซิงก์บิลเข้าไปก่อน"
-          action={<PrimaryCtaLink href="/">ไปหน้าหลักเชื่อมชีต</PrimaryCtaLink>}
+          description="ตั้งค่าชีตหลัก"
+          icon={UiIcons.settings}
+          action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ตั้งค่า</PrimaryCtaLink>}
         />
       </div>
     );
@@ -48,13 +26,7 @@ export function CompareScreen() {
 
   return (
     <div className="page-enter space-y-4">
-      <PageHeader
-        title="เทียบราคา"
-        lead="จับคู่ในแอปจากชื่อและหน่วยมาตรฐาน ตัวเลขมาจากสูตร ไม่ได้ให้ AI คำนวณ"
-      />
-      <Button variant="quiet" onClick={() => void refresh()}>
-        รีเฟรชจากชีต
-      </Button>
+      <PageHeader title="เทียบราคา" hint="ราคาต่อหน่วยจากชีต" icon={UiIcons.chart} />
       {message ? (
         <Card className="status-chip-warn border">
           <p className="text-sm">{message}</p>
@@ -62,35 +34,14 @@ export function CompareScreen() {
       ) : null}
       {groups.length === 0 ? (
         <EmptyState
-          title="ยังไม่มีประวัติราคา"
-          description="บันทึกและซิงก์บิลเข้าชีตก่อน แล้วกลับมาเทียบราคาต่อหน่วย"
-          action={<PrimaryCtaLink href="/">ไปหน้าหลักบันทึก</PrimaryCtaLink>}
+          title="ยังไม่มีราคา"
+          description="บันทึกแล้วซิงก์"
+          icon={UiIcons.recordBill}
+          action={<PrimaryCtaLink href="/capture">บันทึก</PrimaryCtaLink>}
         />
-      ) : null}
-      {groups.map((group) => (
-        <Card key={`${group.title}-${group.standardUnit}`} className="space-y-3">
-          <h2 className="font-normal">{group.title}</h2>
-          <p className="text-sm text-muted">หน่วยมาตรฐาน {group.standardUnit}</p>
-          {group.rows.map((row) => (
-            <div key={row.supplierId} className="grid grid-cols-[1fr_auto] items-center gap-3">
-              <p>{row.supplierName}</p>
-              <PriceTicket
-                price={row.unitPrice}
-                unit={group.standardUnit}
-                tone={row.supplierId === group.bestSupplierId ? "best" : row.increased ? "up" : "plain"}
-              />
-            </div>
-          ))}
-        </Card>
-      ))}
-      {suggestions.map((line) => (
-        <p key={line} className="text-sm">
-          {line}
-        </p>
-      ))}
-      <Button variant="quiet" onClick={() => void askAi()}>
-        ขอให้ AI แนะนำคู่สินค้า
-      </Button>
+      ) : (
+        <HomeComparePanel groups={groups} message="" loading={loading} refresh={refresh} bare showAll />
+      )}
     </div>
   );
 }

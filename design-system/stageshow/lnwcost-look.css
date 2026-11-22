@@ -1,0 +1,57 @@
+/* Stageshow look — maps Lnwcost pastel glassmorphism to kit tokens (--ss-*) */
+
+.look-lnwcost .ss-stage {
+  --ss-canvas: #ebf1f8;
+  --ss-surface: rgba(255, 255, 255, 0.74);
+  --ss-chrome: rgba(255, 255, 255, 0.62);
+  --ss-well: rgba(255, 255, 255, 0.48);
+  --ss-raised: rgba(255, 255, 255, 0.78);
+
+  --ss-line: rgba(255, 255, 255, 0.38);
+  --ss-line-faint: rgba(146, 165, 190, 0.34);
+
+  --ss-text-strong: #3f4d5e;
+  --ss-text: #3f4d5e;
+  --ss-text-faint: #5c6778;
+
+  --ss-icon: #3f4d5e;
+  --ss-icon-faint: #5c6778;
+
+  --ss-accent: #4a9382;
+  --ss-accent-2: #7eb8aa;
+  --ss-accent-soft: #cceee4;
+  --ss-accent-text: #2d6b5b;
+
+  --ss-success: #4a9382;
+  --ss-success-soft: #e3f6f0;
+  --ss-success-text: #2d6b5b;
+
+  --ss-warning: #c9915e;
+  --ss-warning-soft: #fde5d6;
+  --ss-warning-text: #8f5c32;
+
+  --ss-danger: #d48484;
+  --ss-danger-soft: #fde5d6;
+  --ss-danger-text: #6b3333;
+
+  --ss-font: var(--font-sarabun, "Sarabun"), system-ui, sans-serif;
+  --ss-mono: var(--font-inter, "Inter"), ui-monospace, monospace;
+
+  --ss-radius-sm: 8px;
+  --ss-radius-md: 16px;
+  --ss-radius-lg: 20px;
+  --ss-radius-window: 24px;
+  --ss-radius-pill: 999px;
+
+  --ss-control: 48px;
+  --ss-row: 32px;
+}
+
+/* Pastel atmosphere behind glass windows (TypeUI: rich ground) */
+.look-lnwcost .ss-stage {
+  background-color: var(--ss-canvas);
+  background-image:
+    radial-gradient(ellipse 85% 55% at 8% 6%, #e3e8f9 0%, transparent 58%),
+    radial-gradient(ellipse 72% 48% at 92% 14%, #fde5d6 0%, transparent 52%),
+    radial-gradient(ellipse 80% 50% at 48% 100%, #e3f6f0 0%, transparent 55%);
+}

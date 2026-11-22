@@ -9,7 +9,8 @@ import { Button, Card } from "@/components/ui";
 import { ingestCaptureFile, ingestManualQuote, sourceFromFileName } from "@/lib/capture-ingest";
 import type { SourceKind } from "@/types/procurement";
 
-export function QuickCaptureCard({ onQueued }: { onQueued: (queueId: string) => void }) {
+export function QuickCaptureCard({ onQueued, bare = false }: { onQueued: (queueId: string) => void; bare?: boolean }) {
+  const Shell = bare ? "div" : Card;
   const app = useApp();
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -47,7 +48,7 @@ export function QuickCaptureCard({ onQueued }: { onQueued: (queueId: string) => 
   }
 
   return (
-    <Card className="space-y-3">
+    <Shell className="space-y-3">
       <h2 className="font-normal">ขั้นที่ 1 — นำเข้าหรือสร้างใบเสนอราคา</h2>
       <p className="text-sm text-muted">รูปใช้ AI เมื่อเปิดยินยอม PDF Excel CSV ไม่ใช้ AI</p>
       <input
@@ -78,7 +79,7 @@ export function QuickCaptureCard({ onQueued }: { onQueued: (queueId: string) => 
           {busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
         </Button>
         <Button variant="quiet" disabled={busy} onClick={() => fileRef.current?.click()} className="inline-flex items-center justify-center gap-2">
-          <LucideGlyph icon={UiIcons.fileSheet} size={20} />
+          <LucideGlyph icon={UiIcons.uploadFile} size={20} />
           อัปโหลดไฟล์
         </Button>
       </div>
@@ -98,6 +99,6 @@ export function QuickCaptureCard({ onQueued }: { onQueued: (queueId: string) => 
         {consentOpen ? "ซ่อนความยินยอม AI" : "ความยินยอม AI"}
       </button>
       {consentOpen ? <ConsentSwitches consent={app.consent} onChange={app.setConsent} /> : null}
-    </Card>
+    </Shell>
   );
 }

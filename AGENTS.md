@@ -15,7 +15,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Cursor rule:** `.cursor/rules/ui-ux-pro-max.mdc` (project-specific overrides).
 - **ui-ux-pro-max skill:** `~/.agents/skills/ui-ux-pro-max` and `.agents/skills/ui-ux-pro-max`.
 
+## Stageshow (marketing illustrations)
+
+Source: [benjitaylor/skills](https://github.com/benjitaylor/skills) — skill `stageshow` in `.agents/skills/stageshow` (junction: `.cursor/skills/stageshow`).
+
+- **Project adapter:** `.cursor/skills/stageshow-lnwcost/SKILL.md`, rule `.cursor/rules/stageshow-lnwcost.mdc`, look preset `design-system/stageshow/lnwcost-look.css`.
+- **Use for:** OG/social art, docs heroes, animated product walkthroughs — **not** Operate routes in `src/app/**` (those stay real components + glassmorphism).
+- **Update:** `npx skills add benjitaylor/skills --skill stageshow -y`
+
 ## Icons
 
-- **Lucide** (`lucide-react`): navigation, actions, files — use `LucideGlyph` / `NavRouteIcon` from `src/components/icons.tsx`.
+- **Lucide** (`lucide-react`): navigation, actions, files — use `LucideGlyph` / `NavRouteIcon` from `src/components/icons.tsx`. **Bare glyphs only** (no glass/chip behind icons); see `DESIGN.md`.
 - **Simple Icons** (`simple-icons`): only slugs in `SIMPLE_ICON_ALLOWLIST` (JSON, Markdown, YAML — not company trademarks). Never add brand slugs from simpleicons.org for OAuth, sheets, or marketing.

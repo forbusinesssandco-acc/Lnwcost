@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
+import { UiIcons } from "@/components/icons";
 import { Card, EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
 import { formatBaht } from "@/utils/format";
 
@@ -43,11 +44,12 @@ export function HistoryScreen() {
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="page-enter space-y-4">
-        <PageHeader title="ประวัติบิล" lead="อ่านจากชีตหลัก — Google Sheets เป็นข้อมูลหลัก" />
+        <PageHeader title="ประวัติบิล" hint="อ่านจากชีต" icon={UiIcons.history} />
         <EmptyState
           title="ยังไม่ได้เชื่อมชีต"
-          description="เชื่อมชีตในการตั้งค่าแล้วซิงก์บิล จึงจะเห็นประวัติที่นี่"
-          action={<PrimaryCtaLink href="/settings">ไปตั้งค่า</PrimaryCtaLink>}
+          description="ตั้งค่าชีต"
+          icon={UiIcons.settings}
+          action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ตั้งค่า</PrimaryCtaLink>}
         />
       </div>
     );
@@ -57,7 +59,8 @@ export function HistoryScreen() {
     <div className="page-enter space-y-4">
       <PageHeader
         title="ประวัติบิล"
-        lead={title ? `ชีต ${title}` : "รายการใบเสนอราคาและบิลที่ซิงก์แล้ว"}
+        hint={title ? title : "บิลที่ซิงก์แล้ว"}
+        icon={UiIcons.history}
       />
       {message ? (
         <Card className="status-chip-warn border">
@@ -65,7 +68,7 @@ export function HistoryScreen() {
         </Card>
       ) : null}
       {quotes.length === 0 ? (
-        <EmptyState title="ยังไม่มีบิลในชีต" description="บันทึกและซิงก์จากหน้าตรวจยอด" />
+        <EmptyState title="ยังไม่มีบิล" description="บันทึกแล้วซิงก์" icon={UiIcons.recordBill} />
       ) : (
         <ul className="space-y-3">
           {quotes.map((quote) => (

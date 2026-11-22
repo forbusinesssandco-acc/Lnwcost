@@ -19,7 +19,7 @@ export function CaptureFormatHints() {
     <ul className="glass-chip flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-xs text-muted">
       <li className="text-ink">รองรับ</li>
       {items.map((item) => (
-        <li key={item.key} className="glass-chip flex items-center gap-1 rounded-full px-2 py-1">
+        <li key={item.key} className="flex items-center gap-1">
           {"simple" in item ? (
             <SimpleGlyph slug={item.simple} size={14} />
           ) : (
