@@ -215,7 +215,7 @@ export function PageHeader({
 }) {
   const caption = hint ?? lead;
   return (
-    <header className="flex items-start gap-3">
+    <header className={`flex gap-3 ${caption ? "items-start" : "items-center"}`}>
       {icon ? (
         <span className="inline-flex shrink-0 text-ink" aria-hidden>
           <LucideGlyph icon={icon} size={28} />
@@ -258,13 +258,23 @@ export function IconActionLink({
   emphasis?: boolean;
 }) {
   const labelClass = emphasis ? "text-ink" : "text-muted";
-  return (
-    <Link
-      href={href}
-      className={`${iconActionClass} ${emphasis ? "glass-btn-emphasis" : ""} ${focusRing}`}
-    >
+  const className = `${iconActionClass} ${emphasis ? "glass-btn-emphasis" : ""} ${focusRing}`;
+  const content = (
+    <>
       <LucideGlyph icon={icon} size={28} className="text-ink" />
       <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
+    </>
+  );
+  if (href.startsWith("/api/")) {
+    return (
+      <a href={href} className={className}>
+        {content}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className}>
+      {content}
     </Link>
   );
 }

@@ -1,0 +1,34 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { GlassTextLink } from "@/components/ui";
+
+function SiteLegalFooterPanel() {
+  return (
+    <footer
+      className="site-legal-footer pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 md:inset-x-auto md:bottom-4 md:left-[var(--shell-content-pl)] md:right-[var(--content-margin-end)] md:px-4"
+      aria-label="ข้อมูลบริการ"
+    >
+      <div className="pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-3 rounded-2xl glass px-3.5 py-3 sm:px-4 sm:py-3.5 md:flex-row md:items-center md:justify-between md:gap-4">
+        <p className="shrink-0 text-center text-xs text-muted md:text-start">ช่วงทดสอบ ไม่มีค่าใช้จ่าย</p>
+        <nav
+          className="flex w-full min-w-0 flex-col gap-2 md:w-auto md:max-w-md md:flex-1 md:flex-row md:justify-end"
+          aria-label="กฎหมาย"
+        >
+          <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
+          <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
+export function SiteLegalFooter() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+  if (!mounted) return null;
+  return createPortal(<SiteLegalFooterPanel />, document.body);
+}

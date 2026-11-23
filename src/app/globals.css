@@ -249,16 +249,25 @@ body {
   font-size: 0.75rem;
   line-height: 1.4;
   opacity: 0;
-  box-shadow: 0 4px 14px rgba(58, 82, 120, 0.08);
+  transform: translateX(-50%) translateY(0) scale(0.92);
+  box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  transition: opacity 150ms ease;
+  transition:
+    opacity 160ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease;
 }
 
 @media (hover: hover) {
   .group\/glass-hint:hover .glass-hint-tooltip,
   .group\/glass-hint:focus-within .glass-hint-tooltip {
     opacity: 1;
+    transform: translateX(-50%) translateY(8px) scale(1);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.95) inset,
+      0 2px 4px rgba(58, 82, 120, 0.08),
+      0 18px 40px rgba(58, 82, 120, 0.28);
   }
 }
 
@@ -1139,9 +1148,16 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
   grid-auto-flow: dense;
 }
 
-/* Settings — tiles hug content; no row-height stretch */
+/* Settings — tiles hug content; reserve space for fixed legal footer */
 .bento-settings {
   align-items: start;
+  padding-bottom: calc(6.25rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .bento-settings {
+    padding-bottom: 5.75rem;
+  }
 }
 
 .bento-tile {

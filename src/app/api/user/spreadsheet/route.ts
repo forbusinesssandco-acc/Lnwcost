@@ -28,10 +28,17 @@ export async function PUT(request: Request) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ส่งรหัสชีตไม่ถูกต้อง" }, { status: 400 });
   }
-  const spreadsheetId = parseSpreadsheetId(parsed.data.spreadsheetId);
-  if (!spreadsheetId) {
+  const spreadsheetId = parsed.data.spreadsheetId.trim()
+    ? parseSpreadsheetId(parsed.data.spreadsheetId)
+    : "";
+  if (parsed.data.spreadsheetId.trim() && !spreadsheetId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "รหัสชีตไม่ถูกต้อง" }, { status: 400 });
+  }
+  if (!spreadsheetId) {
+    await setUserSpreadsheetId(session.sub, null);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({ spreadsheetId: "" });
   }
   const user = await setUserSpreadsheetId(session.sub, spreadsheetId);
   logDone(guard.requestId, route, 200);

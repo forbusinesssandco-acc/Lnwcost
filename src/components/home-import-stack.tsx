@@ -6,6 +6,8 @@ import { ChevronDown, CloudOff, Minus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
@@ -30,6 +32,8 @@ import { priceBill } from "@/lib/pricing-engine";
 import { quickCompareArchiveTotal } from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
+import { rememberSheet, sheetsForAccount, type LinkedSheet } from "@/lib/linked-sheets";
+import { suggestedSheetTitle } from "@/lib/sheet-title";
 import { tryDec, money } from "@/lib/money";
 import { formatBaht } from "@/utils/format";
 
@@ -543,6 +547,9 @@ export function HomeImportStack({
   const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [unsyncing, setUnsyncing] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [pickSheets, setPickSheets] = useState<LinkedSheet[] | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
   const [syncPercent, setSyncPercent] = useState<number | null>(null);
   const [sheetDocIds, setSheetDocIds] = useState<Set<string> | null>(null);
   const syncedAtRef = useRef<Map<string, number>>(new Map());
@@ -736,14 +743,58 @@ export function HomeImportStack({
     return queueIds.every((id) => onSheetByQueueId.get(id) === true);
   }, [onSheetByQueueId, queueIds, sheetDocIds]);
 
-  async function saveToSheet() {
+  async function requestSheetSync() {
     if (savingRef.current || sheetSaved) return;
     if (!app.online) {
       setSyncNote("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
       return;
     }
-    if (!app.signedIn || !app.spreadsheetId) {
-      setSyncNote("ล็อกอินและเชื่อมชีตก่อน ถึงจะบันทึกลง Google Sheet");
+    if (!app.signedIn) {
+      setSyncNote("ล็อกอินก่อนซิงก์");
+      return;
+    }
+    const known = sheetsForAccount(app.accountId, app.spreadsheetId);
+    if (known.length > 0) {
+      setPickSheets(known);
+      return;
+    }
+    setCreateName(suggestedSheetTitle([]));
+    setCreateOpen(true);
+  }
+
+  async function createThenSync() {
+    const title = createName.trim();
+    if (!title) return;
+    setCreateOpen(false);
+    setSyncing(true);
+    try {
+      const response = await fetch("/api/sheets/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, titles: [] }),
+      });
+      const data = (await response.json()) as { error?: string; spreadsheetId?: string; title?: string };
+      if (!response.ok || !data.spreadsheetId) {
+        setSyncNote(data.error ?? "สร้างชีตไม่สำเร็จ");
+        return;
+      }
+      const createdTitle = data.title?.trim() || title;
+      rememberSheet(app.accountId, { id: data.spreadsheetId, title: createdTitle });
+      app.setSpreadsheetId(data.spreadsheetId);
+      await saveToSheet(data.spreadsheetId);
+    } finally {
+      if (!savingRef.current) setSyncing(false);
+    }
+  }
+
+  async function saveToSheet(spreadsheetId: string) {
+    if (savingRef.current || sheetSaved || !spreadsheetId) return;
+    if (!app.online) {
+      setSyncNote("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
+      return;
+    }
+    if (!app.signedIn) {
+      setSyncNote("ล็อกอินก่อนซิงก์");
       return;
     }
     setSyncing(true);
@@ -774,7 +825,7 @@ export function HomeImportStack({
         const response = await fetch("/api/sheets/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ spreadsheetId: app.spreadsheetId, drafts: chunk.map((item) => item.draft) }),
+          body: JSON.stringify({ spreadsheetId, drafts: chunk.map((item) => item.draft) }),
         });
         const data = (await response.json().catch(() => ({}))) as {
           error?: string;
@@ -953,7 +1004,7 @@ export function HomeImportStack({
           syncing={syncing}
           sheetSaved={sheetSaved}
           syncPercent={syncPercent}
-          onClick={() => void saveToSheet()}
+          onClick={() => void requestSheetSync()}
         />
       ) : null}
       {expanded ? (
@@ -1225,6 +1276,46 @@ export function HomeImportStack({
       </AnimatePresence>
       </div>
     </BentoTile>
+
+    <SheetCreateDialog
+      open={createOpen}
+      name={createName}
+      onName={setCreateName}
+      onDismiss={() => setCreateOpen(false)}
+      onConfirm={() => void createThenSync()}
+    />
+
+    <DismissibleOverlay
+      open={pickSheets != null}
+      onDismiss={() => setPickSheets(null)}
+      contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
+    >
+      <div role="dialog" aria-modal="true" aria-label="ยืนยันชีตที่จะซิงก์" className="glass-card space-y-3 rounded-3xl p-4 sm:p-5">
+        <h2 className="font-normal">ซิงก์ลงชีตนี้</h2>
+        <ul className="flex flex-col gap-3">
+          {(pickSheets ?? []).map((sheet) => {
+            const current = sheet.id === app.spreadsheetId;
+            const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "ชีต";
+            return (
+              <li key={sheet.id}>
+                <button
+                  type="button"
+                  className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border border-transparent px-3 text-start text-sm shadow-[0_1px_2px_rgba(58,82,120,0.06)] transition duration-200 touch-manipulation hover:-translate-y-0.5 hover:border-[var(--line)] hover:shadow-[0_12px_28px_rgba(58,82,120,0.18)] ${focusRing} ${current ? "bg-[var(--tone-positive-bg)]" : "bg-white"}`}
+                  onClick={() => {
+                    setPickSheets(null);
+                    app.setSpreadsheetId(sheet.id);
+                    void saveToSheet(sheet.id);
+                  }}
+                >
+                  <span className="truncate">{label}</span>
+                  {current ? <span className="shrink-0 text-xs text-muted">ชีตหลัก</span> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </DismissibleOverlay>
 
     <ConfirmDialog
       open={confirmUnsync}

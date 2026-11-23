@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
-import { healSpreadsheet, readOwner, readTable } from "@/lib/sheets/google";
+import { healSpreadsheet, readOwner, readSpreadsheetTitle, readTable } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
 export async function GET(request: Request) {
@@ -23,9 +23,12 @@ export async function GET(request: Request) {
   const ownerOnly = url.searchParams.get("view") === "owner";
   try {
     if (ownerOnly) {
-      const ownerEmail = await readOwner(session.accessToken, spreadsheetId);
+      const [ownerEmail, title] = await Promise.all([
+        readOwner(session.accessToken, spreadsheetId),
+        readSpreadsheetTitle(session.accessToken, spreadsheetId),
+      ]);
       logDone(guard.requestId, route, 200);
-      return NextResponse.json({ ownerEmail });
+      return NextResponse.json({ ownerEmail, title });
     }
     const healed = await healSpreadsheet(session.accessToken, spreadsheetId);
     const [quotes, history, suppliers, ownerEmail] = await Promise.all([

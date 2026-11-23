@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import { AppProvider, useApp } from "@/components/app-state";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { GlassTextLink, focusRing, glassHintTooltipClass } from "@/components/ui";
+import { focusRing, glassHintTooltipClass } from "@/components/ui";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
 
@@ -59,13 +59,13 @@ function ShellAccountAccess({
   if (!signedIn) {
     return (
       <span className="group/glass-hint relative inline-flex shrink-0">
-        <Link
+        <a
           href="/api/auth/google"
           aria-label="เข้าสู่ระบบ"
           className={`glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation ${focusRing}`}
         >
           <LucideGlyph icon={UiIcons.signIn} size={22} className="text-ink" />
-        </Link>
+        </a>
         <span role="tooltip" className={glassHintTooltipClass}>
           เข้าสู่ระบบ
         </span>
@@ -127,13 +127,13 @@ function ShellAccountAccess({
               </button>
             );
           })}
-          <Link
+          <a
             href="/api/auth/google"
             role="menuitem"
             className={`account-menu-item text-sm touch-manipulation ${focusRing}`}
           >
             เพิ่มบัญชี
-          </Link>
+          </a>
           <button
             type="button"
             role="menuitem"
@@ -165,7 +165,7 @@ function ShellAccountAccess({
 
 function MobileBar({ brand: name, account, online, signedIn }: { brand: string; account: string; online: boolean; signedIn: boolean }) {
   return (
-    <div className="glass mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
+    <div className="glass relative z-[60] mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
       <div className="min-w-0">
         <p className="truncate font-normal text-emerald">{name}</p>
         <p className="flex items-center gap-1.5 truncate text-xs text-muted">
@@ -175,23 +175,6 @@ function MobileBar({ brand: name, account, online, signedIn }: { brand: string; 
       </div>
       <ShellAccountAccess signedIn={signedIn} account={account} compact />
     </div>
-  );
-}
-
-function ShellSiteFooter() {
-  return (
-    <footer
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 px-3 md:bottom-4 md:left-[var(--shell-content-pl)] md:right-[var(--content-margin-end)] md:px-4"
-      aria-label="ข้อมูลบริการ"
-    >
-      <div className="pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-2 rounded-2xl glass px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <p className="text-center text-xs text-muted sm:text-start">ช่วงทดสอบ ไม่มีค่าใช้จ่าย</p>
-        <nav className="flex min-w-0 flex-col gap-2 sm:max-w-md sm:flex-1 sm:flex-row sm:gap-2" aria-label="กฎหมาย">
-          <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
-          <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
-        </nav>
-      </div>
-    </footer>
   );
 }
 
@@ -252,7 +235,7 @@ function Frame({ children }: { children: ReactNode }) {
         </nav>
       </aside>
       <header
-        className="pointer-events-none fixed top-4 z-20 hidden items-center justify-end px-4 md:flex"
+        className="pointer-events-none fixed top-4 z-[60] hidden items-center justify-end px-4 md:flex"
         style={{ left: "var(--shell-content-pl)", right: "var(--content-margin-end)" }}
       >
         <span className="pointer-events-auto">
@@ -281,7 +264,6 @@ function Frame({ children }: { children: ReactNode }) {
         {children}
         </RouteMotion>
       </main>
-      <ShellSiteFooter />
       <LayoutGroup id="mobile-nav">
         <nav
           className={`liquid-glass-pill glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[min(100%,14rem)] grid-cols-2 -translate-x-1/2 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}

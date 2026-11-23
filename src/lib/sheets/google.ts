@@ -1,4 +1,5 @@
 import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
+import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { planSheetHeal } from "@/lib/sheets/heal";
 import { applyDocument, cloneGrids, planTabFlush, type TabGrid } from "@/lib/sheets/mutate";
 import { paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
@@ -197,6 +198,41 @@ async function writeRanges(
   await googleFetch(token, `${SHEETS}/${spreadsheetId}/values:batchUpdate`, {
     method: "POST",
     body: JSON.stringify({ valueInputOption: "RAW", data }),
+  });
+}
+
+export { uniqueSheetTitle };
+
+export async function listSpreadsheetTitles(token: string, nameContains: string): Promise<string[]> {
+  const titles: string[] = [];
+  let pageToken = "";
+  const escaped = nameContains.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  for (let page = 0; page < 5; page += 1) {
+    const params = new URLSearchParams({
+      q: `mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and name contains '${escaped}'`,
+      fields: "nextPageToken,files(name)",
+      pageSize: "100",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const data = await googleFetch<{ files?: { name?: string }[]; nextPageToken?: string }>(
+      token,
+      `${DRIVE}?${params.toString()}`,
+    );
+    for (const file of data.files ?? []) {
+      if (file.name) titles.push(file.name);
+    }
+    pageToken = data.nextPageToken ?? "";
+    if (!pageToken) break;
+  }
+  return titles;
+}
+
+export async function renameSpreadsheet(token: string, spreadsheetId: string, title: string): Promise<void> {
+  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+    method: "POST",
+    body: JSON.stringify({
+      requests: [{ updateSpreadsheetProperties: { properties: { title }, fields: "title" } }],
+    }),
   });
 }
 

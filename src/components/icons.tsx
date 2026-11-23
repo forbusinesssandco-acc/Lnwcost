@@ -119,6 +119,7 @@ export const UiIcons = {
   signOut: LogOut,
   plus: Plus,
   queue: List,
+  sheetList: List,
   refresh: RefreshCw,
   review: FileText,
   matchAi: Sparkles,

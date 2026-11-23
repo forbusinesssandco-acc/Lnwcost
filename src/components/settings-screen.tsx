@@ -1,17 +1,30 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useApp } from "@/components/app-state";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { SheetCreateDialog } from "@/components/sheet-create-dialog";
+import { SiteLegalFooter } from "@/components/site-legal-footer";
+import { suggestedSheetTitle } from "@/lib/sheet-title";
+import { REQUIRED_TABS } from "@/constants/sheets";
+import { forgetSheet, readLinkedSheets, rememberSheet, writeLinkedSheets, type LinkedSheet } from "@/lib/linked-sheets";
 import {
   BentoTile,
   Button,
   Field,
+  GlassHintIconButton,
   IconActionButton,
   PageHeader,
   TextInput,
+  focusRing,
 } from "@/components/ui";
+
+function sheetListKey(accountId: string) {
+  return `lnwcost:sheets:${accountId}`;
+}
 
 export function SettingsScreen() {
   const app = useApp();
@@ -25,26 +38,108 @@ export function SettingsScreen() {
   );
   const [owner, setOwner] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [sheetListOpen, setSheetListOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<LinkedSheet | null>(null);
+  const sheetListTitleId = useId();
+  const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
+  const activeSheet = linkedSheets.find((row) => row.id === app.spreadsheetId) ?? null;
+
+  useEffect(() => {
+    if (!app.signedIn) {
+      setLinkedSheets([]);
+      return;
+    }
+    const load = () => setLinkedSheets(readLinkedSheets(app.accountId));
+    load();
+    const onChange = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (!detail || detail === app.accountId) load();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === sheetListKey(app.accountId)) load();
+    };
+    window.addEventListener("lnwcost:sheets", onChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("lnwcost:sheets", onChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [app.signedIn, app.accountId, app.spreadsheetId]);
 
   useEffect(() => {
     if (!app.signedIn || !app.spreadsheetId) return;
     void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}&view=owner`)
       .then((response) => response.json())
-      .then((data: { ownerEmail?: string; error?: string }) => {
+      .then((data: { ownerEmail?: string; title?: string; error?: string }) => {
         if (data.error) setMessage(data.error);
         setOwner(data.ownerEmail ?? "");
+        const title = data.title?.trim();
+        if (title && app.spreadsheetId) {
+          setLinkedSheets(rememberSheet(app.accountId, { id: app.spreadsheetId, title }));
+        }
       });
-  }, [app.signedIn, app.spreadsheetId]);
+  }, [app.signedIn, app.accountId, app.spreadsheetId]);
+
+  useEffect(() => {
+    if (!app.signedIn) return;
+    const pending = linkedSheets.filter((row) => !row.title.trim() || row.title === row.id);
+    if (pending.length === 0) return;
+    let cancelled = false;
+    void Promise.all(
+      pending.map(async (row) => {
+        const response = await fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(row.id)}&view=owner`);
+        const data = (await response.json()) as { title?: string };
+        return { id: row.id, title: data.title?.trim() ?? "" };
+      }),
+    ).then((rows) => {
+      if (cancelled) return;
+      let next = readLinkedSheets(app.accountId);
+      for (const row of rows) {
+        if (!row.title || row.title === row.id) continue;
+        const kept = next.filter((item) => item.id !== row.id);
+        next = [{ id: row.id, title: row.title }, ...kept];
+      }
+      writeLinkedSheets(app.accountId, next);
+      setLinkedSheets(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [app.signedIn, app.accountId, linkedSheets]);
+
+  function openCreateSheet() {
+    setCreateName(suggestedSheetTitle(linkedSheets.map((sheet) => sheet.title)));
+    setCreateOpen(true);
+  }
 
   async function createSheet() {
-    const response = await fetch("/api/sheets/create", { method: "POST" });
-    const data = (await response.json()) as { error?: string; spreadsheetId?: string; title?: string };
-    if (!response.ok || !data.spreadsheetId) {
-      setMessage(data.error ?? "สร้างชีตไม่สำเร็จ");
-      return;
+    const title = createName.trim();
+    if (!title || creating) return;
+    setCreating(true);
+    try {
+      const response = await fetch("/api/sheets/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, titles: linkedSheets.map((sheet) => sheet.title) }),
+      });
+      const data = (await response.json()) as { error?: string; spreadsheetId?: string; title?: string };
+      if (!response.ok || !data.spreadsheetId) {
+        setMessage(data.error ?? "สร้างชีตไม่สำเร็จ");
+        return;
+      }
+      app.setSpreadsheetId(data.spreadsheetId);
+      setLinkedSheets(rememberSheet(app.accountId, { id: data.spreadsheetId, title: data.title?.trim() || title }));
+      setMessage(`สร้างชีต ${data.title ?? title} แล้ว ใส่หัวคอลัมน์ครบ ${REQUIRED_TABS.length} แท็บ`);
+      setCreateOpen(false);
+    } finally {
+      setCreating(false);
     }
-    app.setSpreadsheetId(data.spreadsheetId);
-    setMessage(`สร้างชีต ${data.title ?? ""} แล้ว ใส่หัวคอลัมน์ครบ 4 แท็บ`);
   }
 
   async function connectSheet() {
@@ -65,10 +160,43 @@ export function SettingsScreen() {
       return;
     }
     app.setSpreadsheetId(data.spreadsheetId);
+    setLinkedSheets(rememberSheet(app.accountId, { id: data.spreadsheetId, title: data.title?.trim() || "ชีต" }));
     setOwner(data.ownerEmail ?? "");
     const added = (data.createdTabs?.length ?? 0) + (data.addedHeaders ?? 0);
     setMessage(added > 0 ? "เติมแท็บหรือคอลัมน์ที่ขาดแล้ว ไม่ลบข้อมูลเดิม" : "ชีตนี้พร้อมใช้");
     setSheetConnectOpen(false);
+  }
+
+  async function renameSheet(sheet: LinkedSheet) {
+    const title = editingName.trim();
+    if (!title || renaming) return;
+    setRenaming(true);
+    try {
+      const response = await fetch("/api/sheets/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spreadsheetId: sheet.id, title }),
+      });
+      const data = (await response.json()) as { error?: string; title?: string };
+      if (!response.ok) {
+        setMessage(data.error ?? "เปลี่ยนชื่อไม่สำเร็จ");
+        return;
+      }
+      setLinkedSheets(rememberSheet(app.accountId, { id: sheet.id, title: data.title?.trim() || title }));
+      setEditingId(null);
+    } finally {
+      setRenaming(false);
+    }
+  }
+
+  function removeSheet(sheet: LinkedSheet) {
+    const next = forgetSheet(app.accountId, sheet.id);
+    setLinkedSheets(next);
+    if (app.spreadsheetId === sheet.id) {
+      app.setSpreadsheetId(next[0]?.id ?? "");
+      setOwner("");
+    }
+    setRemoveTarget(null);
   }
 
   async function exportExcel() {
@@ -103,7 +231,8 @@ export function SettingsScreen() {
   }
 
   return (
-    <div className="bento-home bento-settings pb-6 md:pb-8">
+    <>
+      <div className="bento-home bento-settings">
       <BentoTile plain span="bento-span-6">
         <PageHeader title="ตั้งค่า" icon={UiIcons.settings} />
       </BentoTile>
@@ -115,6 +244,9 @@ export function SettingsScreen() {
           </span>
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h2 className="shrink-0 font-normal">ชีตหลัก</h2>
+            {activeSheet && activeSheet.title !== activeSheet.id ? (
+              <span className="min-w-0 max-w-full truncate text-xs text-muted">{activeSheet.title}</span>
+            ) : null}
             {owner ? (
               <span className="min-w-0 max-w-full truncate text-xs text-muted">
                 เจ้าของ <span className="num">{owner}</span>
@@ -122,13 +254,15 @@ export function SettingsScreen() {
             ) : null}
           </div>
         </div>
-        <div className={`grid gap-2 ${app.spreadsheetId ? "grid-cols-3" : "grid-cols-2"}`}>
+        <div className={`grid gap-2 ${app.spreadsheetId ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
           <IconActionButton
             emphasis
             disabled={!app.signedIn}
             icon={UiIcons.plus}
             label="สร้างชีต"
-            onClick={() => void createSheet()}
+            aria-haspopup="dialog"
+            aria-expanded={createOpen}
+            onClick={openCreateSheet}
           />
           <IconActionButton
             disabled={!app.signedIn}
@@ -137,6 +271,14 @@ export function SettingsScreen() {
             aria-haspopup="dialog"
             aria-expanded={sheetConnectOpen}
             onClick={() => setSheetConnectOpen(true)}
+          />
+          <IconActionButton
+            disabled={!app.signedIn}
+            icon={UiIcons.sheetList}
+            label="รายการชีต"
+            aria-haspopup="dialog"
+            aria-expanded={sheetListOpen}
+            onClick={() => setSheetListOpen(true)}
           />
           {app.spreadsheetId ? (
             <IconActionButton
@@ -155,6 +297,18 @@ export function SettingsScreen() {
           <p className="glass-chip rounded-2xl p-4 text-sm">{message}</p>
         </BentoTile>
       ) : null}
+      </div>
+
+      <SheetCreateDialog
+        open={createOpen}
+        name={createName}
+        pending={creating}
+        onName={setCreateName}
+        onDismiss={() => {
+          if (!creating) setCreateOpen(false);
+        }}
+        onConfirm={() => void createSheet()}
+      />
 
       <DismissibleOverlay
         open={sheetConnectOpen}
@@ -199,6 +353,97 @@ export function SettingsScreen() {
           </div>
         </div>
       </DismissibleOverlay>
-    </div>
+
+      <DismissibleOverlay
+        open={sheetListOpen}
+        onDismiss={() => setSheetListOpen(false)}
+        contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={sheetListTitleId}
+          className="glass-card space-y-3 rounded-3xl p-4 sm:p-5"
+        >
+          <div className="flex items-center gap-3">
+            <span className="inline-flex shrink-0 text-ink" aria-hidden>
+              <LucideGlyph icon={UiIcons.sheetList} size={22} />
+            </span>
+            <h2 id={sheetListTitleId} className="font-normal">
+              รายการชีต
+            </h2>
+          </div>
+          {linkedSheets.length === 0 ? (
+            <p className="text-sm text-muted">ยังไม่มีชีตที่เชื่อมกับบัญชีนี้</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {linkedSheets.map((sheet) => {
+                const editing = editingId === sheet.id;
+                const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
+                return (
+                  <li key={sheet.id} className="flex min-w-0 items-center gap-1">
+                    {editing ? (
+                      <input
+                        className="min-h-11 min-w-0 flex-1 rounded-2xl border border-[var(--line)] bg-white px-3 text-sm"
+                        value={editingName}
+                        autoFocus
+                        disabled={renaming}
+                        onChange={(event) => setEditingName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") void renameSheet(sheet);
+                          if (event.key === "Escape") setEditingId(null);
+                        }}
+                        onBlur={() => {
+                          if (editingName.trim() && editingName.trim() !== sheet.title) void renameSheet(sheet);
+                          else setEditingId(null);
+                        }}
+                      />
+                    ) : (
+                      <p className="min-w-0 flex-1 truncate px-3 text-sm">{label}</p>
+                    )}
+                    <GlassHintIconButton
+                      hint="แก้ชื่อ"
+                      ariaLabel={`แก้ชื่อ ${label}`}
+                      onClick={() => {
+                        setEditingId(sheet.id);
+                        setEditingName(sheet.title === sheet.id ? "" : sheet.title);
+                      }}
+                    >
+                      <LucideGlyph icon={Pencil} size={16} />
+                    </GlassHintIconButton>
+                    <GlassHintIconButton
+                      hint="นำออก"
+                      ariaLabel={`นำ ${label} ออกจากรายการ`}
+                      className="glass-btn-danger"
+                      onClick={() => setRemoveTarget(sheet)}
+                    >
+                      <LucideGlyph icon={Trash2} size={16} className="text-[var(--color-destructive)]" />
+                    </GlassHintIconButton>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="flex justify-end">
+            <Button type="button" variant="quiet" className="min-h-11" onClick={() => setSheetListOpen(false)}>
+              ปิด
+            </Button>
+          </div>
+        </div>
+      </DismissibleOverlay>
+
+      <ConfirmDialog
+        open={removeTarget != null}
+        onDismiss={() => setRemoveTarget(null)}
+        title="นำชีตออกจากรายการ?"
+        description="ไฟล์ใน Google ยังอยู่"
+        confirmLabel="นำออก"
+        onConfirm={() => {
+          if (removeTarget) removeSheet(removeTarget);
+        }}
+      />
+
+      <SiteLegalFooter />
+    </>
   );
 }

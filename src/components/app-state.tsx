@@ -186,7 +186,7 @@ function setSpreadsheetIdForSession(sheet: string) {
     if (sheet) localStorage.setItem(`lnwcost:sheet:${accountId}`, sheet);
     else localStorage.removeItem(`lnwcost:sheet:${accountId}`);
   }
-  if (sessionState.dbConfigured && sessionState.sub && sheet) {
+  if (sessionState.dbConfigured && sessionState.sub) {
     void fetch("/api/user/spreadsheet", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
