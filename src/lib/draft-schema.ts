@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 
 const cleaned = (max: number) =>
   z
@@ -88,7 +89,14 @@ export const draftSchema = z.object({
     .max(300),
 });
 
-export const syncBodySchema = z.object({
-  spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
-  draft: draftSchema,
-});
+export const syncBodySchema = z
+  .object({
+    spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
+    draft: draftSchema.optional(),
+    drafts: z.array(z.unknown()).min(1).max(SHEETS_SYNC_CHUNK).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (Boolean(value.draft) === Boolean(value.drafts)) {
+      ctx.addIssue({ code: "custom", path: ["draft"], message: "ส่ง draft หรือ drafts อย่างใดอย่างหนึ่ง" });
+    }
+  });

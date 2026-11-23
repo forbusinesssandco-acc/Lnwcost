@@ -30,6 +30,7 @@ import {
 import { priceBill } from "@/lib/pricing-engine";
 import { quickCompareArchiveTotal } from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
+import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { tryDec, money } from "@/lib/money";
 import { formatBaht } from "@/utils/format";
 
@@ -752,44 +753,59 @@ export function HomeImportStack({
     let failed = 0;
     let lastError = "";
     let processed = 0;
+    const bump = () => setSyncPercent(total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 100);
     try {
+      const pending: QueueRecord[] = [];
       for (const id of queueIds) {
         const item = await getQueueItem(id);
         if (!item) continue;
         if (sheetDocIds?.has(item.draft.docId) || syncedAtRef.current.has(item.draft.docId)) {
           ok += 1;
           processed += 1;
-          setSyncPercent(total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 100);
+          bump();
           continue;
         }
+        pending.push(item);
+      }
+      for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
+        const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
         const response = await fetch("/api/sheets/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ spreadsheetId: app.spreadsheetId, draft: item.draft }),
+          body: JSON.stringify({ spreadsheetId: app.spreadsheetId, drafts: chunk.map((item) => item.draft) }),
         });
-        const data = (await response.json().catch(() => ({}))) as { error?: string };
-        await putQueueItem({
-          ...item,
-          status: response.ok ? "synced" : "failed",
-          blob: item.blob,
-          previewBlob: item.previewBlob ?? item.blob,
-          error: data.error,
-          updatedAt: new Date().toISOString(),
-        });
-        if (response.ok) {
-          ok += 1;
-          syncedAtRef.current.set(item.draft.docId, Date.now());
-          setSheetDocIds((prev) => {
-            const next = new Set(prev ?? []);
-            next.add(item.draft.docId);
-            return next;
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          results?: { docId: string; ok: boolean; error?: string }[];
+        };
+        const byDoc = new Map((data.results ?? []).map((result) => [result.docId, result]));
+        for (const item of chunk) {
+          const result = byDoc.get(item.draft.docId);
+          const succeeded = response.ok && result?.ok === true;
+          const error = result?.error ?? data.error;
+          await putQueueItem({
+            ...item,
+            status: succeeded ? "synced" : "failed",
+            blob: item.blob,
+            previewBlob: item.previewBlob ?? item.blob,
+            error,
+            updatedAt: new Date().toISOString(),
           });
-        } else {
-          failed += 1;
-          if (data.error) lastError = data.error;
+          if (succeeded) {
+            ok += 1;
+            syncedAtRef.current.set(item.draft.docId, Date.now());
+            setSheetDocIds((prev) => {
+              const next = new Set(prev ?? []);
+              next.add(item.draft.docId);
+              return next;
+            });
+          } else {
+            failed += 1;
+            if (error) lastError = error;
+          }
+          processed += 1;
+          bump();
         }
-        processed += 1;
-        setSyncPercent(total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 100);
       }
       await app.refreshQueue();
       await refreshSheetPresence();

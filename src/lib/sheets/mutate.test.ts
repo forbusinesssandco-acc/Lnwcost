@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { TAB_NAMES } from "@/constants/sheets";
+import { applyDocument, planTabFlush, sameRows, type TabGrid } from "@/lib/sheets/mutate";
+import type { SyncRecords } from "@/lib/sheets/rows";
+
+function grid(headers: string[], rows: string[][] = []): TabGrid {
+  return { headers, rows };
+}
+
+function records(docId: string, lineId = "line-1"): SyncRecords {
+  return {
+    quote: { doc_id: docId, created_by: "user-a", created_at: "now", supplier_id: "sup-1" },
+    supplier: { supplier_id: "sup-1", supplier_name: "ร้านเอ", tax_id: "", created_at: "now" },
+    lines: [{ doc_id: docId, item_row_id: lineId, created_at: "now" }],
+    history: [{ history_id: `${docId}:${lineId}`, doc_id: docId, item_row_id: lineId, created_at: "now" }],
+    payments: [],
+  };
+}
+
+describe("applyDocument", () => {
+  it("writes a document once and drops line rows that left the bill", () => {
+    const grids: Record<string, TabGrid> = {
+      [TAB_NAMES.quotes]: grid(["doc_id", "created_by", "created_at", "supplier_id"]),
+      [TAB_NAMES.suppliers]: grid(["supplier_id", "supplier_name", "tax_id", "created_at"], [["sup-1", "ร้านเอ", "010", "old"]]),
+      [TAB_NAMES.lines]: grid(
+        ["doc_id", "item_row_id", "created_at"],
+        [
+          ["doc-1", "line-1", "old"],
+          ["doc-1", "line-gone", "old"],
+        ],
+      ),
+      [TAB_NAMES.history]: grid(["history_id", "doc_id", "item_row_id", "created_at"], [["doc-1:line-gone", "doc-1", "line-gone", "old"]]),
+      [TAB_NAMES.banks]: grid(["doc_id", "account_row_id"]),
+    };
+
+    expect(applyDocument(grids, records("doc-1"), "user-a").ok).toBe(true);
+    expect(grids[TAB_NAMES.quotes]?.rows).toEqual([["doc-1", "user-a", "now", "sup-1"]]);
+    expect(grids[TAB_NAMES.suppliers]?.rows[0]?.[2]).toBe("010");
+    expect(grids[TAB_NAMES.lines]?.rows).toEqual([["doc-1", "line-1", "old"]]);
+    expect(grids[TAB_NAMES.history]?.rows.map((row) => row[0])).toEqual(["doc-1:line-1"]);
+  });
+
+  it("keeps created_at when the same owner syncs again", () => {
+    const grids: Record<string, TabGrid> = {
+      [TAB_NAMES.quotes]: grid(["doc_id", "created_by", "created_at"], [["doc-1", "user-a", "first"]]),
+      [TAB_NAMES.suppliers]: grid(["supplier_id"]),
+      [TAB_NAMES.lines]: grid(["doc_id", "item_row_id"]),
+      [TAB_NAMES.history]: grid(["history_id", "doc_id", "item_row_id"]),
+      [TAB_NAMES.banks]: grid(["doc_id", "account_row_id"]),
+    };
+    applyDocument(grids, records("doc-1"), "user-a");
+    expect(grids[TAB_NAMES.quotes]?.rows[0]?.[2]).toBe("first");
+  });
+
+  it("refuses a document owned by someone else", () => {
+    const grids: Record<string, TabGrid> = {
+      [TAB_NAMES.quotes]: grid(["doc_id", "created_by"], [["doc-1", "user-b"]]),
+      [TAB_NAMES.lines]: grid(["doc_id", "item_row_id"], [["doc-1", "line-1"]]),
+    };
+    expect(applyDocument(grids, records("doc-1"), "user-a")).toEqual({ ok: false, status: 403 });
+    expect(grids[TAB_NAMES.lines]?.rows).toHaveLength(1);
+  });
+});
+
+describe("planTabFlush", () => {
+  it("skips a tab whose rows did not change", () => {
+    expect(planTabFlush("line_items", [["a"]], [["a"]])).toBeNull();
+    expect(sameRows([["a", ""]], [["a"]])).toBe(true);
+  });
+
+  it("rewrites rows and deletes only the leftover tail", () => {
+    expect(planTabFlush("line_items", [["a"], ["b"], ["c"]], [["a"], ["c"]])).toEqual({
+      tab: "line_items",
+      values: [["a"], ["c"]],
+      deleteStart: 3,
+      deleteEnd: 4,
+    });
+  });
+});

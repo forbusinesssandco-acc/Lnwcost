@@ -114,6 +114,9 @@ export const HISTORY_HEADERS = [
   "sku",
 ] as const;
 
+/** Drafts per /api/sheets/sync call. One call writes the whole chunk in a single Sheets batch. */
+export const SHEETS_SYNC_CHUNK = 20;
+
 export const REQUIRED_TABS = [
   { title: TAB_NAMES.quotes, headers: QUOTE_HEADERS },
   { title: TAB_NAMES.lines, headers: LINE_HEADERS },

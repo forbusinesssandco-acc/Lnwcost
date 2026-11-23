@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { REQUIRED_TABS } from "@/constants/sheets";
+import { syncRecords } from "@/lib/sheets/google";
+import type { SyncRecords } from "@/lib/sheets/rows";
+
+const spreadsheetId = "sheet-id-1234567890abcd";
+
+function metaBody() {
+  return {
+    properties: { title: "ต้นทุน" },
+    sheets: REQUIRED_TABS.map((tab, index) => ({
+      properties: { title: tab.title, sheetId: index + 1 },
+    })),
+  };
+}
+
+function valuesBody() {
+  return {
+    valueRanges: REQUIRED_TABS.map((tab) => ({ values: [[...tab.headers]] })),
+  };
+}
+
+function document(docId: string): SyncRecords {
+  return {
+    quote: { doc_id: docId, created_by: "user-a", supplier_id: "sup-1", created_at: "t" },
+    supplier: { supplier_id: "sup-1", supplier_name: "ร้านเอ", created_at: "t" },
+    lines: [{ doc_id: docId, item_row_id: "line-1", created_at: "t" }],
+    history: [{ history_id: `${docId}:line-1`, doc_id: docId, item_row_id: "line-1", created_at: "t" }],
+    payments: [],
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("syncRecords", () => {
+  it("reads the workbook once and writes every document in one batch", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const target = String(url);
+      calls.push(`${init?.method ?? "GET"} ${target}`);
+      if (target.includes("values:batchGet")) return Response.json(valuesBody());
+      if (target.includes("values:batchUpdate")) {
+        const body = JSON.parse(String(init?.body)) as { data: { range: string; values: string[][] }[] };
+        expect(body.data.some((entry) => entry.values.some((row) => row.includes("doc-1")))).toBe(true);
+        expect(body.data.some((entry) => entry.values.some((row) => row.includes("doc-2")))).toBe(true);
+        return Response.json({});
+      }
+      if (target.includes("fields=")) return Response.json(metaBody());
+      return Response.json({}, { status: 500 });
+    });
+
+    const results = await syncRecords("token", spreadsheetId, [document("doc-1"), document("doc-2")], "user-a");
+    expect(results.map((result) => result.ok)).toEqual([true, true]);
+    expect(calls.filter((call) => call.includes("values:batchGet"))).toHaveLength(1);
+    expect(calls.filter((call) => call.includes("values:batchUpdate"))).toHaveLength(1);
+    expect(calls.filter((call) => call.includes("/values/"))).toHaveLength(0);
+    expect(calls.length).toBe(3);
+  });
+
+  it("retries a 429 and then finishes the write", async () => {
+    let metas = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      const target = String(url);
+      if (target.includes("fields=")) {
+        metas += 1;
+        if (metas === 1) return new Response("busy", { status: 429, headers: { "Retry-After": "0.001" } });
+        return Response.json(metaBody());
+      }
+      if (target.includes("values:batchGet")) return Response.json(valuesBody());
+      if (target.includes("values:batchUpdate")) return Response.json({});
+      return Response.json({}, { status: 500 });
+    });
+
+    const [result] = await syncRecords("token-retry", spreadsheetId, [document("doc-9")], "user-a");
+    expect(result?.ok).toBe(true);
+    expect(metas).toBe(2);
+  });
+});
