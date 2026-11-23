@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppProvider, useApp } from "@/components/app-state";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { GlassTextLink, focusRing, glassHintTooltipClass } from "@/components/ui";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
@@ -35,6 +36,7 @@ function ShellAccountAccess({
   const app = useApp();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
@@ -138,7 +140,7 @@ function ShellAccountAccess({
             className={`account-menu-item text-sm text-[var(--color-destructive)] touch-manipulation ${focusRing}`}
             onClick={() => {
               setOpen(false);
-              void app.logout();
+              setConfirmLogout(true);
             }}
           >
             ออกจากระบบ
@@ -146,6 +148,17 @@ function ShellAccountAccess({
           {note ? <p className="px-3 py-1 text-xs text-muted">{note}</p> : null}
         </div>
       ) : null}
+      <ConfirmDialog
+        open={confirmLogout}
+        onDismiss={() => setConfirmLogout(false)}
+        title="ออกจากระบบ?"
+        description="ข้อมูลในชีตยังอยู่"
+        confirmLabel="ออกจากระบบ"
+        onConfirm={() => {
+          setConfirmLogout(false);
+          void app.logout();
+        }}
+      />
     </div>
   );
 }

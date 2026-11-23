@@ -1,8 +1,8 @@
 "use client";
 
 import { Check, ChevronDown, Copy, Eraser, Minus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
   Button,
@@ -308,7 +308,6 @@ export function QuickPriceCompare({
   const [ready, setReady] = useState(false);
   const [copyPhase, setCopyPhase] = useState<CopyVisualPhase>("idle");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const discardConfirmTitleId = useId();
   const copyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const skipPromoteRef = useRef(false);
   const rowsRef = useRef(rows);
@@ -667,38 +666,16 @@ export function QuickPriceCompare({
   ) : null;
 
   const discardConfirmDialog = (
-    <DismissibleOverlay
+    <ConfirmDialog
       open={confirmDiscard}
       onDismiss={() => setConfirmDiscard(false)}
-      contentClassName="w-fit max-w-[calc(100%-0.5rem)]"
-    >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={discardConfirmTitleId}
-        className="glass-card flex w-fit flex-col items-center gap-3 rounded-3xl p-4 text-center sm:gap-4 sm:p-5"
-      >
-        <h2 id={discardConfirmTitleId} className="w-full text-base whitespace-nowrap">
-          ลบข้อมูลเทียบเร็ว?
-        </h2>
-        <div className="flex w-full items-center justify-center gap-2">
-          <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmDiscard(false)}>
-            ยกเลิก
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            className="min-h-11"
-            onClick={() => {
-              setConfirmDiscard(false);
-              discardSession();
-            }}
-          >
-            ลบ
-          </Button>
-        </div>
-      </div>
-    </DismissibleOverlay>
+      title="ลบที่กรอกไว้?"
+      confirmLabel="ลบ"
+      onConfirm={() => {
+        setConfirmDiscard(false);
+        discardSession();
+      }}
+    />
   );
 
   if (anchored) {

@@ -143,12 +143,19 @@ body {
   box-shadow: none;
 }
 
-.glass-btn.glass-btn-danger {
+.glass-btn.glass-btn-danger,
+.glass-btn.glass-btn-danger > .glass-btn-label {
   color: var(--color-destructive) !important;
 }
 
-.glass-btn.glass-btn-confirm {
-  color: var(--emerald-ink) !important;
+.glass-btn.glass-btn-confirm,
+.glass-btn.glass-btn-confirm > .glass-btn-label {
+  color: var(--ok) !important;
+}
+
+.glass-btn.glass-btn-cancel,
+.glass-btn.glass-btn-cancel > .glass-btn-label {
+  color: var(--muted) !important;
 }
 
 /* Import stack toolbar — sheet sync (beside collapse): icon only, never a filled chip */

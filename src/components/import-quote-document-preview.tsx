@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Minus, Plus, RotateCcw, Trash2, X, ZoomIn } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
@@ -238,6 +239,7 @@ export function ImportQuoteDocumentPreview({
   sheetSynced?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null);
   const [startPage, setStartPage] = useState(1);
@@ -353,8 +355,9 @@ export function ImportQuoteDocumentPreview({
                 className={`import-thumb-chrome-btn import-thumb-chrome-btn--delete tone-surface tone-surface--danger spring flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
                 aria-label={`ลบ ${fileName}`}
                 onClick={(event) => {
+                  event.preventDefault();
                   event.stopPropagation();
-                  onRemove();
+                  setConfirmRemove(true);
                 }}
               >
                 <LucideGlyph icon={Trash2} size={16} className="text-[var(--color-destructive)]" />
@@ -364,6 +367,17 @@ export function ImportQuoteDocumentPreview({
         ) : null}
       </div>
 
+      <ConfirmDialog
+        open={confirmRemove}
+        onDismiss={() => setConfirmRemove(false)}
+        title="ลบไฟล์นี้?"
+        description={fileName}
+        confirmLabel="ลบ"
+        onConfirm={() => {
+          setConfirmRemove(false);
+          onRemove?.();
+        }}
+      />
       {expanded && url && portalReady ? (
         <DocumentLightbox
           url={url}

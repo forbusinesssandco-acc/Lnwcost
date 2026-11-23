@@ -53,12 +53,13 @@ export function Button({
   className = "",
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger" | "confirm" }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger" | "confirm" | "cancel" }) {
   const styles = {
     primary: "glass-btn glass-btn-emphasis",
     quiet: "glass-btn glass-btn-quiet",
     danger: "glass-btn glass-btn-quiet glass-btn-danger",
     confirm: "glass-btn glass-btn-quiet glass-btn-confirm",
+    cancel: "glass-btn glass-btn-quiet glass-btn-cancel",
   }[variant];
   return (
     <button

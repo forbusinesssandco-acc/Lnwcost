@@ -3,14 +3,13 @@
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout, motion } from "@/components/motion-provider";
 import { ChevronDown, CloudOff, Minus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
-import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
   BentoTile,
-  Button,
   EditableGroupNameInput,
   editableGroupNameFieldClass,
   focusRing,
@@ -543,7 +542,6 @@ export function HomeImportStack({
   const [confirmDismiss, setConfirmDismiss] = useState(false);
   const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [unsyncing, setUnsyncing] = useState(false);
-  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncPercent, setSyncPercent] = useState<number | null>(null);
   const [sheetDocIds, setSheetDocIds] = useState<Set<string> | null>(null);
@@ -551,10 +549,8 @@ export function HomeImportStack({
   const savingRef = useRef(false);
   const [syncNote, setSyncNote] = useState("");
   const prevQueueLen = useRef(queueIds.length);
-  const confirmTitleId = useId();
   const reduceMotion = useReducedMotion();
   const stackPanelId = "home-import-stack-panel";
-  const syncNoteTitleId = useId();
   const groupNameInputRef = useRef<HTMLInputElement>(null);
   const [groupNameDraft, setGroupNameDraft] = useState(groupName);
   const [groupNameEditing, setGroupNameEditing] = useState(false);
@@ -1131,7 +1127,7 @@ export function HomeImportStack({
                     cacheKey={quote.id}
                     className="aspect-[3/4] min-h-[11.5rem] w-full"
                     sheetSynced={onSheetByQueueId.get(quote.id) === true}
-                    onRemove={() => setConfirmRemoveId(quote.id)}
+                    onRemove={() => void removeQuote(quote.id)}
                   />
                   <div className="mt-2 flex min-h-[7.75rem] flex-1 flex-col gap-1.5">
                     <p className="line-clamp-2 min-h-[2.75rem] text-sm leading-snug">{quote.seller}</p>
@@ -1230,118 +1226,38 @@ export function HomeImportStack({
       </div>
     </BentoTile>
 
-    <DismissibleOverlay
-      open={confirmRemoveId !== null}
-      onDismiss={() => setConfirmRemoveId(null)}
-      contentClassName="w-fit max-w-[calc(100%-0.5rem)]"
-    >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={`${confirmTitleId}-file`}
-        className="glass-card flex w-fit flex-col items-center gap-3 rounded-3xl p-4 text-center sm:gap-4 sm:p-5"
-      >
-        <h2 id={`${confirmTitleId}-file`} className="w-full text-base whitespace-nowrap">
-          ลบไฟล์นี้?
-        </h2>
-        <div className="flex w-full items-center justify-center gap-2">
-          <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmRemoveId(null)}>
-            ยกเลิก
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            className="min-h-11"
-            onClick={() => {
-              const id = confirmRemoveId;
-              setConfirmRemoveId(null);
-              if (id) void removeQuote(id);
-            }}
-          >
-            ลบ
-          </Button>
-        </div>
-      </div>
-    </DismissibleOverlay>
+    <ConfirmDialog
+      open={confirmUnsync}
+      onDismiss={() => setConfirmUnsync(false)}
+      title="ยกเลิกการซิงก์ชุดนี้?"
+      description="แถวในชีตหาย ไฟล์ในหน้านี้ยังอยู่"
+      confirmLabel="ยกเลิกซิงก์"
+      pending={unsyncing}
+      onConfirm={() => {
+        setConfirmUnsync(false);
+        void unsyncGroupFromSheet();
+      }}
+    />
 
-    <DismissibleOverlay open={confirmUnsync} onDismiss={() => setConfirmUnsync(false)} contentClassName="w-fit max-w-[calc(100%-0.5rem)]">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={`${confirmTitleId}-unsync`}
-        className="glass-card flex w-fit max-w-[20rem] flex-col items-center gap-3 rounded-3xl p-4 text-center sm:gap-4 sm:p-5"
-      >
-        <h2 id={`${confirmTitleId}-unsync`} className="w-full text-base">
-          ยกเลิกการซิงก์ชุดนี้?
-        </h2>
-        <p className="text-sm text-muted">ลบกลุ่มนี้ออกจาก Google Sheet ไฟล์ในหน้านี้ยังอยู่</p>
-        <div className="flex w-full items-center justify-center gap-2">
-          <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmUnsync(false)}>
-            ไม่ลบ
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            className="min-h-11"
-            disabled={unsyncing}
-            onClick={() => {
-              setConfirmUnsync(false);
-              void unsyncGroupFromSheet();
-            }}
-          >
-            ลบจากชีต
-          </Button>
-        </div>
-      </div>
-    </DismissibleOverlay>
+    <ConfirmDialog
+      open={confirmDismiss}
+      onDismiss={() => setConfirmDismiss(false)}
+      title={source === "upload" && sheetSaved ? "เอาการ์ดออก?" : "ลบรายการนี้?"}
+      description={source === "upload" && sheetSaved ? "ชีตไม่เปลี่ยน" : undefined}
+      confirmLabel={source === "upload" && sheetSaved ? "นำออก" : "ลบ"}
+      onConfirm={() => {
+        setConfirmDismiss(false);
+        onDismiss();
+      }}
+    />
 
-    <DismissibleOverlay open={confirmDismiss} onDismiss={() => setConfirmDismiss(false)} contentClassName="w-fit max-w-[calc(100%-0.5rem)]">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={confirmTitleId}
-        className="glass-card flex w-fit flex-col items-center gap-3 rounded-3xl p-4 text-center sm:gap-4 sm:p-5"
-      >
-        <h2 id={confirmTitleId} className="w-full text-base whitespace-nowrap">
-          {source === "upload" && sheetSaved ? "นำกลุ่มออกจากหน้าหลัก?" : "ลบรายการนำเข้า?"}
-        </h2>
-        {source === "upload" && sheetSaved ? (
-          <p className="max-w-[18rem] text-sm text-muted">ชีตยังเหมือนเดิม เอาแค่การ์ดนี้ออกจากหน้า</p>
-        ) : null}
-        <div className="flex w-full items-center justify-center gap-2">
-          <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmDismiss(false)}>
-            ยกเลิก
-          </Button>
-          <Button
-            type="button"
-            variant={source === "upload" && sheetSaved ? "quiet" : "danger"}
-            className="min-h-11"
-            onClick={() => {
-              setConfirmDismiss(false);
-              onDismiss();
-            }}
-          >
-            {source === "upload" && sheetSaved ? "นำออก" : "ลบ"}
-          </Button>
-        </div>
-      </div>
-    </DismissibleOverlay>
-
-    <DismissibleOverlay open={Boolean(syncNote)} onDismiss={() => setSyncNote("")} contentClassName="w-fit max-w-[min(24rem,calc(100%-0.5rem))]">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={syncNoteTitleId}
-        className="glass-card flex w-fit max-w-full flex-col items-center gap-3 rounded-3xl p-4 text-center sm:gap-4 sm:p-5"
-      >
-        <h2 id={syncNoteTitleId} className="text-base text-balance">
-          {syncNote}
-        </h2>
-        <Button type="button" variant="confirm" className="min-h-11" onClick={() => setSyncNote("")}>
-          รับทราบ
-        </Button>
-      </div>
-    </DismissibleOverlay>
+    <ConfirmDialog
+      open={Boolean(syncNote)}
+      onDismiss={() => setSyncNote("")}
+      title={syncNote || "รับทราบ"}
+      confirmLabel="รับทราบ"
+      tone="notice"
+    />
     </>
   );
 }
