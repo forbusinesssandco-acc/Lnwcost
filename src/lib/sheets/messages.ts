@@ -14,6 +14,8 @@ export function sheetsFailure(error: unknown): { status: number; error: string }
         status: 429,
         error: "Google Sheets รับคำขอถี่เกินไป ข้อมูลที่เขียนไปแล้วยังอยู่ รอสักครู่แล้วลองใหม่",
       };
+    if (error.status === 400 || error.status === 413)
+      return { status: 502, error: "Google Sheets ปฏิเสธคำขออ่านหรือเขียนชีต ลองใหม่" };
   }
   return { status: 502, error: "ติดต่อ Google Sheets ไม่ได้" };
 }

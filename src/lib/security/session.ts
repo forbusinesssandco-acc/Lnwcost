@@ -2,6 +2,7 @@ import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
 
 const SESSION_COOKIE = "lnwcost_session";
+const ACCOUNTS_COOKIE = "lnwcost_accounts";
 const STATE_COOKIE = "lnwcost_oauth_state";
 
 export interface SessionData {
@@ -12,6 +13,15 @@ export interface SessionData {
   refreshToken?: string;
   expiresAt: number;
 }
+
+export interface SavedAccount {
+  sub: string;
+  email: string;
+  name: string;
+  refreshToken: string;
+}
+
+const ACCOUNT_LIMIT = 8;
 
 function password(): string {
   const secret = process.env.SESSION_SECRET;
@@ -49,6 +59,39 @@ export async function writeSession(data: SessionData): Promise<void> {
 export async function clearSession(): Promise<void> {
   const jar = await cookies();
   jar.set(SESSION_COOKIE, "", cookieOptions(0));
+}
+
+export async function readAccounts(): Promise<SavedAccount[]> {
+  try {
+    const jar = await cookies();
+    const raw = jar.get(ACCOUNTS_COOKIE)?.value;
+    if (!raw) return [];
+    const data = await unsealData<{ accounts: SavedAccount[] }>(raw, { password: password() });
+    return Array.isArray(data.accounts) ? data.accounts.filter((account) => account.sub && account.refreshToken) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function writeAccounts(accounts: SavedAccount[]): Promise<void> {
+  const jar = await cookies();
+  const sealed = await sealData({ accounts }, { password: password(), ttl: 60 * 60 * 24 * 30 });
+  jar.set(ACCOUNTS_COOKIE, sealed, cookieOptions(60 * 60 * 24 * 30));
+}
+
+export async function rememberSession(data: SessionData): Promise<void> {
+  if (!data.refreshToken || !data.sub) return;
+  const accounts = await readAccounts();
+  const next = [
+    { sub: data.sub, email: data.email, name: data.name, refreshToken: data.refreshToken },
+    ...accounts.filter((account) => account.sub !== data.sub),
+  ].slice(0, ACCOUNT_LIMIT);
+  await writeAccounts(next);
+}
+
+export async function forgetAccount(sub: string): Promise<void> {
+  const accounts = await readAccounts();
+  await writeAccounts(accounts.filter((account) => account.sub !== sub));
 }
 
 export async function beginOAuth(): Promise<string> {

@@ -14,12 +14,19 @@ export async function GET(request: Request) {
     logDone(guard.requestId, route, 401);
     return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนอ่านชีต" }, { status: 401 });
   }
-  const spreadsheetId = parseSpreadsheetId(new URL(request.url).searchParams.get("spreadsheetId") ?? "");
+  const url = new URL(request.url);
+  const spreadsheetId = parseSpreadsheetId(url.searchParams.get("spreadsheetId") ?? "");
   if (!spreadsheetId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
+  const ownerOnly = url.searchParams.get("view") === "owner";
   try {
+    if (ownerOnly) {
+      const ownerEmail = await readOwner(session.accessToken, spreadsheetId);
+      logDone(guard.requestId, route, 200);
+      return NextResponse.json({ ownerEmail });
+    }
     const healed = await healSpreadsheet(session.accessToken, spreadsheetId);
     const [quotes, history, suppliers, ownerEmail] = await Promise.all([
       readTable(session.accessToken, spreadsheetId, "quotes_and_bills"),

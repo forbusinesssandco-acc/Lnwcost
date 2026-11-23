@@ -3,12 +3,14 @@ import { guardRequest, logDone } from "@/lib/security/guard";
 import { isDbConfigured } from "@/lib/db/client";
 import { getUserByGoogleSub } from "@/lib/db/users";
 import { visionConfigured } from "@/lib/ocr/vision-document";
-import { readSession } from "@/lib/security/session";
+import { readAccounts, readSession, rememberSession } from "@/lib/security/session";
 
 export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
   if (guard.blocked) return guard.blocked;
   const session = await readSession();
+  if (session?.refreshToken) await rememberSession(session);
+  const accounts = await readAccounts();
   const dbConfigured = isDbConfigured();
   const prefs = session && dbConfigured ? await getUserByGoogleSub(session.sub) : null;
   logDone(guard.requestId, "/api/auth/session", 200);
@@ -24,5 +26,10 @@ export async function GET(request: Request) {
           spreadsheetId: prefs?.spreadsheetId ?? null,
         }
       : null,
+    accounts: accounts.map((account) => ({
+      sub: account.sub,
+      email: account.email,
+      name: account.name,
+    })),
   });
 }

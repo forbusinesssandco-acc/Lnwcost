@@ -2,27 +2,16 @@
 
 import { useEffect, useId, useState } from "react";
 import { useApp } from "@/components/app-state";
-import { ConsentSwitches } from "@/components/consent-switches";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
   BentoTile,
   Button,
   Field,
-  GlassTextLink,
   IconActionButton,
-  IconActionLink,
   PageHeader,
-  SectionHead,
   TextInput,
 } from "@/components/ui";
-
-interface QuoteRow {
-  docId: string;
-  supplierName: string;
-  docDate: string;
-  createdBy: string;
-}
 
 export function SettingsScreen() {
   const app = useApp();
@@ -35,19 +24,15 @@ export function SettingsScreen() {
       : "",
   );
   const [owner, setOwner] = useState("");
-  const [quotes, setQuotes] = useState<QuoteRow[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     if (!app.signedIn || !app.spreadsheetId) return;
-    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`)
+    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}&view=owner`)
       .then((response) => response.json())
-      .then((data: { ownerEmail?: string; quotes?: QuoteRow[]; error?: string }) => {
+      .then((data: { ownerEmail?: string; error?: string }) => {
         if (data.error) setMessage(data.error);
         setOwner(data.ownerEmail ?? "");
-        setQuotes(data.quotes ?? []);
       });
   }, [app.signedIn, app.spreadsheetId]);
 
@@ -86,23 +71,6 @@ export function SettingsScreen() {
     setSheetConnectOpen(false);
   }
 
-  async function removeDocs() {
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
-    const response = await fetch("/api/sheets/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ spreadsheetId: app.spreadsheetId, docIds: selected }),
-    });
-    const data = (await response.json()) as { error?: string; removed?: number };
-    setConfirmDelete(false);
-    setMessage(response.ok ? `ลบออกจากชีตแล้ว ${data.removed ?? 0} รายการ` : data.error ?? "ลบไม่สำเร็จ");
-    if (response.ok) setQuotes((current) => current.filter((quote) => !selected.includes(quote.docId)));
-    setSelected([]);
-  }
-
   async function exportExcel() {
     if (!app.spreadsheetId || exporting) return;
     setExporting(true);
@@ -134,39 +102,13 @@ export function SettingsScreen() {
     }
   }
 
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    await app.refreshSession();
-    setMessage("ออกจากระบบแล้ว เพิกถอนสิทธิ์ได้ที่บัญชี Google");
-  }
-
-  const mine = quotes.filter((quote) => quote.createdBy && quote.createdBy === app.accountId);
-
   return (
     <div className="bento-home bento-settings pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
         <PageHeader title="ตั้งค่า" icon={UiIcons.settings} />
       </BentoTile>
 
-      <BentoTile span="bento-span-3" className="flex flex-col gap-2">
-        <SectionHead
-          icon={UiIcons.signIn}
-          title={app.signedIn ? app.email || "บัญชี Google" : "บัญชี Google"}
-        />
-        {app.signedIn ? (
-          <IconActionButton
-            className="w-full"
-            icon={UiIcons.signOut}
-            label="ออกจากระบบ"
-            onClick={() => void logout()}
-          />
-        ) : (
-          <IconActionLink href="/api/auth/google" icon={UiIcons.signIn} label="เข้าสู่ระบบ" emphasis />
-        )}
-        {!app.configured ? <p className="text-xs text-amber">ยังไม่ตั้ง OAuth</p> : null}
-      </BentoTile>
-
-      <BentoTile span="bento-span-3" className="space-y-2">
+      <BentoTile span="bento-span-6" className="space-y-2">
         <div className="flex items-center gap-3">
           <span className="inline-flex shrink-0 text-ink" aria-hidden>
             <LucideGlyph icon={UiIcons.fileSheet} size={22} />
@@ -205,49 +147,7 @@ export function SettingsScreen() {
             />
           ) : null}
         </div>
-      </BentoTile>
-
-      <BentoTile
-        span="bento-span-6"
-        className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6"
-      >
-        <div className="shrink-0">
-          <SectionHead icon={UiIcons.matchAi} title="ความยินยอม AI" />
-        </div>
-        <div className="min-w-0 w-full md:max-w-md md:flex-1">
-          <ConsentSwitches consent={app.consent} onChange={app.setConsent} />
-        </div>
-      </BentoTile>
-
-      <BentoTile span="bento-span-6" className="space-y-2">
-        <SectionHead icon={UiIcons.review} title="เอกสารของคุณ" />
-        {mine.length === 0 ? <p className="text-xs text-muted">ยังไม่มีรายการ</p> : null}
-        <div
-          className={`space-y-1 ${mine.length > 6 ? "max-h-52 lnw-scrollbar-v overflow-y-auto pe-1 md:max-h-56" : ""}`}
-        >
-          {mine.map((quote) => (
-            <label key={quote.docId} className="flex min-h-11 items-center gap-3">
-              <input
-                type="checkbox"
-                checked={selected.includes(quote.docId)}
-                onChange={(event) =>
-                  setSelected((current) =>
-                    event.target.checked ? [...current, quote.docId] : current.filter((id) => id !== quote.docId),
-                  )
-                }
-              />
-              <span className="min-w-0 truncate">
-                {quote.supplierName || quote.docId}{" "}
-                <span className="num text-muted">{quote.docDate}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        {selected.length > 0 ? (
-          <Button variant="danger" onClick={() => void removeDocs()}>
-            {confirmDelete ? "ยืนยันลบออกจากชีต" : "ลบที่เลือกออกจากชีต"}
-          </Button>
-        ) : null}
+        {!app.configured ? <p className="text-xs text-amber">ยังไม่ตั้ง OAuth</p> : null}
       </BentoTile>
 
       {message ? (
@@ -255,14 +155,6 @@ export function SettingsScreen() {
           <p className="glass-chip rounded-2xl p-4 text-sm">{message}</p>
         </BentoTile>
       ) : null}
-
-      <BentoTile plain span="bento-span-6" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <p className="text-xs text-muted">ช่วงทดสอบ ไม่มีค่าใช้จ่าย</p>
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
-          <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
-        </div>
-      </BentoTile>
 
       <DismissibleOverlay
         open={sheetConnectOpen}

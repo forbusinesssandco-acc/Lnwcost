@@ -9,6 +9,12 @@ import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } f
 import type { AiConsent, DraftDocument } from "@/types/procurement";
 import { EMPTY_CONSENT } from "@/types/procurement";
 
+interface AccountChoice {
+  sub: string;
+  email: string;
+  name: string;
+}
+
 interface SessionState {
   ready: boolean;
   configured: boolean;
@@ -17,6 +23,7 @@ interface SessionState {
   email: string;
   name: string;
   spreadsheetId: string;
+  accounts: AccountChoice[];
 }
 
 interface Prefs {
@@ -46,6 +53,9 @@ interface AppValue {
   localCount: number;
   moveLocalQueue: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  accounts: AccountChoice[];
+  switchAccount: (sub: string) => Promise<string | null>;
+  logout: () => Promise<void>;
 }
 
 const AppContext = createContext<AppValue | null>(null);
@@ -58,6 +68,7 @@ const serverSession: SessionState = {
   email: "",
   name: "",
   spreadsheetId: "",
+  accounts: [],
 };
 
 type Listener = () => void;
@@ -80,6 +91,7 @@ function loadSession(): Promise<void> {
           configured?: boolean;
           dbConfigured?: boolean;
           user?: { sub: string; email: string; name: string; spreadsheetId?: string | null } | null;
+          accounts?: AccountChoice[];
         }) => {
           const sub = data.user?.sub ?? "";
           const dbConfigured = Boolean(data.dbConfigured);
@@ -108,6 +120,7 @@ function loadSession(): Promise<void> {
             email: data.user?.email ?? "",
             name: data.user?.name ?? "",
             spreadsheetId,
+            accounts: data.accounts ?? [],
           };
           emit(sessionListeners);
         },
@@ -330,6 +343,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await refreshQueue(session.sub, true);
       },
       refreshSession,
+      accounts: session.accounts,
+      switchAccount: async (sub) => {
+        const response = await fetch("/api/auth/switch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sub }),
+        });
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        if (!response.ok) return data.error ?? "สลับบัญชีไม่สำเร็จ";
+        await refreshSession();
+        return null;
+      },
+      logout: async () => {
+        await fetch("/api/auth/logout", { method: "POST" });
+        await refreshSession();
+      },
     }),
     [accountId, online, prefs.consent, session, visibleQueue.items, visibleQueue.localCount],
   );

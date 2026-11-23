@@ -721,10 +721,16 @@ export function HomeImportStack({
 
   const onSheetByQueueId = useMemo(() => {
     const map = new Map<string, boolean>();
-    if (sheetDocIds === null) return map;
     for (const id of queueIds) {
       const item = app.items.find((row) => row.id === id);
-      map.set(id, item ? sheetDocIds.has(item.draft.docId) : false);
+      if (!item) {
+        map.set(id, false);
+        continue;
+      }
+      map.set(
+        id,
+        sheetDocIds === null ? item.status === "synced" : sheetDocIds.has(item.draft.docId),
+      );
     }
     return map;
   }, [app.items, queueIds, sheetDocIds]);

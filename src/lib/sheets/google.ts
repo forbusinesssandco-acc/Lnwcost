@@ -36,13 +36,25 @@ async function googleFetch<T>(token: string, url: string, init?: RequestInit): P
     const text = await response.text();
     if (response.ok) {
       if (!text) return {} as T;
-      return JSON.parse(text) as T;
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        throw new SheetsError(502);
+      }
     }
     lastStatus = response.status;
-    if (!RETRYABLE.has(response.status) || attempt === 4) throw new SheetsError(response.status);
+    if (!RETRYABLE.has(response.status) || attempt === 4) {
+      console.error(JSON.stringify({ sheets: response.status, detail: text.slice(0, 200) }));
+      throw new SheetsError(response.status);
+    }
     await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, response.headers.get("Retry-After"))));
   }
   throw new SheetsError(lastStatus);
+}
+
+/** A1 notation quotes any sheet title, including spaces and apostrophes. */
+export function quotedSheet(title: string): string {
+  return `'${title.replace(/'/g, "''")}'`;
 }
 
 export function columnLetter(index: number): string {
@@ -70,25 +82,31 @@ async function spreadsheetMeta(token: string, spreadsheetId: string): Promise<{ 
   };
 }
 
+function gridCells(values: unknown[] | undefined): string[][] {
+  if (!Array.isArray(values)) return [];
+  return values.map((row) => (Array.isArray(row) ? row : []).map((cell) => String(cell ?? "")));
+}
+
 async function batchRead(token: string, spreadsheetId: string, titles: string[]): Promise<Map<string, string[][]>> {
   const found = new Map<string, string[][]>();
   if (titles.length === 0) return found;
-  const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
-    token,
-    `${SHEETS}/${spreadsheetId}/values:batchGet`,
-    {
-      method: "POST",
-      body: JSON.stringify({ ranges: titles, majorDimension: "ROWS" }),
-    },
-  );
-  titles.forEach((title, index) => {
-    const values = data.valueRanges?.[index]?.values ?? [];
-    found.set(
-      title,
-      values.map((row) => row.map((cell) => String(cell ?? ""))),
+  const params = new URLSearchParams();
+  for (const title of titles) params.append("ranges", quotedSheet(title));
+  params.set("majorDimension", "ROWS");
+  try {
+    const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+      token,
+      `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
     );
-  });
-  return found;
+    titles.forEach((title, index) => {
+      found.set(title, gridCells(data.valueRanges?.[index]?.values));
+    });
+    return found;
+  } catch (error) {
+    if (!(error instanceof SheetsError) || (error.status !== 400 && error.status !== 413)) throw error;
+    for (const title of titles) found.set(title, await readValues(token, spreadsheetId, title));
+    return found;
+  }
 }
 
 function toGrid(values: string[][], fallback: readonly string[]): TabGrid {
@@ -130,12 +148,12 @@ async function prepareWorkbook(token: string, spreadsheetId: string): Promise<Pr
   const writes: { range: string; values: string[][] }[] = [];
   for (const title of plan.createTabs) {
     const headers = REQUIRED_TABS.find((tab) => tab.title === title)?.headers ?? [];
-    writes.push({ range: `${title}!A1`, values: [[...headers]] });
+    writes.push({ range: `${quotedSheet(title)}!A1`, values: [[...headers]] });
     values.set(title, [[...headers]]);
   }
   for (const append of plan.appendHeaders) {
     const existing = snapshots.find((sheet) => sheet.title === append.tab)?.headers.length ?? 0;
-    writes.push({ range: `${append.tab}!${columnLetter(existing)}1`, values: [append.headers] });
+    writes.push({ range: `${quotedSheet(append.tab)}!${columnLetter(existing)}1`, values: [append.headers] });
     const rows = values.get(append.tab) ?? [];
     const header = [...(rows[0] ?? []), ...append.headers];
     if (rows.length === 0) values.set(append.tab, [header]);
@@ -163,7 +181,7 @@ async function readValues(token: string, spreadsheetId: string, tab: string): Pr
     token,
     `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(tab)}`,
   );
-  return (data.values ?? []).map((row) => row.map((cell) => String(cell ?? "")));
+  return gridCells(data.values);
 }
 
 function rowObject(headers: string[], row: string[]): Record<string, string> {
@@ -218,7 +236,7 @@ export async function createSpreadsheet(token: string, title: string): Promise<{
   });
   if (!created.spreadsheetId) throw new SheetsError(502);
   const writes = REQUIRED_TABS.map((tab) => ({
-    range: `${tab.title}!A1`,
+    range: `${quotedSheet(tab.title)}!A1`,
     values: [[...tab.headers]],
   }));
   await writeRanges(token, created.spreadsheetId, writes);
@@ -251,7 +269,7 @@ async function flushGrids(
   for (const tab of SYNC_TABS) {
     const plan = planTabFlush(tab, before[tab]?.rows ?? [], after[tab]?.rows ?? []);
     if (!plan) continue;
-    if (plan.values) data.push({ range: `${tab}!A2`, values: plan.values });
+    if (plan.values) data.push({ range: `${quotedSheet(tab)}!A2`, values: plan.values });
     if (plan.deleteStart == null || plan.deleteEnd == null) continue;
     const sheetId = sheetIds.get(tab);
     if (sheetId == null) continue;

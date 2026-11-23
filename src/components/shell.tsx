@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppProvider, useApp } from "@/components/app-state";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
-import { focusRing, glassHintTooltipClass } from "@/components/ui";
+import { GlassTextLink, focusRing, glassHintTooltipClass } from "@/components/ui";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
 
@@ -32,35 +32,121 @@ function ShellAccountAccess({
   account: string;
   compact?: boolean;
 }) {
-  if (signedIn) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (!signedIn) {
     return (
-      <div
-        className={`flex min-w-0 items-center gap-2 ${compact ? "max-w-[48%] justify-end" : "max-w-full"}`}
-        title={account}
-      >
-        <LucideGlyph
-          icon={UiIcons.signIn}
-          size={compact ? 18 : 22}
-          className="shrink-0 text-emerald"
-          aria-hidden
-        />
-        <p className={`truncate text-muted ${compact ? "text-right text-xs" : "text-sm"}`}>{account}</p>
-      </div>
+      <span className="group/glass-hint relative inline-flex shrink-0">
+        <Link
+          href="/api/auth/google"
+          aria-label="เข้าสู่ระบบ"
+          className={`glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation ${focusRing}`}
+        >
+          <LucideGlyph icon={UiIcons.signIn} size={22} className="text-ink" />
+        </Link>
+        <span role="tooltip" className={glassHintTooltipClass}>
+          เข้าสู่ระบบ
+        </span>
+      </span>
     );
   }
+
+  const choices = app.accounts.length > 0 ? app.accounts : [{ sub: app.accountId, email: app.email, name: app.name }];
+
   return (
-    <span className="group/glass-hint relative inline-flex shrink-0">
-      <Link
-        href="/api/auth/google"
-        aria-label="เข้าสู่ระบบ"
-        className={`glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation ${focusRing}`}
+    <div ref={rootRef} className="relative min-w-0">
+      <button
+        type="button"
+        className={`account-switch flex min-h-11 max-w-full items-center touch-manipulation ${focusRing} ${compact ? "max-w-[48vw]" : ""}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((current) => !current)}
       >
-        <LucideGlyph icon={UiIcons.signIn} size={22} className="text-ink" />
-      </Link>
-      <span role="tooltip" className={glassHintTooltipClass}>
-        เข้าสู่ระบบ
-      </span>
-    </span>
+        <span className="account-switch-icon inline-flex shrink-0 text-emerald">
+          <LucideGlyph icon={UiIcons.signIn} size={compact ? 18 : 22} />
+        </span>
+        <span className={`account-switch-mail truncate text-muted ${compact ? "text-xs" : "text-sm"}`}>{account}</span>
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          className="account-menu absolute top-full right-0 z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] space-y-1 rounded-2xl p-2"
+        >
+          {choices.map((choice) => {
+            const label = choice.name?.trim() || choice.email;
+            const current = choice.sub === app.accountId;
+            return (
+              <button
+                key={choice.sub}
+                type="button"
+                role="menuitemradio"
+                aria-checked={current}
+                className={`account-menu-item justify-between gap-2 text-sm touch-manipulation ${focusRing}`}
+                onClick={() => {
+                  if (current) {
+                    setOpen(false);
+                    return;
+                  }
+                  void app.switchAccount(choice.sub).then((error) => {
+                    setNote(error ?? "");
+                    if (!error) setOpen(false);
+                  });
+                }}
+              >
+                <span className="pointer-events-none min-w-0 flex-1">
+                  <span className="block truncate">{label}</span>
+                  {choice.name?.trim() && choice.email ? (
+                    <span className="block truncate text-xs text-muted">{choice.email}</span>
+                  ) : null}
+                </span>
+                {current ? <span className="pointer-events-none shrink-0 text-xs text-muted">ใช้อยู่</span> : null}
+              </button>
+            );
+          })}
+          <Link
+            href="/api/auth/google"
+            role="menuitem"
+            className={`account-menu-item text-sm touch-manipulation ${focusRing}`}
+          >
+            เพิ่มบัญชี
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            className={`account-menu-item text-sm text-[var(--color-destructive)] touch-manipulation ${focusRing}`}
+            onClick={() => {
+              setOpen(false);
+              void app.logout();
+            }}
+          >
+            ออกจากระบบ
+          </button>
+          {note ? <p className="px-3 py-1 text-xs text-muted">{note}</p> : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -76,6 +162,23 @@ function MobileBar({ brand: name, account, online, signedIn }: { brand: string; 
       </div>
       <ShellAccountAccess signedIn={signedIn} account={account} compact />
     </div>
+  );
+}
+
+function ShellSiteFooter() {
+  return (
+    <footer
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 px-3 md:bottom-4 md:left-[var(--shell-content-pl)] md:right-[var(--content-margin-end)] md:px-4"
+      aria-label="ข้อมูลบริการ"
+    >
+      <div className="pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-2 rounded-2xl glass px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <p className="text-center text-xs text-muted sm:text-start">ช่วงทดสอบ ไม่มีค่าใช้จ่าย</p>
+        <nav className="flex min-w-0 flex-col gap-2 sm:max-w-md sm:flex-1 sm:flex-row sm:gap-2" aria-label="กฎหมาย">
+          <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
+          <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
+        </nav>
+      </div>
+    </footer>
   );
 }
 
@@ -145,7 +248,7 @@ function Frame({ children }: { children: ReactNode }) {
       </header>
       <main
         id="content"
-        className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-4 md:pt-[var(--shell-account-clearance)] md:pb-28"
+        className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-52 md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-4 md:pt-[var(--shell-account-clearance)] md:pb-40"
       >
         <RouteMotion>
         <MobileBar brand={brand.name} account={account} online={app.online} signedIn={app.signedIn} />
@@ -165,6 +268,7 @@ function Frame({ children }: { children: ReactNode }) {
         {children}
         </RouteMotion>
       </main>
+      <ShellSiteFooter />
       <LayoutGroup id="mobile-nav">
         <nav
           className={`liquid-glass-pill glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[min(100%,14rem)] grid-cols-2 -translate-x-1/2 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}

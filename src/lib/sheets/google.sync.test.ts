@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REQUIRED_TABS } from "@/constants/sheets";
-import { syncRecords } from "@/lib/sheets/google";
+import { quotedSheet, syncRecords } from "@/lib/sheets/google";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 const spreadsheetId = "sheet-id-1234567890abcd";
@@ -35,6 +35,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("quotedSheet", () => {
+  it("quotes titles that contain spaces or apostrophes", () => {
+    expect(quotedSheet("quotes_and_bills")).toBe("'quotes_and_bills'");
+    expect(quotedSheet("งบ ราคา")).toBe("'งบ ราคา'");
+    expect(quotedSheet("ร้าน'เอ")).toBe("'ร้าน''เอ'");
+  });
+});
+
 describe("syncRecords", () => {
   it("reads the workbook once and writes every document in one batch", async () => {
     const calls: string[] = [];
@@ -54,7 +62,8 @@ describe("syncRecords", () => {
 
     const results = await syncRecords("token", spreadsheetId, [document("doc-1"), document("doc-2")], "user-a");
     expect(results.map((result) => result.ok)).toEqual([true, true]);
-    expect(calls.filter((call) => call.includes("values:batchGet"))).toHaveLength(1);
+    expect(calls.filter((call) => call.startsWith("GET ") && call.includes("values:batchGet"))).toHaveLength(1);
+    expect(calls.some((call) => call.startsWith("POST ") && call.includes("values:batchGet"))).toBe(false);
     expect(calls.filter((call) => call.includes("values:batchUpdate"))).toHaveLength(1);
     expect(calls.filter((call) => call.includes("/values/"))).toHaveLength(0);
     expect(calls.length).toBe(3);
