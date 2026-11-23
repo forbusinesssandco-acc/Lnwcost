@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LucideGlyph } from "@/components/icons";
 import { rasterizePdf, renderPdfThumbnail } from "@/lib/pdf/client-render";
 import { getCachedPdfThumbnail, setCachedPdfThumbnail, type ThumbnailShot } from "@/lib/pdf/thumbnail-cache";
@@ -31,11 +31,13 @@ export function PdfCanvasThumbnail({
   cacheKey,
   className = "",
   maxCssWidth = 200,
+  pageNumber = 1,
 }: {
   bytes: ArrayBuffer;
   cacheKey?: string;
   className?: string;
   maxCssWidth?: number;
+  pageNumber?: number;
 }) {
   const [shot, setShot] = useState<ThumbnailShot | null>(() =>
     cacheKey ? (getCachedPdfThumbnail(cacheKey) ?? null) : null,
@@ -59,7 +61,7 @@ export function PdfCanvasThumbnail({
 
     void (async () => {
       try {
-        const rendered = await renderPdfThumbnail(bytes, maxCssWidth);
+        const rendered = await renderPdfThumbnail(bytes, maxCssWidth, pageNumber);
         if (cancelled) return;
         const next = await canvasToShot(rendered.canvas, rendered.cssWidth, rendered.cssHeight);
         localUrl = next.url;
@@ -80,7 +82,7 @@ export function PdfCanvasThumbnail({
         URL.revokeObjectURL(localUrl);
       }
     };
-  }, [bytes, cacheKey, maxCssWidth]);
+  }, [bytes, cacheKey, maxCssWidth, pageNumber]);
 
   if (failed) {
     return <span className={`flex items-center justify-center text-xs text-muted ${className}`}>PDF</span>;
@@ -105,7 +107,16 @@ export function PdfCanvasThumbnail({
   );
 }
 
-export function PdfCanvasViewer({ bytes, zoom }: { bytes: ArrayBuffer; zoom: number }) {
+export function PdfCanvasViewer({
+  bytes,
+  zoom,
+  startPage = 1,
+}: {
+  bytes: ArrayBuffer;
+  zoom: number;
+  startPage?: number;
+}) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const [shots, setShots] = useState<ThumbnailShot[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
@@ -138,12 +149,21 @@ export function PdfCanvasViewer({ bytes, zoom }: { bytes: ArrayBuffer; zoom: num
     };
   }, [bytes]);
 
+  useEffect(() => {
+    if (status !== "ready" || startPage <= 1) return;
+    const scroller = scrollerRef.current;
+    const target = scroller?.querySelector<HTMLElement>(`[data-pdf-page="${startPage}"]`);
+    if (!scroller || !target) return;
+    const top = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTop = top;
+  }, [status, startPage, shots.length]);
+
   if (status === "error") {
     return <p className="p-6 text-center text-sm text-muted">แสดง PDF ไม่ได้</p>;
   }
 
   return (
-    <div className="size-full overflow-auto bg-canvas p-3 sm:p-5">
+    <div ref={scrollerRef} className="size-full overflow-auto bg-canvas p-3 sm:p-5">
       {status === "loading" ? (
         <div
           className="flex min-h-[min(72dvh,28rem)] w-full items-center justify-center"
@@ -155,10 +175,11 @@ export function PdfCanvasViewer({ bytes, zoom }: { bytes: ArrayBuffer; zoom: num
         </div>
       ) : (
       <div className="mx-auto flex w-fit flex-col gap-3">
-        {shots.map((shot) => (
+        {shots.map((shot, index) => (
           // eslint-disable-next-line @next/next/no-img-element -- rasterized PDF page
           <img
             key={shot.url}
+            data-pdf-page={index + 1}
             src={shot.url}
             alt=""
             width={Math.round(shot.width * zoom)}

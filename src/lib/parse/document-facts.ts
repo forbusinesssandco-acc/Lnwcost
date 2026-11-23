@@ -56,6 +56,31 @@ function cleanMoney(value: string): string {
   return value.replace(/,/g, "").trim();
 }
 
+const THAI_MONTHS: Record<string, string> = {
+  มกราคม: "01",
+  กุมภาพันธ์: "02",
+  มีนาคม: "03",
+  เมษายน: "04",
+  พฤษภาคม: "05",
+  มิถุนายน: "06",
+  กรกฎาคม: "07",
+  สิงหาคม: "08",
+  กันยายน: "09",
+  ตุลาคม: "10",
+  พฤศจิกายน: "11",
+  ธันวาคม: "12",
+};
+
+export function thaiLongDate(value: string): string {
+  const match = value.match(/(\d{1,2})\s+(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)\s+(\d{4})/);
+  if (!match) return "";
+  let year = Number(match[3]);
+  if (year > 2400) year -= 543;
+  const month = THAI_MONTHS[match[2] ?? ""] ?? "";
+  if (!month || !Number.isFinite(year)) return "";
+  return `${year}-${month}-${match[1]!.padStart(2, "0")}`;
+}
+
 function toIsoDate(value: string): string {
   const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!match) return "";
@@ -91,7 +116,7 @@ export function readDocumentFacts(
   markdown: string,
   docDate = "",
   supplierName = "",
-): { facts: DocumentFacts; payments: DraftPayment[] } {
+): { facts: DocumentFacts; payments: DraftPayment[]; termsNote: string } {
   const facts: DocumentFacts = { ...EMPTY_FACTS };
   const taxIds = unique([...markdown.matchAll(/(?<!\d)(\d{13})(?!\d)/g)].map((match) => match[1] ?? ""));
   facts.sellerTaxId = taxIds[0] ?? "";
@@ -109,7 +134,7 @@ export function readDocumentFacts(
 
   facts.sellerWebsite = markdown.match(/https?:\/\/[^\s)\]]+/i)?.[0]?.replace(/[),.]+$/, "") ?? "";
 
-  const validity = markdown.match(/ยืนราคา\s*(\d+\s*วัน)/);
+  const validity = markdown.match(/ยืนราคา\s*(\d+\s*วัน)/) ?? markdown.match(/ยืนราคา:[^()\n]{0,80}\((\d+\s*วัน)\)/);
   facts.validityText = validity?.[1]?.replace(/\s+/g, " ") ?? "";
 
   const wht = markdown.match(/WHT Amount\s*\**\s*([\d,]+\.\d{2})/i)?.[1];
@@ -119,12 +144,13 @@ export function readDocumentFacts(
 
   const dates = unique([...markdown.matchAll(/\b(\d{2}\/\d{2}\/\d{4})\b/g)].map((match) => toIsoDate(match[1] ?? ""))).filter(Boolean);
   const due = dates.find((date) => date !== docDate);
-  facts.dueDate = due ?? "";
+  facts.dueDate = due || thaiLongDate(markdown.match(/กำหนดยืนราคา:\s*(\d{1,2}\s+[ก-๙]+\s+\d{4})/)?.[1] ?? "");
 
   const salesperson = markdown.match(/Q[A-Z]?\d{6,}\s+([ก-๙][^\n|]{1,40})/)?.[1]?.trim();
   const contact = markdown.match(/ติดต่อกลับ\s+([ก-๙A-Za-z.]{2,}\s*[ก-๙A-Za-z.]*)/)?.[1]?.trim();
   const desk = markdown.match(/ฝ่ายบริการลูกค้า\s*\d+/)?.[0]?.trim();
-  facts.salesperson = salesperson || contact || "";
+  const signer = markdown.match(/\(\s*((?:นาย|นางสาว|นาง|Mr\.|Ms\.)[^)]{2,80})\)/)?.[1]?.replace(/\s+/g, " ").trim();
+  facts.salesperson = salesperson || contact || signer || "";
   facts.preparedBy = desk || "";
   facts.approvedBy = desk || "";
   if (docDate && facts.preparedBy) {
@@ -132,16 +158,31 @@ export function readDocumentFacts(
     facts.approvedAt = docDate;
   }
 
+  const labeledCustomer = markdown.match(/ชื่อลูกค้า:\s*([\s\S]{0,240}?จำกัด(?:\s*\([^)\n]{0,24}\))?)/)?.[1];
   const afterCustomer = markdown.split(/ลูกค้า|Customer\s*:/i).slice(1).join("\n");
   const customerEnglish = markdown.match(/Customer\s*:\s*\**\s*([^*\n]{3,80})/i)?.[1]?.replace(/\s+/g, " ").trim();
   const customerThai = afterCustomer.match(/บริษัท\s+[^\n|]{4,80}?จำา?กัด/)?.[0]?.replace(/\s+/g, " ").trim();
-  facts.customerName = customerThai || customerEnglish || "";
+  facts.customerName = (labeledCustomer || customerThai || customerEnglish || "")
+    .replace(/วันที่เสนอราคา:\s*\d{1,2}\s+[ก-๙]+\s+\d{4}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
-  const sellerThaiAddress = markdown.match(/\d+\/\d+\s+ม\.[^\n|]{0,80}?\d{5}/)?.[0]?.replace(/\s+/g, " ").trim();
-  const customerThaiAddress = markdown.match(/\d+\/\d+\s+ถนน[^\n|]{0,120}?\d{5}/)?.[0]?.replace(/\s+/g, " ").trim();
+  const sellerThaiAddress = (
+    markdown.match(/\d+\/\d+\s+(?:หมู่|ม\.|อาคาร|ถ\.)[^\n|]{0,180}?\d{5}/)?.[0]
+    ?? markdown.match(/\d+\/\d+\s+[^\n|]{0,180}?\d{5}/)?.[0]
+  )?.replace(/\s+/g, " ").replace(/\s+QUOTATION\b/i, " ").trim();
+  const customerThaiAddress = (
+    markdown.match(/ที่อยู่:\s*((?:\d+\s+)?เขต[^\n]{0,48})/)?.[1]
+    ?? markdown.match(/\d+\/\d+\s+ถนน[^\n|]{0,120}?\d{5}/)?.[0]
+  )?.replace(/\s+/g, " ").trim();
   const sellerEnglish = markdown.match(/Address\s*:\s*\**\s*([^*|\n]{6,80})/i)?.[1]?.replace(/\s+/g, " ").trim();
   facts.sellerAddress = sellerThaiAddress || sellerEnglish || "";
   facts.customerAddress = customerThaiAddress || "";
+  const project = markdown.match(/ชื่อโครงการ:\s*([^\n]+)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  if (project && !facts.referenceNo) facts.referenceNo = project.slice(0, 80);
+  const paymentTerms = markdown.match(/เงื่อนไขชำระเงิน:\s*(.+?)(?=\s*(?:ระยะเวลาจัดส่ง|ผู้ติดต่อ|ชื่อโครงการ|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  const delivery = markdown.match(/ระยะเวลาจัดส่ง:\s*(.+?)(?=\s*(?:ผู้ติดต่อ|ชื่อโครงการ|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  const termsNote = [paymentTerms && `ชำระเงิน: ${paymentTerms}`, delivery && `จัดส่ง: ${delivery}`].filter(Boolean).join(" · ");
 
   const banks = unique([...markdown.matchAll(/\b(SCB|KBANK|KTB|BBL|TTB|BAY|GSB|BAAC|UOB|CIMB)\b/gi)].map((match) => (match[1] ?? "").toUpperCase()));
   const accounts = unique([...markdown.matchAll(/Saving\s+([\d-]{6,})/gi)].map((match) => match[1] ?? ""));
@@ -153,7 +194,7 @@ export function readDocumentFacts(
     accountName: supplierName,
   }));
 
-  return { facts, payments };
+  return { facts, payments, termsNote };
 }
 
 const FACT_KEYS = [

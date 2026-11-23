@@ -2,7 +2,7 @@ import { toMarkdownBytes } from "@firecrawl/anydoc";
 import { anydocFormatFromFileName } from "@/lib/anydoc/formats";
 import { convertWithGoogleVision } from "@/lib/ocr/vision-document";
 import { presentDocumentFields } from "@/lib/parse/document-facts";
-import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
+import { parseProcurementDocuments } from "@/lib/parse/procurement-markdown";
 import type { DraftLine, DraftPayment } from "@/types/procurement";
 
 type ConvertErr = Error & { code?: string; pages?: number[] };
@@ -58,33 +58,47 @@ export type DocumentConvertResult = {
   approvedAt?: string;
   receivedBy?: string;
   receivedAt?: string;
+  documents?: DocumentConvertResult[];
 };
+
+function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[number]): DocumentConvertResult {
+  const note = [
+    parsed.lines.length > 0
+      ? "ดึงรายการด้วย anydoc"
+      : [parsed.warnings.join(" "), parsed.meta.supplierName ? "" : "ไม่พบชื่อผู้ขาย"].filter(Boolean).join(" ") ||
+        "แปลงแล้วแต่ไม่พบตารางราคา กรอกเองได้",
+    parsed.meta.termsNote,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+    .slice(0, 1000);
+  return {
+    lines: parsed.lines,
+    warnings: parsed.warnings,
+    note,
+    supplierName: parsed.meta.supplierName || undefined,
+    docNumber: parsed.meta.docNumber || undefined,
+    docDate: parsed.meta.docDate || undefined,
+    statedTotal: parsed.meta.statedTotal !== "0" ? parsed.meta.statedTotal : undefined,
+    docType: parsed.meta.docType,
+    ...presentDocumentFields(parsed.meta, parsed.payments),
+  };
+}
 
 export async function convertDocumentBytes(bytes: Uint8Array, fileName: string): Promise<DocumentConvertResult> {
   const format = anydocFormatFromFileName(fileName);
 
   try {
     const markdown = await toMarkdownBytes(bytes, format);
-    const parsed = parseProcurementMarkdown(markdown);
-    const note =
-      parsed.lines.length > 0
-        ? "ดึงรายการด้วย anydoc"
-        : [parsed.warnings.join(" "), parsed.meta.supplierName ? "" : "ไม่พบชื่อผู้ขาย"].filter(Boolean).join(" ") ||
-          "แปลงแล้วแต่ไม่พบตารางราคา กรอกเองได้";
-    const base = {
-      lines: parsed.lines,
-      warnings: parsed.warnings,
-      note,
-      supplierName: parsed.meta.supplierName || undefined,
-      docNumber: parsed.meta.docNumber || undefined,
-      docDate: parsed.meta.docDate || undefined,
-      statedTotal: parsed.meta.statedTotal !== "0" ? parsed.meta.statedTotal : undefined,
-      docType: parsed.meta.docType,
-      ...presentDocumentFields(parsed.meta, parsed.payments),
-    };
-    if (parsed.lines.length === 0 && format === "pdf") {
+    const parsedList = parseProcurementDocuments(markdown);
+    const documents = parsedList.map((parsed) => toConvertResult(parsed));
+    const base = documents[0]!;
+    if (documents.every((doc) => doc.lines.length === 0) && format === "pdf") {
       const vision = await convertWithGoogleVision(bytes, fileName);
       if (vision?.lines.length) return vision;
+    }
+    if (documents.length > 1) {
+      return { ...base, documents };
     }
     return base;
   } catch (error) {

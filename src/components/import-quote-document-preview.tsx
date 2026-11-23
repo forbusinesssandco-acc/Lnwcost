@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Minus, Plus, RotateCcw, Trash2, X, ZoomIn } from "lucide-react";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
+import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
 import { focusRing, GlassHintIconButton } from "@/components/ui";
 
 const ZOOM_MIN = 0.5;
@@ -29,6 +30,7 @@ function DocumentLightbox({
   image,
   pdf,
   pdfBytes,
+  startPage,
   onClose,
 }: {
   url: string;
@@ -36,6 +38,7 @@ function DocumentLightbox({
   image: boolean;
   pdf: boolean;
   pdfBytes: ArrayBuffer | null;
+  startPage: number;
   onClose: () => void;
 }) {
   const dialogTitleId = useId();
@@ -180,7 +183,7 @@ function DocumentLightbox({
           onPointerCancel={onPointerUp}
         >
           {pdfReady ? (
-            <PdfCanvasViewer bytes={pdfBytes} zoom={scale} />
+            <PdfCanvasViewer bytes={pdfBytes} zoom={scale} startPage={startPage} />
           ) : (
             <div className="flex size-full items-center justify-center bg-canvas/35 p-2 sm:p-4">
               <div
@@ -237,7 +240,10 @@ export function ImportQuoteDocumentPreview({
   const [expanded, setExpanded] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null);
+  const [startPage, setStartPage] = useState(1);
+  const [pageReady, setPageReady] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
+  const supplierSlot = bundledSupplierSlot(cacheKey);
 
   useEffect(() => {
     setPortalReady(true);
@@ -262,6 +268,24 @@ export function ImportQuoteDocumentPreview({
     return () => URL.revokeObjectURL(next);
   }, [blob, fileName, mimeType]);
 
+  useEffect(() => {
+    if (!pdfBytes || supplierSlot == null) {
+      setStartPage(1);
+      setPageReady(Boolean(pdfBytes) || supplierSlot == null);
+      return;
+    }
+    setPageReady(false);
+    let cancelled = false;
+    void quotationStartPages(pdfBytes).then((pages) => {
+      if (cancelled) return;
+      setStartPage(pages[supplierSlot] ?? 1);
+      setPageReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfBytes, supplierSlot]);
+
   const pdf = isPdf(mimeType, fileName);
   const image = isImage(mimeType);
 
@@ -281,8 +305,14 @@ export function ImportQuoteDocumentPreview({
           // eslint-disable-next-line @next/next/no-img-element -- blob preview from IndexedDB
           <img src={url} alt="" className="size-full object-cover object-top" />
         ) : null}
-        {pdf && pdfBytes ? (
-          <PdfCanvasThumbnail bytes={pdfBytes} cacheKey={cacheKey} maxCssWidth={200} className="size-full" />
+        {pdf && pdfBytes && pageReady ? (
+          <PdfCanvasThumbnail
+            bytes={pdfBytes}
+            cacheKey={cacheKey ? `${cacheKey}:p${startPage}` : undefined}
+            maxCssWidth={200}
+            pageNumber={startPage}
+            className="size-full"
+          />
         ) : null}
         {!url ? (
           <span className="flex size-full flex-col items-center justify-center gap-2 px-2 text-center text-xs text-muted">
@@ -341,6 +371,7 @@ export function ImportQuoteDocumentPreview({
           image={image}
           pdf={pdf}
           pdfBytes={pdfBytes}
+          startPage={startPage}
           onClose={() => setExpanded(false)}
         />
       ) : null}

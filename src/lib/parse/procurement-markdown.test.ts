@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { toMarkdownBytes, formatFromPath } from "@firecrawl/anydoc";
-import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
+import { parseProcurementDocuments, parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 
 const qoPath =
   "c:/Users/chach/.cursor/projects/c-Projects-Lnwcost/attachments/258a33dc-2992-4c98-b388-22f4da4bd161/QO-20261100016_4_ENGINEERING.pdf";
@@ -35,5 +35,58 @@ describe("parseProcurementMarkdown", () => {
     expect(parsed.meta.sellerTaxId).toBe("0243556001142");
     expect(parsed.meta.validityText).toBe("7 วัน");
     expect(parsed.lines.map((line) => line.amount)).toEqual(["2600.00", "2300.00", "1900.00", "1300.00", "900.00"]);
+  });
+
+  it("splits a comparison PDF that stacks one quotation per company", () => {
+    const md = [
+      "### บริษัท สยาม พรีซิชั่น จำกัด",
+      "# ใบเสนอราคา",
+      "เลขที่: SPM-QUO-2026-0891",
+      "|1|SKU-A|เครื่องกัด|1|เครื่อง|4,200,000.00|4,200,000.00|",
+      "จำนวนเงินรวม 5,317,900.00 สุทธิ",
+      "### บริษัท อีสเทิร์น เทค จำกัด",
+      "# ใบเสนอราคา",
+      "เลขที่: ETA-QT-260412",
+      "|1|SKU-B|เครื่องศูนย์|1|เครื่อง|4,450,000.00|4,450,000.00|",
+      "จำนวนเงินรวม 5,542,600.00 สุทธิ",
+      "### บริษัท คินทาโร่ แมชชีนเนอรี่ จำกัด",
+      "# ใบเสนอราคา",
+      "เลขที่: KTR-2026-Q114",
+      "|1|SKU-C|เครื่อง Milling|1|เครื่อง|3,950,000.00|3,950,000.00|",
+      "จำนวนเงินรวม 5,093,200.00 สุทธิ",
+    ].join("\n");
+    const docs = parseProcurementDocuments(md);
+    expect(docs.map((doc) => doc.meta.supplierName)).toEqual([
+      "บริษัท สยาม พรีซิชั่น จำกัด",
+      "บริษัท อีสเทิร์น เทค จำกัด",
+      "บริษัท คินทาโร่ แมชชีนเนอรี่ จำกัด",
+    ]);
+    expect(docs.map((doc) => doc.meta.docNumber)).toEqual(["SPM-QUO-2026-0891", "ETA-QT-260412", "KTR-2026-Q114"]);
+    expect(docs.map((doc) => doc.meta.statedTotal)).toEqual(["5317900.00", "5542600.00", "5093200.00"]);
+    expect(docs.map((doc) => doc.lines.map((line) => line.amount))).toEqual([
+      ["4200000.00"],
+      ["4450000.00"],
+      ["3950000.00"],
+    ]);
+    expect(parseProcurementDocuments("### บริษัท เดี่ยว จำกัด\n|1|ชื่อ|1|ชิ้น|10|").length).toBe(1);
+  });
+
+  it("keeps commercial fields from the comparison quotation", () => {
+    const path = "C:/Users/chach/AppData/Local/Temp/quote-md.txt";
+    if (!existsSync(path)) return;
+    const docs = parseProcurementDocuments(readFileSync(path, "utf8"));
+    expect(docs[0]?.meta).toMatchObject({
+      docDate: "2026-03-12",
+      sellerTaxId: "0105558012948",
+      customerName: "บริษัท แอดวานซ์ อุตสาหกรรม การผลิต จำกัด (มหาชน)",
+      validityText: "30 วัน",
+      dueDate: "2026-04-11",
+    });
+    expect(docs[0]?.meta.sellerAddress).toContain("10570");
+    expect(docs[0]?.meta.salesperson).toContain("กิตติศักดิ์");
+    expect(docs[0]?.lines.map((line) => line.amount)).toEqual(["4200000.00", "380000.00", "150000.00", "240000.00"]);
+    expect(docs[0]?.lines[3]?.unit).toBe("สัญญา");
+    expect(docs[2]?.meta.customerName).toContain("แอดวานซ์");
+    expect(docs[0]?.meta.termsNote).toContain("เครดิต 60 วัน");
   });
 });

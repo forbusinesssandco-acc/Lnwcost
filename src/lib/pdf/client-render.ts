@@ -66,11 +66,35 @@ export async function rasterizePdf(bytes: ArrayBuffer, maxCssWidth: number): Pro
   return pages;
 }
 
-/** Fast first-page thumbnail — one document load, modest resolution. */
-export async function renderPdfThumbnail(bytes: ArrayBuffer, maxCssWidth: number): Promise<PdfRenderResult & { cssWidth: number; cssHeight: number }> {
+/** Pages that open a new quotation inside a bundled PDF. 1-based. */
+export async function quotationStartPages(bytes: ArrayBuffer): Promise<number[]> {
   const { getDocument } = await pdfjs();
   const doc = await getDocument({ data: bytes.slice(0) }).promise;
-  const page = await doc.getPage(1);
+  const starts: number[] = [];
+  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+    const page = await doc.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const text = content.items.map((item) => ("str" in item ? item.str : "")).join("");
+    if (/QUOTATION/i.test(text)) starts.push(pageNumber);
+  }
+  return starts.length > 0 ? starts : [1];
+}
+
+export function bundledSupplierSlot(queueId: string | undefined): number | null {
+  const match = queueId?.match(/:[0-9a-f]{64}:(\d+)$/i);
+  if (!match) return null;
+  return Number(match[1]);
+}
+
+export async function renderPdfThumbnail(
+  bytes: ArrayBuffer,
+  maxCssWidth: number,
+  pageNumber = 1,
+): Promise<PdfRenderResult & { cssWidth: number; cssHeight: number }> {
+  const { getDocument } = await pdfjs();
+  const doc = await getDocument({ data: bytes.slice(0) }).promise;
+  const safePage = Math.min(Math.max(1, pageNumber), doc.numPages);
+  const page = await doc.getPage(safePage);
   const base = page.getViewport({ scale: 1 });
   const fit = maxCssWidth / base.width;
   const pixelRatio = Math.min(1.35, window.devicePixelRatio || 1);

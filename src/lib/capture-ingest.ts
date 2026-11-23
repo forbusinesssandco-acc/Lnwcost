@@ -3,7 +3,7 @@ import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { assignDocumentFacts, emptyDraft, readLine } from "@/lib/draft";
 import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { compressImage } from "@/lib/image";
-import { getQueueItem, putQueueItem, queueId } from "@/lib/offline/db";
+import { deleteQueueItem, getQueueItem, putQueueItem, queueId } from "@/lib/offline/db";
 import { parseTabular } from "@/lib/parse/tabular";
 import type { AiConsent } from "@/types/procurement";
 import type { DraftDocument, SourceKind } from "@/types/procurement";
@@ -30,7 +30,7 @@ export type IngestContext = {
 };
 
 export type IngestResult =
-  | { ok: true; id: string; existing: boolean }
+  | { ok: true; id: string; ids: string[]; existing: boolean }
   | { ok: false; message: string };
 
 export async function ingestCaptureFile(
@@ -55,7 +55,7 @@ export async function ingestCaptureFile(
   const id = queueId(ctx.accountId, hash);
   const existing = await getQueueItem(id);
   const hasPricedLines = existing?.draft.lines.some((line) => Number.parseFloat(line.amount) > 0) === true;
-  if (existing && existing.draft.supplierName.trim() && hasPricedLines) {
+  if (!isAnydocFileName(file.name) && existing && existing.draft.supplierName.trim() && hasPricedLines) {
     if (!existing.blob && !existing.previewBlob) {
       await putQueueItem({
         ...existing,
@@ -66,17 +66,18 @@ export async function ingestCaptureFile(
         updatedAt: new Date().toISOString(),
       });
     }
-    return { ok: true, id, existing: true };
+    return { ok: true, id, ids: [id], existing: true };
   }
 
   const draft: DraftDocument = emptyDraft(hash, source);
+  let drafts: DraftDocument[] = [draft];
   if (isAnydocFileName(file.name)) {
     if (!ctx.online && (source === "xlsx" || source === "csv")) {
       const parsed = parseTabular(await tableRows(bytes));
       draft.lines = parsed.lines;
       draft.note = parsed.warnings.join(" ");
     } else {
-      await fillDraftFromAnydoc(draft, bytes, file.name, ctx.online);
+      drafts = await fillDraftFromAnydoc(draft, bytes, file.name, ctx.online);
     }
   } else if (!ctx.consent.ocr) {
     draft.note = "ปิดอ่านรูปด้วย AI เปิดสวิตช์แล้วส่งใหม่ หรือกรอกเอง";
@@ -115,19 +116,29 @@ export async function ingestCaptureFile(
     }
   }
 
-  await putQueueItem({
-    id,
-    accountId: ctx.accountId,
-    hash,
-    status: "queued",
-    fileName: file.name,
-    mimeType: mime,
-    blob,
-    previewBlob: blob,
-    draft,
-    updatedAt: new Date().toISOString(),
-  });
-  return { ok: true, id, existing: false };
+  const ids: string[] = [];
+  const bundled = drafts.length > 1;
+  for (let index = 0; index < drafts.length; index++) {
+    const part = drafts[index]!;
+    const partHash = bundled ? `${hash}:${index}` : hash;
+    const partId = queueId(ctx.accountId, partHash);
+    part.contentHash = partHash;
+    await putQueueItem({
+      id: partId,
+      accountId: ctx.accountId,
+      hash: partHash,
+      status: "queued",
+      fileName: file.name,
+      mimeType: mime,
+      blob,
+      previewBlob: blob,
+      draft: part,
+      updatedAt: new Date().toISOString(),
+    });
+    ids.push(partId);
+  }
+  if (bundled) await deleteQueueItem(id);
+  return { ok: true, id: ids[0] ?? id, ids, existing: false };
 }
 
 export async function ingestManualQuote(accountId: string, docType: "quote" | "bill" = "quote"): Promise<string> {
@@ -201,7 +212,7 @@ export async function ingestCaptureFiles(
       status: "processing",
     });
     const result = await ingestCaptureFile(file, sourceFromFileName(file.name), ctx);
-    if (result.ok) ids.push(result.id);
+    if (result.ok) ids.push(...result.ids);
     else errors.push({ fileName: file.name, message: result.message });
     onProgress?.({
       index,

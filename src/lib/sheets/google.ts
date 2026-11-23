@@ -285,13 +285,23 @@ export async function deleteOwnedDocuments(
   createdBy: string,
 ): Promise<number> {
   const quotes = await readTable(token, spreadsheetId, "quotes_and_bills");
-  const allowed = new Set(
-    quotes.filter((row) => docIds.includes(row.doc_id ?? "") && row.created_by === createdBy).map((row) => row.doc_id ?? ""),
-  );
+  const owned = quotes.filter((row) => docIds.includes(row.doc_id ?? "") && row.created_by === createdBy);
+  const allowed = new Set(owned.map((row) => row.doc_id ?? "").filter(Boolean));
   if (allowed.size === 0) return 0;
+  const supplierIds = new Set(owned.map((row) => row.supplier_id ?? "").filter(Boolean));
   const match = (row: Record<string, string>) => allowed.has(row.doc_id ?? "");
   await deleteRows(token, spreadsheetId, "price_history", match);
   await deleteRows(token, spreadsheetId, "line_items", match);
+  await deleteRows(token, spreadsheetId, "bank_accounts", match);
   await deleteRows(token, spreadsheetId, "quotes_and_bills", match);
+
+  const remaining = await readTable(token, spreadsheetId, "quotes_and_bills");
+  const stillUsed = new Set(remaining.map((row) => row.supplier_id ?? "").filter(Boolean));
+  await deleteRows(
+    token,
+    spreadsheetId,
+    "suppliers",
+    (row) => supplierIds.has(row.supplier_id ?? "") && !stillUsed.has(row.supplier_id ?? ""),
+  );
   return allowed.size;
 }

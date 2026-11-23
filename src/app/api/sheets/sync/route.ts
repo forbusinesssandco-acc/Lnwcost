@@ -22,7 +22,8 @@ export async function POST(request: Request) {
   const parsed = syncBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด" }, { status: 400 });
+    const field = parsed.error.issues[0]?.path.join(".") || "draft";
+    return NextResponse.json({ error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` }, { status: 400 });
   }
   const draft = parsed.data.draft;
   if (!draft.supplierName) {

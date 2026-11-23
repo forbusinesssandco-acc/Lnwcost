@@ -192,21 +192,63 @@ function scrollDetailsOnToggle(event: SyntheticEvent<HTMLDetailsElement>) {
   });
 }
 
-function formatSavePctVsSecond(best: number, second: number): string | null {
-  if (!(second > best)) return null;
-  const pct = ((second - best) / second) * 100;
-  return pct.toFixed(2).replace(/\.?0+$/, "");
+function withoutZeroFraction(value: string): string {
+  return value.replace(/\.0+$/, "");
+}
+
+function formatSaveVsBaseline(best: number, baseline: number): { pct: string; amount: string } | null {
+  if (!(baseline > best)) return null;
+  const pct = (((baseline - best) / baseline) * 100).toFixed(2).replace(/\.?0+$/, "");
+  const amount = withoutZeroFraction(formatBaht(String(Math.round((baseline - best) * 100) / 100)));
+  return { pct, amount };
+}
+
+type CompareBaselineChoice = { rank: number; pct: string; amount: string };
+
+function SaveVsBaselineReadout({ rank, pct, amount }: { rank: number; pct: string; amount: string }) {
+  return (
+    <span className="glass-btn-label flex w-full flex-col items-center gap-0">
+      <span className="num whitespace-nowrap">
+        ถูกกว่า #{rank} · {pct}%
+      </span>
+      <span className="num">({amount})</span>
+    </span>
+  );
 }
 
 function RankBadge({
   place,
   of,
-  savePctVsSecond,
+  savePctVsBaseline,
+  saveAmountVsBaseline,
+  compareBaselineRank,
+  compareBaselineChoices,
+  distinctRankCount,
+  onCompareBaselineRank,
 }: {
   place: number;
   of: number;
-  savePctVsSecond?: string | null;
+  savePctVsBaseline?: string | null;
+  saveAmountVsBaseline?: string | null;
+  compareBaselineRank?: number;
+  compareBaselineChoices?: readonly CompareBaselineChoice[];
+  distinctRankCount?: number;
+  onCompareBaselineRank?: (rank: number) => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDoc = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [menuOpen]);
+
   const multi = of > 1;
   const best = place === 1 && multi;
   const above = multi && place > 1;
@@ -216,85 +258,150 @@ function RankBadge({
     : above
       ? "tone-surface tone-surface--danger"
       : "";
+  const compareRankStripClass = "tone-surface tone-surface--positive qc-readout--best";
+  const rankReadoutShellClass =
+    "qc-readout-field flex h-11 w-full rounded-2xl px-2 py-1.5 text-center text-xs leading-tight";
+  const badgeClass = `${rankReadoutShellClass} items-center justify-center gap-1 whitespace-nowrap ${surfaceClass} ${toneClass || "glass-chip text-ink"}`;
+  const saveReadoutClass = `${rankReadoutShellClass} flex-col items-center justify-center gap-0 ${compareRankStripClass} qc-readout--best`;
+  const compareOptionClass = `home-import-compare-baseline-option glass-btn glass-btn-quiet spring qc-readout-field flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0 rounded-2xl px-2 py-1.5 text-center text-xs leading-tight text-ink touch-manipulation ${compareRankStripClass}`;
+
+  const hasSaveReadout =
+    best && savePctVsBaseline && saveAmountVsBaseline && compareBaselineRank != null;
+  const saveReadout = hasSaveReadout ? (
+    <SaveVsBaselineReadout
+      rank={compareBaselineRank}
+      pct={savePctVsBaseline}
+      amount={saveAmountVsBaseline}
+    />
+  ) : null;
+
+  const rankLabel = `อันดับ ${place}/${of}`;
+
+  const distinctCount = distinctRankCount ?? 0;
+  const canPickBaseline =
+    hasSaveReadout &&
+    distinctCount >= 3 &&
+    onCompareBaselineRank != null &&
+    compareBaselineRank != null;
+  const baselineChoices = compareBaselineChoices ?? [];
+  const menuChoices = baselineChoices.filter((choice) => choice.rank !== compareBaselineRank);
+
+  if (canPickBaseline && menuChoices.length > 0) {
+    return (
+      <div ref={rootRef} className={`relative w-full ${menuOpen ? "z-40" : "z-10"}`}>
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={menuOpen}
+          aria-label={`เลือกอันดับเปรียบเทียบ ถูกกว่าอันดับ ${compareBaselineRank} ${savePctVsBaseline} เปอร์เซ็นต์ (${saveAmountVsBaseline})`}
+          className={`home-import-save-readout-trigger glass-btn glass-btn-quiet spring w-full touch-manipulation ${saveReadoutClass} ${menuOpen ? "home-import-save-readout-trigger--open" : ""} ${focusRing}`}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {saveReadout}
+        </button>
+        <AnimatePresence initial={false}>
+          {menuOpen ? (
+            <motion.div
+              role="listbox"
+              aria-label="เลือกอันดับเปรียบเทียบ"
+              initial={reduceMotion ? false : { opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
+              className="home-import-compare-baseline-menu-popover absolute right-0 bottom-full left-0 z-50 mb-1.5"
+            >
+              <div className="home-import-compare-baseline-menu flex w-full flex-col-reverse gap-1.5">
+                {menuChoices.map(({ rank, pct, amount }) => (
+                    <button
+                      key={rank}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      aria-label={`ถูกกว่าอันดับ ${rank} ${pct} เปอร์เซ็นต์ (${amount})`}
+                      className={`${compareOptionClass} ${focusRing}`}
+                      onClick={() => {
+                        onCompareBaselineRank(rank);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <SaveVsBaselineReadout rank={rank} pct={pct} amount={amount} />
+                    </button>
+                ))}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
   return (
-    <span
-      className={`qc-readout-field flex min-h-8 w-full items-center justify-center gap-1 rounded-2xl px-2.5 py-1 text-center text-xs leading-snug whitespace-nowrap ${surfaceClass} ${toneClass || "glass-chip text-ink"}`}
-    >
-      {best ? (
-        savePctVsSecond ? (
-          <>
-            <span>ถูกสุด</span>
-            <span className="num">Save {savePctVsSecond}%</span>
-          </>
-        ) : (
-          "ถูกสุด"
-        )
-      ) : (
-        `อันดับ ${place}/${of}`
-      )}
-    </span>
+    <span className={saveReadout ? saveReadoutClass : badgeClass}>{saveReadout ?? rankLabel}</span>
   );
 }
 
 function QuoteLinesTable({ quote }: { quote: QuoteView }) {
   if (quote.lines.length === 0) {
-    return <p className="px-3 py-2 text-sm text-muted">{quote.note || "ยังไม่มีรายการในใบนี้"}</p>;
+    return <p className="px-4 py-3 text-sm text-muted">{quote.note || "ยังไม่มีรายการในใบนี้"}</p>;
   }
   return (
-    <div className="overflow-x-auto">
-      <p className="border-b border-line/50 px-3 py-2 text-sm text-muted">
-        {quote.docNumber ? `เลขที่ใบเสนอราคา ${quote.docNumber}` : quote.fileName}
-      </p>
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-line/45 bg-[var(--glass-fill-subtle)] px-3 py-2.5 text-sm md:px-4">
+        <span className="text-muted">เลขที่ใบเสนอราคา</span>
+        <span className="num text-ink">{quote.docNumber || "—"}</span>
+      </div>
+      <div className="overflow-x-auto px-2 py-2 md:px-3 md:py-2.5">
       <table className="w-full min-w-[36rem] border-collapse text-sm [&_td]:align-top [&_th]:align-top">
         <caption className="sr-only">
           รายการ {quote.seller}
           {quote.docNumber ? ` เลขที่ใบเสนอราคา ${quote.docNumber}` : ""}
         </caption>
         <thead>
-          <tr className="border-b border-line text-muted">
-            <th scope="col" className="num w-11 px-3 py-2 text-left">
+          <tr className="border-b border-line/60 text-muted">
+            <th scope="col" className="num w-11 px-2 py-2.5 text-left md:px-3">
               #
             </th>
-            <th scope="col" className="min-w-[14rem] px-3 py-2 text-left">
+            <th scope="col" className="min-w-[14rem] px-2 py-2.5 text-left md:px-3">
               รายการ
             </th>
-            <th scope="col" className="num w-[6.5rem] px-3 py-2 text-right">
+            <th scope="col" className="num w-[6.5rem] px-2 py-2.5 text-right md:px-3">
               จำนวน
             </th>
-            <th scope="col" className="num w-[7.5rem] px-3 py-2 text-right">
+            <th scope="col" className="num w-[7.5rem] px-2 py-2.5 text-right md:px-3">
               ราคา/หน่วย
             </th>
-            <th scope="col" className="num w-[7.5rem] px-3 py-2 text-right">
+            <th scope="col" className="num w-[7.5rem] px-2 py-2.5 text-right md:px-3">
               รวม
             </th>
           </tr>
         </thead>
         <tbody>
           {quote.lines.map((line, index) => (
-            <tr key={`${quote.id}-line-${index}`} className="border-b border-line/50 last:border-b-0 odd:bg-white/25">
-              <td className="num px-3 py-2 text-muted">{index + 1}</td>
-              <td className="px-3 py-2 leading-snug">{line.name}</td>
-              <td className="num px-3 py-2 text-right text-ink">
+            <tr key={`${quote.id}-line-${index}`} className="border-b border-line/35 last:border-b-0">
+              <td className="num px-2 py-2.5 text-muted md:px-3">{index + 1}</td>
+              <td className="px-2 py-2.5 leading-snug text-ink/90 md:px-3">{line.name}</td>
+              <td className="num px-2 py-2.5 text-right text-ink md:px-3">
                 {line.quantity}
                 <span className="text-muted"> {line.unit}</span>
               </td>
-              <td className="num px-3 py-2 text-right">{line.unitPrice}</td>
-              <td className="num px-3 py-2 text-right">{line.lineAmount}</td>
+              <td className="num px-2 py-2.5 text-right md:px-3">{line.unitPrice}</td>
+              <td className="num px-2 py-2.5 text-right md:px-3">{line.lineAmount}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr className="border-t border-line bg-white/35">
-            <td colSpan={3} className="px-3 py-2 text-muted">
+          <tr className="border-t border-line/70 bg-[var(--glass-fill-subtle)]">
+            <td colSpan={3} className="px-2 py-2.5 text-muted md:px-3">
               รวมภาษีมูลค่าเพิ่ม 7%
             </td>
-            <td colSpan={2} className="num px-3 py-2 text-right">
-              {quote.total > 0 ? `${quote.totalLabel} บาท` : "—"}
+            <td colSpan={2} className="num px-2 py-2.5 text-right text-ink md:px-3">
+              {quote.total > 0 ? withoutZeroFraction(quote.totalLabel) : "—"}
             </td>
           </tr>
         </tfoot>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -415,6 +522,7 @@ export function HomeImportStack({
   const [syncPercent, setSyncPercent] = useState<number | null>(null);
   const [sheetDocIds, setSheetDocIds] = useState<Set<string> | null>(null);
   const syncedAtRef = useRef<Map<string, number>>(new Map());
+  const savingRef = useRef(false);
   const [syncNote, setSyncNote] = useState("");
   const prevQueueLen = useRef(queueIds.length);
   const confirmTitleId = useId();
@@ -424,6 +532,7 @@ export function HomeImportStack({
   const groupNameInputRef = useRef<HTMLInputElement>(null);
   const [groupNameDraft, setGroupNameDraft] = useState(groupName);
   const [groupNameEditing, setGroupNameEditing] = useState(false);
+  const [compareBaselineRank, setCompareBaselineRank] = useState(2);
 
   useEffect(() => {
     setGroupNameDraft(groupName);
@@ -455,31 +564,51 @@ export function HomeImportStack({
     };
   }, [queueIds, app.items]);
 
-  const ranks = useMemo(() => {
+  const { ranks, distinctRankCount, compareBaselineChoices } = useMemo(() => {
     const ranked = quotes
       .filter((quote) => quote.total > 0)
       .map((quote) => quote.total)
       .sort((a, b) => a - b);
     const distinctTotals = [...new Set(ranked)].sort((a, b) => a - b);
     const bestTotal = distinctTotals[0];
-    const secondTotal = distinctTotals[1];
-    const savePctVsSecond =
-      bestTotal != null && secondTotal != null ? formatSavePctVsSecond(bestTotal, secondTotal) : null;
-    return new Map(
+    const baselineTotal = distinctTotals[compareBaselineRank - 1];
+    const save =
+      bestTotal != null && baselineTotal != null ? formatSaveVsBaseline(bestTotal, baselineTotal) : null;
+    const choices: CompareBaselineChoice[] = [];
+    if (bestTotal != null && distinctTotals.length >= 2) {
+      for (let rank = 2; rank <= distinctTotals.length; rank++) {
+        const baseline = distinctTotals[rank - 1];
+        if (baseline == null) continue;
+        const vs = formatSaveVsBaseline(bestTotal, baseline);
+        if (vs) choices.push({ rank, pct: vs.pct, amount: vs.amount });
+      }
+    }
+    const rankMap = new Map(
       quotes.map((quote) => {
         if (quote.total <= 0) return [quote.id, null] as const;
         const place = ranked.findIndex((total) => total === quote.total) + 1;
+        const isBest = place === 1 && quote.total === bestTotal;
         return [
           quote.id,
           {
             place,
             of: ranked.length,
-            savePctVsSecond: place === 1 && quote.total === bestTotal ? savePctVsSecond : null,
+            savePctVsBaseline: isBest ? save?.pct ?? null : null,
+            saveAmountVsBaseline: isBest ? save?.amount ?? null : null,
           },
         ] as const;
       }),
     );
-  }, [quotes]);
+    return { ranks: rankMap, distinctRankCount: distinctTotals.length, compareBaselineChoices: choices };
+  }, [quotes, compareBaselineRank]);
+
+  useEffect(() => {
+    setCompareBaselineRank((current) => {
+      if (distinctRankCount < 2) return 2;
+      if (current < 2) return 2;
+      return current > distinctRankCount ? distinctRankCount : current;
+    });
+  }, [distinctRankCount]);
 
   const sellerGroups = useMemo((): SellerGroup[] => {
     const order: string[] = [];
@@ -563,7 +692,7 @@ export function HomeImportStack({
   }, [onSheetByQueueId, queueIds, sheetDocIds]);
 
   async function saveToSheet() {
-    if (sheetSaved) return;
+    if (savingRef.current || sheetSaved) return;
     if (!app.online) {
       setSyncNote("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
       return;
@@ -573,6 +702,7 @@ export function HomeImportStack({
       return;
     }
     setSyncing(true);
+    savingRef.current = true;
     setSyncPercent(0);
     setSyncNote("");
     const total = queueIds.length;
@@ -584,6 +714,12 @@ export function HomeImportStack({
       for (const id of queueIds) {
         const item = await getQueueItem(id);
         if (!item) continue;
+        if (sheetDocIds?.has(item.draft.docId) || syncedAtRef.current.has(item.draft.docId)) {
+          ok += 1;
+          processed += 1;
+          setSyncPercent(total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 100);
+          continue;
+        }
         const response = await fetch("/api/sheets/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -621,6 +757,7 @@ export function HomeImportStack({
           : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`;
       setSyncNote(lastError && failed > 0 ? `${summary} — ${lastError}` : summary);
     } finally {
+      savingRef.current = false;
       setSyncing(false);
       setSyncPercent(null);
     }
@@ -894,11 +1031,20 @@ export function HomeImportStack({
                     {quote.seller}
                   </p>
                   <p className="num mt-2 w-full text-center text-sm tracking-tight">
-                    {quote.total > 0 ? `${quote.totalLabel} บาท` : "—"}
+                    {quote.total > 0 ? withoutZeroFraction(quote.totalLabel) : "—"}
                   </p>
-                  <div className="mt-auto min-h-9 w-full pt-2">
+                  <div className="relative mt-auto min-h-11 w-full overflow-visible pt-2">
                     {rank ? (
-                      <RankBadge place={rank.place} of={rank.of} savePctVsSecond={rank.savePctVsSecond} />
+                      <RankBadge
+                        place={rank.place}
+                        of={rank.of}
+                        savePctVsBaseline={rank.savePctVsBaseline}
+                        saveAmountVsBaseline={rank.saveAmountVsBaseline}
+                        compareBaselineRank={compareBaselineRank}
+                        compareBaselineChoices={compareBaselineChoices}
+                        distinctRankCount={distinctRankCount}
+                        onCompareBaselineRank={setCompareBaselineRank}
+                      />
                     ) : quote.total <= 0 ? (
                       <span className="text-xs text-muted">ยังไม่มียอด</span>
                     ) : null}
@@ -923,18 +1069,27 @@ export function HomeImportStack({
                     sheetSynced={onSheetByQueueId.get(quote.id) === true}
                     onRemove={() => setConfirmRemoveId(quote.id)}
                   />
-                  <div className="mt-2 flex min-h-[6.75rem] flex-1 flex-col gap-1.5">
+                  <div className="mt-2 flex min-h-[7.75rem] flex-1 flex-col gap-1.5">
                     <p className="line-clamp-2 min-h-[2.75rem] text-sm leading-snug">{quote.seller}</p>
                     <p className="num w-full text-center text-sm tracking-tight">
-                      {quote.total > 0 ? `${quote.totalLabel} บาท` : "—"}
+                      {quote.total > 0 ? withoutZeroFraction(quote.totalLabel) : "—"}
                     </p>
-                    <div className="mt-auto min-h-9 w-full">
+                    <div className="relative mt-auto min-h-11 w-full overflow-visible">
                       {rank ? (
-                        <RankBadge place={rank.place} of={rank.of} savePctVsSecond={rank.savePctVsSecond} />
+                        <RankBadge
+                          place={rank.place}
+                          of={rank.of}
+                          savePctVsBaseline={rank.savePctVsBaseline}
+                          saveAmountVsBaseline={rank.saveAmountVsBaseline}
+                          compareBaselineRank={compareBaselineRank}
+                          compareBaselineChoices={compareBaselineChoices}
+                          distinctRankCount={distinctRankCount}
+                          onCompareBaselineRank={setCompareBaselineRank}
+                        />
                       ) : quote.total <= 0 ? (
                         <span className="text-xs text-muted">ยังไม่มียอด</span>
                       ) : (
-                        <span className="inline-block min-h-8" aria-hidden />
+                        <span className="inline-block h-11 w-full" aria-hidden />
                       )}
                     </div>
                   </div>
@@ -953,7 +1108,7 @@ export function HomeImportStack({
               return (
               <details
                 key={group.seller}
-                className="home-import-seller overflow-hidden rounded-2xl open:[&_summary_.import-lines-chevron]:rotate-180"
+                className="home-import-seller overflow-hidden rounded-2xl open:[&_summary]:border-b open:[&_summary]:border-line/50 open:[&_summary]:bg-white/40 open:[&_summary_.import-lines-chevron]:rotate-180"
                 id={index === 0 ? "home-import-lines" : undefined}
                 onToggle={scrollDetailsOnToggle}
               >
@@ -977,13 +1132,22 @@ export function HomeImportStack({
                       ) : null}
                     </span>
                   </span>
-                  <span className="shrink-0 text-muted">
-                    {group.quotes.length} ใบ · {group.quotes.reduce((n, q) => n + q.lines.length, 0)} รายการ
+                  <span className="glass-chip home-import-seller-count pointer-events-none shrink-0 rounded-2xl text-muted whitespace-nowrap">
+                    <span className="num">{group.quotes.length}</span>
+                    <span>ใบ</span>
+                    <span aria-hidden>·</span>
+                    <span className="num">{group.quotes.reduce((n, q) => n + q.lines.length, 0)}</span>
+                    <span>รายการ</span>
                   </span>
                 </summary>
-                <div className="divide-y divide-line/60 border-t border-line/40 bg-white/25">
+                <div className="flex flex-col gap-3 border-t border-line/50 bg-canvas/50 p-3 md:gap-4 md:p-4">
                   {group.quotes.map((quote) => (
-                    <QuoteLinesTable key={quote.id} quote={quote} />
+                    <div
+                      key={quote.id}
+                      className="home-import-quote-sheet overflow-hidden rounded-xl border border-line/50 bg-white/55 shadow-[0_4px_14px_rgba(58,82,120,0.05)]"
+                    >
+                      <QuoteLinesTable quote={quote} />
+                    </div>
                   ))}
                 </div>
               </details>
