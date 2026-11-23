@@ -1,6 +1,7 @@
 import { toMarkdownBytes } from "@firecrawl/anydoc";
 import { anydocFormatFromFileName } from "@/lib/anydoc/formats";
 import { convertWithGoogleVision } from "@/lib/ocr/vision-document";
+import { needsVisionRead, readScore } from "@/lib/ocr/extraction-quality";
 import { presentDocumentFields } from "@/lib/parse/document-facts";
 import { parseProcurementDocuments } from "@/lib/parse/procurement-markdown";
 import type { DraftLine, DraftPayment } from "@/types/procurement";
@@ -93,9 +94,13 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
     const parsedList = parseProcurementDocuments(markdown);
     const documents = parsedList.map((parsed) => toConvertResult(parsed));
     const base = documents[0]!;
-    if (documents.every((doc) => doc.lines.length === 0) && format === "pdf") {
+    const nothingRead = documents.every((doc) => doc.lines.length === 0);
+    const singleUnclear = documents.length === 1 && needsVisionRead(base);
+    if (format === "pdf" && (nothingRead || singleUnclear)) {
       const vision = await convertWithGoogleVision(bytes, fileName);
-      if (vision?.lines.length) return vision;
+      if (vision && vision.lines.length > 0 && (documents.length > 1 || readScore(vision) > readScore(base))) {
+        return vision;
+      }
     }
     if (documents.length > 1) {
       return { ...base, documents };
@@ -103,7 +108,7 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
     return base;
   } catch (error) {
     const err = error as ConvertErr;
-    if (err.code === "needsOcr") {
+    if (err.code === "needsOcr" && format === "pdf") {
       const vision = await convertWithGoogleVision(bytes, fileName);
       if (vision) return vision;
       return {

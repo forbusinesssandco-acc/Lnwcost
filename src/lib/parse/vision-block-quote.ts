@@ -59,7 +59,7 @@ export function parseVisionBlockQuotation(text: string): { lines: DraftLine[]; m
       const qtyMatch = row.match(/^(\d+(?:\.\d+)?)\s+([A-Za-zก-๙.]+)\.?$/);
       if (qtyMatch) {
         quantity = qtyMatch[1]!;
-        unit = qtyMatch[2]!.replace(/\.$/, "") || "ชุ้น";
+        unit = qtyMatch[2]!.replace(/\.$/, "") || "ชิ้น";
         const money = rows.slice(j + 1, j + 8).filter((cell) => /^[\d,]+\.\d{2}$/.test(cell));
         amount = cleanMoney(money.at(-1) ?? money[0] ?? "0");
         break;

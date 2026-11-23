@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { AiNotConfiguredError, extractBillFromImage } from "@/lib/ai/provider";
-import { extractionFromMarkdownText } from "@/lib/ocr/extraction-from-text";
-import { visionDocumentText } from "@/lib/ocr/google-vision";
+import { AiNotConfiguredError, extractBillFromImage, type Extraction } from "@/lib/ai/provider";
+import { extractionFromVisionRead } from "@/lib/ocr/extraction-from-text";
+import { needsVisionRead, preferExtraction } from "@/lib/ocr/extraction-quality";
+import { visionDocumentRead } from "@/lib/ocr/google-vision";
+import { markdownTableFromWords } from "@/lib/ocr/vision-layout";
+import { visionConfigured } from "@/lib/ocr/vision-document";
 import { sniffImage } from "@/lib/image";
 import { guardRequest, logDone } from "@/lib/security/guard";
 
@@ -35,21 +38,26 @@ export async function POST(request: Request) {
         { status: 415 },
       );
     }
-    if (process.env.GOOGLE_VISION_API_KEY?.trim()) {
-      try {
-        const text = await visionDocumentText(bytes);
-        const vision = text ? extractionFromMarkdownText(text) : null;
-        if (vision) {
-          logDone(guard.requestId, route, 200);
-          return NextResponse.json(vision);
+    let best: Extraction | null = null;
+    try {
+      best = await extractBillFromImage(bytes, kind);
+    } catch (error) {
+      if (error instanceof AiNotConfiguredError && !visionConfigured()) throw error;
+    }
+    if (needsVisionRead(best)) {
+      if (visionConfigured()) {
+        try {
+          const read = await visionDocumentRead(bytes);
+          const vision = extractionFromVisionRead(read.text, markdownTableFromWords(read.words));
+          best = preferExtraction(best, vision);
+        } catch {
+          // Keep the model read when Vision cannot improve it.
         }
-      } catch {
-        // fall through to AI extract
       }
     }
-    const extraction = await extractBillFromImage(bytes, kind);
+    if (!best) throw new Error("extract_failed");
     logDone(guard.requestId, route, 200);
-    return NextResponse.json(extraction);
+    return NextResponse.json(best);
   } catch (error) {
     if (error instanceof AiNotConfiguredError) {
       logDone(guard.requestId, route, 503);

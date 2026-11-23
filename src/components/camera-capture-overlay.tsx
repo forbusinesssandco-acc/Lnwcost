@@ -54,8 +54,8 @@ export function CameraCaptureOverlay({
           audio: false,
           video: {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
+            width: { ideal: 3840 },
+            height: { ideal: 2160 },
           },
         });
         if (cancelled) {
@@ -104,7 +104,7 @@ export function CameraCaptureOverlay({
         <div className="overflow-hidden rounded-2xl bg-ink/90">
           <video
             ref={videoRef}
-            className="aspect-[3/4] w-full object-cover md:aspect-video"
+            className="aspect-[3/4] w-full bg-ink object-contain md:aspect-video"
             playsInline
             autoPlay
             muted

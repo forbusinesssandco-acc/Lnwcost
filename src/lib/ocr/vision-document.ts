@@ -1,6 +1,7 @@
-import { visionDocumentText, VisionNotConfiguredError } from "@/lib/ocr/google-vision";
+import { visionDocumentRead, VisionNotConfiguredError } from "@/lib/ocr/google-vision";
+import { markdownTableFromWords } from "@/lib/ocr/vision-layout";
+import { chooseProcurementParse } from "@/lib/ocr/choose-parse";
 import { pdfFirstPagePng } from "@/lib/ocr/pdf-page-image";
-import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import type { DocumentConvertResult } from "@/lib/anydoc/convert";
 import { presentDocumentFields } from "@/lib/parse/document-facts";
 
@@ -13,15 +14,16 @@ export async function convertWithGoogleVision(bytes: Uint8Array, fileName: strin
   try {
     const lower = fileName.toLowerCase();
     const imageBytes = lower.endsWith(".pdf") ? await pdfFirstPagePng(bytes) : bytes;
-    const text = await visionDocumentText(imageBytes);
-    if (!text) {
+    const read = await visionDocumentRead(imageBytes);
+    const text = read.text;
+    if (!text && read.words.length === 0) {
       return {
         lines: [],
         warnings: [],
         note: "Vision อ่านข้อความไม่ได้ ลองรูปชัดขึ้นหรือกรอกเอง",
       };
     }
-    const parsed = parseProcurementMarkdown(text);
+    const parsed = chooseProcurementParse(text, markdownTableFromWords(read.words));
     const note =
       parsed.lines.length > 0
         ? "ดึงรายการด้วย Vision"

@@ -1,19 +1,52 @@
-export async function compressImage(file: Blob): Promise<{ blob: Blob; mediaType: "image/jpeg" }> {
-  const bitmap = await createImageBitmap(file);
-  const maxEdge = 1600;
+const OCR_BYTE_BUDGET = 3_500_000;
+const COMPRESS_STEPS = [
+  { edge: 3200, quality: 0.9 },
+  { edge: 3200, quality: 0.82 },
+  { edge: 2400, quality: 0.82 },
+  { edge: 2000, quality: 0.75 },
+] as const;
+
+function drawImage(bitmap: ImageBitmap, maxEdge: number): HTMLCanvasElement {
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
   const context = canvas.getContext("2d");
   if (!context) throw new Error("canvas");
-  context.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.72));
-  if (!blob) throw new Error("compress");
-  return { blob, mediaType: "image/jpeg" };
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function canvasJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("compress"))), "image/jpeg", quality);
+  });
+}
+
+export async function compressImage(file: Blob): Promise<{ blob: Blob; mediaType: "image/jpeg" }> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const edge = Math.max(bitmap.width, bitmap.height);
+    if (file.type === "image/jpeg" && file.size > 0 && file.size <= OCR_BYTE_BUDGET && edge <= 3200) {
+      return { blob: file, mediaType: "image/jpeg" };
+    }
+    let best: Blob | null = null;
+    let drawnEdge = 0;
+    let canvas: HTMLCanvasElement | null = null;
+    for (const step of COMPRESS_STEPS) {
+      if (!canvas || drawnEdge !== step.edge) {
+        canvas = drawImage(bitmap, step.edge);
+        drawnEdge = step.edge;
+      }
+      const blob = await canvasJpeg(canvas, step.quality);
+      best = blob;
+      if (blob.size <= OCR_BYTE_BUDGET) break;
+    }
+    if (!best) throw new Error("compress");
+    return { blob: best, mediaType: "image/jpeg" };
+  } finally {
+    bitmap.close();
+  }
 }
 
 export function sniffImage(bytes: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
