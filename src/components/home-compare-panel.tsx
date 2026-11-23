@@ -142,7 +142,7 @@ export function HomeComparePanel({
             </Link>
           </div>
         ) : (
-          <EmptyState title="ยังไม่มีข้อมูล" description="ซิงก์ก่อน" icon={UiIcons.chart} />
+          <EmptyState title="ยังไม่มีข้อมูล" description="บันทึกก่อน" icon={UiIcons.chart} />
         )
       ) : null}
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">

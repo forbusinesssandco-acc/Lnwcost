@@ -11,7 +11,7 @@ export interface QueueRecord {
   fileName: string;
   mimeType: string;
   blob?: Blob;
-  /** เก็บสำหรับ thumbnail — ไม่ลบตอนซิงก์ชีต */
+  /** เก็บสำหรับ thumbnail — ไม่ลบตอนบันทึกชีต */
   previewBlob?: Blob;
   draft: DraftDocument;
   error?: string;

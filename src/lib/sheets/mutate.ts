@@ -115,6 +115,75 @@ export function planTabFlush(tab: string, before: string[][], after: string[][])
   return flush;
 }
 
+function sheetRows(grid: string[][] | undefined): { index: number; row: Record<string, string> }[] {
+  const headers = grid?.[0] ?? [];
+  return (grid ?? []).slice(1).map((row, index) => ({
+    index: index + 1,
+    row: Object.fromEntries(headers.map((header, column) => [header, row[column] ?? ""])),
+  }));
+}
+
+function compactName(value: string | undefined): string {
+  return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** Row indexes (0-based, header is 0) to delete so a doc leaves no quote, line, price, bank, or unused supplier. */
+export function planOwnedRemoval(
+  sheets: Record<string, string[][]>,
+  docIds: string[],
+  createdBy: string,
+): { removed: number; indexes: Record<string, number[]> } {
+  const wanted = new Set(docIds.filter(Boolean));
+  const quotes = sheetRows(sheets[TAB_NAMES.quotes]);
+  const owned = quotes.filter((item) => wanted.has(item.row.doc_id ?? "") && item.row.created_by === createdBy);
+  const allowed = new Set(owned.map((item) => item.row.doc_id ?? "").filter(Boolean));
+  if (allowed.size === 0) return { removed: 0, indexes: {} };
+
+  const supplierIds = new Set<string>();
+  const supplierNames = new Set<string>();
+  const takeSupplier = (row: Record<string, string>) => {
+    const id = row.supplier_id?.trim() ?? "";
+    const name = compactName(row.supplier_name);
+    if (id) supplierIds.add(id);
+    if (name) supplierNames.add(name);
+  };
+  for (const item of owned) takeSupplier(item.row);
+  const lines = sheetRows(sheets[TAB_NAMES.lines]);
+  const history = sheetRows(sheets[TAB_NAMES.history]);
+  for (const item of [...lines, ...history]) {
+    if (allowed.has(item.row.doc_id ?? "")) takeSupplier(item.row);
+  }
+
+  const remaining = quotes.filter((item) => !allowed.has(item.row.doc_id ?? ""));
+  const usedIds = new Set(remaining.map((item) => item.row.supplier_id?.trim() ?? "").filter(Boolean));
+  const usedNames = new Set(remaining.map((item) => compactName(item.row.supplier_name)).filter(Boolean));
+  const dropSupplier = (row: Record<string, string>) => {
+    const id = row.supplier_id?.trim() ?? "";
+    const name = compactName(row.supplier_name);
+    return (id !== "" && supplierIds.has(id) && !usedIds.has(id)) || (name !== "" && supplierNames.has(name) && !usedNames.has(name));
+  };
+  const docGone = (row: Record<string, string>) => {
+    const docId = row.doc_id?.trim() ?? "";
+    if (allowed.has(docId)) return true;
+    if (docId && remaining.some((item) => item.row.doc_id === docId)) return false;
+    return dropSupplier(row);
+  };
+
+  const indexes: Record<string, number[]> = {};
+  const add = (tab: string, index: number) => {
+    const list = indexes[tab] ?? [];
+    list.push(index);
+    indexes[tab] = list;
+  };
+  for (const item of quotes) if (allowed.has(item.row.doc_id ?? "")) add(TAB_NAMES.quotes, item.index);
+  for (const item of lines) if (docGone(item.row)) add(TAB_NAMES.lines, item.index);
+  for (const item of history) if (docGone(item.row)) add(TAB_NAMES.history, item.index);
+  for (const item of sheetRows(sheets[TAB_NAMES.banks])) if (allowed.has(item.row.doc_id ?? "")) add(TAB_NAMES.banks, item.index);
+  for (const item of sheetRows(sheets[TAB_NAMES.suppliers])) if (dropSupplier(item.row)) add(TAB_NAMES.suppliers, item.index);
+  for (const tab of Object.keys(indexes)) indexes[tab] = [...new Set(indexes[tab])].sort((left, right) => right - left);
+  return { removed: allowed.size, indexes };
+}
+
 export function cloneGrids(grids: Record<string, TabGrid>): Record<string, TabGrid> {
   return Object.fromEntries(
     Object.entries(grids).map(([title, grid]) => [

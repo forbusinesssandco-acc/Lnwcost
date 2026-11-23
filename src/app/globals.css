@@ -22,7 +22,7 @@
   /* QC readout washes — aligned with brand pastels, visible on white */
   /*
    * Tones (semantic UI — badges, thumbnail chips):
-   * positive = ถูกสุด / ซิงก์แล้ว · warn = เท่ากัน · danger = แพงกว่า / ลบ
+   * positive = ถูกสุด / บันทึกแล้ว · warn = เท่ากัน · danger = แพงกว่า / ลบ
    * Brand marks (nav, logo) use --emerald / --olive / --amber inks only.
    */
   --tone-positive-bg: #cde8d8;
@@ -1167,11 +1167,14 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
 
 /* Scrollbars — themed from palette (prefer on overflow regions with scroll) */
 .lnw-scrollbar-h {
+  overflow-x: auto;
+  overflow-y: clip;
   scrollbar-width: thin;
   scrollbar-color: rgba(74, 147, 130, 0.55) rgba(146, 165, 190, 0.14);
 }
 
 .lnw-scrollbar-h::-webkit-scrollbar {
+  width: 8px;
   height: 8px;
 }
 

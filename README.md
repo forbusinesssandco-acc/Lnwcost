@@ -1,6 +1,6 @@
 # Lnwcost
 
-PWA สำหรับบันทึกบิล/ใบเสนอราคา เทียบ **ราคาต่อหน่วย** และซิงก์ลง Google Sheet
+PWA สำหรับบันทึกบิล/ใบเสนอราคา เทียบ **ราคาต่อหน่วย** และบันทึกลง Google Sheet
 
 - สเปครวม (Prompt + grill): [`docs/SPEC.md`](docs/SPEC.md)
 - แผนที่ path เทียบ scaffold เดิม: [`docs/ROUTE_MAP.md`](docs/ROUTE_MAP.md)

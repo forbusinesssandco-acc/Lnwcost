@@ -73,12 +73,12 @@ export function QuickReviewPanel({
       };
       if (!pricing.canSync || !draft.supplierName.trim()) {
         await putQueueItem({ ...base, status: "queued", error: undefined });
-        setMessage(!draft.supplierName.trim() ? "ใส่ชื่อซัพพลายเออร์ก่อนซิงก์" : issueMessages(pricing)[0] ?? "ยังซิงก์ไม่ได้");
+        setMessage(!draft.supplierName.trim() ? "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" : issueMessages(pricing)[0] ?? "ยังบันทึกไม่ได้");
         return;
       }
       if (!syncNow || !app.online || !app.signedIn || !app.spreadsheetId) {
         await putQueueItem({ ...base, status: "queued" });
-        setMessage("เก็บในเครื่องแล้ว กดซิงก์เมื่อต้องการเขียนขึ้นชีต");
+        setMessage("เก็บในเครื่องแล้ว กดบันทึกเมื่อต้องการเขียนขึ้นชีต");
         return;
       }
       const response = await fetch("/api/sheets/sync", {
@@ -94,7 +94,7 @@ export function QuickReviewPanel({
         previewBlob: existing?.previewBlob ?? existing?.blob,
         error: data.error,
       });
-      setMessage(response.ok ? "เขียนชีตแล้ว เทียบราคาด้านล่างอัปเดตแล้ว" : data.error ?? "ซิงก์ไม่สำเร็จ");
+      setMessage(response.ok ? "เขียนชีตแล้ว เทียบราคาด้านล่างอัปเดตแล้ว" : data.error ?? "บันทึกไม่สำเร็จ");
       await app.refreshQueue();
       if (response.ok) onSynced?.();
     } finally {
@@ -381,7 +381,7 @@ export function QuickReviewPanel({
             disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
             onClick={() => void save(true)}
           >
-            {pricing.canSync && draft.supplierName.trim() ? "ซิงก์ขึ้นชีต" : "ยังซิงก์ไม่ได้"}
+            {pricing.canSync && draft.supplierName.trim() ? "บันทึกขึ้นชีต" : "ยังบันทึกไม่ได้"}
           </Button>
         </>
       ) : (
@@ -403,7 +403,7 @@ export function QuickReviewPanel({
               className="min-w-[5.5rem]"
               disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
               icon={UiIcons.syncSheet}
-              label={pricing.canSync && draft.supplierName.trim() ? "ซิงก์ชีต" : "ยังซิงก์ไม่ได้"}
+              label={pricing.canSync && draft.supplierName.trim() ? "บันทึกชีต" : "ยังบันทึกไม่ได้"}
               onClick={() => void save(true)}
             />
           </div>

@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Minus, Plus, RotateCcw, Trash2, X, ZoomIn } from "lucide-react";
+import { CloudOff, Minus, Plus, RotateCcw, Trash2, X, ZoomIn } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
-import { focusRing, GlassHintIconButton } from "@/components/ui";
+import { focusRing, glassHintTooltipClass, GlassHintIconButton } from "@/components/ui";
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 4;
@@ -225,6 +225,7 @@ export function ImportQuoteDocumentPreview({
   className = "h-40 w-32",
   cacheKey,
   onRemove,
+  onUnsync,
   sheetSynced = false,
 }: {
   blob?: Blob;
@@ -235,11 +236,14 @@ export function ImportQuoteDocumentPreview({
   cacheKey?: string;
   /** ลบเอกสารนี้จากกลุ่ม (ปุ่มถังขยะมุมขวาบน) */
   onRemove?: () => void;
+  /** นำเอกสารนี้ออกจาก Google Sheet */
+  onUnsync?: () => void;
   /** บันทึกลง Google Sheet แล้ว */
   sheetSynced?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null);
   const [startPage, setStartPage] = useState(1);
@@ -291,9 +295,64 @@ export function ImportQuoteDocumentPreview({
   const pdf = isPdf(mimeType, fileName);
   const image = isImage(mimeType);
 
+  const thumbChrome = sheetSynced || (onRemove && url) ? (
+    <div className="mb-1 flex items-center justify-end gap-0.5">
+      {sheetSynced ? (
+        <span className="group/glass-hint relative inline-flex">
+          <span className="flex size-8 items-center justify-center" aria-label="บันทึกลงชีตแล้ว">
+            <LucideGlyph icon={UiIcons.syncSaved} size={14} className="text-[var(--ok)]" />
+          </span>
+          <span role="tooltip" className={glassHintTooltipClass}>
+            บันทึกลงชีตแล้ว
+          </span>
+        </span>
+      ) : null}
+      {sheetSynced && onUnsync ? (
+        <span className="group/glass-hint relative inline-flex">
+          <button
+            type="button"
+            className={`glass-btn flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+            aria-label={`ยกเลิกการบันทึก ${fileName}`}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setConfirmUnsync(true);
+            }}
+          >
+            <LucideGlyph icon={CloudOff} size={14} className="text-[var(--color-destructive)]" />
+          </button>
+          <span role="tooltip" className={glassHintTooltipClass}>
+            ยกเลิกการบันทึกใบนี้
+          </span>
+        </span>
+      ) : null}
+      {onRemove && url ? (
+        <span className="group/glass-hint relative inline-flex">
+          <button
+            type="button"
+            className={`glass-btn flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+            aria-label={`ลบ ${fileName}`}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setConfirmRemove(true);
+            }}
+          >
+            <LucideGlyph icon={Trash2} size={14} className="text-[var(--color-destructive)]" />
+          </button>
+          <span role="tooltip" className={glassHintTooltipClass}>
+            ลบไฟล์นี้
+          </span>
+        </span>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <>
-      <div className={`relative shrink-0 ${className}`} dir="ltr">
+      <div className="flex w-full flex-col" dir="ltr">
+        {thumbChrome}
+        <div className={`relative shrink-0 ${className}`}>
         <button
           type="button"
           className={`group/thumb spring absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white touch-manipulation ${focusRing}`}
@@ -338,35 +397,20 @@ export function ImportQuoteDocumentPreview({
           </span>
         ) : null}
         </button>
-        {sheetSynced || (onRemove && url) ? (
-          <div className="absolute top-1.5 right-1.5 z-30 flex items-center gap-1">
-            {sheetSynced ? (
-              <span
-                className="import-thumb-chrome-btn tone-surface tone-surface--positive flex size-8 items-center justify-center rounded-lg"
-                title="บันทึกลงชีตแล้ว"
-                aria-label="บันทึกลงชีตแล้ว"
-              >
-                <LucideGlyph icon={UiIcons.syncSaved} size={16} className="text-[var(--emerald-ink-sync)]" />
-              </span>
-            ) : null}
-            {onRemove && url ? (
-              <button
-                type="button"
-                className={`import-thumb-chrome-btn import-thumb-chrome-btn--delete tone-surface tone-surface--danger spring flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
-                aria-label={`ลบ ${fileName}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setConfirmRemove(true);
-                }}
-              >
-                <LucideGlyph icon={Trash2} size={16} className="text-[var(--color-destructive)]" />
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        </div>
       </div>
 
+      <ConfirmDialog
+        open={confirmUnsync}
+        onDismiss={() => setConfirmUnsync(false)}
+        title="ยกเลิกการบันทึกใบนี้?"
+        description="แถวในชีตหาย ไฟล์ในหน้านี้ยังอยู่"
+        confirmLabel="ยกเลิกบันทึก"
+        onConfirm={() => {
+          setConfirmUnsync(false);
+          onUnsync?.();
+        }}
+      />
       <ConfirmDialog
         open={confirmRemove}
         onDismiss={() => setConfirmRemove(false)}

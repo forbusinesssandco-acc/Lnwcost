@@ -46,6 +46,7 @@ export function SettingsScreen() {
   const [editingName, setEditingName] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<LinkedSheet | null>(null);
+  const [removing, setRemoving] = useState(false);
   const sheetListTitleId = useId();
   const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
   const activeSheet = linkedSheets.find((row) => row.id === app.spreadsheetId) ?? null;
@@ -189,14 +190,26 @@ export function SettingsScreen() {
     }
   }
 
-  function removeSheet(sheet: LinkedSheet) {
-    const next = forgetSheet(app.accountId, sheet.id);
-    setLinkedSheets(next);
-    if (app.spreadsheetId === sheet.id) {
-      app.setSpreadsheetId(next[0]?.id ?? "");
-      setOwner("");
+  async function removeSheet(sheet: LinkedSheet) {
+    if (removing) return;
+    setRemoving(true);
+    try {
+      const response = await fetch(`/api/sheets/file?spreadsheetId=${encodeURIComponent(sheet.id)}`, { method: "DELETE" });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setMessage(data.error ?? "ลบชีตไม่สำเร็จ");
+        return;
+      }
+      const next = forgetSheet(app.accountId, sheet.id);
+      setLinkedSheets(next);
+      if (app.spreadsheetId === sheet.id) {
+        app.setSpreadsheetId(next[0]?.id ?? "");
+        setOwner("");
+      }
+      setRemoveTarget(null);
+    } finally {
+      setRemoving(false);
     }
-    setRemoveTarget(null);
   }
 
   async function exportExcel() {
@@ -412,8 +425,8 @@ export function SettingsScreen() {
                       <LucideGlyph icon={Pencil} size={16} />
                     </GlassHintIconButton>
                     <GlassHintIconButton
-                      hint="นำออก"
-                      ariaLabel={`นำ ${label} ออกจากรายการ`}
+                      hint="ลบชีต"
+                      ariaLabel={`ลบ ${label}`}
                       className="glass-btn-danger"
                       onClick={() => setRemoveTarget(sheet)}
                     >
@@ -434,12 +447,15 @@ export function SettingsScreen() {
 
       <ConfirmDialog
         open={removeTarget != null}
-        onDismiss={() => setRemoveTarget(null)}
-        title="นำชีตออกจากรายการ?"
-        description="ไฟล์ใน Google ยังอยู่"
-        confirmLabel="นำออก"
+        onDismiss={() => {
+          if (!removing) setRemoveTarget(null);
+        }}
+        title={`ลบ ${removeTarget && removeTarget.title.trim() && removeTarget.title !== removeTarget.id ? removeTarget.title.trim() : "ชีตนี้"}?`}
+        description="ย้ายชีตนี้ไปถังขยะของ Google Drive"
+        confirmLabel="ลบ"
+        pending={removing}
         onConfirm={() => {
-          if (removeTarget) removeSheet(removeTarget);
+          if (removeTarget) void removeSheet(removeTarget);
         }}
       />
 

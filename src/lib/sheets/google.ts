@@ -1,8 +1,8 @@
 import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { planSheetHeal } from "@/lib/sheets/heal";
-import { applyDocument, cloneGrids, planTabFlush, type TabGrid } from "@/lib/sheets/mutate";
-import { paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
+import { applyDocument, cloneGrids, planOwnedRemoval, planTabFlush, type TabGrid } from "@/lib/sheets/mutate";
+import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
@@ -20,11 +20,37 @@ interface SheetProps {
 }
 
 const RETRYABLE = new Set([429, 500, 503]);
+const READ_CACHE_MS = 20_000;
+const readCache = new Map<string, { at: number; text: string }>();
+
+function spreadsheetIdFromUrl(url: string): string | null {
+  return url.match(/spreadsheets\/([a-zA-Z0-9-_]+)/)?.[1] ?? null;
+}
+
+function dropCachedReads(token: string, spreadsheetId: string | null): void {
+  if (!spreadsheetId) return;
+  const prefix = `${tokenKey(token)}:${spreadsheetId}:`;
+  for (const cacheKey of readCache.keys()) {
+    if (cacheKey.startsWith(prefix)) readCache.delete(cacheKey);
+  }
+}
 
 async function googleFetch<T>(token: string, url: string, init?: RequestInit): Promise<T> {
   const key = tokenKey(token);
+  const method = (init?.method ?? "GET").toUpperCase();
+  const spreadsheetId = spreadsheetIdFromUrl(url);
+  const cacheKey = spreadsheetId ? `${key}:${spreadsheetId}:${url}` : "";
+  if (method === "GET" && cacheKey) {
+    const hit = readCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < READ_CACHE_MS) {
+      if (!hit.text) return {} as T;
+      return JSON.parse(hit.text) as T;
+    }
+  } else {
+    dropCachedReads(token, spreadsheetId);
+  }
   let lastStatus = 502;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     await paceSheetsCall(key);
     const response = await fetch(url, {
       ...init,
@@ -36,6 +62,7 @@ async function googleFetch<T>(token: string, url: string, init?: RequestInit): P
     });
     const text = await response.text();
     if (response.ok) {
+      if (method === "GET" && cacheKey) readCache.set(cacheKey, { at: Date.now(), text });
       if (!text) return {} as T;
       try {
         return JSON.parse(text) as T;
@@ -44,11 +71,14 @@ async function googleFetch<T>(token: string, url: string, init?: RequestInit): P
       }
     }
     lastStatus = response.status;
-    if (!RETRYABLE.has(response.status) || attempt === 4) {
+    if (!RETRYABLE.has(response.status) || attempt === 3) {
       console.error(JSON.stringify({ sheets: response.status, detail: text.slice(0, 200) }));
       throw new SheetsError(response.status);
     }
-    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, response.headers.get("Retry-After"))));
+    const retryAfter = response.headers.get("Retry-After");
+    const wait = Math.max(retryDelayMs(attempt, retryAfter), response.status === 429 && !retryAfter ? 8_000 : 0);
+    if (response.status === 429) holdQuota(key, wait);
+    await new Promise((resolve) => setTimeout(resolve, wait));
   }
   throw new SheetsError(lastStatus);
 }
@@ -227,6 +257,13 @@ export async function listSpreadsheetTitles(token: string, nameContains: string)
   return titles;
 }
 
+export async function trashSpreadsheet(token: string, spreadsheetId: string): Promise<void> {
+  await googleFetch(token, `${DRIVE}/${encodeURIComponent(spreadsheetId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ trashed: true }),
+  });
+}
+
 export async function renameSpreadsheet(token: string, spreadsheetId: string, title: string): Promise<void> {
   await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
     method: "POST",
@@ -363,60 +400,38 @@ export async function readTable(token: string, spreadsheetId: string, tab: strin
   return values.slice(1).filter((row) => row.some((cell) => cell.trim() !== "")).map((row) => rowObject(headers, row));
 }
 
-async function deleteRows(
-  token: string,
-  spreadsheetId: string,
-  tab: string,
-  shouldDelete: (row: Record<string, string>) => boolean,
-): Promise<void> {
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const sheet = meta.sheets.find((item) => item.title === tab);
-  if (!sheet) return;
-  const values = await readValues(token, spreadsheetId, tab);
-  const headers = values[0] ?? [];
-  const indexes = values
-    .slice(1)
-    .map((row, index) => ({ index: index + 1, row: rowObject(headers, row) }))
-    .filter((item) => shouldDelete(item.row))
-    .map((item) => item.index)
-    .sort((left, right) => right - left);
-  if (indexes.length === 0) return;
-  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-    method: "POST",
-    body: JSON.stringify({
-      requests: indexes.map((index) => ({
-        deleteDimension: {
-          range: { sheetId: sheet.sheetId, dimension: "ROWS", startIndex: index, endIndex: index + 1 },
-        },
-      })),
-    }),
-  });
-}
-
 export async function deleteOwnedDocuments(
   token: string,
   spreadsheetId: string,
   docIds: string[],
   createdBy: string,
 ): Promise<number> {
-  const quotes = await readTable(token, spreadsheetId, "quotes_and_bills");
-  const owned = quotes.filter((row) => docIds.includes(row.doc_id ?? "") && row.created_by === createdBy);
-  const allowed = new Set(owned.map((row) => row.doc_id ?? "").filter(Boolean));
-  if (allowed.size === 0) return 0;
-  const supplierIds = new Set(owned.map((row) => row.supplier_id ?? "").filter(Boolean));
-  const match = (row: Record<string, string>) => allowed.has(row.doc_id ?? "");
-  await deleteRows(token, spreadsheetId, "price_history", match);
-  await deleteRows(token, spreadsheetId, "line_items", match);
-  await deleteRows(token, spreadsheetId, "bank_accounts", match);
-  await deleteRows(token, spreadsheetId, "quotes_and_bills", match);
-
-  const remaining = await readTable(token, spreadsheetId, "quotes_and_bills");
-  const stillUsed = new Set(remaining.map((row) => row.supplier_id ?? "").filter(Boolean));
-  await deleteRows(
-    token,
-    spreadsheetId,
-    "suppliers",
-    (row) => supplierIds.has(row.supplier_id ?? "") && !stillUsed.has(row.supplier_id ?? ""),
-  );
-  return allowed.size;
+  const titles = Object.values(TAB_NAMES);
+  let removed = 0;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const meta = await spreadsheetMeta(token, spreadsheetId);
+    const grids = await batchRead(token, spreadsheetId, titles);
+    const sheets = Object.fromEntries(titles.map((title) => [title, grids.get(title) ?? []]));
+    const plan = planOwnedRemoval(sheets, docIds, createdBy);
+    if (plan.removed === 0) break;
+    removed = plan.removed;
+    const requests: {
+      deleteDimension: { range: { sheetId: number; dimension: "ROWS"; startIndex: number; endIndex: number } };
+    }[] = [];
+    for (const [tab, indexes] of Object.entries(plan.indexes)) {
+      const sheetId = meta.sheets.find((sheet) => sheet.title === tab)?.sheetId;
+      if (sheetId == null) continue;
+      for (const index of indexes) {
+        requests.push({
+          deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: index, endIndex: index + 1 } },
+        });
+      }
+    }
+    if (requests.length === 0) break;
+    await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+      method: "POST",
+      body: JSON.stringify({ requests }),
+    });
+  }
+  return removed;
 }

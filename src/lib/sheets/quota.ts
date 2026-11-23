@@ -5,6 +5,13 @@ const MAX_RETRY_DELAY_MS = 20_000;
 
 const chains = new Map<string, Promise<void>>();
 const buckets = new Map<string, number[]>();
+const holds = new Map<string, number>();
+
+/** Pause every call for this token after Google answers 429, so retries do not pile on. */
+export function holdQuota(key: string, ms: number, now = Date.now()): void {
+  const until = now + Math.max(0, ms);
+  holds.set(key, Math.max(holds.get(key) ?? 0, until));
+}
 
 export function retryDelayMs(
   attempt: number,
@@ -37,6 +44,11 @@ async function acquire(key: string, deps: PaceDeps): Promise<void> {
   buckets.set(key, bucket);
   for (;;) {
     const now = deps.now();
+    const until = holds.get(key) ?? 0;
+    if (now < until) {
+      await deps.sleep(until - now);
+      continue;
+    }
     const fresh = bucket.filter((stamp) => now - stamp < SHEETS_BUDGET_WINDOW_MS);
     bucket.length = 0;
     bucket.push(...fresh);

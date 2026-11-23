@@ -127,7 +127,7 @@ export const UiIcons = {
   suppliers: Users,
   /** เลือกไฟล์จากเครื่อง — PDF รูป ตาราง */
   uploadFile: FileUp,
-  /** ซิงก์ขึ้นชีต (ไม่ใช่เลือกไฟล์) */
+  /** บันทึกขึ้นชีต (ไม่ใช่เลือกไฟล์) */
   syncSheet: CloudUpload,
   sync: CloudUpload,
   syncSaved: CloudCheck,

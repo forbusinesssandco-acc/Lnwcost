@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TAB_NAMES } from "@/constants/sheets";
-import { applyDocument, planTabFlush, sameRows, type TabGrid } from "@/lib/sheets/mutate";
+import { applyDocument, planOwnedRemoval, planTabFlush, sameRows, type TabGrid } from "@/lib/sheets/mutate";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 function grid(headers: string[], rows: string[][] = []): TabGrid {
@@ -75,5 +75,55 @@ describe("planTabFlush", () => {
       deleteStart: 3,
       deleteEnd: 4,
     });
+  });
+});
+
+describe("planOwnedRemoval", () => {
+  const sheets = {
+    [TAB_NAMES.quotes]: [
+      ["doc_id", "created_by", "supplier_id", "supplier_name"],
+      ["doc-1", "user-a", "sup-1", "ร้านเอ"],
+      ["doc-2", "user-a", "sup-2", "ร้านบี"],
+    ],
+    [TAB_NAMES.lines]: [
+      ["doc_id", "supplier_id"],
+      ["doc-1", "sup-1"],
+      ["doc-2", "sup-2"],
+    ],
+    [TAB_NAMES.history]: [
+      ["doc_id", "supplier_id", "supplier_name"],
+      ["doc-1", "sup-1", "ร้านเอ"],
+      ["orphan", "sup-1", "ร้านเอ"],
+    ],
+    [TAB_NAMES.banks]: [["doc_id"], ["doc-1"]],
+    [TAB_NAMES.suppliers]: [
+      ["supplier_id", "supplier_name"],
+      ["sup-1", "ร้านเอ"],
+      ["sup-1-old", "ร้านเอ"],
+      ["sup-2", "ร้านบี"],
+    ],
+  };
+
+  it("removes the doc and every supplier row that no remaining quote uses", () => {
+    const plan = planOwnedRemoval(sheets, ["doc-1"], "user-a");
+    expect(plan.removed).toBe(1);
+    expect(plan.indexes[TAB_NAMES.quotes]).toEqual([1]);
+    expect(plan.indexes[TAB_NAMES.lines]).toEqual([1]);
+    expect(plan.indexes[TAB_NAMES.history]).toEqual([2, 1]);
+    expect(plan.indexes[TAB_NAMES.banks]).toEqual([1]);
+    expect(plan.indexes[TAB_NAMES.suppliers]).toEqual([2, 1]);
+  });
+
+  it("keeps a supplier that another quote still uses", () => {
+    const shared = {
+      ...sheets,
+      [TAB_NAMES.quotes]: [
+        ["doc_id", "created_by", "supplier_id", "supplier_name"],
+        ["doc-1", "user-a", "sup-1", "ร้านเอ"],
+        ["doc-2", "user-a", "sup-1", "ร้านเอ"],
+      ],
+    };
+    const plan = planOwnedRemoval(shared, ["doc-1"], "user-a");
+    expect(plan.indexes[TAB_NAMES.suppliers]).toBeUndefined();
   });
 });

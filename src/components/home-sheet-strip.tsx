@@ -16,7 +16,7 @@ export function HomeSheetStrip({ bare = false }: { bare?: boolean }) {
     return (
       <Shell className={shellClass}>
         <h2 className="font-normal">บัญชีและชีต</h2>
-        <p className="text-xs text-muted">ล็อกอินก่อนซิงก์</p>
+        <p className="text-xs text-muted">ล็อกอินก่อนบันทึก</p>
         <div className="max-w-[9.5rem]">
           <IconActionLink href="/api/auth/google" icon={UiIcons.signIn} label="เข้าสู่ระบบ" emphasis />
         </div>
@@ -28,7 +28,7 @@ export function HomeSheetStrip({ bare = false }: { bare?: boolean }) {
     return (
       <Shell className={bare ? "space-y-1" : "space-y-1"}>
         <h2 className="font-normal">ชีตหลักพร้อมใช้</h2>
-        <p className="text-sm text-muted">ซิงก์ขั้นที่ 2 เขียนลงชีตนี้</p>
+        <p className="text-sm text-muted">บันทึกขั้นที่ 2 เขียนลงชีตนี้</p>
       </Shell>
     );
   }
@@ -56,7 +56,7 @@ export function HomeSheetStrip({ bare = false }: { bare?: boolean }) {
       return;
     }
     app.setSpreadsheetId(data.spreadsheetId);
-    setMessage("เชื่อมชีตแล้ว พร้อมซิงก์");
+    setMessage("เชื่อมชีตแล้ว พร้อมบันทึก");
   }
 
   return (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paceSheetsCall, retryDelayMs, SHEETS_BUDGET_WINDOW_MS, SHEETS_USER_BUDGET } from "@/lib/sheets/quota";
+import { holdQuota, paceSheetsCall, retryDelayMs, SHEETS_BUDGET_WINDOW_MS, SHEETS_USER_BUDGET } from "@/lib/sheets/quota";
 
 describe("retryDelayMs", () => {
   it("honors Retry-After seconds and caps the wait", () => {
@@ -39,5 +39,21 @@ describe("paceSheetsCall", () => {
     await extra;
     expect(sleeps.length).toBe(1);
     expect(now - 1_000_000).toBeGreaterThanOrEqual(SHEETS_BUDGET_WINDOW_MS);
+  });
+
+  it("waits out a quota hold before the next call", async () => {
+    let now = 5_000;
+    const sleeps: number[] = [];
+    const deps = {
+      now: () => now,
+      sleep: async (ms: number) => {
+        sleeps.push(ms);
+        now += ms;
+      },
+    };
+    const key = `hold-${Math.random()}`;
+    holdQuota(key, 8_000, now);
+    await paceSheetsCall(key, deps);
+    expect(sleeps).toEqual([8_000]);
   });
 });

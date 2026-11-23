@@ -6,13 +6,13 @@ export function issueMessages(result: PricingResult): string[] {
     if (issue === "total_mismatch") {
       const gap = formatBaht(result.difference.replace("-", ""));
       const direction = result.difference.startsWith("-") ? "ต่ำกว่า" : "สูงกว่า";
-      return `ยอดคำนวณ${direction}บิล ${gap} บาท แก้รายการก่อนซิงก์`;
+      return `ยอดคำนวณ${direction}บิล ${gap} บาท แก้รายการก่อนบันทึก`;
     }
-    if (issue === "discount_exceeds_subtotal") return "ส่วนลดท้ายบิลเกินราคาสินค้า ปรับก่อนซิงก์";
+    if (issue === "discount_exceeds_subtotal") return "ส่วนลดท้ายบิลเกินราคาสินค้า ปรับก่อนบันทึก";
     if (issue === "zero_effective_quantity") return "มีรายการมียอดเงินแต่จำนวนเป็นศูนย์";
     if (issue === "empty_document") return "ยังไม่มีรายการมียอดเงิน";
     if (issue === "missing_amount") return "มีรายการที่ยังไม่มีจำนวนเงิน";
     if (issue === "invalid_number") return "มีตัวเลขอ่านไม่ได้";
-    return "ของแถมคนละหน่วยกับสินค้าที่รวม แก้หน่วยก่อนซิงก์";
+    return "ของแถมคนละหน่วยกับสินค้าที่รวม แก้หน่วยก่อนบันทึก";
   });
 }

@@ -95,7 +95,7 @@
       "kind": "chip",
       "refersTo": "status-chip",
       "description": "Sync / queue / health labels with tonal dot.",
-      "html": "<span class=\"ds-status ds-status-ok\"><span class=\"ds-dot\" aria-hidden=\"true\"></span>ซิงก์แล้ว</span>",
+      "html": "<span class=\"ds-status ds-status-ok\"><span class=\"ds-dot\" aria-hidden=\"true\"></span>บันทึกแล้ว</span>",
       "css": ".ds-status { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.38); background: rgba(255, 255, 255, 0.48); backdrop-filter: blur(10px) saturate(1.15); font-size: 0.875rem; color: #3f4d5e; font-family: 'Sarabun', sans-serif; box-shadow: 0 4px 14px rgba(58, 82, 120, 0.06); } .ds-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); } .ds-status-ok .ds-dot { background: #5c7c99; }"
     },
     {

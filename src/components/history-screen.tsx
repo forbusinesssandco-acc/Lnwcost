@@ -59,7 +59,7 @@ export function HistoryScreen() {
     <div className="space-y-4">
       <PageHeader
         title="ประวัติบิล"
-        hint={title ? title : "บิลที่ซิงก์แล้ว"}
+        hint={title ? title : "บิลที่บันทึกแล้ว"}
         icon={UiIcons.history}
       />
       {message ? (
@@ -68,7 +68,7 @@ export function HistoryScreen() {
         </Card>
       ) : null}
       {quotes.length === 0 ? (
-        <EmptyState title="ยังไม่มีบิล" description="อัปโหลดแล้วซิงก์" icon={UiIcons.recordBill} />
+        <EmptyState title="ยังไม่มีบิล" description="อัปโหลดแล้วบันทึก" icon={UiIcons.recordBill} />
       ) : (
         <ul className="space-y-3">
           {quotes.map((quote) => (

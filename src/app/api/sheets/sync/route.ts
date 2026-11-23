@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const session = await requireSession();
   if (!session) {
     logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนซิงก์" }, { status: 401 });
+    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนบันทึก" }, { status: 401 });
   }
   const parsed = syncBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -50,9 +50,9 @@ export async function POST(request: Request) {
     if (!draft.supplierName) {
       if (!batched) {
         logDone(guard.requestId, route, 422);
-        return NextResponse.json({ error: "ใส่ชื่อซัพพลายเออร์ก่อนซิงก์" }, { status: 422 });
+        return NextResponse.json({ error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" }, { status: 422 });
       }
-      early.push({ docId: draft.docId, error: "ใส่ชื่อซัพพลายเออร์ก่อนซิงก์" });
+      early.push({ docId: draft.docId, error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" });
       continue;
     }
     const pricing = priceBill(draftToPricing(draft));
@@ -60,11 +60,11 @@ export async function POST(request: Request) {
       if (!batched) {
         logDone(guard.requestId, route, 422);
         return NextResponse.json(
-          { error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังซิงก์ไม่ได้", issues: pricing.issues },
+          { error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังบันทึกไม่ได้", issues: pricing.issues },
           { status: 422 },
         );
       }
-      early.push({ docId: draft.docId, error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังซิงก์ไม่ได้" });
+      early.push({ docId: draft.docId, error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังบันทึกไม่ได้" });
       continue;
     }
     ready.push(
