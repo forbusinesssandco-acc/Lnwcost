@@ -34,7 +34,7 @@ export function HomeComparePanel({
 
   async function askAi() {
     if (!app.consent.match) {
-      setSuggestions(["เปิดจับคู่ AI ในการตั้งค่า"]);
+      setSuggestions(["เปิดจับคู่ AI ที่ตั้งค่า"]);
       return;
     }
     const lines = groups.map((group) => ({ name: group.title, unit: group.standardUnit }));
@@ -107,7 +107,7 @@ export function HomeComparePanel({
         ) : (
           <>
             <h2 className="font-normal">เทียบราคาต่อหน่วย</h2>
-            <p className="text-sm text-muted">เชื่อม Google และชีตหลักก่อน</p>
+            <p className="text-sm text-muted">ล็อกอิน Google และเชื่อมชีตก่อน</p>
           </>
         )}
       </Shell>

@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const spreadsheetId = parsed.success ? parseSpreadsheetId(parsed.data.input) : null;
   if (!spreadsheetId) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "วางลิงก์ Google Sheet หรือรหัสชีตที่ถูกต้อง" }, { status: 400 });
+    return NextResponse.json({ error: "วางลิงก์หรือรหัส Google Sheet ที่ถูกต้อง" }, { status: 400 });
   }
   try {
     const healed = await healSpreadsheet(session.accessToken, spreadsheetId);

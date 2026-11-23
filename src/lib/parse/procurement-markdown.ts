@@ -60,7 +60,7 @@ function parseLooseNumberedRows(markdown: string): { lines: DraftLine[]; warning
       isFreeGift: false,
     });
   }
-  if (lines.length === 0) warnings.push("ไม่พบรายการแบบบรรทัดเลข");
+  if (lines.length === 0) warnings.push("ไม่พบรายการแบบเลขนำ");
   return { lines, warnings };
 }
 
@@ -101,7 +101,7 @@ function parseIndexedPipeRows(markdown: string): { lines: DraftLine[]; warnings:
       isFreeGift: false,
     });
   }
-  return { lines, warnings: lines.length ? [] : ["ไม่พบแถวรายการแบบตารางไทย"] };
+  return { lines, warnings: lines.length ? [] : ["ไม่พบแถวตารางไทย"] };
 }
 
 function toIsoDate(value: string): string {
@@ -208,6 +208,6 @@ export function parseProcurementMarkdown(markdown: string): {
     return finishParse(markdown, tabular.lines, meta, tabular.warnings);
   }
 
-  warnings.push("แปลงเอกสารแล้วแต่จับรายการราคาไม่ได้ — กรอกมือได้");
+  warnings.push("แปลงแล้วแต่จับรายการไม่ได้ กรอกเองได้");
   return finishParse(markdown, [], meta, warnings);
 }

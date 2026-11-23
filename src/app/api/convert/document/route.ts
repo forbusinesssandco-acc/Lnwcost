@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     const format = anydocFormatFromFileName(parsed.data.fileName);
     if (!format) {
       logDone(guard.requestId, route, 415);
-      return NextResponse.json({ error: "รูปแบบไฟล์นี้ไม่รองรับสำหรับ anydoc" }, { status: 415 });
+      return NextResponse.json({ error: "anydoc ยังไม่รองรับรูปแบบนี้" }, { status: 415 });
     }
     const bytes = Buffer.from(parsed.data.dataBase64, "base64");
     if (bytes.length > 6_000_000) {
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     logDone(guard.requestId, route, 200);
     return NextResponse.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "แปลงเอกสารไม่สำเร็จ";
+    const message = error instanceof Error ? error.message : "แปลงไม่สำเร็จ";
     logDone(guard.requestId, route, 422);
     return NextResponse.json({ error: message }, { status: 422 });
   }

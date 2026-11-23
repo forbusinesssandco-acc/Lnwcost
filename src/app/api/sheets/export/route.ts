@@ -3,9 +3,22 @@ import * as XLSX from "xlsx";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
-import { readTable } from "@/lib/sheets/google";
+import { readSpreadsheetTitle, readTable } from "@/lib/sheets/google";
 import { TAB_NAMES } from "@/constants/sheets";
 import { sheetsFailure } from "@/lib/sheets/messages";
+
+function xlsxContentDisposition(sheetTitle: string): string {
+  const base = sheetTitle.trim().replace(/[\\/:*?"<>|\r\n]+/g, "_").trim().slice(0, 180);
+  const stem = base || "procurement-export";
+  const utf8Name = `${stem}.xlsx`;
+  const asciiStem =
+    stem
+      .replace(/[^\x20-\x7E]/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^_|_$/g, "")
+      .slice(0, 120) || "procurement-export";
+  return `attachment; filename="${asciiStem}.xlsx"; filename*=UTF-8''${encodeURIComponent(utf8Name)}`;
+}
 
 export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
@@ -14,7 +27,7 @@ export async function GET(request: Request) {
   const session = await requireSession();
   if (!session) {
     logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบก่อนส่งออกข้อมูล" }, { status: 401 });
+    return NextResponse.json({ error: "เข้าสู่ระบบก่อนส่งออก" }, { status: 401 });
   }
   const spreadsheetId = parseSpreadsheetId(new URL(request.url).searchParams.get("spreadsheetId") ?? "");
   if (!spreadsheetId) {
@@ -22,19 +35,24 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
+    const tabs = Object.values(TAB_NAMES);
+    const [sheetTitle, tables] = await Promise.all([
+      readSpreadsheetTitle(session.accessToken, spreadsheetId),
+      Promise.all(tabs.map((tab) => readTable(session.accessToken, spreadsheetId, tab))),
+    ]);
     const book = XLSX.utils.book_new();
-    for (const tab of Object.values(TAB_NAMES)) {
-      const rows = await readTable(session.accessToken, spreadsheetId, tab);
+    tabs.forEach((tab, index) => {
+      const rows = tables[index] ?? [];
       const headers = rows.length > 0 ? Object.keys(rows[0] ?? {}) : [];
       const grid = [headers, ...rows.map((row) => headers.map((header) => row[header] ?? ""))];
       XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(grid), tab.slice(0, 31));
-    }
+    });
     const buffer = XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
     logDone(guard.requestId, route, 200);
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": 'attachment; filename="procurement-export.xlsx"',
+        "Content-Disposition": xlsxContentDisposition(sheetTitle),
         "Cache-Control": "no-store",
       },
     });

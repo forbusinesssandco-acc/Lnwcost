@@ -73,7 +73,7 @@ export function HistoryScreen() {
         <ul className="space-y-3">
           {quotes.map((quote) => (
             <li key={quote.docId} className="glass-card rounded-3xl p-4">
-              <p className="font-normal">{quote.supplierName || "ไม่ระบุซัพพลายเออร์"}</p>
+              <p className="font-normal">{quote.supplierName || "ไม่ระบุผู้ขาย"}</p>
               <p className="text-sm text-muted">
                 {quote.docType === "quote" ? "ใบเสนอราคา" : "บิล"} · <span className="num">{quote.docDate || "—"}</span>
               </p>

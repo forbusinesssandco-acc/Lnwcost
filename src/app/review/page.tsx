@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="pt-6 text-muted">กำลังเปิดรายการ</p>}>
+    <Suspense fallback={<p className="pt-6 text-muted">กำลังเปิด…</p>}>
       <ReviewScreen />
     </Suspense>
   );

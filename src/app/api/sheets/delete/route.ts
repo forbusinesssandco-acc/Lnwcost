@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   const spreadsheetId = parsed.success ? parseSpreadsheetId(parsed.data.spreadsheetId) : null;
   if (!parsed.success || !spreadsheetId) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "เลือกเอกสารที่จะลบจากชีตให้ถูกต้อง" }, { status: 400 });
+    return NextResponse.json({ error: "เลือกเอกสารที่จะลบให้ถูกต้อง" }, { status: 400 });
   }
   try {
     const removed = await deleteOwnedDocuments(session.accessToken, spreadsheetId, parsed.data.docIds, session.sub);

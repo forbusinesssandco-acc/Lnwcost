@@ -560,11 +560,11 @@ export function HomeImportStack({
   async function saveToSheet() {
     if (sheetSaved) return;
     if (!app.online) {
-      setSyncNote("ออฟไลน์ — บันทึกเมื่อเชื่อมต่อได้");
+      setSyncNote("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
       return;
     }
     if (!app.signedIn || !app.spreadsheetId) {
-      setSyncNote("เข้าสู่ระบบและเชื่อมชีตก่อน จึงจะบันทึกลง Google Sheet ได้");
+      setSyncNote("ล็อกอินและเชื่อมชีตก่อน ถึงจะบันทึกลง Google Sheet");
       return;
     }
     setSyncing(true);
@@ -631,7 +631,7 @@ export function HomeImportStack({
       docIds.push(item.draft.docId);
     }
     if (docIds.length === 0) {
-      setSyncNote("ยังไม่มีข้อมูลชุดนี้ในชีต");
+      setSyncNote("ชุดนี้ยังไม่อยู่ในชีต");
       return;
     }
     setUnsyncing(true);
@@ -809,7 +809,7 @@ export function HomeImportStack({
             <span className="sr-only">หุบแผงนำเข้า</span>
           </button>
         ) : (
-          <span className="sr-only">แสดงแผงนำเข้า — แตะเพื่อขยาย</span>
+          <span className="sr-only">แผงนำเข้า แตะเพื่อขยาย</span>
         )}
         <div className="pointer-events-none relative flex min-h-11 items-center justify-between gap-2 rounded-2xl">
           <div className="pointer-events-none relative z-10 flex min-h-11 min-w-0 flex-1 items-center">
@@ -988,7 +988,7 @@ export function HomeImportStack({
         ) : null}
       </div>
       {source === "upload" && lineCount === 0 && quotes.length > 0 ? (
-        <p className="text-sm text-muted">ยังไม่มีรายการที่อ่านได้ — แตะขยายตัวอย่างเอกสารหรือกรอกในคิว</p>
+        <p className="text-sm text-muted">ยังอ่านรายการไม่ได้ ขยายตัวอย่างหรือกรอกในคิว</p>
       ) : null}
       </div>
           </motion.div>
@@ -1041,7 +1041,7 @@ export function HomeImportStack({
         <h2 id={`${confirmTitleId}-unsync`} className="w-full text-base">
           ยกเลิกการซิงก์ชุดนี้?
         </h2>
-        <p className="text-sm text-muted">ลบข้อมูลของกลุ่มนี้ออกจาก Google Sheet เอกสารในหน้านี้ยังอยู่</p>
+        <p className="text-sm text-muted">ลบกลุ่มนี้ออกจาก Google Sheet ไฟล์ในหน้านี้ยังอยู่</p>
         <div className="flex w-full items-center justify-center gap-2">
           <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmUnsync(false)}>
             ไม่ลบ
@@ -1073,7 +1073,7 @@ export function HomeImportStack({
           {source === "upload" && sheetSaved ? "นำกลุ่มออกจากหน้าหลัก?" : "ลบรายการนำเข้า?"}
         </h2>
         {source === "upload" && sheetSaved ? (
-          <p className="max-w-[18rem] text-sm text-muted">ข้อมูลในชีตยังอยู่ — นำแค่การ์ดนี้ออกจากหน้านี้</p>
+          <p className="max-w-[18rem] text-sm text-muted">ชีตยังเหมือนเดิม เอาแค่การ์ดนี้ออกจากหน้า</p>
         ) : null}
         <div className="flex w-full items-center justify-center gap-2">
           <Button type="button" variant="quiet" className="min-h-11" onClick={() => setConfirmDismiss(false)}>

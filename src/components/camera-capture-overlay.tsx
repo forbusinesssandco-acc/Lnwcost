@@ -46,7 +46,7 @@ export function CameraCaptureOverlay({
     void (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          onError?.("เบราว์เซอร์นี้เปิดกล้องไม่ได้ ลองอัปโหลดรูปแทน");
+          onError?.("เบราว์เซอร์เปิดกล้องไม่ได้ ลองอัปโหลดรูป");
           onDismiss();
           return;
         }
@@ -68,7 +68,7 @@ export function CameraCaptureOverlay({
         await video.play();
         if (!cancelled) setReady(true);
       } catch {
-        onError?.("เปิดกล้องไม่ได้ — อนุญาตการใช้กล้องในเบราว์เซอร์แล้วลองใหม่");
+        onError?.("เปิดกล้องไม่ได้ อนุญาตกล้องในเบราว์เซอร์แล้วลองใหม่");
         onDismiss();
       }
     })();

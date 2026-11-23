@@ -78,7 +78,7 @@ export function QuickReviewPanel({
       }
       if (!syncNow || !app.online || !app.signedIn || !app.spreadsheetId) {
         await putQueueItem({ ...base, status: "queued" });
-        setMessage(app.online ? "อัปโหลดในคิวแล้ว เชื่อมชีตก่อนจึงจะเขียนขึ้น Google Sheet" : "อัปโหลดในเครื่องแล้ว จะซิงก์เมื่อออนไลน์");
+        setMessage(app.online ? "เก็บในคิวแล้ว เชื่อมชีตก่อนถึงจะเขียนขึ้น Google Sheet" : "เก็บในเครื่องแล้ว ซิงก์เมื่อออนไลน์");
         return;
       }
       const response = await fetch("/api/sheets/sync", {
@@ -94,7 +94,7 @@ export function QuickReviewPanel({
         previewBlob: existing?.previewBlob ?? existing?.blob,
         error: data.error,
       });
-      setMessage(response.ok ? "เขียนลงชีตแล้ว — เทียบราคาด้านล่างอัปเดตแล้ว" : data.error ?? "ซิงก์ไม่สำเร็จ");
+      setMessage(response.ok ? "เขียนชีตแล้ว เทียบราคาด้านล่างอัปเดตแล้ว" : data.error ?? "ซิงก์ไม่สำเร็จ");
       await app.refreshQueue();
       if (response.ok) onSynced?.();
     } finally {
@@ -103,7 +103,7 @@ export function QuickReviewPanel({
   }
 
   if (!draft || !pricing) {
-    return <p className="text-sm text-muted">{queueId ? "กำลังเปิดเอกสาร…" : "เลือกเอกสารจากคิวหรืออัปโหลดใหม่"}</p>;
+    return <p className="text-sm text-muted">{queueId ? "กำลังเปิดเอกสาร…" : "เลือกจากคิวหรืออัปโหลดใหม่"}</p>;
   }
 
   const warnings = issueMessages(pricing);
@@ -118,7 +118,7 @@ export function QuickReviewPanel({
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-normal">ตรวจยอดและใบเสนอราคา</h2>
+        <h2 className="font-normal">ตรวจใบและยอด</h2>
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -312,7 +312,7 @@ export function QuickReviewPanel({
               <Field label="รหัสสินค้า">
                 <TextInput value={line.sku ?? ""} onChange={(event) => patchLine(line.rowId, { sku: event.target.value })} />
               </Field>
-              <Field label="ราคาต่อหน่วยตามใบ">
+              <Field label="ราคา/หน่วยตามใบ">
                 <TextInput className="num" inputMode="decimal" value={line.unitPrice ?? ""} onChange={(event) => patchLine(line.rowId, { unitPrice: event.target.value })} />
               </Field>
               <Field label="ส่วนลดรายการ">
@@ -340,7 +340,7 @@ export function QuickReviewPanel({
                 checked={line.isFreeGift}
                 onChange={(event) => patchLine(line.rowId, { isFreeGift: event.target.checked, amount: event.target.checked ? "0" : line.amount })}
               />
-              รายการนี้เป็นของแถม
+              ของแถม
             </label>
             {priced ? <PriceTicket price={priced.effectiveUnitPrice} unit={priced.standardUnit} tone="plain" /> : null}
             <button type="button" className="min-h-11 text-sm text-amber" onClick={() => setDraft({ ...draft, lines: draft.lines.filter((item) => item.rowId !== line.rowId) })}>

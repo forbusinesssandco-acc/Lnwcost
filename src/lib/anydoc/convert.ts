@@ -10,18 +10,18 @@ type ConvertErr = Error & { code?: string; pages?: number[] };
 function userMessage(error: ConvertErr): string {
   switch (error.code) {
     case "needsOcr":
-      return "PDF นี้เป็นภาพสแกน — อัปโหลดเป็นรูปแล้วเปิดอ่านรูปด้วย AI หรือกรอกรายการเอง";
+      return "PDF สแกน อัปโหลดเป็นรูปเปิด OCR หรือกรอกเอง";
     case "encrypted":
-      return "ไฟล์มีรหัสผ่าน — ปลดล็อกแล้วอัปโหลดใหม่";
+      return "ไฟล์ล็อกรหัส ปลดแล้วอัปโหลดใหม่";
     case "unsupported":
-      return "รูปแบบไฟล์นี้ยังไม่รองรับ";
+      return "ยังไม่รองรับรูปแบบนี้";
     case "malformed":
     case "missingPart":
-      return "อ่านเอกสารไม่ได้ — ลองไฟล์อื่นหรือกรอกรายการเอง";
+      return "อ่านเอกสารไม่ได้ ลองไฟล์อื่นหรือกรอกเอง";
     case "resourceLimit":
-      return "ไฟล์ใหญ่เกินไปสำหรับแปลงในเซิร์ฟเวอร์";
+      return "ไฟล์ใหญ่เกินสำหรับแปลงบนเซิร์ฟเวอร์";
     default:
-      return "แปลงเอกสารไม่สำเร็จ — กรอกรายการเองได้";
+      return "แปลงไม่สำเร็จ กรอกรายการเองได้";
   }
 }
 
@@ -68,9 +68,9 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
     const parsed = parseProcurementMarkdown(markdown);
     const note =
       parsed.lines.length > 0
-        ? "ดึงรายการจากเอกสารด้วย anydoc"
-        : [parsed.warnings.join(" "), parsed.meta.supplierName ? "" : "ไม่พบชื่อผู้ขายอัตโนมัติ"].filter(Boolean).join(" ") ||
-          "แปลงเอกสารแล้วแต่ไม่พบตารางราคา — กรอกรายการเองได้";
+        ? "ดึงรายการด้วย anydoc"
+        : [parsed.warnings.join(" "), parsed.meta.supplierName ? "" : "ไม่พบชื่อผู้ขาย"].filter(Boolean).join(" ") ||
+          "แปลงแล้วแต่ไม่พบตารางราคา กรอกเองได้";
     const base = {
       lines: parsed.lines,
       warnings: parsed.warnings,
@@ -97,7 +97,7 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
         warnings: [],
         note: process.env.GOOGLE_VISION_API_KEY
           ? `${userMessage(err)} (ตั้ง GOOGLE_VISION_API_KEY แล้วแต่อ่านไม่สำเร็จ)`
-          : `${userMessage(err)} — ตั้ง GOOGLE_VISION_API_KEY ใน .env เพื่ออ่าน PDF สแกน`,
+          : `${userMessage(err)} ตั้ง GOOGLE_VISION_API_KEY ใน .env เพื่ออ่าน PDF สแกน`,
       };
     }
     throw new Error(userMessage(err));

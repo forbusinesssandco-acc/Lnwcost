@@ -28,7 +28,7 @@ export function HomeSheetStrip({ bare = false }: { bare?: boolean }) {
     return (
       <Shell className={bare ? "space-y-1" : "space-y-1"}>
         <h2 className="font-normal">ชีตหลักพร้อมใช้</h2>
-        <p className="text-sm text-muted">ซิงก์ในขั้นที่ 2 จะเขียนลงชีตนี้โดยอัตโนมัติ</p>
+        <p className="text-sm text-muted">ซิงก์ขั้นที่ 2 เขียนลงชีตนี้</p>
       </Shell>
     );
   }
@@ -62,7 +62,7 @@ export function HomeSheetStrip({ bare = false }: { bare?: boolean }) {
   return (
     <Shell className={bare ? "space-y-3" : "space-y-3"}>
       <h2 className="font-normal">เชื่อมชีตหลัก (ครั้งแรก)</h2>
-      <p className="text-sm text-muted">หนึ่งธุรกิจต่อหนึ่งชีต — self-healing เพิ่มคอลัมน์ที่ขาด</p>
+      <p className="text-sm text-muted">หนึ่งธุรกิจหนึ่งชีต ระบบเติมคอลัมน์ที่ขาด</p>
       <Button onClick={() => void createSheet()}>สร้างชีตใหม่จากแม่แบบ</Button>
       <Field label="หรือวางลิงก์ชีตเดิม">
         <TextInput value={sheetInput} onChange={(event) => setSheetInput(event.target.value)} placeholder="ลิงก์ Google Sheet" />

@@ -1,29 +1,15 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
+import { useId } from "react";
 import type { AiConsent } from "@/types/procurement";
+import { applyAiConsentMaster, isAiConsentOn } from "@/types/procurement";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { GlassSwitch } from "@/components/ui";
 
-const switches: { key: keyof AiConsent; title: string; hint: string; icon: LucideIcon }[] = [
-  {
-    key: "ocr",
-    title: "อ่านรูปด้วย AI",
-    hint: "เปิดก่อนถ่ายบิล",
-    icon: UiIcons.image,
-  },
-  {
-    key: "match",
-    title: "จับคู่ชื่อสินค้า",
-    hint: "ใช้เมื่อกด AI",
-    icon: UiIcons.matchAi,
-  },
-  {
-    key: "future",
-    title: "AI อนาคต",
-    hint: "ยังไม่ส่งข้อมูล",
-    icon: UiIcons.matchAi,
-  },
-];
+const consentScope = [
+  { icon: UiIcons.image, text: "อ่านรูปบิลดึงรายการ" },
+  { icon: UiIcons.matchAi, text: "จับคู่ชื่อสินค้าเมื่อใช้ AI เทียบราคา" },
+] as const;
 
 export function ConsentSwitches({
   consent,
@@ -32,31 +18,38 @@ export function ConsentSwitches({
   consent: AiConsent;
   onChange: (consent: AiConsent) => void;
 }) {
+  const on = isAiConsentOn(consent);
+  const consentLabelId = useId();
+
   return (
     <div className="space-y-3">
-      {switches.map((item) => (
-        <label
-          key={item.key}
-          className="glass-card flex items-center justify-between gap-4 rounded-3xl p-4"
-        >
-          <span className="flex min-w-0 items-center gap-3">
-            <span className="inline-flex shrink-0 text-ink" aria-hidden>
-              <LucideGlyph icon={item.icon} size={22} />
+      <div className="flex min-h-11 items-center justify-between gap-4">
+        <span id={consentLabelId} className="min-w-0">
+          <span className="block text-sm">ยินยอมให้ AI ประมวลผลข้อมูล</span>
+          <span className="block text-xs text-muted">ปิดได้ตลอด ตารางไม่ส่งให้ AI</span>
+        </span>
+        <GlassSwitch
+          checked={on}
+          aria-labelledby={consentLabelId}
+          onChange={(next) => onChange(applyAiConsentMaster(next))}
+        />
+      </div>
+      <ul className="space-y-2 border-t border-line pt-3">
+        {consentScope.map((item) => (
+          <li key={item.text} className="flex items-start gap-2.5 text-xs text-muted">
+            <span className="inline-flex shrink-0 pt-0.5 text-ink" aria-hidden>
+              <LucideGlyph icon={item.icon} size={18} />
             </span>
-            <span className="min-w-0">
-              <span className="block text-sm">{item.title}</span>
-              <span className="block text-xs text-muted">{item.hint}</span>
-            </span>
+            <span>{item.text}</span>
+          </li>
+        ))}
+        <li className="flex items-start gap-2.5 text-xs text-muted">
+          <span className="inline-flex shrink-0 pt-0.5 text-ink opacity-45" aria-hidden>
+            <LucideGlyph icon={UiIcons.matchAi} size={18} />
           </span>
-          <input
-            type="checkbox"
-            role="switch"
-            className="size-6 shrink-0 accent-emerald"
-            checked={consent[item.key]}
-            onChange={(event) => onChange({ ...consent, [item.key]: event.target.checked })}
-          />
-        </label>
-      ))}
+          <span>AI ถัดไปยังไม่ส่งข้อมูล</span>
+        </li>
+      </ul>
     </div>
   );
 }

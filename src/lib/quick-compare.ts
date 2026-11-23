@@ -132,8 +132,8 @@ export function buildQuickCompareShareText(
   const tiedCount = outcome.winner.tiedBestCount ?? 1;
   const winnerLine =
     tiedCount > 1
-      ? `ถูกสุด: ${refNames} — ${outcome.winner.unitPrice} บาท/หน่วย`
-      : `ถูกสุด: ${outcome.winner.name} — ${outcome.winner.unitPrice} บาท/หน่วย`;
+      ? `ถูกสุด: ${refNames} ${outcome.winner.unitPrice} บาท/หน่วย`
+      : `ถูกสุด: ${outcome.winner.name} ${outcome.winner.unitPrice} บาท/หน่วย`;
   const others = outcome.lines
     .filter((line) => !line.isBest)
     .map(

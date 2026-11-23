@@ -31,7 +31,7 @@ export function guardRequest(request: Request, kind: "standard" | "extract" | "a
     return {
       requestId,
       blocked: NextResponse.json(
-        { error: "คำขอถี่เกินไป โปรดรอสักครู่แล้วลองใหม่" },
+        { error: "คำขอถี่เกินไป รอแล้วลองใหม่" },
         { status: 429, headers: { "Retry-After": String(result.retryAfterSeconds), "X-Request-Id": requestId } },
       ),
     };

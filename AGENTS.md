@@ -25,6 +25,10 @@ Source: [benjitaylor/skills](https://github.com/benjitaylor/skills) — skill `s
 - **Use for:** OG/social art, docs heroes, animated product walkthroughs — **not** Operate routes in `src/app/**` (those stay real components + glassmorphism).
 - **Update:** `npx skills add benjitaylor/skills --skill stageshow -y`
 
+## Humanizer (prose)
+
+Source: [blader/humanizer](https://github.com/blader/humanizer) — `.agents/skills/humanizer` (junction: `.cursor/skills/humanizer`). Invoke: `/humanizer` or “humanize ไฟล์/ข้อความนี้”. ไฟล์: แก้เฉพาะ prose; แนบตัวอย่างการเขียนถ้าต้องการจับเสียง. Rule: `.cursor/rules/humanizer-copy.mdc` (ข้อความใน `src/`). Update: `npx skills add blader/humanizer --skill humanizer --agent cursor -y`
+
 ## Anydoc (office document ingest)
 
 - **Skill:** `convert-documents-to-markdown` in `.agents/skills/convert-documents-to-markdown` (`npx skills add firecrawl/anydoc -y`).

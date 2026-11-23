@@ -72,8 +72,8 @@ export function QuickCaptureCard({ onQueued, bare = false }: { onQueued: (queueI
 
   return (
     <Shell className="space-y-3">
-      <h2 className="font-normal">ขั้นที่ 1 — นำเข้าหรือสร้างใบเสนอราคา</h2>
-      <p className="text-sm text-muted">รูปใช้ AI เมื่อเปิดยินยอม เอกสารสำนักงานแปลงด้วย anydoc (ไม่ใช้ AI OCR)</p>
+      <h2 className="font-normal">ขั้นที่ 1 นำเข้าหรือสร้างใบเสนอราคา</h2>
+      <p className="text-sm text-muted">รูปใช้ AI เมื่อยินยอม เอกสารสำนักงานแปลงด้วย anydoc ไม่ใช้ AI OCR</p>
       <input
         ref={cameraRef}
         className="sr-only"

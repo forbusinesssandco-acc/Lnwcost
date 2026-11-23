@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const parsed = syncBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ข้อมูลเอกสารไม่ครบหรือรูปแบบไม่ถูกต้อง" }, { status: 400 });
+    return NextResponse.json({ error: "ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด" }, { status: 400 });
   }
   const draft = parsed.data.draft;
   if (!draft.supplierName) {
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   if (!pricing.canSync) {
     logDone(guard.requestId, route, 422);
     return NextResponse.json(
-      { error: issueMessages(pricing)[0] ?? "ยอดยังไม่ตรงบิล จึงยังไม่ซิงก์", issues: pricing.issues },
+      { error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังซิงก์ไม่ได้", issues: pricing.issues },
       { status: 422 },
     );
   }

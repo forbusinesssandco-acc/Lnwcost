@@ -81,3 +81,13 @@ export const EMPTY_CONSENT: AiConsent = {
   match: false,
   future: false,
 };
+
+/** ผู้ใช้เปิดความยินยอม AI แบบสวิตช์เดียว (ocr + match พร้อมกัน) */
+export function isAiConsentOn(consent: AiConsent): boolean {
+  return consent.ocr || consent.match;
+}
+
+export function applyAiConsentMaster(on: boolean): AiConsent {
+  if (!on) return { ...EMPTY_CONSENT };
+  return { ocr: true, match: true, future: false };
+}

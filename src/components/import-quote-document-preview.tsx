@@ -205,7 +205,7 @@ function DocumentLightbox({
         </div>
         {!pdfReady ? (
           <footer className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line px-3 py-2 text-center text-xs text-muted sm:px-4">
-            <span>ลูกกลิ้งซูม · ลากเมื่อซูมแล้ว · ปุ่ม + / − หรือ 0 รีเซ็ต</span>
+            <span>ลูกกลิ้งซูม ลากเมื่อซูม ปุ่ม + − หรือ 0 รีเซ็ต</span>
           </footer>
         ) : null}
       </div>
@@ -275,7 +275,7 @@ export function ImportQuoteDocumentPreview({
           disabled={!url}
           aria-haspopup="dialog"
           aria-expanded={expanded}
-          aria-label={url ? `ขยายดูใบเสนอราคา ${fileName}` : `ไม่มีตัวอย่างภาพสำหรับ ${fileName}`}
+          aria-label={url ? `ขยาย ${fileName}` : `ไม่มีตัวอย่างสำหรับ ${fileName}`}
         >
         {image && url ? (
           // eslint-disable-next-line @next/next/no-img-element -- blob preview from IndexedDB
@@ -289,7 +289,7 @@ export function ImportQuoteDocumentPreview({
             <LucideGlyph icon={UiIcons.filePdf} size={28} />
             <span className="line-clamp-2">{fileName}</span>
             {sheetSynced ? (
-              <span className="text-[10px] leading-snug text-muted">กด + แล้วเลือกไฟล์เดิมเพื่อดูตัวอย่าง</span>
+              <span className="text-[10px] leading-snug text-muted">กด + เลือกไฟล์เดิมเพื่อดูตัวอย่าง</span>
             ) : null}
           </span>
         ) : null}

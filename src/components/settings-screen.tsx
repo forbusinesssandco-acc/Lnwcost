@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { ConsentSwitches } from "@/components/consent-switches";
-import { UiIcons } from "@/components/icons";
+import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
+  BentoTile,
   Button,
-  Card,
   Field,
   GlassTextLink,
   IconActionButton,
@@ -14,7 +15,6 @@ import {
   PageHeader,
   SectionHead,
   TextInput,
-  focusRing,
 } from "@/components/ui";
 
 interface QuoteRow {
@@ -27,15 +27,18 @@ interface QuoteRow {
 export function SettingsScreen() {
   const app = useApp();
   const [sheetInput, setSheetInput] = useState("");
+  const [sheetConnectOpen, setSheetConnectOpen] = useState(false);
+  const sheetConnectTitleId = useId();
   const [message, setMessage] = useState(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("error") === "oauth"
-      ? "เข้าสู่ระบบไม่สำเร็จ ตรวจค่า Google OAuth และ SESSION_SECRET บนเซิร์ฟเวอร์"
+      ? "เข้าสู่ระบบไม่สำเร็จ ตรวจ Google OAuth และ SESSION_SECRET บนเซิร์ฟเวอร์"
       : "",
   );
   const [owner, setOwner] = useState("");
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     if (!app.signedIn || !app.spreadsheetId) return;
@@ -56,7 +59,7 @@ export function SettingsScreen() {
       return;
     }
     app.setSpreadsheetId(data.spreadsheetId);
-    setMessage(`สร้างชีต ${data.title ?? ""} แล้ว และใส่หัวคอลัมน์ครบสี่แท็บ`);
+    setMessage(`สร้างชีต ${data.title ?? ""} แล้ว ใส่หัวคอลัมน์ครบ 4 แท็บ`);
   }
 
   async function connectSheet() {
@@ -79,7 +82,8 @@ export function SettingsScreen() {
     app.setSpreadsheetId(data.spreadsheetId);
     setOwner(data.ownerEmail ?? "");
     const added = (data.createdTabs?.length ?? 0) + (data.addedHeaders ?? 0);
-    setMessage(added > 0 ? "ตรวจหัวตารางแล้ว และเพิ่มเฉพาะแท็บหรือคอลัมน์ที่ขาด โดยไม่ลบข้อมูลเดิม" : "ชีตนี้พร้อมใช้");
+    setMessage(added > 0 ? "เติมแท็บหรือคอลัมน์ที่ขาดแล้ว ไม่ลบข้อมูลเดิม" : "ชีตนี้พร้อมใช้");
+    setSheetConnectOpen(false);
   }
 
   async function removeDocs() {
@@ -94,45 +98,80 @@ export function SettingsScreen() {
     });
     const data = (await response.json()) as { error?: string; removed?: number };
     setConfirmDelete(false);
-    setMessage(response.ok ? `ลบเอกสารที่คุณอัปโหลดแล้ว ${data.removed ?? 0} รายการ` : data.error ?? "ลบไม่สำเร็จ");
+    setMessage(response.ok ? `ลบออกจากชีตแล้ว ${data.removed ?? 0} รายการ` : data.error ?? "ลบไม่สำเร็จ");
     if (response.ok) setQuotes((current) => current.filter((quote) => !selected.includes(quote.docId)));
     setSelected([]);
+  }
+
+  async function exportExcel() {
+    if (!app.spreadsheetId || exporting) return;
+    setExporting(true);
+    try {
+      const response = await fetch(`/api/sheets/export?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`);
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as { error?: string } | null;
+        setMessage(data?.error ?? "ส่งออกไม่สำเร็จ");
+        return;
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/)?.[1];
+      const plain = disposition.match(/filename="([^"]+)"/)?.[1];
+      const filename = encoded ? decodeURIComponent(encoded) : plain || "procurement-export.xlsx";
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.rel = "noopener";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setMessage("ส่งออกไม่สำเร็จ ลองอีกครั้ง");
+    } finally {
+      setExporting(false);
+    }
   }
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     await app.refreshSession();
-    setMessage("ออกจากระบบแล้ว เพิกถอนสิทธิ์แอปได้ที่บัญชี Google");
+    setMessage("ออกจากระบบแล้ว เพิกถอนสิทธิ์ได้ที่บัญชี Google");
   }
 
   const mine = quotes.filter((quote) => quote.createdBy && quote.createdBy === app.accountId);
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="ตั้งค่า" hint="บัญชี · ชีต · AI" icon={UiIcons.settings} />
-      <Card className="space-y-3">
+    <div className="bento-home pb-6 md:pb-8">
+      <BentoTile plain span="bento-span-6">
+        <PageHeader title="ตั้งค่า" hint="บัญชี · ชีต · AI" icon={UiIcons.settings} />
+      </BentoTile>
+
+      <BentoTile span="bento-span-2" className="flex flex-col gap-3">
         <SectionHead icon={UiIcons.signIn} title="บัญชี Google" hint="ล็อกอินก่อนใช้ชีต" />
         {app.signedIn ? (
           <>
-            <p className="text-sm">{app.name || app.email}</p>
+            <p className="truncate text-sm">{app.name || app.email}</p>
             <IconActionButton
-              className="w-full max-w-[9.5rem]"
+              className="w-full"
               icon={UiIcons.signOut}
               label="ออกจากระบบ"
               onClick={() => void logout()}
             />
           </>
         ) : (
-          <div className="max-w-[9.5rem]">
-            <IconActionLink href="/api/auth/google" icon={UiIcons.signIn} label="เข้าสู่ระบบ" emphasis />
-          </div>
+          <IconActionLink href="/api/auth/google" icon={UiIcons.signIn} label="เข้าสู่ระบบ" emphasis />
         )}
         {!app.configured ? <p className="text-xs text-amber">ยังไม่ตั้ง OAuth</p> : null}
-      </Card>
-      <Card className="space-y-3">
+      </BentoTile>
+
+      <BentoTile span="bento-span-4" className="space-y-3">
         <SectionHead icon={UiIcons.fileSheet} title="ชีตหลัก" hint="ข้อมูลหลักบน Drive" />
-        {owner ? <p className="text-xs text-muted">เจ้าของ {owner}</p> : null}
-        <div className="grid grid-cols-2 gap-2 max-w-md">
+        {owner ? <p className="truncate text-xs text-muted">เจ้าของ {owner}</p> : null}
+        <div
+          className={`grid gap-2 sm:max-w-md ${app.spreadsheetId ? "grid-cols-3" : "grid-cols-2"}`}
+        >
           <IconActionButton
             emphasis
             disabled={!app.signedIn}
@@ -144,51 +183,112 @@ export function SettingsScreen() {
             disabled={!app.signedIn}
             icon={UiIcons.fileSheet}
             label="เชื่อมชีต"
-            onClick={() => void connectSheet()}
+            aria-haspopup="dialog"
+            aria-expanded={sheetConnectOpen}
+            onClick={() => setSheetConnectOpen(true)}
           />
+          {app.spreadsheetId ? (
+            <IconActionButton
+              disabled={exporting}
+              icon={UiIcons.fileSpreadsheet}
+              label={exporting ? "กำลังส่งออก" : "ส่งออก Excel"}
+              onClick={() => void exportExcel()}
+            />
+          ) : null}
         </div>
-        <Field label="ลิงก์หรือรหัสชีต">
-          <TextInput value={sheetInput} onChange={(event) => setSheetInput(event.target.value)} placeholder="ลิงก์ Google Sheet" />
-        </Field>
-        {app.spreadsheetId ? (
-          <GlassTextLink href={`/api/sheets/export?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`}>ส่งออก Excel</GlassTextLink>
-        ) : null}
-      </Card>
-      <div>
-        <SectionHead icon={UiIcons.matchAi} title="ความยินยอม AI" hint="เปิดตามต้องการ" />
-        <div className="mt-3">
-          <ConsentSwitches consent={app.consent} onChange={app.setConsent} />
-        </div>
-      </div>
-      <Card className="space-y-3">
+      </BentoTile>
+
+      <BentoTile span="bento-span-3" className="space-y-3">
+        <SectionHead icon={UiIcons.matchAi} title="ความยินยอม AI" hint="สวิตช์เดียว รายละเอียดด้านล่าง" />
+        <ConsentSwitches consent={app.consent} onChange={app.setConsent} />
+      </BentoTile>
+
+      <BentoTile span="bento-span-3" className="space-y-3">
         <SectionHead icon={UiIcons.review} title="เอกสารของคุณ" hint="ลบออกจากชีต" />
         {mine.length === 0 ? <p className="text-xs text-muted">ยังไม่มีรายการ</p> : null}
-        {mine.map((quote) => (
-          <label key={quote.docId} className="flex min-h-11 items-center gap-3">
-            <input
-              type="checkbox"
-              checked={selected.includes(quote.docId)}
-              onChange={(event) =>
-                setSelected((current) =>
-                  event.target.checked ? [...current, quote.docId] : current.filter((id) => id !== quote.docId),
-                )
-              }
-            />
-            <span>{quote.supplierName || quote.docId} <span className="num text-muted">{quote.docDate}</span></span>
-          </label>
-        ))}
+        <div className={`max-h-52 space-y-1 md:max-h-64 ${mine.length > 4 ? "lnw-scrollbar-v overflow-y-auto pe-1" : ""}`}>
+          {mine.map((quote) => (
+            <label key={quote.docId} className="flex min-h-11 items-center gap-3">
+              <input
+                type="checkbox"
+                checked={selected.includes(quote.docId)}
+                onChange={(event) =>
+                  setSelected((current) =>
+                    event.target.checked ? [...current, quote.docId] : current.filter((id) => id !== quote.docId),
+                  )
+                }
+              />
+              <span className="min-w-0 truncate">
+                {quote.supplierName || quote.docId}{" "}
+                <span className="num text-muted">{quote.docDate}</span>
+              </span>
+            </label>
+          ))}
+        </div>
         {selected.length > 0 ? (
           <Button variant="danger" onClick={() => void removeDocs()}>
             {confirmDelete ? "ยืนยันลบออกจากชีต" : "ลบที่เลือกออกจากชีต"}
           </Button>
         ) : null}
-      </Card>
-      {message ? <p className="glass-chip rounded-2xl p-4 text-sm">{message}</p> : null}
-      <p className="text-xs text-muted">ช่วงทดสอบ — ไม่มีค่าใช้จ่าย</p>
-      <div className="flex flex-col gap-3">
-        <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
-        <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
-      </div>
+      </BentoTile>
+
+      {message ? (
+        <BentoTile plain span="bento-span-6">
+          <p className="glass-chip rounded-2xl p-4 text-sm">{message}</p>
+        </BentoTile>
+      ) : null}
+
+      <BentoTile plain span="bento-span-6" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <p className="text-xs text-muted">ช่วงทดสอบ ไม่มีค่าใช้จ่าย</p>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
+          <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
+        </div>
+      </BentoTile>
+
+      <DismissibleOverlay
+        open={sheetConnectOpen}
+        onDismiss={() => setSheetConnectOpen(false)}
+        contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={sheetConnectTitleId}
+          className="glass-card space-y-4 rounded-3xl p-4 sm:p-5"
+        >
+          <div className="flex items-center gap-3">
+            <span className="inline-flex shrink-0 text-ink" aria-hidden>
+              <LucideGlyph icon={UiIcons.fileSheet} size={22} />
+            </span>
+            <div className="min-w-0">
+              <h2 id={sheetConnectTitleId} className="font-normal">
+                เชื่อมชีต
+              </h2>
+              <p className="text-xs text-muted">วางลิงก์หรือรหัสจาก Google Sheet</p>
+            </div>
+          </div>
+          <Field label="ลิงก์หรือรหัสชีต">
+            <TextInput
+              autoFocus
+              value={sheetInput}
+              onChange={(event) => setSheetInput(event.target.value)}
+              placeholder="ลิงก์ Google Sheet"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void connectSheet();
+              }}
+            />
+          </Field>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="quiet" className="min-h-11" onClick={() => setSheetConnectOpen(false)}>
+              ยกเลิก
+            </Button>
+            <Button type="button" className="min-h-11" disabled={!app.signedIn} onClick={() => void connectSheet()}>
+              เชื่อมต่อ
+            </Button>
+          </div>
+        </div>
+      </DismissibleOverlay>
     </div>
   );
 }

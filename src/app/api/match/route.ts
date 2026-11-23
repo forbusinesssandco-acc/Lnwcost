@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     const parsed = bodySchema.safeParse(await request.json());
     if (!parsed.success) {
       logDone(guard.requestId, route, 400);
-      return NextResponse.json({ error: "ยังไม่ได้ยินยอมให้แนะนำจับคู่สินค้า หรือข้อมูลไม่ครบ" }, { status: 400 });
+      return NextResponse.json({ error: "ยังไม่ยินยอมจับคู่ AI หรือข้อมูลไม่ครบ" }, { status: 400 });
     }
     const suggestions = await suggestItemMatches(parsed.data.lines, parsed.data.catalog);
     logDone(guard.requestId, route, 200);
@@ -31,11 +31,11 @@ export async function POST(request: Request) {
     if (error instanceof AiNotConfiguredError) {
       logDone(guard.requestId, route, 503);
       return NextResponse.json(
-        { error: "ยังไม่ได้ตั้งค่าผู้ให้บริการ AI จึงใช้การจับคู่ในแอปอย่างเดียว" },
+        { error: "ยังไม่ตั้งค่า AI ใช้จับคู่ในแอปอย่างเดียว" },
         { status: 503 },
       );
     }
     logDone(guard.requestId, route, 502);
-    return NextResponse.json({ error: "ขอคำแนะนำไม่สำเร็จ การเทียบราคาในแอปยังใช้ได้" }, { status: 502 });
+    return NextResponse.json({ error: "ขอคำแนะนำไม่สำเร็จ เทียบราคาในแอปยังใช้ได้" }, { status: 502 });
   }
 }

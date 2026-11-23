@@ -133,7 +133,7 @@ function Frame({ children }: { children: ReactNode }) {
         <MobileBar brand={brand.name} account={account} online={app.online} signedIn={app.signedIn} />
         {app.signedIn && app.localCount > 0 ? (
           <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
-            <p className="text-sm">เอกสารยังไม่ผูกบัญชี</p>
+            <p className="text-sm">คิวยังไม่ผูกบัญชี</p>
             <button
               type="button"
               className={`glass-btn glass-btn-emphasis spring flex min-h-[3.5rem] min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-[1.25rem] px-2 touch-manipulation ${focusRing}`}

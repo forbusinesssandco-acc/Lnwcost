@@ -85,6 +85,37 @@ export function Field({
   );
 }
 
+export function GlassSwitch({
+  checked,
+  onChange,
+  className = "",
+  disabled,
+  "aria-labelledby": ariaLabelledby,
+  "aria-label": ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  className?: string;
+  disabled?: boolean;
+  "aria-labelledby"?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-labelledby={ariaLabelledby}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      className={`glass-switch spring ${focusRing} ${className}`}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="glass-switch__thumb" aria-hidden />
+    </button>
+  );
+}
+
 export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input

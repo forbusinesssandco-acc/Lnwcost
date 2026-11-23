@@ -484,7 +484,7 @@ export function QuickPriceCompare({
                 </button>
                 <button
                   type="button"
-                  aria-label="หุบและไปหน้าหลัก"
+                  aria-label="หุบ กลับหน้าหลัก"
                   className={`${qcIconBtn} ${focusRing}`}
                   onClick={() => setExpanded(false)}
                 >

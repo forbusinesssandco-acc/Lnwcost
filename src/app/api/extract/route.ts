@@ -20,18 +20,18 @@ export async function POST(request: Request) {
     const parsed = bodySchema.safeParse(await request.json());
     if (!parsed.success) {
       logDone(guard.requestId, route, 400);
-      return NextResponse.json({ error: "ไฟล์รูปไม่ถูกต้อง หรือยังไม่ได้ยินยอมให้อ่านรูป" }, { status: 400 });
+      return NextResponse.json({ error: "รูปไม่ถูกต้องหรือยังไม่ยินยอม" }, { status: 400 });
     }
     const bytes = Buffer.from(parsed.data.dataBase64, "base64");
     if (bytes.length === 0 || bytes.length > 4_000_000) {
       logDone(guard.requestId, route, 413);
-      return NextResponse.json({ error: "รูปใหญ่เกินกว่าที่ระบบรับได้ ลองถ่ายใหม่ให้ใกล้รายการ" }, { status: 413 });
+      return NextResponse.json({ error: "รูปใหญ่เกินกำหนด ถ่ายใหม่ใกล้รายการ" }, { status: 413 });
     }
     const kind = sniffImage(bytes);
     if (!kind || kind !== parsed.data.mediaType) {
       logDone(guard.requestId, route, 415);
       return NextResponse.json(
-        { error: "รับเฉพาะรูป JPG, PNG หรือ WEBP ไฟล์ PDF และตารางไม่ถูกส่งให้ AI" },
+        { error: "รับเฉพาะ JPG, PNG, WEBP (PDF/ตารางไม่ส่ง AI)" },
         { status: 415 },
       );
     }
@@ -53,9 +53,9 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof AiNotConfiguredError) {
       logDone(guard.requestId, route, 503);
-      return NextResponse.json({ error: "ยังไม่ได้ตั้งค่าผู้ให้บริการ AI บนเซิร์ฟเวอร์" }, { status: 503 });
+      return NextResponse.json({ error: "ยังไม่ตั้งค่า AI บนเซิร์ฟเวอร์" }, { status: 503 });
     }
     logDone(guard.requestId, route, 502);
-    return NextResponse.json({ error: "อ่านรูปไม่สำเร็จ กรอกรายการเองได้ในหน้าตรวจยอด" }, { status: 502 });
+    return NextResponse.json({ error: "อ่านรูปไม่สำเร็จ กรอกเองที่หน้าตรวจยอด" }, { status: 502 });
   }
 }

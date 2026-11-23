@@ -16,7 +16,7 @@ export async function PUT(request: Request) {
   const route = "/api/user/spreadsheet";
   if (!isDbConfigured()) {
     logDone(guard.requestId, route, 503);
-    return NextResponse.json({ error: "ยังไม่ได้ตั้ง DATABASE_URL สำหรับเก็บชีตบนเซิร์ฟเวอร์" }, { status: 503 });
+    return NextResponse.json({ error: "ยังไม่ตั้ง DATABASE_URL สำหรับเก็บชีต" }, { status: 503 });
   }
   const session = await requireSession();
   if (!session) {

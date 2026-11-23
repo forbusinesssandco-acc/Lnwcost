@@ -89,6 +89,11 @@ async function appendRows(token: string, spreadsheetId: string, tab: string, row
   );
 }
 
+export async function readSpreadsheetTitle(token: string, spreadsheetId: string): Promise<string> {
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  return meta.title;
+}
+
 export async function readOwner(token: string, spreadsheetId: string): Promise<string> {
   try {
     const data = await googleFetch<{ owners?: { emailAddress?: string }[] }>(

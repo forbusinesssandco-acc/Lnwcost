@@ -47,7 +47,7 @@ export async function ingestCaptureFile(
       mime = compressed.mediaType;
       source = source === "camera" ? "camera" : "image";
     } catch {
-      return { ok: false, message: "เปิดรูปนี้ไม่ได้ ลองอัปโหลดเป็น JPG หรือ PNG" };
+      return { ok: false, message: "เปิดรูปไม่ได้ ลอง JPG หรือ PNG" };
     }
   }
   const bytes = await blob.arrayBuffer();
@@ -79,9 +79,9 @@ export async function ingestCaptureFile(
       await fillDraftFromAnydoc(draft, bytes, file.name, ctx.online);
     }
   } else if (!ctx.consent.ocr) {
-    draft.note = "ยังไม่เปิดการอ่านรูปด้วย AI กรอกรายการเองได้ หรือเปิดสวิตช์แล้วส่งใหม่";
+    draft.note = "ปิดอ่านรูปด้วย AI เปิดสวิตช์แล้วส่งใหม่ หรือกรอกเอง";
   } else if (!ctx.online) {
-    draft.note = "ออฟไลน์อยู่ จะอ่านรูปเมื่อเชื่อมต่อ เพราะคุณเปิดความยินยอมแล้ว";
+    draft.note = "ออฟไลน์ จะอ่านรูปเมื่อเชื่อมต่อ";
   } else {
     const response = await fetch("/api/extract", {
       method: "POST",
@@ -224,5 +224,5 @@ export function captureBatchMessage(result: CaptureBatchResult): string {
     return result.errors.map((item) => `${item.fileName}: ${item.message}`).join(" ");
   }
   const failNames = result.errors.map((item) => item.fileName).join(", ");
-  return `อัปโหลดสำเร็จ ${count} ไฟล์ — ไม่สำเร็จ ${failed} ไฟล์ (${failNames})`;
+  return `สำเร็จ ${count} ไฟล์ ไม่สำเร็จ ${failed} (${failNames})`;
 }

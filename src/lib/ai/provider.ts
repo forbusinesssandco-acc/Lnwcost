@@ -191,7 +191,7 @@ export async function extractBillFromImage(bytes: Uint8Array, mediaType: string)
       {
         role: "user",
         content: [
-          { type: "text", text: "อ่านเอกสารนี้แล้วคืน JSON ตาม schema เท่านั้น" },
+          { type: "text", text: "อ่านเอกสารแล้วคืน JSON ตาม schema เท่านั้น" },
           {
             type: "image_url",
             image_url: { url: `data:${mediaType};base64,${Buffer.from(bytes).toString("base64")}` },

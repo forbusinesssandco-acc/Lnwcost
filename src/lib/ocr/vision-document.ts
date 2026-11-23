@@ -18,14 +18,14 @@ export async function convertWithGoogleVision(bytes: Uint8Array, fileName: strin
       return {
         lines: [],
         warnings: [],
-        note: "Google Vision อ่านข้อความไม่ได้ — ลองเป็นรูปชัดขึ้นหรือกรอกมือ",
+        note: "Vision อ่านข้อความไม่ได้ ลองรูปชัดขึ้นหรือกรอกเอง",
       };
     }
     const parsed = parseProcurementMarkdown(text);
     const note =
       parsed.lines.length > 0
-        ? "ดึงรายการด้วย Google Vision"
-        : "Vision อ่านข้อความได้แต่จับรายการไม่ครบ — กรอกมือได้";
+        ? "ดึงรายการด้วย Vision"
+        : "อ่านข้อความได้แต่จับรายการไม่ครบ กรอกเองได้";
     return {
       lines: parsed.lines,
       warnings: parsed.warnings,
@@ -42,7 +42,7 @@ export async function convertWithGoogleVision(bytes: Uint8Array, fileName: strin
     return {
       lines: [],
       warnings: [],
-      note: error instanceof Error ? error.message : "Google Vision ล้มเหลว",
+      note: error instanceof Error ? error.message : "Vision ล้มเหลว",
     };
   }
 }

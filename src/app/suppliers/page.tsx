@@ -4,7 +4,7 @@ import { brand } from "@/config/brand";
 
 export const metadata: Metadata = {
   title: "ซัพพลายเออร์",
-  description: `${brand.description} — รายชื่อซัพพลายเออร์จากชีตหลัก`,
+  description: `${brand.description} รายชื่อซัพพลายเออร์จากชีตหลัก`,
 };
 
 export default function SuppliersPage() {
