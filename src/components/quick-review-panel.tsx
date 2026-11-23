@@ -78,7 +78,7 @@ export function QuickReviewPanel({
       }
       if (!syncNow || !app.online || !app.signedIn || !app.spreadsheetId) {
         await putQueueItem({ ...base, status: "queued" });
-        setMessage(app.online ? "เก็บในคิวแล้ว เชื่อมชีตก่อนถึงจะเขียนขึ้น Google Sheet" : "เก็บในเครื่องแล้ว ซิงก์เมื่อออนไลน์");
+        setMessage("เก็บในเครื่องแล้ว กดซิงก์เมื่อต้องการเขียนขึ้นชีต");
         return;
       }
       const response = await fetch("/api/sheets/sync", {
@@ -396,7 +396,7 @@ export function QuickReviewPanel({
     return (
       <div className="space-y-4 pb-36">
         {form}
-        <div className="fixed inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-20 md:right-6 md:bottom-6 md:left-[18.5rem]">
+        <div className="fixed inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-20 md:right-6 md:bottom-6 md:left-[var(--shell-content-pl)]">
           <div className="glass mx-auto flex max-w-3xl justify-center rounded-full p-2">
             <IconActionButton
               emphasis

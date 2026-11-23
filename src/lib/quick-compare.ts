@@ -7,6 +7,46 @@ export type QuickCompareRowInput = {
   quantity: string;
 };
 
+/** แผงนำเข้าจากโหมดเทียบเร็ว — ยอดรวมที่ผู้ใช้กรอกไม่ผ่าน VAT */
+export const QUICK_COMPARE_ARCHIVE_NOTE = "จากเทียบเร็ว";
+
+/** เทียบเร็ว — ผู้ใช้กรอกราคายังไม่รวม VAT; หน้าหลักแสดงยอดบวก VAT 7% แล้ว */
+export const QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT = "จากเทียบเร็ว (บวก VAT)";
+
+const QUICK_COMPARE_VAT_MULT = new Decimal(107).div(100);
+
+export function isQuickCompareArchiveNote(note: string): boolean {
+  return note === QUICK_COMPARE_ARCHIVE_NOTE || note === QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT;
+}
+
+export function quickCompareTotalWithVat(preVat: string): string | null {
+  const d = tryDec(preVat.replace(/,/g, ""));
+  if (d === null || d.lt(0)) return null;
+  return formatQuickCompareAmount(money(d.times(QUICK_COMPARE_VAT_MULT)));
+}
+
+export function quickComparePreVatFromGross(gross: string): string | null {
+  const d = tryDec(gross.replace(/,/g, ""));
+  if (d === null || d.lt(0)) return null;
+  return money(d.div(QUICK_COMPARE_VAT_MULT));
+}
+
+/** ยอดที่แสดงบนหน้าหลัก — รวม VAT แล้วถ้ามาจากโหมดบวก VAT */
+export function quickCompareArchiveTotal(draft: {
+  note: string;
+  statedTotal: string;
+  lines: { amount: string }[];
+}): string | null {
+  if (!isQuickCompareArchiveNote(draft.note)) return null;
+  const raw = draft.statedTotal?.trim() || draft.lines[0]?.amount?.trim();
+  return raw || null;
+}
+
+function groupThousands(digits: string): string {
+  if (!digits) return digits;
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
 /** ช่องราคา/จำนวน — ตัวเลขกับจุดทศนิยมอย่างมากหนึ่งจุด (ทศนิยมไม่เกิน 2 ตำแหน่ง) */
 export function sanitizeDecimalFieldInput(raw: string): string {
   const stripped = raw.replace(/,/g, "").replace(/[^\d.]/g, "");
@@ -17,7 +57,22 @@ export function sanitizeDecimalFieldInput(raw: string): string {
   return `${head}.${tail}`;
 }
 
-/** แสดงตัวเลขสูงสุด 2 ทศนิยม — ไม่แสดง .00 หรือศูนย์ท้าย (ปัดเศษเมื่อ blur) */
+/** ขณะพิมพ์ — คั่นหลักด้วย , คงทศนิยมได้สูงสุด 2 ตำแหน่ง */
+export function formatQuickCompareFieldInput(raw: string): string {
+  const stripped = raw.replace(/,/g, "").replace(/[^\d.]/g, "");
+  if (!stripped) return "";
+  const dot = stripped.indexOf(".");
+  const head = dot === -1 ? stripped : stripped.slice(0, dot);
+  const tailRaw = dot === -1 ? "" : stripped.slice(dot + 1).replace(/\./g, "");
+  const tail = tailRaw.slice(0, 2);
+  const groupedHead = groupThousands(head);
+  if (dot === -1) return groupedHead;
+  const endsWithDot = stripped.endsWith(".");
+  if (tail === "" && endsWithDot) return `${groupedHead}.`;
+  return `${groupedHead}.${tail}`;
+}
+
+/** แสดงตัวเลขสูงสุด 2 ทศนิยม — คั่นหลัก , ไม่แสดง .00 หรือศูนย์ท้าย (ปัดเศษเมื่อ blur) */
 export function formatQuickCompareAmount(value: string): string {
   const stripped = value.replace(/,/g, "").replace(/[^\d.]/g, "");
   const dot = stripped.indexOf(".");
@@ -27,12 +82,13 @@ export function formatQuickCompareAmount(value: string): string {
       : `${stripped.slice(0, dot)}.${stripped.slice(dot + 1).replace(/\./g, "")}`;
   if (!normalized) return "";
   const d = tryDec(normalized);
-  if (d === null) return normalized;
+  if (d === null) return formatQuickCompareFieldInput(value);
   const rounded = d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
   const [whole, frac = "00"] = rounded.toFixed(2).split(".");
-  if (frac === "00") return whole!;
-  if (frac.endsWith("0")) return `${whole}.${frac[0]}`;
-  return `${whole}.${frac}`;
+  const grouped = groupThousands(whole!);
+  if (frac === "00") return grouped;
+  if (frac.endsWith("0")) return `${grouped}.${frac[0]}`;
+  return `${grouped}.${frac}`;
 }
 
 export type QuickCompareTone = "best" | "tie" | "above";

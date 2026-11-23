@@ -28,6 +28,12 @@
   --space-2xl: 48px;
   --space-3xl: 64px;
   --touch-min: 44px;
+  --shell-rail-inset: 1rem;
+  --shell-rail-width: 11.5rem;
+  --shell-rail-gap: 1.25rem;
+  --shell-content-pl: calc(var(--shell-rail-inset) + var(--shell-rail-width) + var(--shell-rail-gap));
+  --content-margin-end: 1.25rem;
+  --shell-account-clearance: 2.5rem;
   --pastel-mint: #e4ecd6;
   --pastel-peach: #f8f1de;
   --pastel-lilac: #e4eaf1;

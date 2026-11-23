@@ -28,7 +28,9 @@ import {
   type QueueRecord,
 } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
+import { quickCompareArchiveTotal } from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
+import { tryDec, money } from "@/lib/money";
 import { formatBaht } from "@/utils/format";
 
 const SHEET_PRESENCE_GRACE_MS = 20_000;
@@ -59,8 +61,31 @@ type SellerGroup = {
   quotes: QuoteView[];
 };
 
+function lineQuantity(quote: QuoteView): number | null {
+  if (quote.lines.length !== 1) return null;
+  const qty = Number.parseFloat(quote.lines[0]!.quantity.replace(/,/g, ""));
+  return Number.isFinite(qty) && qty > 0 ? qty : null;
+}
+
+/** ทุกใบมีจำนวนชัด (เทียบเร็ว หรือใบเสนอราคาบรรทัดเดียว) — จัดอันดับตามราคาต่อหน่วย */
+function ranksByUnitPrice(quotes: QuoteView[]): boolean {
+  const priced = quotes.filter((quote) => quote.total > 0);
+  return priced.length > 0 && priced.every((quote) => lineQuantity(quote) != null);
+}
+
+function compareValue(quote: QuoteView, byUnit: boolean): number {
+  if (!byUnit) return quote.total;
+  const qty = lineQuantity(quote);
+  if (qty == null || qty <= 0) return quote.total;
+  return quote.total / qty;
+}
+
 function toView(item: QueueRecord): QuoteView {
   const pricing = priceBill(draftToPricing(item.draft));
+  const archiveTotal = quickCompareArchiveTotal(item.draft);
+  const archiveDec = archiveTotal ? tryDec(archiveTotal.replace(/,/g, "")) : null;
+  const displayTotal = archiveDec ? money(archiveDec) : pricing.calculatedTotal;
+  const displayAmount = archiveDec ? displayTotal : pricing.calculatedTotal;
   return {
     id: item.id,
     docId: item.draft.docId,
@@ -74,11 +99,11 @@ function toView(item: QueueRecord): QuoteView {
       name: line.name,
       quantity: line.originalQuantity,
       unit: line.originalUnit,
-      lineAmount: formatBaht(line.lineAmount),
+      lineAmount: archiveDec ? formatBaht(displayAmount) : formatBaht(line.lineAmount),
       unitPrice: formatBaht(line.effectiveUnitPrice),
     })),
-    total: Number.parseFloat(pricing.calculatedTotal) || 0,
-    totalLabel: formatBaht(pricing.calculatedTotal),
+    total: archiveDec ? archiveDec.toNumber() : Number.parseFloat(pricing.calculatedTotal) || 0,
+    totalLabel: formatBaht(displayTotal),
   };
 }
 
@@ -564,10 +589,12 @@ export function HomeImportStack({
     };
   }, [queueIds, app.items]);
 
+  const byUnit = useMemo(() => ranksByUnitPrice(quotes), [quotes]);
+
   const { ranks, distinctRankCount, compareBaselineChoices } = useMemo(() => {
     const ranked = quotes
       .filter((quote) => quote.total > 0)
-      .map((quote) => quote.total)
+      .map((quote) => compareValue(quote, byUnit))
       .sort((a, b) => a - b);
     const distinctTotals = [...new Set(ranked)].sort((a, b) => a - b);
     const bestTotal = distinctTotals[0];
@@ -586,8 +613,9 @@ export function HomeImportStack({
     const rankMap = new Map(
       quotes.map((quote) => {
         if (quote.total <= 0) return [quote.id, null] as const;
-        const place = ranked.findIndex((total) => total === quote.total) + 1;
-        const isBest = place === 1 && quote.total === bestTotal;
+        const value = compareValue(quote, byUnit);
+        const place = ranked.findIndex((total) => total === value) + 1;
+        const isBest = place === 1 && value === bestTotal;
         return [
           quote.id,
           {
@@ -600,7 +628,7 @@ export function HomeImportStack({
       }),
     );
     return { ranks: rankMap, distinctRankCount: distinctTotals.length, compareBaselineChoices: choices };
-  }, [quotes, compareBaselineRank]);
+  }, [quotes, compareBaselineRank, byUnit]);
 
   useEffect(() => {
     setCompareBaselineRank((current) => {
@@ -609,6 +637,20 @@ export function HomeImportStack({
       return current > distinctRankCount ? distinctRankCount : current;
     });
   }, [distinctRankCount]);
+
+  const quotesByPrice = useMemo(
+    () =>
+      [...quotes].sort((left, right) => {
+        const leftPriced = left.total > 0;
+        const rightPriced = right.total > 0;
+        if (leftPriced !== rightPriced) return leftPriced ? -1 : 1;
+        const leftValue = compareValue(left, byUnit);
+        const rightValue = compareValue(right, byUnit);
+        if (leftPriced && rightPriced && leftValue !== rightValue) return leftValue - rightValue;
+        return left.seller.localeCompare(right.seller, "th");
+      }),
+    [quotes, byUnit],
+  );
 
   const sellerGroups = useMemo((): SellerGroup[] => {
     const order: string[] = [];
@@ -1020,7 +1062,7 @@ export function HomeImportStack({
       <div className="home-import-stack-body overflow-hidden rounded-2xl">
         {source === "quick-compare" ? (
           <div className="home-import-documents flex flex-nowrap items-stretch gap-4 overflow-x-auto scroll-mt-24 p-3 pb-4 md:p-4 md:pb-5">
-            {quotes.map((quote) => {
+            {quotesByPrice.map((quote) => {
               const rank = ranks.get(quote.id) ?? null;
               return (
                 <div
@@ -1056,7 +1098,7 @@ export function HomeImportStack({
         ) : (
         <div className="home-import-documents lnw-scrollbar-h overflow-x-auto scroll-mt-24 p-3 pb-4 md:p-4 md:pb-5">
           <div className="flex flex-nowrap items-stretch gap-4">
-            {quotes.map((quote) => {
+            {quotesByPrice.map((quote) => {
               const rank = ranks.get(quote.id) ?? null;
               return (
                 <div key={quote.id} className="flex w-[9.5rem] shrink-0 flex-col sm:w-[10.25rem]">

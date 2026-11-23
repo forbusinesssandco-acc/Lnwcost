@@ -3,6 +3,8 @@ import {
   analyzeQuickCompare,
   buildQuickCompareShareText,
   formatQuickCompareAmount,
+  formatQuickCompareFieldInput,
+  quickCompareTotalWithVat,
   sanitizeDecimalFieldInput,
 } from "@/lib/quick-compare";
 
@@ -14,6 +16,15 @@ describe("sanitizeDecimalFieldInput", () => {
   });
 });
 
+describe("formatQuickCompareFieldInput", () => {
+  it("groups thousands while typing and keeps one decimal", () => {
+    expect(formatQuickCompareFieldInput("1234567")).toBe("1,234,567");
+    expect(formatQuickCompareFieldInput("1234.5")).toBe("1,234.5");
+    expect(formatQuickCompareFieldInput("1234.")).toBe("1,234.");
+    expect(formatQuickCompareFieldInput("1,234.56")).toBe("1,234.56");
+  });
+});
+
 describe("formatQuickCompareAmount", () => {
   it("trims empty fraction and limits to two places", () => {
     expect(formatQuickCompareAmount("100")).toBe("100");
@@ -21,6 +32,15 @@ describe("formatQuickCompareAmount", () => {
     expect(formatQuickCompareAmount("3.335")).toBe("3.34");
     expect(formatQuickCompareAmount("10.50")).toBe("10.5");
     expect(formatQuickCompareAmount("0.10")).toBe("0.1");
+    expect(formatQuickCompareAmount("1765.50")).toBe("1,765.5");
+    expect(formatQuickCompareAmount("5317900")).toBe("5,317,900");
+  });
+});
+
+describe("quickCompareTotalWithVat", () => {
+  it("adds 7% VAT for home display", () => {
+    expect(quickCompareTotalWithVat("1000")).toBe("1,070");
+    expect(quickCompareTotalWithVat("1,765.50")).toBe("1,889.09");
   });
 });
 
@@ -64,6 +84,15 @@ describe("analyzeQuickCompare", () => {
     ]);
     expect(outcome.lines).toHaveLength(1);
     expect(outcome.winner?.unitPrice).toBe("100.00");
+  });
+
+  it("parses comma-grouped totals", () => {
+    const outcome = analyzeQuickCompare([
+      { id: "a", name: "A", totalPrice: "1,765.50", quantity: "10" },
+      { id: "b", name: "B", totalPrice: "2,214.90", quantity: "10" },
+    ]);
+    expect(outcome.winner?.id).toBe("a");
+    expect(outcome.winner?.unitPrice).toBe("176.55");
   });
 });
 

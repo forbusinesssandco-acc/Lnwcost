@@ -2,8 +2,11 @@ import { emptyDraft, newLine } from "@/lib/draft";
 import { sha256Hex } from "@/lib/hash";
 import { getQueueItem, putQueueItem, queueId } from "@/lib/offline/db";
 import {
+  QUICK_COMPARE_ARCHIVE_NOTE,
+  QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT,
   analyzeQuickCompare,
   formatQuickCompareAmount,
+  quickCompareTotalWithVat,
   type QuickCompareRowInput,
 } from "@/lib/quick-compare";
 
@@ -22,12 +25,16 @@ export async function loadQuickCompareRowsFromQueue(queueIds: string[]): Promise
     if (!item) continue;
     const draft = item.draft;
     const line = draft.lines[0];
-    const totalRaw = draft.statedTotal?.trim() || line?.amount?.trim() || "";
+    const storedTotal = draft.statedTotal?.trim() || line?.amount?.trim() || "";
+    const preVatRaw =
+      draft.note === QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT && draft.referenceNo?.trim()
+        ? draft.referenceNo.trim()
+        : storedTotal;
     const quantityRaw = line?.quantity?.trim() || "";
     rows.push({
       id: crypto.randomUUID(),
       name: draft.supplierName.trim() || optionLetter(index),
-      totalPrice: totalRaw ? formatQuickCompareAmount(totalRaw) || totalRaw : "",
+      totalPrice: preVatRaw ? formatQuickCompareAmount(preVatRaw) || preVatRaw : "",
       quantity: quantityRaw ? formatQuickCompareAmount(quantityRaw) || quantityRaw : "",
     });
   }
@@ -37,6 +44,7 @@ export async function loadQuickCompareRowsFromQueue(queueIds: string[]): Promise
 export async function archiveQuickCompareToQueue(
   rows: QuickCompareRowInput[],
   accountId: string,
+  options: { addVat?: boolean } = {},
 ): Promise<string[]> {
   const outcome = analyzeQuickCompare(rows);
   if (outcome.lines.length === 0) return [];
@@ -46,9 +54,13 @@ export async function archiveQuickCompareToQueue(
     const analyzed = outcome.lines.find((line) => line.id === row.id);
     if (!analyzed) continue;
 
-    const total = formatQuickCompareAmount(row.totalPrice) || row.totalPrice.trim();
+    const preVat = formatQuickCompareAmount(row.totalPrice) || row.totalPrice.trim();
     const quantity = row.quantity.trim();
-    if (!total || !quantity) continue;
+    if (!preVat || !quantity) continue;
+
+    const addVat = options.addVat === true;
+    const displayTotal = addVat ? quickCompareTotalWithVat(preVat) : preVat;
+    if (!displayTotal) continue;
 
     const hash = await sha256Hex(new TextEncoder().encode(`quick-compare:${crypto.randomUUID()}`));
     const id = queueId(accountId, hash);
@@ -57,12 +69,14 @@ export async function archiveQuickCompareToQueue(
     const draft = emptyDraft(hash, "manual");
     draft.docType = "quote";
     draft.supplierName = row.name.trim() || "ไม่ระบุ";
-    draft.statedTotal = total;
-    draft.note = "จากเทียบเร็ว";
+    draft.vatMode = "none";
+    draft.statedTotal = displayTotal;
+    draft.note = addVat ? QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT : QUICK_COMPARE_ARCHIVE_NOTE;
+    if (addVat) draft.referenceNo = preVat;
     const line = newLine();
     line.name = "รายการเทียบเร็ว";
     line.quantity = quantity;
-    line.amount = total;
+    line.amount = displayTotal;
     draft.lines = [line];
 
     await putQueueItem({

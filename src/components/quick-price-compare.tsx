@@ -17,7 +17,7 @@ import {
   analyzeQuickCompare,
   buildQuickCompareShareText,
   formatQuickCompareAmount,
-  sanitizeDecimalFieldInput,
+  formatQuickCompareFieldInput,
   type QuickCompareLine,
   type QuickCompareRowInput,
 } from "@/lib/quick-compare";
@@ -104,6 +104,7 @@ function migrateLegacyRowName(name: string, rowIndex: number): string {
 type QuickCompareSession = {
   rows: QuickCompareRowInput[];
   groupName: string;
+  addVatOnPromote?: boolean;
 };
 
 function parseRowsPayload(data: unknown): QuickCompareRowInput[] | null {
@@ -130,14 +131,15 @@ function parseStoredSession(raw: string): QuickCompareSession | null {
     const data = JSON.parse(raw) as unknown;
     if (Array.isArray(data)) {
       const rows = parseRowsPayload(data);
-      return rows ? { rows, groupName: "" } : null;
+      return rows ? { rows, groupName: "", addVatOnPromote: false } : null;
     }
     if (data && typeof data === "object") {
-      const record = data as { rows?: unknown; groupName?: unknown };
+      const record = data as { rows?: unknown; groupName?: unknown; addVatOnPromote?: unknown };
       const rows = parseRowsPayload(record.rows);
       if (!rows) return null;
       const groupName = typeof record.groupName === "string" ? record.groupName : "";
-      return { rows, groupName };
+      const addVatOnPromote = record.addVatOnPromote === true;
+      return { rows, groupName, addVatOnPromote };
     }
   } catch {
     return null;
@@ -147,6 +149,13 @@ function parseStoredSession(raw: string): QuickCompareSession | null {
 
 export function saveQuickCompareSession(session: QuickCompareSession) {
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+}
+
+/** เปิดเทียบเร็วใหม่จากไอคอน — VAT ปิดจนกว่าผู้ใช้จะกดเอง */
+export function resetQuickCompareVatToggleInSession() {
+  const parsed = loadStoredSession();
+  if (!parsed) return;
+  saveQuickCompareSession({ ...parsed, addVatOnPromote: false });
 }
 
 function saveStoredSession(session: QuickCompareSession) {
@@ -232,7 +241,11 @@ type QuickPriceCompareProps = {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** ปิดโดยไม่กดถังขยะ — ส่งข้อมูลไปกลุ่มนำเข้าหน้าแรก */
-  onPromoteRows?: (rows: QuickCompareRowInput[], groupName: string) => void | Promise<void>;
+  onPromoteRows?: (
+    rows: QuickCompareRowInput[],
+    groupName: string,
+    options: { addVatOnPromote: boolean },
+  ) => void | Promise<void>;
   /** ให้ overlay ภายนอกปิดผ่านเส้นทางเดียวกับปุ่มหุบ */
   closeRef?: { current: () => void };
 };
@@ -290,6 +303,7 @@ export function QuickPriceCompare({
   const [groupName, setGroupName] = useState("");
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [groupNameEditing, setGroupNameEditing] = useState(false);
+  const [addVatOnPromote, setAddVatOnPromote] = useState(false);
   const [openInternal, setOpenInternal] = useState(false);
   const [ready, setReady] = useState(false);
   const [copyPhase, setCopyPhase] = useState<CopyVisualPhase>("idle");
@@ -299,8 +313,10 @@ export function QuickPriceCompare({
   const skipPromoteRef = useRef(false);
   const rowsRef = useRef(rows);
   const groupNameRef = useRef(groupName);
+  const addVatOnPromoteRef = useRef(addVatOnPromote);
   rowsRef.current = rows;
   groupNameRef.current = groupName;
+  addVatOnPromoteRef.current = addVatOnPromote;
 
   const open = openProp ?? openInternal;
   const applyStoredSession = useCallback(() => {
@@ -309,6 +325,7 @@ export function QuickPriceCompare({
       setRows(parsed.rows);
       setGroupName(parsed.groupName);
       setGroupNameDraft(parsed.groupName);
+      setAddVatOnPromote(parsed.addVatOnPromote === true);
     }
   }, []);
 
@@ -340,12 +357,15 @@ export function QuickPriceCompare({
     const outcome = analyzeQuickCompare(current);
     if (outcome.lines.length === 0) return;
     const name = groupNameRef.current.trim();
-    void Promise.resolve(onPromoteRows(current, name)).then(() => {
+    void Promise.resolve(
+      onPromoteRows(current, name, { addVatOnPromote: addVatOnPromoteRef.current }),
+    ).then(() => {
       const fresh = defaultRows();
       setRows(fresh);
       setGroupName("");
       setGroupNameDraft("");
-      saveStoredSession({ rows: fresh, groupName: "" });
+      setAddVatOnPromote(false);
+      saveStoredSession({ rows: fresh, groupName: "", addVatOnPromote: false });
     });
   }, [anchored, onPromoteRows]);
 
@@ -394,7 +414,7 @@ export function QuickPriceCompare({
     setRows(fresh);
     setGroupName("");
     setGroupNameDraft("");
-    saveStoredSession({ rows: fresh, groupName: "" });
+    saveStoredSession({ rows: fresh, groupName: "", addVatOnPromote: false });
   }, []);
 
   function commitGroupName() {
@@ -469,6 +489,20 @@ export function QuickPriceCompare({
                   aria-label="ชื่อกลุ่มเทียบเร็ว"
                   className={editableGroupNameFieldClass(groupNameEditing)}
                 />
+                <button
+                  type="button"
+                  aria-pressed={addVatOnPromote}
+                  aria-label="ราคาบวก Vat 7%"
+                  title="กรอกราคายังไม่รวม VAT — หน้าหลักจะแสดงยอดบวก VAT 7%"
+                  className={`spring min-h-9 shrink-0 touch-manipulation rounded-xl px-2.5 text-xs ${
+                    addVatOnPromote
+                      ? "glass-chip tone-surface tone-surface--positive text-emerald"
+                      : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
+                  }`}
+                  onClick={() => setAddVatOnPromote((current) => !current)}
+                >
+                  ราคาบวก Vat
+                </button>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <button
@@ -546,7 +580,7 @@ export function QuickPriceCompare({
                       }}
                       value={row.totalPrice}
                       onChange={(event) =>
-                        updateRow(row.id, { totalPrice: sanitizeDecimalFieldInput(event.target.value) })
+                        updateRow(row.id, { totalPrice: formatQuickCompareFieldInput(event.target.value) })
                       }
                       placeholder="0"
                       inputMode="decimal"
@@ -566,7 +600,7 @@ export function QuickPriceCompare({
                       }}
                       value={row.quantity}
                       onChange={(event) =>
-                        updateRow(row.id, { quantity: sanitizeDecimalFieldInput(event.target.value) })
+                        updateRow(row.id, { quantity: formatQuickCompareFieldInput(event.target.value) })
                       }
                       placeholder="0"
                       inputMode="decimal"

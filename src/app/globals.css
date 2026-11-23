@@ -28,6 +28,7 @@
   --tone-positive-bg: #cde8d8;
   --tone-warn-bg: #f3e2b8;
   --tone-danger-bg: #efb5b5;
+  --tone-neutral-bg: #e3e8f0;
   --readout-best-bg: var(--tone-positive-bg);
   --readout-tie-bg: var(--tone-warn-bg);
   --readout-above-bg: var(--tone-danger-bg);
@@ -285,9 +286,14 @@ body {
   background-color: var(--tone-danger-bg);
 }
 
+.tone-surface--neutral {
+  background-color: var(--tone-neutral-bg);
+}
+
 .glass-chip.tone-surface--positive,
 .glass-chip.tone-surface--warn,
-.glass-chip.tone-surface--danger {
+.glass-chip.tone-surface--danger,
+.glass-chip.tone-surface--neutral {
   background: none;
   border: none;
   box-shadow: none;
@@ -305,6 +311,10 @@ body {
 
 .glass-chip.tone-surface--danger {
   background-color: var(--tone-danger-bg);
+}
+
+.glass-chip.tone-surface--neutral {
+  background-color: var(--tone-neutral-bg);
 }
 
 .import-thumb-chrome-btn.glass-btn {

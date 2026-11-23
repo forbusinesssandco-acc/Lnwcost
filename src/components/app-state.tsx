@@ -3,10 +3,9 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
-import { assignDocumentFacts, draftToPricing, readLine } from "@/lib/draft";
+import { assignDocumentFacts, readLine } from "@/lib/draft";
 import { bufferToBase64 } from "@/lib/hash";
 import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
-import { priceBill } from "@/lib/pricing-engine";
 import type { AiConsent, DraftDocument } from "@/types/procurement";
 import { EMPTY_CONSENT } from "@/types/procurement";
 
@@ -213,17 +212,6 @@ function subscribeOnline(listener: Listener) {
   };
 }
 
-async function syncDraft(spreadsheetId: string, draft: QueueRecord["draft"]): Promise<{ ok: boolean; error?: string }> {
-  const response = await fetch("/api/sheets/sync", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ spreadsheetId, draft }),
-  });
-  const data = (await response.json().catch(() => ({}))) as { error?: string };
-  if (!response.ok) return { ok: false, error: data.error ?? "ซิงก์ไม่สำเร็จ" };
-  return { ok: true };
-}
-
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const session = useSyncExternalStore(subscribeSession, () => sessionState, () => serverSession);
   const accountId = session.sub || "__local__";
@@ -259,81 +247,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [accountId, online, session.sub]);
 
   useEffect(() => {
-    if (!online || !session.sub || !session.spreadsheetId) return;
+    if (!online || !prefs.consent.ocr) return;
     let cancelled = false;
     void (async () => {
       const queued = await listQueue(accountId);
       let changed = false;
       for (const item of queued) {
         if (cancelled || item.status !== "queued") continue;
-        let draft = item.draft;
-        let dirty = false;
-        if (item.blob && draft.lines.length === 0 && item.mimeType.startsWith("image/") && prefs.consent.ocr && !item.error) {
-          const bytes = await item.blob.arrayBuffer();
-          const response = await fetch("/api/extract", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              consent: { ocr: true },
-              mediaType: "image/jpeg",
-              dataBase64: bufferToBase64(bytes),
-            }),
-          });
-          const data = (await response.json().catch(() => ({}))) as {
-            error?: string;
-            supplierName?: string;
-            docType?: string;
-            docNumber?: string;
-            vatMode?: "inclusive" | "exclusive" | "none";
-            billDiscount?: string;
-            statedTotal?: string;
-            lines?: { name: string; quantity: string; unit: string; amount: string; freeQuantity?: string }[];
-          };
-          if (!response.ok) {
-            await putQueueItem({ ...item, error: data.error ?? "อ่านรูปไม่สำเร็จ", updatedAt: new Date().toISOString() });
-            changed = true;
-            continue;
-          }
-          dirty = true;
-          draft = {
-            ...draft,
-            supplierName: draft.supplierName || data.supplierName || "",
-            docType: data.docType === "quote" ? "quote" : draft.docType,
-            docNumber: data.docNumber || draft.docNumber,
-            vatMode: data.vatMode || draft.vatMode,
-            billDiscount: data.billDiscount || draft.billDiscount,
-            statedTotal: data.statedTotal || draft.statedTotal,
-            lines: (data.lines ?? []).map((line, index) => readLine(line, `ocr-${index + 1}`)),
-          };
-          assignDocumentFacts(draft, data as Partial<DraftDocument>);
-        }
-        const pricing = priceBill(draftToPricing(draft));
-        if (!pricing.canSync || !draft.supplierName.trim()) {
-          if (dirty) {
-            await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
-            changed = true;
-          }
+        if (!item.blob || item.draft.lines.length > 0 || !item.mimeType.startsWith("image/") || item.error) continue;
+        const bytes = await item.blob.arrayBuffer();
+        const response = await fetch("/api/extract", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            consent: { ocr: true },
+            mediaType: "image/jpeg",
+            dataBase64: bufferToBase64(bytes),
+          }),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          supplierName?: string;
+          docType?: string;
+          docNumber?: string;
+          vatMode?: "inclusive" | "exclusive" | "none";
+          billDiscount?: string;
+          statedTotal?: string;
+          lines?: { name: string; quantity: string; unit: string; amount: string; freeQuantity?: string }[];
+        };
+        if (cancelled) return;
+        if (!response.ok) {
+          await putQueueItem({ ...item, error: data.error ?? "อ่านรูปไม่สำเร็จ", updatedAt: new Date().toISOString() });
+          changed = true;
           continue;
         }
-        const result = await syncDraft(session.spreadsheetId, draft);
-        if (cancelled) return;
-        await putQueueItem({
-          ...item,
-          draft,
-          status: result.ok ? "synced" : "failed",
-          blob: item.blob,
-          previewBlob: item.previewBlob ?? item.blob,
-          error: result.error,
-          updatedAt: new Date().toISOString(),
-        });
+        const draft = {
+          ...item.draft,
+          supplierName: item.draft.supplierName || data.supplierName || "",
+          docType: data.docType === "quote" ? "quote" : item.draft.docType,
+          docNumber: data.docNumber || item.draft.docNumber,
+          vatMode: data.vatMode || item.draft.vatMode,
+          billDiscount: data.billDiscount || item.draft.billDiscount,
+          statedTotal: data.statedTotal || item.draft.statedTotal,
+          lines: (data.lines ?? []).map((line, index) => readLine(line, `ocr-${index + 1}`)),
+        };
+        assignDocumentFacts(draft, data as Partial<DraftDocument>);
+        await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
         changed = true;
       }
-      if (!cancelled && changed) await refreshQueue(accountId, true);
+      if (!cancelled && changed) await refreshQueue(accountId, Boolean(session.sub));
     })();
     return () => {
       cancelled = true;
     };
-  }, [accountId, online, prefs.consent.ocr, session.spreadsheetId, session.sub]);
+  }, [accountId, online, prefs.consent.ocr, session.sub]);
 
   const value = useMemo<AppValue>(
     () => ({

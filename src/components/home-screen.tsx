@@ -10,6 +10,7 @@ import {
   QuickCompareOpenIcon,
   QuickPriceCompare,
   defaultQuickCompareRows,
+  resetQuickCompareVatToggleInSession,
   saveQuickCompareSession,
   useQuickCompareOpenState,
 } from "@/components/quick-price-compare";
@@ -23,8 +24,12 @@ import {
   serializeHomeImportSession,
   type HomeImportStackRecord,
 } from "@/lib/home-import-session";
-import { archiveQuickCompareToQueue, loadQuickCompareRowsFromQueue } from "@/lib/quick-compare-queue";
-import { deleteQueueItem } from "@/lib/offline/db";
+import {
+  archiveQuickCompareToQueue,
+  loadQuickCompareRowsFromQueue,
+} from "@/lib/quick-compare-queue";
+import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare";
+import { deleteQueueItem, getQueueItem } from "@/lib/offline/db";
 import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
 export function HomeScreen() {
@@ -65,7 +70,9 @@ export function HomeScreen() {
     async (stack: HomeImportStackRecord) => {
       const loaded = await loadQuickCompareRowsFromQueue(stack.queueIds);
       const rows = loaded.length > 0 ? loaded : defaultQuickCompareRows();
-      saveQuickCompareSession({ rows, groupName: stack.groupName });
+      const head = stack.queueIds[0] ? await getQueueItem(stack.queueIds[0]) : null;
+      const addVatOnPromote = head?.draft.note === QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT;
+      saveQuickCompareSession({ rows, groupName: stack.groupName, addVatOnPromote });
       quickCompareEditQueueIdsRef.current = [...stack.queueIds];
       setQuickCompareEditStackId(stack.id);
       quickCompare.setOpen(true);
@@ -74,8 +81,10 @@ export function HomeScreen() {
   );
 
   const promoteQuickCompare = useCallback(
-    async (rows: QuickCompareRowInput[], groupName: string) => {
-      const ids = await archiveQuickCompareToQueue(rows, app.accountId);
+    async (rows: QuickCompareRowInput[], groupName: string, options: { addVatOnPromote: boolean }) => {
+      const ids = await archiveQuickCompareToQueue(rows, app.accountId, {
+        addVat: options.addVatOnPromote,
+      });
       if (ids.length === 0) return;
 
       const editingId = quickCompareEditStackId;
@@ -117,6 +126,7 @@ export function HomeScreen() {
             if (next) {
               setQuickCompareEditStackId(null);
               quickCompareEditQueueIdsRef.current = [];
+              resetQuickCompareVatToggleInSession();
             }
             quickCompare.setOpen(next);
           }}

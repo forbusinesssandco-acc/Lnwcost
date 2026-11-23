@@ -79,7 +79,7 @@ function MobileBar({ brand: name, account, online, signedIn }: { brand: string; 
   );
 }
 
-function NavLinks({ pill = false }: { pill?: boolean }) {
+function NavLinks({ pill = false, compact = false }: { pill?: boolean; compact?: boolean }) {
   const pathname = usePathname();
   const currentPath = useSyncExternalStore(
     () => () => {},
@@ -95,7 +95,7 @@ function NavLinks({ pill = false }: { pill?: boolean }) {
             key={link.href}
             href={link.href}
             aria-current={active ? "page" : undefined}
-            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${focusRing} ${pill ? "relative z-[1] w-full min-w-0 justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
+            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] w-full min-w-0 justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
           >
             {pill && active ? (
               <motion.span
@@ -122,20 +122,31 @@ function Frame({ children }: { children: ReactNode }) {
   const account = app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
 
   return (
-    <div className="min-h-dvh md:pl-[18.5rem]">
+    <div className="min-h-dvh md:pl-[var(--shell-content-pl)]">
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
         ข้ามไปเนื้อหา
       </a>
-      <aside className="glass glass-chrome fixed top-4 bottom-4 left-4 z-30 hidden w-60 flex-col rounded-[28px] p-3 md:flex">
-        <p className="px-3 py-3 text-lg font-normal text-emerald">{brand.name}</p>
-        <nav className="flex flex-1 flex-col gap-1" aria-label="หลัก">
-          <NavLinks />
+      <aside
+        className="glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
+        style={{ left: "var(--shell-rail-inset)" }}
+      >
+        <p className="px-1.5 py-2.5 text-base font-normal text-emerald">{brand.name}</p>
+        <nav className="flex flex-1 flex-col gap-0.5" aria-label="หลัก">
+          <NavLinks compact />
         </nav>
       </aside>
-      <header className="mx-auto hidden h-14 w-full max-w-6xl items-center justify-end px-5 pt-4 md:flex">
-        <ShellAccountAccess signedIn={app.signedIn} account={account} />
+      <header
+        className="pointer-events-none fixed top-4 z-20 hidden items-center justify-end px-4 md:flex"
+        style={{ left: "var(--shell-content-pl)", right: "var(--content-margin-end)" }}
+      >
+        <span className="pointer-events-auto">
+          <ShellAccountAccess signedIn={app.signedIn} account={account} />
+        </span>
       </header>
-      <main id="content" className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:px-5 md:pt-2 md:pb-28">
+      <main
+        id="content"
+        className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-36 md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-4 md:pt-[var(--shell-account-clearance)] md:pb-28"
+      >
         <RouteMotion>
         <MobileBar brand={brand.name} account={account} online={app.online} signedIn={app.signedIn} />
         {app.signedIn && app.localCount > 0 ? (
