@@ -31,9 +31,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ ownerEmail, title });
     }
     const healed = await healSpreadsheet(session.accessToken, spreadsheetId);
-    const [quotes, history, suppliers, ownerEmail] = await Promise.all([
+    const [quotes, suppliers, ownerEmail] = await Promise.all([
       readTable(session.accessToken, spreadsheetId, "quotes_and_bills"),
-      readTable(session.accessToken, spreadsheetId, "price_history"),
       readTable(session.accessToken, spreadsheetId, "suppliers"),
       readOwner(session.accessToken, spreadsheetId),
     ]);
@@ -50,15 +49,6 @@ export async function GET(request: Request) {
         calculatedTotal: row.calculated_total ?? "",
         totalsMatch: row.totals_match ?? "",
         createdBy: row.created_by ?? "",
-      })),
-      offers: history.map((row) => ({
-        supplierId: row.supplier_id ?? "",
-        supplierName: row.supplier_name ?? "",
-        itemName: row.item_name ?? "",
-        standardUnit: row.standard_unit ?? "",
-        unitPrice: row.effective_unit_price ?? "",
-        recordedAt: row.recorded_at ?? "",
-        sku: row.sku ?? "",
       })),
       suppliers: suppliers.map((row) => ({
         supplierId: row.supplier_id ?? "",

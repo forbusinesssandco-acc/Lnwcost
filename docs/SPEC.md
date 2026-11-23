@@ -26,7 +26,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 `[^g2]` Block sheet sync when totals do not match the bill (`canSync` / `total_mismatch`).
 
-`[^g3]` Separate Thai consent toggles: OCR, match suggestions, future AI.
+`[^g3]` Consent is stored per account (`ocr`, `match`, `future`). The settings screen does not show the switch.
 
 ---
 
@@ -64,7 +64,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 `[^g8]` Test against mixed industrial procurement (machinery, parts, labor quotes).
 
-`[^g9]` Item matching: fuzzy in-app; optional AI match behind `consent.match`.
+`[^g9]` Item matching stays fuzzy in-app. The `/compare` and `/queue` pages and the home unit-price panel are gone. `/api/match` is not part of the app.
 
 ### 4.3 Google Sheets
 
@@ -98,7 +98,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 `[^g16]` Granular consent switches.
 
-`[^g17]` Match AI: names + units, not full images (unless OCR path already consented for extraction only).
+`[^g17]` No match-AI call. Image OCR still requires `consent.ocr` and sends the image only.
 
 ---
 

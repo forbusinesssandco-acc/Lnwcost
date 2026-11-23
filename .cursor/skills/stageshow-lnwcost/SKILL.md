@@ -13,7 +13,7 @@ description: >-
 
 | Use Stageshow | Use Impeccable + `src/` instead |
 |---|---|
-| `public/og.png`, social cards, landing hero stills | `/`, `/capture`, `/compare`, `/queue`, `/settings` |
+| `public/og.png`, social cards, landing hero stills | `/`, `/review`, `/settings` |
 | Animated cursor walkthrough for docs or README | Any screen the user operates in the PWA |
 | Bento / feature grid **illustrations** | `Button`, `Card`, `glass-btn` in production UI |
 
@@ -23,7 +23,7 @@ Read the upstream skill first: `.agents/skills/stageshow/SKILL.md` (also `.curso
 
 1. Import `design-system/stageshow/lnwcost-look.css` in every Stage.
 2. Use `<Stage className="look-lnwcost" theme="glass" palette="accent" ...>` unless the brief is explicitly dark; then keep `look-lnwcost` and set `theme="dark"` with the same accent tokens.
-3. Copy Thai labels from real routes (`หน้าหลัก`, `อัปโหลด`, `เทียบราคา`, `คิว`, `ตั้งค่า`, `ราคาต่อหน่วย`, `บันทึก`).
+3. Copy Thai labels from real routes (`หน้าหลัก`, `อัปโหลด`, `เทียบเร็ว`, `ตั้งค่า`, `บันทึกลง Google Sheet`).
 4. **No** purple gradients, sparkles, or marketing-SaaS palettes. **No** Simple Icons brand marks in demos.
 5. Status uses **dots** (emerald / amber), not solid button fills — same as `DESIGN.md`.
 

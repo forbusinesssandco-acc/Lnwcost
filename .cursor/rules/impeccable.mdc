@@ -33,8 +33,6 @@ Every UI-related task in this repo **must** follow the **impeccable** skill (`.c
 |-------|-------|------|
 | `/` | `.impeccable/surfaces/src-app-page-tsx.md` | Operate |
 | `/review` | `src-app-review-page-tsx.md` | Operate |
-| `/compare` | `src-app-compare-page-tsx.md` | Operate |
-| `/queue` | `src-app-queue-page-tsx.md` | Operate |
 | `/settings` | `src-app-settings-page-tsx.md` | Operate |
 | `/privacy`, `/terms` | `src-app-privacy-page-tsx.md` (+ terms) | Read |
 

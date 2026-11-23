@@ -437,8 +437,8 @@ export function QuickPriceCompare({
       copyTimersRef.current = [];
       setCopyPhase("check");
       copyTimersRef.current.push(
-        window.setTimeout(() => setCopyPhase("revert"), 1750),
-        window.setTimeout(() => setCopyPhase("idle"), 3000),
+        setTimeout(() => setCopyPhase("revert"), 1750),
+        setTimeout(() => setCopyPhase("idle"), 3000),
       );
     } catch {
       /* keep copy icon */

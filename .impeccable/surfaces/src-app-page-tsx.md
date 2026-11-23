@@ -15,19 +15,19 @@ Operate
 
 ## Visitor job
 
-Scan unit-price comparisons from the sheet; act via icon links to other routes for capture/queue/settings.
+Upload or photograph quotes, run a quick unit-price compare, and sync a group to the sheet.
 
 ## Success
 
-Best price and full compare grid visible when sheet is connected; icon-only empty path to login/capture.
+A document group sits on the home stack and can be saved to the chosen Google Sheet.
 
 ## Layout strategy
 
-**Compare-only bento** on `/`: title + status dots + icon rail (capture, queue, compare, settings); hero best ticket; `HomeComparePanel` `home` with icon toolbar (refresh, AI, full compare). No capture/review/queue on home. JSON-LD stays in `page.tsx`.
+**Operate bento** on `/`: three actions (upload, quick compare, camera) and one import stack per group. Quick compare opens in an overlay. JSON-LD stays in `page.tsx`. Old `/capture`, `/compare`, and `/queue` redirect to `/`.
 
 ## Components (incumbent)
 
-`HomeScreen`, `ActionTile`, `PrimaryCtaLink`, `StatusChip`, `Card`.
+`HomeScreen`, `HomeImportStack`, `QuickPriceCompare`, `HomeUploadAction`, `HomeCameraAction`.
 
 ## Voice
 

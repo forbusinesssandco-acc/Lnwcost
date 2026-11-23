@@ -152,6 +152,7 @@ export function SettingsScreen() {
     const data = (await response.json()) as {
       error?: string;
       spreadsheetId?: string;
+      title?: string;
       createdTabs?: string[];
       addedHeaders?: number;
       ownerEmail?: string;

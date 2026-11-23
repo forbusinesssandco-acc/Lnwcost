@@ -62,18 +62,6 @@ export const extractionSchema = z.object({
 
 export type Extraction = z.infer<typeof extractionSchema>;
 
-const suggestionSchema = z.object({
-  suggestions: z
-    .array(
-      z.object({
-        lineName: z.string(),
-        suggestion: z.string(),
-        confidence: z.number(),
-      }),
-    )
-    .max(50),
-});
-
 export class AiNotConfiguredError extends Error {
   constructor() {
     super("ai_not_configured");
@@ -205,29 +193,4 @@ export async function extractBillFromImage(bytes: Uint8Array, mediaType: string)
     },
   });
   return extractionSchema.parse(JSON.parse(content));
-}
-
-export async function suggestItemMatches(
-  lines: { name: string; unit: string }[],
-  catalog: { name: string; unit: string }[],
-): Promise<{ lineName: string; suggestion: string; confidence: number }[]> {
-  const allowed = new Set(catalog.map((item) => item.name));
-  const content = await complete({
-    messages: [
-      {
-        role: "system",
-        content:
-          "Match line names to catalog names with the same kind of unit. Return only catalog names. Do not invent items. JSON only.",
-      },
-      {
-        role: "user",
-        content: JSON.stringify({ lines, catalog }),
-      },
-    ],
-    response_format: { type: "json_object" },
-  });
-  const parsed = suggestionSchema.parse(JSON.parse(content));
-  return parsed.suggestions
-    .filter((item) => allowed.has(item.suggestion) && item.confidence >= 0 && item.confidence <= 1)
-    .slice(0, 50);
 }

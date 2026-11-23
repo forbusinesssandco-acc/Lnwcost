@@ -5,14 +5,13 @@ import {
   MotionConfig,
   motion,
   useReducedMotion,
-  type Spring,
   type Transition,
 } from "framer-motion";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 /** Shared motion — layout / route / overlay only; button hover stays CSS (`--icon-hover-scale`). */
-export const lnwSpringLayout: Spring = {
+export const lnwSpringLayout: Transition = {
   type: "spring",
   stiffness: 380,
   damping: 32,
@@ -26,7 +25,7 @@ export const lnwSpringRoute: Transition = {
   mass: 0.9,
 };
 
-export const lnwSpringOverlay: Spring = {
+export const lnwSpringOverlay: Transition = {
   type: "spring",
   stiffness: 460,
   damping: 36,
