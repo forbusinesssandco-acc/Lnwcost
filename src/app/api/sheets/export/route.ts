@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
-import { readSpreadsheetTitle, readTable } from "@/lib/sheets/google";
+import { readTables } from "@/lib/sheets/google";
 import { TAB_NAMES } from "@/constants/sheets";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
@@ -36,10 +36,7 @@ export async function GET(request: Request) {
   }
   try {
     const tabs = Object.values(TAB_NAMES);
-    const [sheetTitle, tables] = await Promise.all([
-      readSpreadsheetTitle(session.accessToken, spreadsheetId),
-      Promise.all(tabs.map((tab) => readTable(session.accessToken, spreadsheetId, tab))),
-    ]);
+    const { title: sheetTitle, tables } = await readTables(session.accessToken, spreadsheetId, tabs);
     const book = XLSX.utils.book_new();
     tabs.forEach((tab, index) => {
       const rows = tables[index] ?? [];

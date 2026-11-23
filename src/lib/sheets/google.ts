@@ -23,6 +23,20 @@ const RETRYABLE = new Set([429, 500, 503]);
 const READ_CACHE_MS = 20_000;
 const readCache = new Map<string, { at: number; text: string }>();
 
+type HistoryScope = "full" | "ids";
+
+interface HistoryTables {
+  title: string;
+  ownerEmail: string;
+  quotes: Record<string, string>[];
+  suppliers: Record<string, string>[];
+}
+
+const HISTORY_CACHE_MS = 15_000;
+const historyCache = new Map<string, { at: number; value: HistoryTables }>();
+const historyInflight = new Map<string, Promise<HistoryTables>>();
+const historyEpoch = new Map<string, number>();
+
 function spreadsheetIdFromUrl(url: string): string | null {
   return url.match(/spreadsheets\/([a-zA-Z0-9-_]+)/)?.[1] ?? null;
 }
@@ -32,6 +46,13 @@ function dropCachedReads(token: string, spreadsheetId: string | null): void {
   const prefix = `${tokenKey(token)}:${spreadsheetId}:`;
   for (const cacheKey of readCache.keys()) {
     if (cacheKey.startsWith(prefix)) readCache.delete(cacheKey);
+  }
+  for (const cacheKey of historyCache.keys()) {
+    if (cacheKey.startsWith(prefix)) historyCache.delete(cacheKey);
+  }
+  for (const scope of ["full", "ids"] as const) {
+    const key = `${prefix}${scope}`;
+    historyEpoch.set(key, (historyEpoch.get(key) ?? 0) + 1);
   }
 }
 
@@ -116,6 +137,25 @@ async function spreadsheetMeta(token: string, spreadsheetId: string): Promise<{ 
 function gridCells(values: unknown[] | undefined): string[][] {
   if (!Array.isArray(values)) return [];
   return values.map((row) => (Array.isArray(row) ? row : []).map((cell) => String(cell ?? "")));
+}
+
+const QUOTE_DOC_ID = "doc_id";
+
+/** Home presence only needs document ids. Column A stays doc_id because heals append headers. */
+async function readQuoteDocIdColumn(token: string, spreadsheetId: string): Promise<string[][] | null> {
+  const params = new URLSearchParams();
+  params.append("ranges", `${quotedSheet(TAB_NAMES.quotes)}!A:A`);
+  params.set("majorDimension", "ROWS");
+  try {
+    const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+      token,
+      `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
+    );
+    return gridCells(data.valueRanges?.[0]?.values);
+  } catch (error) {
+    if (error instanceof SheetsError && (error.status === 400 || error.status === 404)) return null;
+    throw error;
+  }
 }
 
 async function batchRead(token: string, spreadsheetId: string, titles: string[]): Promise<Map<string, string[][]>> {
@@ -217,6 +257,27 @@ async function readValues(token: string, spreadsheetId: string, tab: string): Pr
 
 function rowObject(headers: string[], row: string[]): Record<string, string> {
   return Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""]));
+}
+
+function tableRows(values: string[][]): Record<string, string>[] {
+  if (values.length === 0) return [];
+  const headers = values[0] ?? [];
+  return values
+    .slice(1)
+    .filter((row) => row.some((cell) => cell.trim() !== ""))
+    .map((row) => rowObject(headers, row));
+}
+
+function rowsFromGrid(grid: TabGrid | undefined): Record<string, string>[] {
+  if (!grid) return [];
+  return tableRows([grid.headers, ...grid.rows]);
+}
+
+function headersCover(title: string, headerRow: string[]): boolean {
+  const required = REQUIRED_TABS.find((tab) => tab.title === title);
+  if (!required) return false;
+  const present = new Set(headerRow);
+  return required.headers.every((header) => present.has(header));
 }
 
 async function writeRanges(
@@ -394,10 +455,114 @@ export async function upsertDocument(
 }
 
 export async function readTable(token: string, spreadsheetId: string, tab: string): Promise<Record<string, string>[]> {
-  const values = await readValues(token, spreadsheetId, tab);
-  if (values.length === 0) return [];
-  const headers = values[0] ?? [];
-  return values.slice(1).filter((row) => row.some((cell) => cell.trim() !== "")).map((row) => rowObject(headers, row));
+  return tableRows(await readValues(token, spreadsheetId, tab));
+}
+
+/** One metadata read plus one batch of the named tabs. */
+export async function readTables(
+  token: string,
+  spreadsheetId: string,
+  tabs: string[],
+): Promise<{ title: string; tables: Record<string, string>[][] }> {
+  const [meta, values] = await Promise.all([
+    spreadsheetMeta(token, spreadsheetId),
+    batchRead(token, spreadsheetId, tabs),
+  ]);
+  return {
+    title: meta.title,
+    tables: tabs.map((tab) => tableRows(values.get(tab) ?? [])),
+  };
+}
+
+function historyCacheKey(token: string, spreadsheetId: string, scope: HistoryScope): string {
+  return `${tokenKey(token)}:${spreadsheetId}:${scope}`;
+}
+
+async function healedHistory(
+  token: string,
+  spreadsheetId: string,
+  ownerEmail: string,
+  scope: HistoryScope,
+): Promise<HistoryTables> {
+  const prepared = await prepareWorkbook(token, spreadsheetId);
+  return {
+    title: prepared.title,
+    ownerEmail,
+    quotes: rowsFromGrid(prepared.grids[TAB_NAMES.quotes]),
+    suppliers: scope === "ids" ? [] : rowsFromGrid(prepared.grids[TAB_NAMES.suppliers]),
+  };
+}
+
+function quotesFromDocIdColumn(column: string[][]): HistoryTables | null {
+  if ((column[0]?.[0] ?? "").trim() !== QUOTE_DOC_ID) return null;
+  const quotes = column.slice(1).flatMap((row) => {
+    const docId = (row[0] ?? "").trim();
+    return docId ? [{ doc_id: docId }] : [];
+  });
+  return { title: "", ownerEmail: "", quotes, suppliers: [] };
+}
+
+async function loadHistoryTables(token: string, spreadsheetId: string, scope: HistoryScope): Promise<HistoryTables> {
+  if (scope === "ids") {
+    const column = await readQuoteDocIdColumn(token, spreadsheetId);
+    const fromColumn = column ? quotesFromDocIdColumn(column) : null;
+    if (fromColumn) return fromColumn;
+  }
+  const wanted = scope === "ids" ? [TAB_NAMES.quotes] : [TAB_NAMES.quotes, TAB_NAMES.suppliers];
+  const valuesTask = batchRead(token, spreadsheetId, wanted).then(
+    (values) => ({ ok: true as const, values }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+  const [meta, ownerEmail, valuesResult] = await Promise.all([
+    spreadsheetMeta(token, spreadsheetId),
+    scope === "ids" ? Promise.resolve("") : readOwner(token, spreadsheetId),
+    valuesTask,
+  ]);
+  const titles = new Set(meta.sheets.map((sheet) => sheet.title));
+  const structureReady =
+    scope === "ids" ? titles.has(TAB_NAMES.quotes) : REQUIRED_TABS.every((tab) => titles.has(tab.title));
+  const missed =
+    !valuesResult.ok &&
+    valuesResult.error instanceof SheetsError &&
+    (valuesResult.error.status === 400 || valuesResult.error.status === 404);
+  if (!valuesResult.ok && !missed && structureReady) throw valuesResult.error;
+  if (!structureReady || !valuesResult.ok) return healedHistory(token, spreadsheetId, ownerEmail, scope);
+  const headersOk = wanted.every((title) => headersCover(title, valuesResult.values.get(title)?.[0] ?? []));
+  if (!headersOk) return healedHistory(token, spreadsheetId, ownerEmail, scope);
+  return {
+    title: meta.title,
+    ownerEmail,
+    quotes: tableRows(valuesResult.values.get(TAB_NAMES.quotes) ?? []),
+    suppliers: scope === "ids" ? [] : tableRows(valuesResult.values.get(TAB_NAMES.suppliers) ?? []),
+  };
+}
+
+/**
+ * History screens only need quotes and suppliers. A healthy workbook reads those
+ * tabs in parallel with metadata, and skips the second read that used to follow a heal.
+ * `ids` is the home presence check: one read of the doc_id column.
+ */
+export function readHistoryTables(
+  token: string,
+  spreadsheetId: string,
+  scope: HistoryScope = "full",
+): Promise<HistoryTables> {
+  const key = historyCacheKey(token, spreadsheetId, scope);
+  const cached = historyCache.get(key);
+  if (cached && Date.now() - cached.at < HISTORY_CACHE_MS) return Promise.resolve(cached.value);
+  const pending = historyInflight.get(key);
+  if (pending) return pending;
+  const epoch = historyEpoch.get(key) ?? 0;
+  const run = loadHistoryTables(token, spreadsheetId, scope)
+    .then((value) => {
+      if ((historyEpoch.get(key) ?? 0) === epoch) historyCache.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => {
+      if (historyInflight.get(key) === run) historyInflight.delete(key);
+    });
+  historyInflight.set(key, run);
+  return run;
 }
 
 export async function deleteOwnedDocuments(

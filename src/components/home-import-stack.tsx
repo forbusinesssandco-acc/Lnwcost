@@ -43,7 +43,9 @@ const presenceCache = new Map<string, { at: number; ids: string[] }>();
 async function fetchSheetDocIds(spreadsheetId: string, force = false): Promise<Set<string> | null> {
   const hit = presenceCache.get(spreadsheetId);
   if (!force && hit && Date.now() - hit.at < SHEET_PRESENCE_GRACE_MS) return new Set(hit.ids);
-  const response = await fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
+  const response = await fetch(
+    `/api/sheets/history?spreadsheetId=${encodeURIComponent(spreadsheetId)}&view=ids`,
+  );
   const data = (await response.json().catch(() => ({}))) as { quotes?: { docId: string }[] };
   if (!response.ok) return null;
   const ids = (data.quotes ?? []).map((row) => row.docId).filter(Boolean);

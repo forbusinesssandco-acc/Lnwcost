@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { REQUIRED_TABS } from "@/constants/sheets";
-import { quotedSheet, syncRecords } from "@/lib/sheets/google";
+import { QUOTE_HEADERS, REQUIRED_TABS, SUPPLIER_HEADERS } from "@/constants/sheets";
+import { quotedSheet, readHistoryTables, syncRecords } from "@/lib/sheets/google";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 const spreadsheetId = "sheet-id-1234567890abcd";
@@ -86,5 +86,56 @@ describe("syncRecords", () => {
     const [result] = await syncRecords("token-retry", spreadsheetId, [document("doc-9")], "user-a");
     expect(result?.ok).toBe(true);
     expect(metas).toBe(2);
+  });
+});
+
+describe("readHistoryTables", () => {
+  it("reads quotes and suppliers once when the workbook is already healthy", async () => {
+    const id = "history-sheet-fast-path";
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const target = String(url);
+      calls.push(target);
+      if (target.includes("owners")) return Response.json({ owners: [{ emailAddress: "owner@example.com" }] });
+      if (target.includes("fields=")) return Response.json(metaBody());
+      if (target.includes("values:batchGet")) {
+        return Response.json({
+          valueRanges: [
+            { values: [[...QUOTE_HEADERS], ["doc-9"]] },
+            { values: [[...SUPPLIER_HEADERS], ["sup-9", "ร้านบี"]] },
+          ],
+        });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+
+    const first = await readHistoryTables("history-token", id, "full");
+    const second = await readHistoryTables("history-token", id, "full");
+
+    expect(first.title).toBe("ต้นทุน");
+    expect(first.ownerEmail).toBe("owner@example.com");
+    expect(first.quotes[0]?.doc_id).toBe("doc-9");
+    expect(first.suppliers[0]?.supplier_name).toBe("ร้านบี");
+    expect(second.quotes[0]?.doc_id).toBe("doc-9");
+    expect(calls.filter((call) => call.includes("values:batchGet"))).toHaveLength(1);
+    expect(calls.some((call) => call.includes("line_items"))).toBe(false);
+  });
+
+  it("reads only the doc id column for the home presence check", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const target = String(url);
+      calls.push(target);
+      if (target.includes("values:batchGet")) {
+        return Response.json({ valueRanges: [{ values: [["doc_id"], ["doc-1"], [" "], ["doc-2"]] }] });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+
+    const bundle = await readHistoryTables("history-ids-token", "history-sheet-ids", "ids");
+    expect(bundle.quotes.map((row) => row.doc_id)).toEqual(["doc-1", "doc-2"]);
+    expect(bundle.suppliers).toEqual([]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/A(?::|%3A)A/);
   });
 });

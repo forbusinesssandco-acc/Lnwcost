@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
-import { healSpreadsheet, readOwner, readSpreadsheetTitle, readTable } from "@/lib/sheets/google";
+import { readHistoryTables, readOwner, readSpreadsheetTitle } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
 export async function GET(request: Request) {
@@ -30,17 +30,19 @@ export async function GET(request: Request) {
       logDone(guard.requestId, route, 200);
       return NextResponse.json({ ownerEmail, title });
     }
-    const healed = await healSpreadsheet(session.accessToken, spreadsheetId);
-    const [quotes, suppliers, ownerEmail] = await Promise.all([
-      readTable(session.accessToken, spreadsheetId, "quotes_and_bills"),
-      readTable(session.accessToken, spreadsheetId, "suppliers"),
-      readOwner(session.accessToken, spreadsheetId),
-    ]);
+    const view = url.searchParams.get("view");
+    const bundle = await readHistoryTables(session.accessToken, spreadsheetId, view === "ids" ? "ids" : "full");
     logDone(guard.requestId, route, 200);
+    if (view === "ids") {
+      return NextResponse.json({
+        title: bundle.title,
+        quotes: bundle.quotes.map((row) => ({ docId: row.doc_id ?? "" })),
+      });
+    }
     return NextResponse.json({
-      title: healed.title,
-      ownerEmail,
-      quotes: quotes.map((row) => ({
+      title: bundle.title,
+      ownerEmail: bundle.ownerEmail,
+      quotes: bundle.quotes.map((row) => ({
         docId: row.doc_id ?? "",
         supplierName: row.supplier_name ?? "",
         docType: row.doc_type ?? "",
@@ -50,7 +52,7 @@ export async function GET(request: Request) {
         totalsMatch: row.totals_match ?? "",
         createdBy: row.created_by ?? "",
       })),
-      suppliers: suppliers.map((row) => ({
+      suppliers: bundle.suppliers.map((row) => ({
         supplierId: row.supplier_id ?? "",
         supplierName: row.supplier_name ?? "",
         taxId: row.tax_id ?? "",
