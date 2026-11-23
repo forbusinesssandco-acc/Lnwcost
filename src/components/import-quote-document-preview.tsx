@@ -270,7 +270,7 @@ export function ImportQuoteDocumentPreview({
       <div className={`relative shrink-0 ${className}`} dir="ltr">
         <button
           type="button"
-          className={`spring absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white/40 touch-manipulation ${focusRing}`}
+          className={`group/thumb spring absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white touch-manipulation ${focusRing}`}
           onClick={() => (url ? setExpanded(true) : undefined)}
           disabled={!url}
           aria-haspopup="dialog"
@@ -295,18 +295,22 @@ export function ImportQuoteDocumentPreview({
         ) : null}
         {url ? (
           <span
-            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ink/10"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 group-hover/thumb:bg-ink/10 group-focus-visible/thumb:bg-ink/10 group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100"
             aria-hidden
           >
-            <LucideGlyph icon={ZoomIn} size={28} className="text-ink/35" />
+            <LucideGlyph
+              icon={ZoomIn}
+              size={28}
+              className="text-ink/35 opacity-0 transition-opacity duration-200 group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100"
+            />
           </span>
         ) : null}
         </button>
         {sheetSynced || (onRemove && url) ? (
-          <div className="absolute top-1.5 right-1.5 z-30 flex items-center gap-0.5">
+          <div className="absolute top-1.5 right-1.5 z-30 flex items-center gap-1">
             {sheetSynced ? (
               <span
-                className="flex size-7 items-center justify-center rounded-lg"
+                className="import-thumb-chrome-btn tone-surface tone-surface--positive flex size-8 items-center justify-center rounded-lg"
                 title="บันทึกลงชีตแล้ว"
                 aria-label="บันทึกลงชีตแล้ว"
               >
@@ -316,7 +320,7 @@ export function ImportQuoteDocumentPreview({
             {onRemove && url ? (
               <button
                 type="button"
-                className={`flex size-7 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+                className={`import-thumb-chrome-btn import-thumb-chrome-btn--delete tone-surface tone-surface--danger spring flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
                 aria-label={`ลบ ${fileName}`}
                 onClick={(event) => {
                   event.stopPropagation();

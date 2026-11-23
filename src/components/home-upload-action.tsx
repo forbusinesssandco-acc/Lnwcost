@@ -80,6 +80,7 @@ export function HomeUploadAction({
       <IconActionButton
         disabled={busy}
         icon={UiIcons.recordBill}
+        iconClassName="text-emerald"
         label={busy ? "กำลังประมวลผล…" : "อัปโหลด"}
         className="home-bento-action-btn"
         onClick={() => fileRef.current?.click()}
@@ -123,6 +124,7 @@ export function HomeCameraAction({
       <IconActionButton
         disabled={busy}
         icon={UiIcons.camera}
+        iconClassName="text-amber"
         label={busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
         className="home-bento-action-btn"
         onClick={() => setCameraOpen(true)}

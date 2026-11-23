@@ -28,13 +28,13 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 
 | Role | Hex | CSS Variable |
 |------|-----|--------------|
-| Primary | `#4a9382` | `--color-primary` |
-| On Primary | `#2f6b5c` | `--color-on-primary` |
-| Secondary | `#7eb8aa` | `--color-secondary` |
-| On Secondary | `#2f6b5c` | `--color-on-secondary` |
-| Accent | `#c9915e` | `--color-accent` |
-| On Accent | `#8f5c32` | `--color-on-accent` |
-| Background | `#ebf1f8` | `--color-background` |
+| Primary | `#5c7c99` | `--color-primary` |
+| On Primary | `#3e5870` | `--color-on-primary` |
+| Secondary | `#73865a` | `--color-secondary` |
+| On Secondary | `#4e5c38` | `--color-on-secondary` |
+| Accent | `#c49a4a` | `--color-accent` |
+| On Accent | `#7a6230` | `--color-on-accent` |
+| Background | `#ffffff` | `--color-background` |
 | Foreground | `#3f4d5e` | `--color-foreground` |
 | Card | `rgba(255,255,255,0.74)` | `--color-card` |
 | Card Foreground | `#3f4d5e` | `--color-card-foreground` |
@@ -43,9 +43,9 @@ Token files are master-level only; `--page` overrides do not emit tokens.
 | Border | `rgba(255,255,255,0.38)` | `--color-border` |
 | Destructive | `#d48484` | `--color-destructive` |
 | On Destructive | `#6b3333` | `--color-on-destructive` |
-| Ring | `#4a9382` | `--color-ring` |
+| Ring | `#5c7c99` | `--color-ring` |
 
-**Color Notes:** Pastel sage + amber on a cool canvas. Surfaces are translucent glass, not solid fills. Runtime source: `src/app/globals.css`.
+**Color Notes:** **Brand trio** (marks): slate `#5c7c99`, olive `#73865a`, amber `#c49a4a`. **Semantic tones** (status/compare chips in `globals.css`): positive `#cde8d8`, warn `#f3e2b8`, danger `#f5d0d0` — shared by QC readouts and thumbnail corner chips. **Semantic inks:** `--ok`, `--color-destructive`, `--amber-ink`. Text on chips stays `--ink`. Surfaces are glass, not solid brand fills. Runtime: `src/app/globals.css`.
 
 ### Typography
 
@@ -148,7 +148,7 @@ Canonical CSS: `src/app/globals.css`. Narrative: `DESIGN.md`.
 }
 
 .input:focus {
-  outline: 2px solid #4a9382;
+  outline: 2px solid #5c7c99;
   outline-offset: 2px;
 }
 ```

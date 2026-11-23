@@ -1,7 +1,7 @@
 /* Stageshow look — maps Lnwcost pastel glassmorphism to kit tokens (--ss-*) */
 
 .look-lnwcost .ss-stage {
-  --ss-canvas: #ebf1f8;
+  --ss-canvas: #ffffff;
   --ss-surface: rgba(255, 255, 255, 0.74);
   --ss-chrome: rgba(255, 255, 255, 0.62);
   --ss-well: rgba(255, 255, 255, 0.48);
@@ -17,18 +17,18 @@
   --ss-icon: #3f4d5e;
   --ss-icon-faint: #5c6778;
 
-  --ss-accent: #4a9382;
-  --ss-accent-2: #7eb8aa;
-  --ss-accent-soft: #cceee4;
-  --ss-accent-text: #2d6b5b;
+  --ss-accent: #5c7c99;
+  --ss-accent-2: #73865a;
+  --ss-accent-soft: #eef2f6;
+  --ss-accent-text: #3e5870;
 
-  --ss-success: #4a9382;
-  --ss-success-soft: #e3f6f0;
-  --ss-success-text: #2d6b5b;
+  --ss-success: #2f8f62;
+  --ss-success-soft: #e5f4ec;
+  --ss-success-text: #1f6b48;
 
-  --ss-warning: #c9915e;
-  --ss-warning-soft: #fde5d6;
-  --ss-warning-text: #8f5c32;
+  --ss-warning: #c49a4a;
+  --ss-warning-soft: #fbf6ea;
+  --ss-warning-text: #7a6230;
 
   --ss-danger: #d48484;
   --ss-danger-soft: #fde5d6;

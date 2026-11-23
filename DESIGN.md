@@ -2,20 +2,22 @@
 name: Lnwcost
 description: Pastel glass procurement PWA for Thai unit-price comparison
 colors:
-  canvas: "#ebf1f8"
+  canvas: "#ffffff"
   glass-shadow: "rgba(58, 82, 120, 0.06–0.12)"
   ink: "#3f4d5e"
   muted-foreground: "#5c6778"
-  emerald: "#4a9382"
-  emerald-ink: "#2d6b5b"
-  amber: "#c9915e"
-  amber-ink: "#8f5c32"
+  emerald: "#5c7c99"
+  emerald-ink: "#3e5870"
+  olive: "#73865a"
+  amber: "#c49a4a"
+  amber-ink: "#7a6230"
+  ok: "#2f8f62"
   muted-foreground: "#5c6778"
   line: "rgba(146, 165, 190, 0.34)"
-  pastel-mint: "#cceee4"
-  pastel-mint-soft: "#e3f6f0"
-  pastel-peach: "#fde5d6"
-  pastel-lilac: "#e3e8f9"
+  pastel-mint: "#eef2e4"
+  pastel-mint-soft: "#f4f6ee"
+  pastel-peach: "#fbf6ea"
+  pastel-lilac: "#eef2f6"
   glass-fill: "rgba(255, 255, 255, 0.62)"
   glass-fill-strong: "rgba(255, 255, 255, 0.74)"
   glass-fill-subtle: "rgba(255, 255, 255, 0.48)"
@@ -112,9 +114,9 @@ components:
 
 **Creative North Star: "Pastel Glassmorphism"**
 
-Lnwcost is an **Operate-mode** productivity PWA: buyers scan numbers, compare unit prices, and move documents through a queue. The visual system follows **[TypeUI Glassmorphism](https://www.typeui.sh/design-skills/glassmorphism)** — layered translucent surfaces, `backdrop-filter` blur tiers, and edge-light borders — while keeping Lnwcost’s **sage/amber pastel palette** on a rich ambient canvas.
+Lnwcost is an **Operate-mode** productivity PWA: buyers scan numbers, compare unit prices, and move documents through a queue. The visual system follows **[TypeUI Glassmorphism](https://www.typeui.sh/design-skills/glassmorphism)** — layered translucent surfaces, `backdrop-filter` blur tiers, and edge-light borders — while keeping the **slate / olive / amber** brand on a white canvas.
 
-The page canvas is never flat white. Three large radial pastels (`--pastel-lilac`, `--pastel-peach`, `--pastel-mint-soft`) sit on `--canvas` (`#ebf1f8`), while chrome (nav, header, cards) uses frosted glass at light / medium / heavy blur. Status is communicated with **colored dots and ticket ticks**, not filled CTA blocks.
+The page base is flat white (`#ffffff`), with no ambient color wash. Chrome (nav, header, cards) uses frosted glass at light / medium / heavy blur. Status is communicated with **colored dots and ticket ticks**, not filled CTA blocks.
 
 **Key characteristics:**
 
@@ -128,27 +130,29 @@ Authoritative companions: `PRODUCT.md`, `design-system/lnwcost/MASTER.md`, `.cur
 
 ## Colors
 
-Cool paper canvas with sage **emerald** accents and warm **amber** warnings; ink-like text on glass, never pure black.
+White canvas with slate, olive, and amber brand marks; ink-like text on glass, never pure black. Match and error stay outside the brand trio (`--ok`, destructive).
 
 ### Primary
 
-- **Sage Signal** (`#4a9382` / `var(--emerald)`): focus rings, online dots, “best price” status dots. Used sparingly as ink on dots—not as button background.
-- **Deep Ledger** (`#2d6b5b` / `var(--emerald-ink)`): selection text color, emphasis on mint highlights.
+- **Slate** (`#5c7c99` / `var(--emerald)`): about 60% of brand color. Focus rings, online dots, signal dots. Ink on dots, not a button fill.
+- **Slate Ink** (`#3e5870` / `var(--emerald-ink)`): selection text and emphasis on pale slate washes.
 
 ### Secondary
 
-- **Warm Ticket** (`#c9915e` / `var(--amber)`): offline/warn dots, “ราคาขึ้น” emphasis in tickets.
-- **Amber Note** (`#8f5c32` / `var(--amber-ink)`): supporting warm ink when needed.
+- **Olive** (`#73865a` / `var(--olive)`): about 30%. Supporting marks and chart series.
+- **Amber** (`#c49a4a` / `var(--amber)`): about 10%. Offline dots and “ราคาขึ้น” emphasis.
+- **Amber Ink** (`#7a6230` / `var(--amber-ink)`): warm ink on pale amber.
+- **Match** (`#2f8f62` / `var(--ok)`): semantic “ตรงกัน” only. Not a brand color.
 
 ### Neutral
 
-- **Cool Canvas** (`#ebf1f8` / `var(--canvas)`): body background base beneath pastel radials.
+- **White Canvas** (`#ffffff` / `var(--canvas)`): body background beneath the light radials.
 - **Ink Body** (`#3f4d5e` / `var(--ink)`): default text on glass surfaces.
 - **Quiet Label** (`#5c6778` / `var(--color-muted-foreground)`): eyebrows, helper lines, secondary metadata (≥4.5:1 on light glass).
 - **Hairline** (`rgba(146, 165, 190, 0.34)` / `var(--line)`): borders, ticket perforation dots.
 - **Frost Stack** (`rgba(255,255,255,0.48–0.78)`): `--glass-fill* ` for cards/chrome/inputs — **not** button fills.
 - **Liquid glass** (`--liquid-glass-*`): mobile `liquid-glass-pill` / `liquid-glass-blob` only — borderless blur + soft shadow.
-- **Pastel Atmosphere** (`#e3e8f9`, `#fde5d6`, `#e3f6f0`): ambient page gradients only—not button fills.
+- **Pastel Atmosphere** (`#eef2f6`, `#fbf6ea`, `#f4f6ee`): ambient page gradients only—not button fills.
 
 ### Named Rules
 

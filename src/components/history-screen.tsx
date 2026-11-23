@@ -80,7 +80,7 @@ export function HistoryScreen() {
               <p className="num mt-2 text-sm">
                 ยอดบิล {formatBaht(quote.statedTotal)} · คำนวณ {formatBaht(quote.calculatedTotal)}
                 {quote.totalsMatch === "true" ? (
-                  <span className="text-emerald"> · ตรงกัน</span>
+                  <span className="text-ok"> · ตรงกัน</span>
                 ) : (
                   <span className="text-amber"> · ไม่ตรง</span>
                 )}

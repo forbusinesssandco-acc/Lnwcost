@@ -1,13 +1,13 @@
 /* Lnwcost — pastel glassmorphism (TypeUI-aligned) */
 
 :root {
-  --color-primary: #4a9382;
-  --color-on-primary: #2f6b5c;
-  --color-secondary: #7eb8aa;
-  --color-on-secondary: #2f6b5c;
-  --color-accent: #c9915e;
-  --color-on-accent: #8f5c32;
-  --color-background: #ebf1f8;
+  --color-primary: #5c7c99;
+  --color-on-primary: #3e5870;
+  --color-secondary: #73865a;
+  --color-on-secondary: #4e5c38;
+  --color-accent: #c49a4a;
+  --color-on-accent: #7a6230;
+  --color-background: #ffffff;
   --color-foreground: #3f4d5e;
   --color-card: rgba(255, 255, 255, 0.74);
   --color-card-foreground: #3f4d5e;
@@ -16,7 +16,7 @@
   --color-border: rgba(255, 255, 255, 0.38);
   --color-destructive: #d48484;
   --color-on-destructive: #6b3333;
-  --color-ring: #4a9382;
+  --color-ring: #5c7c99;
   --font-heading: var(--font-sarabun), sans-serif;
   --font-body: var(--font-sarabun), sans-serif;
   --font-numeric: var(--font-inter), sans-serif;
@@ -28,7 +28,7 @@
   --space-2xl: 48px;
   --space-3xl: 64px;
   --touch-min: 44px;
-  --pastel-mint: #cceee4;
-  --pastel-peach: #fde5d6;
-  --pastel-lilac: #e3e8f9;
+  --pastel-mint: #e4ecd6;
+  --pastel-peach: #f8f1de;
+  --pastel-lilac: #e4eaf1;
 }

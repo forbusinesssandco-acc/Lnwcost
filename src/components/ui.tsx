@@ -235,7 +235,7 @@ export function SectionHead({ icon, title, hint }: { icon: LucideIcon; title: st
         <LucideGlyph icon={icon} size={22} />
       </span>
       <div className="min-w-0">
-        <h2 className="font-normal">{title}</h2>
+        <h2 className="truncate font-normal">{title}</h2>
         {hint ? <p className="text-xs text-muted">{hint}</p> : null}
       </div>
     </div>
@@ -272,12 +272,14 @@ export function IconActionButton({
   label,
   icon,
   emphasis,
+  iconClassName = "text-ink",
   className = "",
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   label: string;
   icon: LucideIcon;
   emphasis?: boolean;
+  iconClassName?: string;
 }) {
   const labelClass = emphasis ? "text-ink" : "text-muted";
   return (
@@ -286,7 +288,7 @@ export function IconActionButton({
       className={`${iconActionClass} ${emphasis ? "glass-btn-emphasis" : ""} disabled:opacity-45 ${focusRing} ${className}`}
       {...props}
     >
-      <LucideGlyph icon={icon} size={28} className="text-ink" />
+      <LucideGlyph icon={icon} size={28} className={iconClassName} />
       <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
     </button>
   );

@@ -163,7 +163,7 @@ const qcReadoutShell =
 const qcReadout = `${qcReadoutShell} num justify-end text-right`;
 
 const qcCompareReadout =
-  "glass-chip qc-readout-field qc-compare-readout flex min-h-14 w-full max-w-full items-center justify-center rounded-2xl px-3 py-1.5 text-center text-sm leading-snug text-ink";
+  "glass-chip qc-readout-field qc-compare-readout flex min-h-14 w-full max-w-full items-center justify-center rounded-2xl px-3 py-1.5 text-center text-sm leading-snug";
 
 const qcNumField = "num min-h-10 text-right text-sm";
 
@@ -180,6 +180,12 @@ function UnitPriceCell({ line }: { line: QuickCompareLine | undefined }) {
 function compareToneClass(line: QuickCompareLine | undefined, multi: boolean): string {
   if (!line || !multi || !line.compareTone) return "";
   return `qc-readout--${line.compareTone}`;
+}
+
+function compareSurfaceClass(line: QuickCompareLine | undefined, multi: boolean): string {
+  if (!line || !multi || !line.compareTone) return "";
+  const map = { best: "tone-surface--positive", tie: "tone-surface--warn", above: "tone-surface--danger" } as const;
+  return `tone-surface ${map[line.compareTone]}`;
 }
 
 function CompareCell({ line, multi }: { line: QuickCompareLine | undefined; multi: boolean }) {
@@ -580,7 +586,7 @@ export function QuickPriceCompare({
                         <UnitPriceCell line={line} />
                       </div>
                       <div
-                        className={`${qcCompareReadout} ${compareToneClass(line, multiCompare)} sm:col-start-5`}
+                        className={`${qcCompareReadout} ${compareSurfaceClass(line, multiCompare)} ${compareToneClass(line, multiCompare)} sm:col-start-5`}
                         aria-live="polite"
                         aria-readonly="true"
                         tabIndex={-1}
@@ -722,6 +728,7 @@ export function QuickCompareOpenIcon({
     <IconActionButton
       label="เทียบเร็ว"
       icon={UiIcons.chart}
+      iconClassName="text-olive"
       emphasis={open}
       className="home-bento-action-btn"
       aria-expanded={open}

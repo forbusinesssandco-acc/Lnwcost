@@ -111,7 +111,6 @@ export function HomeScreen() {
             setImportStacks((current) => [createImportStack(ids), ...current]);
           }}
         />
-        <HomeCameraAction onError={setUploadMessage} />
         <QuickCompareOpenIcon
           open={quickCompare.open}
           onOpenChange={(next) => {
@@ -122,6 +121,7 @@ export function HomeScreen() {
             quickCompare.setOpen(next);
           }}
         />
+        <HomeCameraAction onError={setUploadMessage} />
       </BentoTile>
 
       {importProgress ? (

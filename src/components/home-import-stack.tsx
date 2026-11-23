@@ -211,9 +211,14 @@ function RankBadge({
   const best = place === 1 && multi;
   const above = multi && place > 1;
   const toneClass = best ? "qc-readout--best" : above ? "qc-readout--above" : "";
+  const surfaceClass = best
+    ? "tone-surface tone-surface--positive"
+    : above
+      ? "tone-surface tone-surface--danger"
+      : "";
   return (
     <span
-      className={`glass-chip qc-readout-field flex min-h-8 w-full items-center justify-center gap-1 rounded-2xl px-2.5 py-1 text-center text-xs leading-snug text-ink whitespace-nowrap ${toneClass}`}
+      className={`qc-readout-field flex min-h-8 w-full items-center justify-center gap-1 rounded-2xl px-2.5 py-1 text-center text-xs leading-snug whitespace-nowrap ${surfaceClass} ${toneClass || "glass-chip text-ink"}`}
     >
       {best ? (
         savePctVsSecond ? (
@@ -327,7 +332,7 @@ function ImportStackSheetSyncButton({
   const iconTone = syncing
     ? "text-[var(--emerald-ink-sync)]"
     : sheetSaved
-      ? "text-[var(--emerald-ink)]"
+      ? "text-[var(--emerald-ink-sync)]"
       : "text-ink";
   const percentTone = syncing ? "text-[var(--emerald-ink-sync)]" : "text-[var(--emerald-ink)]";
 
@@ -340,7 +345,7 @@ function ImportStackSheetSyncButton({
       aria-valuenow={syncing && syncPercent != null ? syncPercent : undefined}
       aria-valuemin={syncing ? 0 : undefined}
       aria-valuemax={syncing ? 100 : undefined}
-      className={`${showWaves || sheetSaved || syncing ? "overflow-visible" : ""}${
+      className={`import-stack-sheet-sync-btn ${showWaves || sheetSaved || syncing ? "overflow-visible" : ""}${
         sheetSaved ? " glass-btn-sync-done" : ""
       }`}
       onClick={onClick}

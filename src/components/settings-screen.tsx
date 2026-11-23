@@ -143,35 +143,44 @@ export function SettingsScreen() {
   const mine = quotes.filter((quote) => quote.createdBy && quote.createdBy === app.accountId);
 
   return (
-    <div className="bento-home pb-6 md:pb-8">
+    <div className="bento-home bento-settings pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
-        <PageHeader title="ตั้งค่า" hint="บัญชี · ชีต · AI" icon={UiIcons.settings} />
+        <PageHeader title="ตั้งค่า" icon={UiIcons.settings} />
       </BentoTile>
 
-      <BentoTile span="bento-span-2" className="flex flex-col gap-3">
-        <SectionHead icon={UiIcons.signIn} title="บัญชี Google" hint="ล็อกอินก่อนใช้ชีต" />
+      <BentoTile span="bento-span-3" className="flex flex-col gap-2">
+        <SectionHead
+          icon={UiIcons.signIn}
+          title={app.signedIn ? app.email || "บัญชี Google" : "บัญชี Google"}
+        />
         {app.signedIn ? (
-          <>
-            <p className="truncate text-sm">{app.name || app.email}</p>
-            <IconActionButton
-              className="w-full"
-              icon={UiIcons.signOut}
-              label="ออกจากระบบ"
-              onClick={() => void logout()}
-            />
-          </>
+          <IconActionButton
+            className="w-full"
+            icon={UiIcons.signOut}
+            label="ออกจากระบบ"
+            onClick={() => void logout()}
+          />
         ) : (
           <IconActionLink href="/api/auth/google" icon={UiIcons.signIn} label="เข้าสู่ระบบ" emphasis />
         )}
         {!app.configured ? <p className="text-xs text-amber">ยังไม่ตั้ง OAuth</p> : null}
       </BentoTile>
 
-      <BentoTile span="bento-span-4" className="space-y-3">
-        <SectionHead icon={UiIcons.fileSheet} title="ชีตหลัก" hint="ข้อมูลหลักบน Drive" />
-        {owner ? <p className="truncate text-xs text-muted">เจ้าของ {owner}</p> : null}
-        <div
-          className={`grid gap-2 sm:max-w-md ${app.spreadsheetId ? "grid-cols-3" : "grid-cols-2"}`}
-        >
+      <BentoTile span="bento-span-3" className="space-y-2">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex shrink-0 text-ink" aria-hidden>
+            <LucideGlyph icon={UiIcons.fileSheet} size={22} />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h2 className="shrink-0 font-normal">ชีตหลัก</h2>
+            {owner ? (
+              <span className="min-w-0 max-w-full truncate text-xs text-muted">
+                เจ้าของ <span className="num">{owner}</span>
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <div className={`grid gap-2 ${app.spreadsheetId ? "grid-cols-3" : "grid-cols-2"}`}>
           <IconActionButton
             emphasis
             disabled={!app.signedIn}
@@ -198,15 +207,24 @@ export function SettingsScreen() {
         </div>
       </BentoTile>
 
-      <BentoTile span="bento-span-3" className="space-y-3">
-        <SectionHead icon={UiIcons.matchAi} title="ความยินยอม AI" hint="สวิตช์เดียว รายละเอียดด้านล่าง" />
-        <ConsentSwitches consent={app.consent} onChange={app.setConsent} />
+      <BentoTile
+        span="bento-span-6"
+        className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6"
+      >
+        <div className="shrink-0">
+          <SectionHead icon={UiIcons.matchAi} title="ความยินยอม AI" />
+        </div>
+        <div className="min-w-0 w-full md:max-w-md md:flex-1">
+          <ConsentSwitches consent={app.consent} onChange={app.setConsent} />
+        </div>
       </BentoTile>
 
-      <BentoTile span="bento-span-3" className="space-y-3">
-        <SectionHead icon={UiIcons.review} title="เอกสารของคุณ" hint="ลบออกจากชีต" />
+      <BentoTile span="bento-span-6" className="space-y-2">
+        <SectionHead icon={UiIcons.review} title="เอกสารของคุณ" />
         {mine.length === 0 ? <p className="text-xs text-muted">ยังไม่มีรายการ</p> : null}
-        <div className={`max-h-52 space-y-1 md:max-h-64 ${mine.length > 4 ? "lnw-scrollbar-v overflow-y-auto pe-1" : ""}`}>
+        <div
+          className={`space-y-1 ${mine.length > 6 ? "max-h-52 lnw-scrollbar-v overflow-y-auto pe-1 md:max-h-56" : ""}`}
+        >
           {mine.map((quote) => (
             <label key={quote.docId} className="flex min-h-11 items-center gap-3">
               <input

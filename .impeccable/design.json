@@ -7,19 +7,19 @@
       "canvas": {
         "role": "neutral",
         "displayName": "Cool Canvas",
-        "canonical": "#ebf1f8",
+        "canonical": "#ffffff",
         "tonalRamp": ["#2a3340", "#3f4d5e", "#5a6a7d", "#7a8798", "#a8b4c3", "#c5ced8", "#dbe2ea", "#ebf1f8"]
       },
       "emerald": {
         "role": "primary",
         "displayName": "Sage Signal",
-        "canonical": "#4a9382",
-        "tonalRamp": ["#1a3d34", "#2d6b5b", "#4a9382", "#5fa896", "#7eb8aa", "#9dccc0", "#b8ddd4", "#cceee4"]
+        "canonical": "#5c7c99",
+        "tonalRamp": ["#1a3d34", "#2d6b5b", "#5c7c99", "#5fa896", "#7eb8aa", "#9dccc0", "#b8ddd4", "#cceee4"]
       },
       "amber": {
         "role": "secondary",
         "displayName": "Warm Ticket",
-        "canonical": "#c9915e",
+        "canonical": "#c49a4a",
         "tonalRamp": ["#4a3020", "#8f5c32", "#a87244", "#c9915e", "#d9a878", "#e5c09a", "#f2d7bd", "#fde5d6"]
       },
       "ink": {
@@ -64,7 +64,7 @@
       "refersTo": "button-primary",
       "description": "Main actions; glass-btn emphasis — transparent, borderless; hover scales inner content (see globals.css).",
       "html": "<button type=\"button\" class=\"ds-btn-primary\">อัปโหลด</button>",
-      "css": ".ds-btn-primary { min-height: 48px; padding: 12px 16px; border-radius: 20px; border: none; cursor: pointer; color: #3f4d5e; font-family: 'Sarabun', sans-serif; font-weight: 400; font-size: 1rem; background: transparent; box-shadow: none; } .ds-btn-primary > * { transform-origin: center; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-primary:hover > * { transform: scale(1.14); } .ds-btn-primary:focus-visible { outline: 2px solid #4a9382; outline-offset: 2px; } .ds-btn-primary:active { transform: scale(0.98); opacity: 0.92; }"
+      "css": ".ds-btn-primary { min-height: 48px; padding: 12px 16px; border-radius: 20px; border: none; cursor: pointer; color: #3f4d5e; font-family: 'Sarabun', sans-serif; font-weight: 400; font-size: 1rem; background: transparent; box-shadow: none; } .ds-btn-primary > * { transform-origin: center; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-primary:hover > * { transform: scale(1.14); } .ds-btn-primary:focus-visible { outline: 2px solid #5c7c99; outline-offset: 2px; } .ds-btn-primary:active { transform: scale(0.98); opacity: 0.92; }"
     },
     {
       "name": "Quiet Button",
@@ -72,7 +72,7 @@
       "refersTo": "button-quiet",
       "description": "Secondary actions and inline actions.",
       "html": "<button type=\"button\" class=\"ds-btn-quiet\">ยกเลิก</button>",
-      "css": ".ds-btn-quiet { min-height: 48px; padding: 12px 16px; border-radius: 20px; border: none; cursor: pointer; color: #3f4d5e; font-family: 'Sarabun', sans-serif; font-weight: 400; background: transparent; box-shadow: none; } .ds-btn-quiet > * { transform-origin: center; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-quiet:hover > * { transform: scale(1.14); } .ds-btn-quiet:focus-visible { outline: 2px solid #4a9382; outline-offset: 2px; }"
+      "css": ".ds-btn-quiet { min-height: 48px; padding: 12px 16px; border-radius: 20px; border: none; cursor: pointer; color: #3f4d5e; font-family: 'Sarabun', sans-serif; font-weight: 400; background: transparent; box-shadow: none; } .ds-btn-quiet > * { transform-origin: center; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-quiet:hover > * { transform: scale(1.14); } .ds-btn-quiet:focus-visible { outline: 2px solid #5c7c99; outline-offset: 2px; }"
     },
     {
       "name": "Text Field",
@@ -80,7 +80,7 @@
       "refersTo": "input-field",
       "description": "Glass chip input for forms and settings.",
       "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">ชื่อเอกสาร</span><input class=\"ds-input\" type=\"text\" placeholder=\"เช่น ใบเสนอราคา\" /></label>",
-      "css": ".ds-field { display: block; font-family: 'Sarabun', sans-serif; } .ds-field-label { display: block; margin-bottom: 6px; font-size: 0.875rem; color: #3f4d5e; } .ds-input { width: 100%; min-height: 48px; padding: 12px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.38); background: rgba(255, 255, 255, 0.48); backdrop-filter: blur(10px) saturate(1.2); color: #3f4d5e; font-size: 1rem; font-family: 'Sarabun', sans-serif; box-shadow: 0 4px 16px rgba(58, 82, 120, 0.06); } .ds-input:focus-visible { outline: 2px solid #4a9382; outline-offset: 2px; border-color: rgba(74, 147, 130, 0.4); box-shadow: 0 0 0 2px rgba(74, 147, 130, 0.15); }"
+      "css": ".ds-field { display: block; font-family: 'Sarabun', sans-serif; } .ds-field-label { display: block; margin-bottom: 6px; font-size: 0.875rem; color: #3f4d5e; } .ds-input { width: 100%; min-height: 48px; padding: 12px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.38); background: rgba(255, 255, 255, 0.48); backdrop-filter: blur(10px) saturate(1.2); color: #3f4d5e; font-size: 1rem; font-family: 'Sarabun', sans-serif; box-shadow: 0 4px 16px rgba(58, 82, 120, 0.06); } .ds-input:focus-visible { outline: 2px solid #5c7c99; outline-offset: 2px; border-color: rgba(74, 147, 130, 0.4); box-shadow: 0 0 0 2px rgba(74, 147, 130, 0.15); }"
     },
     {
       "name": "Glass Card",
@@ -96,7 +96,7 @@
       "refersTo": "status-chip",
       "description": "Sync / queue / health labels with tonal dot.",
       "html": "<span class=\"ds-status ds-status-ok\"><span class=\"ds-dot\" aria-hidden=\"true\"></span>ซิงก์แล้ว</span>",
-      "css": ".ds-status { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.38); background: rgba(255, 255, 255, 0.48); backdrop-filter: blur(10px) saturate(1.15); font-size: 0.875rem; color: #3f4d5e; font-family: 'Sarabun', sans-serif; box-shadow: 0 4px 14px rgba(58, 82, 120, 0.06); } .ds-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); } .ds-status-ok .ds-dot { background: #4a9382; }"
+      "css": ".ds-status { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.38); background: rgba(255, 255, 255, 0.48); backdrop-filter: blur(10px) saturate(1.15); font-size: 0.875rem; color: #3f4d5e; font-family: 'Sarabun', sans-serif; box-shadow: 0 4px 14px rgba(58, 82, 120, 0.06); } .ds-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); } .ds-status-ok .ds-dot { background: #5c7c99; }"
     },
     {
       "name": "Price Ticket",

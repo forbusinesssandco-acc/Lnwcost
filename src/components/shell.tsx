@@ -34,11 +34,18 @@ function ShellAccountAccess({
 }) {
   if (signedIn) {
     return (
-      <p
-        className={`truncate text-muted ${compact ? "max-w-[48%] text-right text-xs" : "max-w-full text-sm"}`}
+      <div
+        className={`flex min-w-0 items-center gap-2 ${compact ? "max-w-[48%] justify-end" : "max-w-full"}`}
+        title={account}
       >
-        {account}
-      </p>
+        <LucideGlyph
+          icon={UiIcons.signIn}
+          size={compact ? 18 : 22}
+          className="shrink-0 text-emerald"
+          aria-hidden
+        />
+        <p className={`truncate text-muted ${compact ? "text-right text-xs" : "text-sm"}`}>{account}</p>
+      </div>
     );
   }
   return (
@@ -61,7 +68,7 @@ function MobileBar({ brand: name, account, online, signedIn }: { brand: string; 
   return (
     <div className="glass mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
       <div className="min-w-0">
-        <p className="truncate font-normal">{name}</p>
+        <p className="truncate font-normal text-emerald">{name}</p>
         <p className="flex items-center gap-1.5 truncate text-xs text-muted">
           <span className={`size-1.5 shrink-0 rounded-full ${online ? "bg-emerald" : "bg-amber"}`} aria-hidden />
           {online ? "ออนไลน์" : "ออฟไลน์"}
@@ -120,7 +127,7 @@ function Frame({ children }: { children: ReactNode }) {
         ข้ามไปเนื้อหา
       </a>
       <aside className="glass glass-chrome fixed top-4 bottom-4 left-4 z-30 hidden w-60 flex-col rounded-[28px] p-3 md:flex">
-        <p className="px-3 py-3 text-lg font-normal">{brand.name}</p>
+        <p className="px-3 py-3 text-lg font-normal text-emerald">{brand.name}</p>
         <nav className="flex flex-1 flex-col gap-1" aria-label="หลัก">
           <NavLinks />
         </nav>

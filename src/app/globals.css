@@ -2,21 +2,35 @@
 @import "../../design-system/lnwcost/tokens.css";
 
 :root {
-  --canvas: #ebf1f8;
+  --canvas: #ffffff;
   --ink: #3f4d5e;
-  --emerald: #4a9382;
-  --emerald-ink: #2d6b5b;
-  --emerald-ink-sync: #1a4d42;
-  --amber: #c9915e;
-  --amber-ink: #8f5c32;
+  --emerald: #5c7c99;
+  --emerald-ink: #3e5870;
+  --emerald-ink-sync: #2c4158;
+  --olive: #73865a;
+  --amber: #c49a4a;
+  --amber-ink: #7a6230;
+  --ok: #2f8f62;
   --muted: #5c6778;
   --line: rgba(146, 165, 190, 0.34);
-  --pastel-mint: #cceee4;
-  --pastel-mint-soft: #e3f6f0;
-  --pastel-peach: #fde5d6;
-  --pastel-lilac: #e3e8f9;
-  --pastel-rose: #fae5e5;
+  --pastel-mint: #d5e2c4;
+  --pastel-mint-soft: #e4edd4;
+  --pastel-peach: #f3e2b8;
+  --pastel-lilac: #d5e1ee;
+  --pastel-rose: #f5d0d0;
   --color-destructive: #b42318;
+  /* QC readout washes — aligned with brand pastels, visible on white */
+  /*
+   * Tones (semantic UI — badges, thumbnail chips):
+   * positive = ถูกสุด / ซิงก์แล้ว · warn = เท่ากัน · danger = แพงกว่า / ลบ
+   * Brand marks (nav, logo) use --emerald / --olive / --amber inks only.
+   */
+  --tone-positive-bg: #cde8d8;
+  --tone-warn-bg: #f3e2b8;
+  --tone-danger-bg: #efb5b5;
+  --readout-best-bg: var(--tone-positive-bg);
+  --readout-tie-bg: var(--tone-warn-bg);
+  --readout-above-bg: var(--tone-danger-bg);
   /* TypeUI glassmorphism — pastel-adapted */
   --glass-blur-light: 10px;
   --glass-blur-medium: 18px;
@@ -44,7 +58,9 @@
   --color-canvas: var(--canvas);
   --color-ink: var(--ink);
   --color-emerald: var(--emerald);
+  --color-olive: var(--olive);
   --color-amber: var(--amber);
+  --color-ok: var(--ok);
   --color-muted: var(--color-muted-foreground, var(--muted));
   --color-line: var(--line);
   --font-thai: var(--font-sarabun);
@@ -55,16 +71,16 @@
   font-weight: 400;
 }
 
+html,
+body {
+  background-color: #ffffff;
+  background-image: none;
+}
+
 body {
   color: var(--ink);
   font-family: var(--font-sarabun), sans-serif;
   font-weight: 400;
-  background-color: var(--canvas);
-  background-image:
-    radial-gradient(ellipse 85% 55% at 8% 6%, var(--pastel-lilac) 0%, transparent 58%),
-    radial-gradient(ellipse 72% 48% at 92% 14%, var(--pastel-peach) 0%, transparent 52%),
-    radial-gradient(ellipse 80% 50% at 48% 100%, var(--pastel-mint-soft) 0%, transparent 55%);
-  background-attachment: fixed;
 }
 
 /* —— Glass surface layers (TypeUI) —— */
@@ -134,9 +150,19 @@ body {
   color: var(--emerald-ink) !important;
 }
 
-.glass-btn.glass-btn-sync-done:disabled {
+/* Import stack toolbar — sheet sync (beside collapse): icon only, never a filled chip */
+.home-import-stack [data-stack-toolbar] button.import-stack-sheet-sync-btn.glass-btn-sync-done,
+.home-import-stack [data-stack-toolbar] button.import-stack-sheet-sync-btn.glass-btn-sync-done:disabled,
+.home-import-stack [data-stack-toolbar] button.import-stack-sheet-sync-btn.glass-btn-sync-done:disabled:hover,
+.home-import-stack [data-stack-toolbar] button.import-stack-sheet-sync-btn.glass-btn-sync-done:disabled:focus-visible {
   cursor: default;
   opacity: 1;
+  border: none !important;
+  box-shadow: none !important;
+  background: none !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .glass-btn-label {
@@ -231,6 +257,110 @@ body {
 .glass-btn > * {
   transform-origin: center;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Thumbnail corner actions — soft fill so icons stay on-brand on busy previews */
+.import-thumb-chrome-btn {
+  border: none;
+  box-shadow: 0 2px 10px rgba(58, 82, 120, 0.14);
+}
+
+/* Shared semantic surfaces — readout pills + thumbnail chips (opaque, same hex) */
+.tone-surface {
+  border: none;
+  color: var(--ink);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.tone-surface--positive {
+  background-color: var(--tone-positive-bg);
+}
+
+.tone-surface--warn {
+  background-color: var(--tone-warn-bg);
+}
+
+.tone-surface--danger {
+  background-color: var(--tone-danger-bg);
+}
+
+.glass-chip.tone-surface--positive,
+.glass-chip.tone-surface--warn,
+.glass-chip.tone-surface--danger {
+  background: none;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.glass-chip.tone-surface--positive {
+  background-color: var(--tone-positive-bg);
+}
+
+.glass-chip.tone-surface--warn {
+  background-color: var(--tone-warn-bg);
+}
+
+.glass-chip.tone-surface--danger {
+  background-color: var(--tone-danger-bg);
+}
+
+.import-thumb-chrome-btn.glass-btn {
+  border: none;
+  box-shadow: 0 2px 10px rgba(58, 82, 120, 0.14);
+}
+
+button.import-thumb-chrome-btn--delete,
+button.import-thumb-chrome-btn--delete:not(:disabled) {
+  background: var(--tone-danger-bg);
+  background-color: var(--tone-danger-bg);
+  cursor: pointer;
+}
+
+.import-thumb-chrome-btn.tone-surface--positive {
+  background-color: var(--tone-positive-bg);
+}
+
+.import-thumb-chrome-btn.spring > * {
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.import-thumb-chrome-btn.spring:active:not(:disabled) {
+  transform: scale(0.96);
+  opacity: 0.92;
+}
+
+@media (hover: hover) {
+  .import-thumb-chrome-btn--delete:hover:not(:disabled) {
+    background: var(--tone-danger-bg);
+    background-color: var(--tone-danger-bg);
+    opacity: 1;
+  }
+
+  .import-thumb-chrome-btn.spring:hover:not(:disabled) > * {
+    transform: scale(var(--icon-hover-scale-dense));
+  }
+
+  .import-thumb-chrome-btn.tone-surface--positive.glass-btn:hover:not(:disabled) {
+    background-color: var(--tone-positive-bg);
+    opacity: 1;
+  }
+
+  .glass-btn:hover.tone-surface--positive {
+    background-color: var(--tone-positive-bg);
+  }
+
+  .glass-btn:hover.tone-surface--warn {
+    background-color: var(--tone-warn-bg);
+  }
+
+  .glass-btn:hover.tone-surface--danger {
+    background-color: var(--tone-danger-bg);
+  }
+
 }
 
 /* Inline group-name — mirror grid (.lnw-editable-group-name-wrap) sizes width; no field-sizing */
@@ -461,6 +591,7 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
 .home-import-stack .glass-chip.qc-readout-field {
   border: none;
   background: transparent;
+  color: var(--ink);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -472,18 +603,24 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
   min-height: 3.25rem;
 }
 
-.glass-chip.qc-readout-field.qc-readout--best {
-  background: var(--pastel-mint-soft);
+.tone-surface.qc-readout-field.qc-readout--best,
+.home-import-stack .tone-surface.qc-readout-field.qc-readout--best,
+.quick-compare-panel .tone-surface.qc-readout-field.qc-readout--best {
+  background-color: var(--tone-positive-bg);
   color: var(--ink);
 }
 
-.glass-chip.qc-readout-field.qc-readout--tie {
-  background: var(--pastel-peach);
+.tone-surface.qc-readout-field.qc-readout--tie,
+.home-import-stack .tone-surface.qc-readout-field.qc-readout--tie,
+.quick-compare-panel .tone-surface.qc-readout-field.qc-readout--tie {
+  background-color: var(--tone-warn-bg);
   color: var(--ink);
 }
 
-.glass-chip.qc-readout-field.qc-readout--above {
-  background: var(--pastel-rose);
+.tone-surface.qc-readout-field.qc-readout--above,
+.home-import-stack .tone-surface.qc-readout-field.qc-readout--above,
+.quick-compare-panel .tone-surface.qc-readout-field.qc-readout--above {
+  background-color: var(--tone-danger-bg);
   color: var(--ink);
 }
 
@@ -533,17 +670,10 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
   -webkit-backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
 }
 
-/* Home import rank — pastel fill only (no border; matches quick compare readout) */
-.home-import-stack .glass-chip.qc-readout-field.qc-readout--best {
-  background: var(--pastel-mint-soft);
-  color: var(--ink);
-  border: none;
-  box-shadow: none;
-}
-
-.home-import-stack .glass-chip.qc-readout-field.qc-readout--above {
-  background: var(--pastel-rose);
-  color: var(--ink);
+/* Home import rank — flat readout (no border; tone bg set above) */
+.home-import-stack .tone-surface.qc-readout-field.qc-readout--best,
+.home-import-stack .tone-surface.qc-readout-field.qc-readout--tie,
+.home-import-stack .tone-surface.qc-readout-field.qc-readout--above {
   border: none;
   box-shadow: none;
 }
@@ -653,7 +783,7 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
 }
 
 .nav-item-active {
-  color: var(--ink);
+  color: var(--emerald);
   border-color: transparent;
   background: transparent;
   backdrop-filter: none;
@@ -725,7 +855,7 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
   height: 1.75rem;
   margin: -0.875rem 0 0 -0.875rem;
   border-radius: 999px;
-  border: 1.5px solid color-mix(in srgb, var(--emerald-ink-sync) 72%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--ok) 55%, transparent);
   pointer-events: none;
   opacity: 0;
   animation: sheet-sync-wave 1.55s cubic-bezier(0.22, 1, 0.36, 1) infinite;
@@ -818,6 +948,11 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
   gap: var(--space-sm);
   grid-template-columns: minmax(0, 1fr);
   grid-auto-flow: dense;
+}
+
+/* Settings — tiles hug content; no row-height stretch */
+.bento-settings {
+  align-items: start;
 }
 
 .bento-tile {
@@ -958,7 +1093,7 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
 @media (prefers-reduced-transparency: reduce) {
   body {
     background-image: none;
-    background-color: var(--glass-fallback);
+    background-color: #ffffff;
   }
 
   .glass,
