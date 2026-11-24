@@ -1,10 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout, motion } from "@/components/motion-provider";
 import { ChevronDown, CloudOff, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
+import { PoEditor } from "@/components/po-editor";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
@@ -43,6 +45,8 @@ import { tryDec, money } from "@/lib/money";
 import { formatBaht } from "@/utils/format";
 import { createSmoothPercent } from "@/lib/smooth-percent";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
+import { ensureCompanies } from "@/lib/companies/store";
+import type { PoLaunch } from "@/lib/po/types";
 
 const SHEET_PRESENCE_GRACE_MS = 20_000;
 
@@ -100,10 +104,16 @@ type QuoteView = {
   id: string;
   docId: string;
   seller: string;
+  sellerAddress: string;
+  sellerTaxId: string;
+  sellerPhone: string;
+  sellerContact: string;
+  billDiscount: string;
   docNumber: string;
   note: string;
   fileName: string;
   driveUrl?: string;
+  driveFileId?: string;
   mimeType: string;
   blob?: Blob;
   lines: {
@@ -114,6 +124,7 @@ type QuoteView = {
     unit: string;
     lineAmount: string;
     unitPrice: string;
+    discount: string;
   }[];
   total: number;
   totalLabel: string;
@@ -235,10 +246,16 @@ function toView(item: QueueRecord): QuoteView {
     id: item.id,
     docId: item.draft.docId,
     seller: item.draft.supplierName.trim() || item.fileName || "ไม่พบชื่อผู้ขาย",
+    sellerAddress: item.draft.sellerAddress?.trim() ?? "",
+    sellerTaxId: item.draft.sellerTaxId?.trim() ?? "",
+    sellerPhone: item.draft.sellerPhone?.trim() || item.draft.sellerMobile?.trim() || "",
+    sellerContact: item.draft.salesperson?.trim() ?? "",
+    billDiscount: item.draft.billDiscount?.trim() || "0",
     docNumber: item.draft.docNumber.trim(),
     note: item.draft.note,
     fileName: item.fileName,
     driveUrl: item.driveUrl,
+    driveFileId: item.driveFileId,
     mimeType: item.mimeType,
     blob: queuePreviewBlob(item),
     lines: pricing.lines.map((line) => {
@@ -251,6 +268,7 @@ function toView(item: QueueRecord): QuoteView {
         unit: line.originalUnit,
         lineAmount: archiveDec ? formatBaht(displayAmount) : formatBaht(line.lineAmount),
         unitPrice: formatBaht(line.effectiveUnitPrice),
+        discount: source?.lineDiscount?.trim() || "0",
       };
     }),
     total: archiveDec ? archiveDec.toNumber() : Number.parseFloat(pricing.calculatedTotal) || 0,
@@ -736,6 +754,8 @@ export function HomeImportStack({
   onRemoveQueueId?: (id: string) => void | Promise<void>;
 }) {
   const app = useApp();
+  const router = useRouter();
+  const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
   const addFileRef = useRef<HTMLInputElement>(null);
   const [addingFiles, setAddingFiles] = useState(false);
   const [quotes, setQuotes] = useState<QuoteView[]>([]);
@@ -1103,9 +1123,60 @@ export function HomeImportStack({
     setSaveProgress(null);
   }
 
+  function launchFromQuote(quote: QuoteView, ids: string[], qtyMap: Record<string, string>): PoLaunch {
+    const picked = new Set(ids);
+    const lines = quote.lines
+      .filter((line) => picked.has(line.rowId) && parsePurchaseQty(qtyMap[line.rowId] ?? line.quantity) > 0)
+      .map((line) => ({
+        id: line.rowId,
+        description: [line.name, line.spec].filter(Boolean).join("\n"),
+        quantity: qtyMap[line.rowId] ?? line.quantity,
+        unit: line.unit,
+        unitPrice: line.unitPrice,
+        discount: line.discount || "0",
+      }));
+    return {
+      lockLines: true,
+      lockSeller: true,
+      docDate: purchaseDate,
+      includeVat: purchaseIncludeVat,
+      billDiscount: lines.length === quote.lines.length ? quote.billDiscount || "0" : "0",
+      sellerName: quote.seller,
+      sellerAddress: quote.sellerAddress,
+      sellerTaxId: quote.sellerTaxId,
+      sellerPhone: quote.sellerPhone,
+      sellerContact: quote.sellerContact,
+      driveFileId: quote.driveFileId,
+      lines,
+    };
+  }
+
+  async function openPo(quote: QuoteView, ids: string[], qtyMap: Record<string, string>) {
+    const rows = await ensureCompanies();
+    if (rows.length === 0) {
+      router.push("/settings?company=required");
+      return;
+    }
+    setPoLaunch(launchFromQuote(quote, ids, qtyMap));
+    setPurchaseTarget(null);
+    setGroupPurchaseOpen(false);
+    pendingPurchaseRef.current = null;
+  }
+
   function continueOrder(kind: "purchase" | "po") {
     if (kind === "po") {
-      setSyncNote("ยังไม่รองรับสร้างใบ PO");
+      const pending = pendingPurchaseRef.current;
+      const quote = pending?.quote ?? purchaseTarget;
+      if (!quote) return;
+      const qtyMap = pending?.qtyByRowId ?? purchaseQtyByRowId;
+      const selected = (pending?.selectedIds ?? purchaseSelectedIds).filter(
+        (id) => parsePurchaseQty(qtyMap[id] ?? "0") > 0,
+      );
+      if (selected.length === 0) {
+        setSyncNote("เลือกอย่างน้อย 1 รายการ");
+        return;
+      }
+      void openPo(quote, selected, qtyMap);
       return;
     }
     void confirmPurchase();
@@ -1148,6 +1219,10 @@ export function HomeImportStack({
   function requestOrder(kind: "purchase" | "po") {
     const quote = pendingPurchaseRef.current?.quote ?? purchaseTarget;
     if (!quote) return;
+    if (kind === "po") {
+      continueOrder("po");
+      return;
+    }
     if (quoteNeedsArchive(quote)) {
       setSaveBeforeOrder(kind);
       return;
@@ -1156,6 +1231,21 @@ export function HomeImportStack({
   }
 
   function orderSupplier(quote: QuoteView, kind: "purchase" | "po") {
+    if (kind === "po") {
+      const bought = purchasedItemsFor(quote.docId);
+      const available = quote.lines.map((line) => line.rowId).filter((id) => id && !bought.has(id));
+      if (available.length === 0) {
+        setSyncNote(`ใบของ ${quote.seller} ไม่มีรายการเหลือ`);
+        return;
+      }
+      const qtyMap: Record<string, string> = {};
+      for (const line of quote.lines) {
+        if (!line.rowId) continue;
+        qtyMap[line.rowId] = line.quantity.trim() || "1";
+      }
+      void openPo(quote, available, qtyMap);
+      return;
+    }
     if (!app.signedIn) {
       setSyncNote("ล็อกอินก่อนบันทึกการซื้อ");
       return;
@@ -1179,11 +1269,6 @@ export function HomeImportStack({
     setPurchaseTarget(quote);
     setPurchaseSelectedIds(available);
     setPurchaseQtyByRowId(qtyMap);
-    if (kind === "po") {
-      pendingPurchaseRef.current = null;
-      setSyncNote(`ยังไม่รองรับสร้างใบ PO · ${quote.seller}`);
-      return;
-    }
     if (quoteNeedsArchive(quote)) {
       setSaveBeforeOrder("purchase");
       return;
@@ -2459,6 +2544,7 @@ export function HomeImportStack({
       confirmLabel="รับทราบ"
       tone="notice"
     />
+    <PoEditor launch={poLaunch} onClose={() => setPoLaunch(null)} />
     </>
   );
 }

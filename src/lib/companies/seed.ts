@@ -1,0 +1,12 @@
+export const SEED_COMPANY = {
+  legalName: "บริษัท โฟร์ เอ็นจิเนียริ่ง โซลูชั่นส์ จำกัด",
+  branch: "สำนักงานใหญ่",
+  address: "856/17 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10519",
+  phone: "0859069879",
+  taxId: "0105569018211",
+  email: "",
+  paymentTerms: "เงินสด",
+  buyerName: "",
+} as const;
+
+export const SEED_LOGO_PATH = "/brand/4es-logo.png";

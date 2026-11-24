@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { DriveError, listLnwcostFolders, renameDriveFolder, trashDriveFolder } from "@/lib/drive/files";
+import { DriveError, getDriveParent, listLnwcostFolders, renameDriveFolder, trashDriveFolder } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 
@@ -20,6 +20,22 @@ export async function GET(request: Request) {
   if (!session) {
     logDone(guard.requestId, route, 401);
     return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อน" }, { status: 401 });
+  }
+  const parentOf = new URL(request.url).searchParams.get("parentOf")?.trim() ?? "";
+  if (parentOf) {
+    if (!/^[a-zA-Z0-9_-]{10,128}$/.test(parentOf)) {
+      logDone(guard.requestId, route, 400);
+      return NextResponse.json({ error: "ไม่พบไฟล์ใบเสนอราคา" }, { status: 400 });
+    }
+    try {
+      const folderId = await getDriveParent(session.accessToken, parentOf);
+      logDone(guard.requestId, route, 200);
+      return NextResponse.json({ folderId });
+    } catch (error) {
+      const failure = driveFailure(error, "อ่านโฟลเดอร์ของไฟล์ไม่ได้");
+      logDone(guard.requestId, route, failure.status);
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
   }
   try {
     const folders = await listLnwcostFolders(session.accessToken);

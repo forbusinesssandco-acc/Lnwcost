@@ -2,6 +2,10 @@ import type { DraftDocument, QueueStatus } from "@/types/procurement";
 
 const DB_NAME = "lnwcost";
 const STORE = "queue";
+const DB_VERSION = 2;
+
+export const COMPANY_STORE = "companies";
+export const ISSUED_PO_STORE = "issued_pos";
 
 export interface QueueRecord {
   id: string;
@@ -20,19 +24,30 @@ export interface QueueRecord {
   updatedAt: string;
 }
 
-function openDb(): Promise<IDBDatabase> {
+export function openAppDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE)) {
         const store = db.createObjectStore(STORE, { keyPath: "id" });
         store.createIndex("accountId", "accountId", { unique: false });
       }
+      if (!db.objectStoreNames.contains(COMPANY_STORE)) {
+        db.createObjectStore(COMPANY_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(ISSUED_PO_STORE)) {
+        const issued = db.createObjectStore(ISSUED_PO_STORE, { keyPath: "id" });
+        issued.createIndex("companyId", "companyId", { unique: false });
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return openAppDb();
 }
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {

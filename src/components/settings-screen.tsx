@@ -8,6 +8,7 @@ import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { ColumnImportDialog } from "@/components/column-import-dialog";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
+import { CompanySettings } from "@/components/company-settings";
 import { SiteLegalFooter } from "@/components/site-legal-footer";
 import { suggestedSheetTitle } from "@/lib/sheet-title";
 import { REQUIRED_TABS } from "@/constants/sheets";
@@ -412,6 +413,8 @@ export function SettingsScreen() {
         </div>
         {!app.configured ? <p className="text-xs text-amber">ยังไม่ตั้ง OAuth</p> : null}
       </BentoTile>
+
+      <CompanySettings />
 
       {message ? (
         <BentoTile plain span="bento-span-6">

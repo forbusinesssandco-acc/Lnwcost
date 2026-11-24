@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { HomeImportProgress } from "@/components/home-import-progress";
@@ -15,7 +16,12 @@ import {
   useQuickCompareOpenState,
 } from "@/components/quick-price-compare";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { BentoTile, Card } from "@/components/ui";
+import { PoEditor } from "@/components/po-editor";
+import { UiIcons } from "@/components/icons";
+import { BentoTile, Card, IconActionButton } from "@/components/ui";
+import { blankPoLaunch } from "@/lib/po/blank";
+import { ensureCompanies } from "@/lib/companies/store";
+import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
   HOME_IMPORT_SESSION_KEY,
@@ -34,6 +40,8 @@ import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
 export function HomeScreen() {
   const app = useApp();
+  const router = useRouter();
+  const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
   const quickCompare = useQuickCompareOpenState();
   const [uploadMessage, setUploadMessage] = useState("");
   const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
@@ -111,7 +119,7 @@ export function HomeScreen() {
 
   return (
     <div className="bento-home pb-6 md:pb-8">
-      <BentoTile plain span="bento-span-3" className="home-bento-actions grid grid-cols-3 gap-3">
+      <BentoTile plain span="bento-span-6" className="home-bento-actions grid grid-cols-2 gap-3 sm:grid-cols-4">
         <HomeUploadAction
           onError={setUploadMessage}
           onProgress={setImportProgress}
@@ -132,6 +140,20 @@ export function HomeScreen() {
           }}
         />
         <HomeCameraAction onError={setUploadMessage} />
+        <IconActionButton
+          icon={UiIcons.filePdf}
+          label="ใบสั่งซื้อ"
+          className="home-bento-action-btn"
+          onClick={() => {
+            void ensureCompanies().then((rows) => {
+              if (rows.length === 0) {
+                router.push("/settings?company=required");
+                return;
+              }
+              setPoLaunch(blankPoLaunch());
+            });
+          }}
+        />
       </BentoTile>
 
       {importProgress ? (
@@ -198,6 +220,7 @@ export function HomeScreen() {
           />
         </div>
       </DismissibleOverlay>
+      <PoEditor launch={poLaunch} onClose={() => setPoLaunch(null)} />
     </div>
   );
 }

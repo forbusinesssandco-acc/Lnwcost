@@ -1203,6 +1203,36 @@ input.glass-chip.thai-date-field--compact {
   }
 }
 
+/* Company row — no glass-btn scale; logo must not shift on hover */
+.settings-company-row {
+  transition: background-color 200ms ease;
+}
+
+@media (hover: hover) {
+  .settings-company-row:hover:not(:disabled) {
+    background: var(--glass-fill-subtle);
+  }
+}
+
+.settings-company-row:active:not(:disabled) {
+  opacity: 0.92;
+}
+
+@media (hover: hover) {
+  .settings-add-company:hover:not(:disabled) {
+    background: var(--glass-fill-subtle);
+  }
+
+  .settings-add-company.glass-btn:hover:not(:disabled) > * {
+    transform: none;
+  }
+}
+
+.settings-add-company:active:not(:disabled) {
+  transform: scale(0.98);
+  opacity: 0.94;
+}
+
 .bento-tile {
   min-width: 0;
   min-height: 0;

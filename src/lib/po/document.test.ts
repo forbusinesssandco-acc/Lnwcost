@@ -1,0 +1,100 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { formatPoNumber, nextPoSequence } from "@/lib/po/number";
+import { poTotals } from "@/lib/po/money";
+import { bahtText } from "@/lib/po/baht-text";
+import { buildPurchaseOrderPdf } from "@/lib/po/pdf";
+
+describe("formatPoNumber", () => {
+  it("uses a two-digit Buddhist year, month, day, and a daily sequence", () => {
+    expect(formatPoNumber("2026-11-20", 1)).toBe("PO691120-01");
+    expect(formatPoNumber("2026-01-05", 12)).toBe("PO690105-12");
+  });
+});
+
+describe("nextPoSequence", () => {
+  it("starts at 1 when that company has no number for the day", () => {
+    expect(nextPoSequence([], "2026-11-24")).toBe(1);
+    expect(nextPoSequence(["PO691123-04"], "2026-11-24")).toBe(1);
+  });
+
+  it("steps past the highest sequence already used that day, including a typed number", () => {
+    expect(nextPoSequence(["PO691124-01", "PO691124-05"], "2026-11-24")).toBe(6);
+    expect(nextPoSequence(["PO691124-2"], "2026-11-24")).toBe(3);
+  });
+});
+
+describe("poTotals", () => {
+  it("adds 7% VAT on the amount after the bill discount", () => {
+    const totals = poTotals(
+      [
+        { quantity: "2", unitPrice: "1300", discount: "0" },
+        { quantity: "2", unitPrice: "1150", discount: "0" },
+        { quantity: "2", unitPrice: "950", discount: "0" },
+        { quantity: "2", unitPrice: "650", discount: "0" },
+        { quantity: "2", unitPrice: "450", discount: "0" },
+      ],
+      "0",
+      true,
+    );
+    expect(totals.subtotal).toBe("9000.00");
+    expect(totals.vat).toBe("630.00");
+    expect(totals.net).toBe("9630.00");
+  });
+
+  it("drops the VAT row amount when VAT is off and subtracts a line discount", () => {
+    const totals = poTotals([{ quantity: "2", unitPrice: "100", discount: "15" }], "10", false);
+    expect(totals.subtotal).toBe("185.00");
+    expect(totals.billDiscount).toBe("10.00");
+    expect(totals.vat).toBe("0.00");
+    expect(totals.net).toBe("175.00");
+  });
+});
+
+describe("bahtText", () => {
+  it("reads the sample net total and satang", () => {
+    expect(bahtText("9630")).toBe("เก้าพันหกร้อยสามสิบบาทถ้วน");
+    expect(bahtText("9630.50")).toBe("เก้าพันหกร้อยสามสิบบาทห้าสิบสตางค์");
+    expect(bahtText("21")).toBe("ยี่สิบเอ็ดบาทถ้วน");
+    expect(bahtText("101")).toBe("หนึ่งร้อยเอ็ดบาทถ้วน");
+    expect(bahtText("1000001")).toBe("หนึ่งล้านเอ็ดบาทถ้วน");
+    expect(bahtText("0")).toBe("ศูนย์บาทถ้วน");
+  });
+});
+
+describe("buildPurchaseOrderPdf", () => {
+  it("writes a PDF for the sample order", async () => {
+    const font = new Uint8Array(readFileSync("public/fonts/Sarabun-Regular.ttf"));
+    const bytes = await buildPurchaseOrderPdf(
+      {
+        company: {
+          legalName: "บริษัท โฟร์ เอ็นจิเนียริ่ง โซลูชั่นส์ จำกัด",
+          branch: "สำนักงานใหญ่",
+          address: "856/17 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10519",
+          phone: "0859069879",
+          taxId: "0105569018211",
+          email: "",
+          buyerName: "",
+        },
+        logoPng: null,
+        number: "PO691120-01",
+        docDate: "2026-11-20",
+        deliveryDate: "",
+        paymentTerms: "เงินสด",
+        sellerName: "หจก. สหรุ่งเรืองวิศวกรรม",
+        sellerAddress: "23/2 ม.5 ต.บางพระ อ.เมือง จ.ฉะเชิงเทรา 24000",
+        sellerTaxId: "0243556001142",
+        sellerPhone: "038-086860",
+        sellerContact: "คุณไอยารัช",
+        lines: [
+          { description: "Shaft 25*220 SS400", quantity: "2", unit: "", unitPrice: "1300", discount: "0" },
+          { description: "Bush 25.2-35-21", quantity: "2", unit: "", unitPrice: "450", discount: "0" },
+        ],
+        billDiscount: "0",
+        includeVat: true,
+      },
+      font,
+    );
+    expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
+  });
+});

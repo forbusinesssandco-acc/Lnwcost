@@ -154,3 +154,11 @@ export async function uploadToLnwcostFolder(
     url: json.webViewLink ?? `https://drive.google.com/file/d/${json.id}/view`,
   };
 }
+
+export async function getDriveParent(token: string, fileId: string): Promise<string | null> {
+  const data = await driveJson<{ parents?: string[] }>(
+    token,
+    `${DRIVE}/${encodeURIComponent(fileId)}?fields=parents`,
+  );
+  return data.parents?.[0] ?? null;
+}
