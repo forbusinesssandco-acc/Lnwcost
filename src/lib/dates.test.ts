@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { draftSchema } from "@/lib/draft-schema";
-import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
+import { formatDisplayDate, monthDayGrid, normalizeFlexibleDate } from "@/lib/dates";
 
 describe("normalizeFlexibleDate", () => {
   it("keeps a valid ISO date", () => {
@@ -21,14 +21,23 @@ describe("normalizeFlexibleDate", () => {
   });
 
   it("shows every accepted input as DD-MM-YYYY", () => {
-    expect(formatDisplayDate("2026-11-24")).toBe("24-11-2026");
-    expect(formatDisplayDate("24/11/2569")).toBe("24-11-2026");
-    expect(formatDisplayDate("24 พ.ย. 2569")).toBe("24-11-2026");
+    expect(formatDisplayDate("2026-11-24")).toBe("24-11-2569");
+    expect(formatDisplayDate("24/11/2569")).toBe("24-11-2569");
+    expect(formatDisplayDate("24-11-2026")).toBe("24-11-2569");
+    expect(formatDisplayDate("24 พ.ย. 2569")).toBe("24-11-2569");
   });
 
   it("drops dates that are not a real day", () => {
     expect(normalizeFlexibleDate("32/13/2026")).toBe("");
     expect(normalizeFlexibleDate("ไม่ทราบ")).toBe("");
+  });
+});
+
+describe("monthDayGrid", () => {
+  it("starts November 2026 on Sunday", () => {
+    const cells = monthDayGrid(2026, 11);
+    expect(cells[0]).toBe(1);
+    expect(cells.filter((day) => day === 30).length).toBe(1);
   });
 });
 

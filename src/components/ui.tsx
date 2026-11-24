@@ -1,9 +1,10 @@
 "use client";
 
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
-import { forwardRef, useEffect, useState } from "react";
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ThaiCalendarPopover } from "@/components/thai-date-picker";
 import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
@@ -129,37 +130,191 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-/** Shows DD-MM-YYYY. `value` and `onChange` stay ISO `YYYY-MM-DD` or empty. */
+const thaiDateFieldClass = (compact: boolean) =>
+  `glass-chip num max-w-full text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${
+    compact
+      ? "thai-date-field--compact w-[6.85rem] rounded-md px-1.5 text-sm"
+      : "min-h-12 w-full rounded-2xl px-3 text-base"
+  }`;
+
+const THAI_CALENDAR_WIDTH_PX = 276;
+const THAI_CALENDAR_HEIGHT_PX = 308;
+
+function thaiCalendarPosition(anchor: DOMRect): { top: number; left: number } {
+  const margin = 8;
+  const gap = 6;
+  const spaceBelow = window.innerHeight - anchor.bottom - margin;
+  const spaceAbove = anchor.top - margin;
+  const openBelow = spaceBelow >= THAI_CALENDAR_HEIGHT_PX || spaceBelow >= spaceAbove;
+  const top = openBelow
+    ? anchor.bottom + gap
+    : Math.max(margin, anchor.top - THAI_CALENDAR_HEIGHT_PX - gap);
+  let left = anchor.right - THAI_CALENDAR_WIDTH_PX;
+  left = Math.max(margin, Math.min(left, window.innerWidth - THAI_CALENDAR_WIDTH_PX - margin));
+  return { top, left };
+}
+
+/** Shows DD-MM-YYYY in พ.ศ. `value` and `onChange` stay civil ISO `YYYY-MM-DD` or empty. */
 export function ThaiDateInput({
   value,
   onChange,
   disabled,
+  compact = false,
+  className = "",
+  inputClassName = "",
 }: {
   value: string;
   onChange: (iso: string) => void;
   disabled?: boolean;
+  compact?: boolean;
+  className?: string;
+  inputClassName?: string;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(() => formatDisplayDate(value));
   const [focused, setFocused] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [portalReady, setPortalReady] = useState(false);
+  const [popoverAt, setPopoverAt] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
+
   useEffect(() => {
     if (!focused) setText(formatDisplayDate(value));
   }, [focused, value]);
+
+  const alignPopover = useCallback(() => {
+    const anchor = inputRef.current;
+    if (!anchor) return;
+    setPopoverAt(thaiCalendarPosition(anchor.getBoundingClientRect()));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    alignPopover();
+  }, [alignPopover, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onRelayout = () => alignPopover();
+    window.addEventListener("resize", onRelayout);
+    window.addEventListener("scroll", onRelayout, true);
+    return () => {
+      window.removeEventListener("resize", onRelayout);
+      window.removeEventListener("scroll", onRelayout, true);
+    };
+  }, [alignPopover, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target)) return;
+      if (popoverRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
   return (
-    <TextInput
-      inputMode="numeric"
-      placeholder="วว-ดด-ปปปป"
-      autoComplete="off"
-      disabled={disabled}
-      value={text}
-      onFocus={() => setFocused(true)}
-      onBlur={() => {
-        setFocused(false);
-        const iso = normalizeFlexibleDate(text);
-        onChange(iso);
-        setText(iso ? formatDisplayDate(iso) : "");
-      }}
-      onChange={(event) => setText(event.target.value)}
-    />
+    <div ref={rootRef} className={`relative ${className}`}>
+      <input
+        ref={inputRef}
+        inputMode="numeric"
+        placeholder="วว-ดด-ปปปป"
+        autoComplete="off"
+        disabled={disabled}
+        value={text}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className={`${thaiDateFieldClass(compact)} ${inputClassName}`}
+        onFocus={() => {
+          setFocused(true);
+          if (!disabled) {
+            setOpen(true);
+            requestAnimationFrame(() => alignPopover());
+          }
+        }}
+        onClick={() => {
+          if (!disabled) {
+            setOpen(true);
+            requestAnimationFrame(() => alignPopover());
+          }
+        }}
+        onBlur={() => {
+          setFocused(false);
+          const iso = normalizeFlexibleDate(text);
+          onChange(iso);
+          setText(iso ? formatDisplayDate(iso) : "");
+        }}
+        onChange={(event) => setText(event.target.value)}
+      />
+      {open && !disabled && portalReady && popoverAt != null
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              className="fixed z-[140]"
+              style={{ top: popoverAt.top, left: popoverAt.left }}
+            >
+              <ThaiCalendarPopover
+                value={value}
+                onSelect={(iso) => {
+                  onChange(iso);
+                  setText(formatDisplayDate(iso));
+                  setOpen(false);
+                }}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
+
+export function lineItemDisplayParts(
+  name: string,
+  spec?: string,
+): { primary: string; secondary: string } {
+  const trimmedSpec = (spec ?? "").trim();
+  if (trimmedSpec) {
+    return { primary: name.trim() || "—", secondary: trimmedSpec };
+  }
+  const parts = name
+    .split(/\r?\n/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return { primary: parts[0]!, secondary: parts.slice(1).join(" · ") };
+  }
+  return { primary: name.trim() || "—", secondary: "" };
+}
+
+/** ชื่อรายการบรรทัดแรก รายละเอียด/สเปกบรรทัดสอง (ถ้ามี). */
+export function LineItemDetail({
+  name,
+  spec,
+  className,
+}: {
+  name: string;
+  spec?: string;
+  className?: string;
+}) {
+  const { primary, secondary } = lineItemDisplayParts(name, spec);
+  return (
+    <div
+      className={`flex flex-col justify-center gap-0.5 py-0.5${secondary ? " min-h-[2.5rem]" : ""} ${className ?? ""}`}
+    >
+      <span className="text-sm leading-snug text-ink [overflow-wrap:anywhere]">{primary}</span>
+      {secondary ? (
+        <span className="text-xs leading-snug text-muted [overflow-wrap:anywhere]">{secondary}</span>
+      ) : null}
+    </div>
   );
 }
 

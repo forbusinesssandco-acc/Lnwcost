@@ -611,6 +611,8 @@ export async function recordPurchase(
     createdBy: string;
     purchasedAt: string;
     itemRowIds?: string[] | null;
+    qtyByItemRowId?: Record<string, string>;
+    includeVat?: boolean;
     note?: string;
   },
 ): Promise<{ purchaseId: string; unchanged: boolean; scope: string; lineCount: number }> {
@@ -624,6 +626,8 @@ export async function recordPurchase(
     now: new Date().toISOString(),
     sourceDocId: options.sourceDocId,
     itemRowIds: options.itemRowIds,
+    qtyByItemRowId: options.qtyByItemRowId,
+    includeVat: options.includeVat,
     note: options.note,
   });
   if (!applied.ok) {

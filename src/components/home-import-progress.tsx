@@ -1,5 +1,9 @@
+"use client";
+
+import { useEffect } from "react";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { Card } from "@/components/ui";
+import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 
 export function HomeImportProgress({
   progress,
@@ -12,25 +16,38 @@ export function HomeImportProgress({
   plain?: boolean;
   progressLabel?: string;
 }) {
+  const smooth = useSmoothPercent();
+
+  useEffect(() => {
+    smooth.start();
+    return () => smooth.clear();
+  }, [smooth.start, smooth.clear]);
+
+  useEffect(() => {
+    smooth.aim(progress.percent);
+  }, [progress.percent, smooth.aim]);
+
+  const percent = smooth.display ?? progress.percent;
+
   const body = (
     <>
       <div className="flex items-center justify-between gap-2 text-sm">
         <p className="truncate text-muted">
           {lead}: {progress.fileName}
         </p>
-        <p className="num shrink-0">{progress.percent}%</p>
+        <p className="num shrink-0">{percent}%</p>
       </div>
       <div
         className="glass-chip h-3 overflow-hidden rounded-full"
         role="progressbar"
-        aria-valuenow={progress.percent}
+        aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={progressLabel}
       >
         <div
-          className="h-full rounded-full bg-emerald/80 transition-[width] duration-300 ease-out"
-          style={{ width: `${progress.percent}%` }}
+          className="h-full rounded-full bg-emerald/80 transition-[width] duration-150 ease-out"
+          style={{ width: `${percent}%` }}
         />
       </div>
       <p className="text-xs text-muted">

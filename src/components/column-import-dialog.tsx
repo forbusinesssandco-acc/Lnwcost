@@ -21,6 +21,7 @@ import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { IMPORT_FILE_MAX } from "@/lib/import/limits";
 import type { LinkedSheet } from "@/lib/linked-sheets";
 import { isAiConsentOn, type AiConsent } from "@/types/procurement";
+import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 
 type Step = "source" | "map" | "dest" | "done";
 type SourceKind = "sheet" | "xlsx" | "pdf" | "image";
@@ -123,6 +124,15 @@ export function ColumnImportDialog({
   const [resultNote, setResultNote] = useState("");
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
+  const importSmooth = useSmoothPercent();
+
+  useEffect(() => {
+    if (!importProgress) {
+      importSmooth.clear();
+      return;
+    }
+    importSmooth.aim(importProgress.percent);
+  }, [importProgress, importSmooth.aim, importSmooth.clear]);
 
   useEffect(() => {
     if (!open) return;
@@ -794,7 +804,7 @@ export function ColumnImportDialog({
               >
                 {pending
                   ? importProgress
-                    ? `${importProgressLead} ${importProgress.percent}%`
+                    ? `${importProgressLead} ${importSmooth.display ?? importProgress.percent}%`
                     : "กำลังอ่านข้อมูล…"
                   : "นำเข้า"}
               </Button>

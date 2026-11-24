@@ -180,6 +180,19 @@ export function planOwnedRemoval(
   for (const item of history) if (docGone(item.row)) add(TAB_NAMES.history, item.index);
   for (const item of sheetRows(sheets[TAB_NAMES.banks])) if (allowed.has(item.row.doc_id ?? "")) add(TAB_NAMES.banks, item.index);
   for (const item of sheetRows(sheets[TAB_NAMES.suppliers])) if (dropSupplier(item.row)) add(TAB_NAMES.suppliers, item.index);
+  const purchaseIds = new Set<string>();
+  for (const item of sheetRows(sheets[TAB_NAMES.purchases])) {
+    if ((item.row.created_by ?? "") !== createdBy) continue;
+    if (!allowed.has((item.row.source_doc_id ?? "").trim())) continue;
+    add(TAB_NAMES.purchases, item.index);
+    const purchaseId = (item.row.purchase_id ?? "").trim();
+    if (purchaseId) purchaseIds.add(purchaseId);
+  }
+  for (const item of sheetRows(sheets[TAB_NAMES.purchaseLines])) {
+    const docId = (item.row.source_doc_id ?? "").trim();
+    const purchaseId = (item.row.purchase_id ?? "").trim();
+    if (purchaseIds.has(purchaseId)) add(TAB_NAMES.purchaseLines, item.index);
+  }
   for (const tab of Object.keys(indexes)) indexes[tab] = [...new Set(indexes[tab])].sort((left, right) => right - left);
   return { removed: allowed.size, indexes };
 }

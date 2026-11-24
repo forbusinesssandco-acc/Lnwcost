@@ -484,9 +484,52 @@ input.lnw-editable-group-name--live {
 }
 
 /* Thai Sarabun in glass chips — avoid vertical glyph clipping (group names use .lnw-editable-group-name) */
-input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
+input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name):not(.thai-date-field--compact) {
   line-height: 1.625;
   min-height: 3rem;
+}
+
+input.glass-chip.thai-date-field--compact {
+  min-height: 0;
+  height: 1.375rem;
+  line-height: 1.375rem;
+  padding-block: 0;
+  font-size: 0.875rem;
+}
+
+.thai-calendar-popover {
+  background: var(--canvas);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 8px 28px rgba(58, 82, 120, 0.12);
+}
+
+.thai-calendar-popover .thai-calendar-day {
+  isolation: isolate;
+  overflow: visible;
+}
+
+.thai-calendar-popover .thai-calendar-day--today::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 0;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--ink) 26%, var(--canvas));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.thai-calendar-popover .thai-calendar-day-num {
+  position: relative;
+  z-index: 1;
+}
+
+.thai-calendar-popover .thai-calendar-day--selected {
+  box-shadow: none;
 }
 
 .quick-compare-panel .lnw-editable-group-name-wrap,
@@ -1204,6 +1247,17 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name) {
 
 .lnw-scrollbar-v::-webkit-scrollbar {
   width: 8px;
+}
+
+.purchase-lines-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.purchase-lines-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .lnw-scrollbar-v::-webkit-scrollbar-track {

@@ -114,6 +114,27 @@ describe("planOwnedRemoval", () => {
     expect(plan.indexes[TAB_NAMES.suppliers]).toEqual([2, 1]);
   });
 
+  it("removes purchases and purchase lines for the source doc", () => {
+    const withPurchases = {
+      ...sheets,
+      [TAB_NAMES.purchases]: [
+        ["purchase_id", "created_by", "source_doc_id"],
+        ["buy-1", "user-a", "doc-1"],
+        ["buy-2", "user-b", "doc-1"],
+        ["buy-3", "user-a", "doc-2"],
+      ],
+      [TAB_NAMES.purchaseLines]: [
+        ["purchase_id", "source_doc_id"],
+        ["buy-1", "doc-1"],
+        ["buy-2", "doc-1"],
+        ["buy-3", "doc-2"],
+      ],
+    };
+    const plan = planOwnedRemoval(withPurchases, ["doc-1"], "user-a");
+    expect(plan.indexes[TAB_NAMES.purchases]).toEqual([1]);
+    expect(plan.indexes[TAB_NAMES.purchaseLines]).toEqual([1]);
+  });
+
   it("keeps a supplier that another quote still uses", () => {
     const shared = {
       ...sheets,

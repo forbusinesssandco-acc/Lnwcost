@@ -34,10 +34,12 @@ export async function POST(request: Request) {
   }
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const folderId = form?.get("folderId");
     const saved = await uploadToLnwcostFolder(session.accessToken, {
       name: file.name,
       mimeType: file.type,
       bytes,
+      folderId: typeof folderId === "string" ? folderId : undefined,
     });
     logDone(guard.requestId, route, 200);
     return NextResponse.json(saved);

@@ -11,6 +11,8 @@ const purchaseBodySchema = z.object({
   docId: z.string().min(1).max(200),
   purchasedAt: z.string().min(4).max(40),
   itemRowIds: z.array(z.string().min(1).max(200)).max(500).optional(),
+  itemQty: z.record(z.string().min(1).max(80), z.string().max(40)).optional(),
+  includeVat: z.boolean().optional(),
   note: z.string().max(500).optional(),
 });
 
@@ -66,6 +68,8 @@ export async function POST(request: Request) {
       createdBy: session.sub,
       purchasedAt: parsed.data.purchasedAt,
       itemRowIds: selecting ? parsed.data.itemRowIds : null,
+      qtyByItemRowId: parsed.data.itemQty,
+      includeVat: parsed.data.includeVat,
       note: parsed.data.note,
     });
     logDone(guard.requestId, route, 200);

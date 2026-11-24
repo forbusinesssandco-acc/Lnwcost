@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CloudOff, Minus, Plus, RotateCcw, Trash2, X, ZoomIn } from "lucide-react";
+import { CloudOff, Minus, Plus, RotateCcw, ShoppingCart, Trash2, X, ZoomIn } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
@@ -227,6 +227,9 @@ export function ImportQuoteDocumentPreview({
   onRemove,
   onUnsync,
   sheetSynced = false,
+  unsyncing = false,
+  unsyncPercent = null,
+  purchase,
 }: {
   blob?: Blob;
   mimeType: string;
@@ -240,6 +243,14 @@ export function ImportQuoteDocumentPreview({
   onUnsync?: () => void;
   /** บันทึกลง Google Sheet แล้ว */
   sheetSynced?: boolean;
+  unsyncing?: boolean;
+  unsyncPercent?: number | null;
+  /** ตกลงซื้อ — ไอคอนรถเข็นมุมบน thumbnail (ก่อนเมฆบันทึกชีต) */
+  purchase?: {
+    state: "none" | "partial" | "full";
+    disabled?: boolean;
+    onClick: () => void;
+  };
 }) {
   const [expanded, setExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -295,8 +306,39 @@ export function ImportQuoteDocumentPreview({
   const pdf = isPdf(mimeType, fileName);
   const image = isImage(mimeType);
 
-  const thumbChrome = sheetSynced || (onRemove && url) ? (
-    <div className="mb-1 flex items-center justify-end gap-0.5">
+  const purchaseHint =
+    purchase?.state === "full"
+      ? "ซื้อแล้ว"
+      : purchase?.state === "partial"
+        ? "ซื้อรายการที่เหลือ"
+        : "ตกลงซื้อ";
+
+  const thumbChrome = sheetSynced || purchase || (onRemove && url) ? (
+    <div className="relative z-10 mb-1 flex h-8 items-center justify-end gap-0.5 overflow-visible">
+      {purchase ? (
+        <span className="group/glass-hint relative inline-flex">
+          <button
+            type="button"
+            className={`glass-btn flex size-8 items-center justify-center rounded-lg touch-manipulation disabled:opacity-40 ${focusRing}`}
+            aria-label={purchaseHint}
+            disabled={purchase.disabled}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!purchase.disabled) purchase.onClick();
+            }}
+          >
+            <LucideGlyph
+              icon={ShoppingCart}
+              size={14}
+              className={purchase.state === "full" ? "text-muted" : "text-[var(--emerald-ink)]"}
+            />
+          </button>
+          <span role="tooltip" className={glassHintTooltipClass}>
+            {purchaseHint}
+          </span>
+        </span>
+      ) : null}
       {sheetSynced ? (
         <span className="group/glass-hint relative inline-flex">
           <span className="flex size-8 items-center justify-center" aria-label="บันทึกลงชีตแล้ว">
@@ -308,22 +350,36 @@ export function ImportQuoteDocumentPreview({
         </span>
       ) : null}
       {sheetSynced && onUnsync ? (
-        <span className="group/glass-hint relative inline-flex">
+        <span className="group/glass-hint relative inline-flex size-8 shrink-0 overflow-visible">
           <button
             type="button"
-            className={`glass-btn flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
-            aria-label={`ยกเลิกการบันทึก ${fileName}`}
+            className={`glass-btn relative flex size-8 shrink-0 items-center justify-center overflow-visible rounded-lg touch-manipulation disabled:opacity-40 ${focusRing}`}
+            aria-label={
+              unsyncing && unsyncPercent != null
+                ? `กำลังยกเลิก ${unsyncPercent} เปอร์เซ็นต์`
+                : `ยกเลิกการบันทึก ${fileName}`
+            }
+            aria-busy={unsyncing}
+            disabled={unsyncing}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
+              if (unsyncing) return;
               setConfirmUnsync(true);
             }}
           >
             <LucideGlyph icon={CloudOff} size={14} className="text-[var(--color-destructive)]" />
+            {unsyncing && unsyncPercent != null ? (
+              <span className="num pointer-events-none absolute left-1/2 top-0 z-[20] -translate-x-1/2 -translate-y-[calc(100%+3px)] whitespace-nowrap rounded-md bg-white px-1 py-px text-[10px] leading-none tracking-tight text-[var(--color-destructive)] tabular-nums shadow-[0_1px_3px_rgba(58,82,120,0.12)]">
+                {unsyncPercent}%
+              </span>
+            ) : null}
           </button>
-          <span role="tooltip" className={glassHintTooltipClass}>
-            ยกเลิกการบันทึกใบนี้
-          </span>
+          {unsyncing ? null : (
+            <span role="tooltip" className={glassHintTooltipClass}>
+              ยกเลิกการบันทึกใบนี้
+            </span>
+          )}
         </span>
       ) : null}
       {onRemove && url ? (
@@ -350,9 +406,9 @@ export function ImportQuoteDocumentPreview({
 
   return (
     <>
-      <div className="flex w-full flex-col" dir="ltr">
+      <div className="flex w-full flex-col overflow-visible" dir="ltr">
         {thumbChrome}
-        <div className={`relative shrink-0 ${className}`}>
+        <div className={`relative z-0 shrink-0 ${className}`}>
         <button
           type="button"
           className={`group/thumb spring absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white touch-manipulation ${focusRing}`}
@@ -404,7 +460,7 @@ export function ImportQuoteDocumentPreview({
         open={confirmUnsync}
         onDismiss={() => setConfirmUnsync(false)}
         title="ยกเลิกการบันทึกใบนี้?"
-        description="แถวในชีตหาย ไฟล์ในหน้านี้ยังอยู่"
+        description="แถวใบเสนอราคา purchases และ purchase_lines หายจากชีต ไฟล์ใน Drive หาย ไฟล์ในหน้านี้ยังอยู่"
         confirmLabel="ยกเลิกบันทึก"
         onConfirm={() => {
           setConfirmUnsync(false);

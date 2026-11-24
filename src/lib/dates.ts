@@ -67,10 +67,60 @@ export function normalizeFlexibleDate(value: string): string {
   return "";
 }
 
-/** Thai display form. Parses other accepted inputs first, then shows DD-MM-YYYY. */
+export const THAI_MONTH_SHORT = [
+  "ม.ค.",
+  "ก.พ.",
+  "มี.ค.",
+  "เม.ย.",
+  "พ.ค.",
+  "มิ.ย.",
+  "ก.ค.",
+  "ส.ค.",
+  "ก.ย.",
+  "ต.ค.",
+  "พ.ย.",
+  "ธ.ค.",
+] as const;
+
+export const THAI_WEEKDAY_SHORT = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"] as const;
+
+export function toIsoDate(year: number, month: number, day: number): string {
+  return iso(year, month, day);
+}
+
+export function todayIsoDate(): string {
+  const now = new Date();
+  return toIsoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+}
+
+export function parseIsoDate(value: string): { year: number; month: number; day: number } | null {
+  const parsed = normalizeFlexibleDate(value);
+  if (!parsed) return null;
+  const [year, month, day] = parsed.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  return { year, month, day };
+}
+
+export function beYear(civilYear: number): number {
+  return civilYear + 543;
+}
+
+/** Monday-index grid padding: week starts Sunday (getDay 0 = Sun). */
+export function monthDayGrid(civilYear: number, month: number): (number | null)[] {
+  const first = new Date(civilYear, month - 1, 1);
+  const leading = first.getDay();
+  const total = new Date(civilYear, month, 0).getDate();
+  const cells: (number | null)[] = Array.from({ length: leading }, () => null);
+  for (let day = 1; day <= total; day += 1) cells.push(day);
+  while (cells.length % 7 !== 0) cells.push(null);
+  return cells;
+}
+
+/** Thai display form. Stored values stay civil ISO; the year shown is always พ.ศ. (DD-MM-BBBB). */
 export function formatDisplayDate(value: string): string {
   const parsed = normalizeFlexibleDate(value);
   if (!parsed) return "";
   const [year, month, day] = parsed.split("-");
-  return `${day}-${month}-${year}`;
+  const be = Number(year) + 543;
+  return `${day}-${month}-${be}`;
 }

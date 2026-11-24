@@ -77,6 +77,24 @@ export async function trashDriveFolder(token: string, folderId: string): Promise
   });
 }
 
+/** Move an uploaded file to Drive trash so it leaves the folder and Home. 404 means it is already gone. */
+export async function trashDriveFile(token: string, fileId: string): Promise<void> {
+  const response = await fetch(`${DRIVE}/${encodeURIComponent(fileId)}`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ trashed: true }),
+  });
+  if (response.status === 404) return;
+  if (!response.ok) {
+    const text = await response.text();
+    console.error(JSON.stringify({ drive: response.status, detail: text.slice(0, 200) }));
+    throw new DriveError(response.status);
+  }
+}
+
 export async function findLnwcostFolder(token: string): Promise<{ id: string; name: string } | null> {
   const folders = await listLnwcostFolders(token);
   return folders.find((folder) => folder.name === FOLDER) ?? folders[0] ?? null;
@@ -104,9 +122,9 @@ export async function ensureLnwcostFolder(token: string): Promise<string> {
 
 export async function uploadToLnwcostFolder(
   token: string,
-  file: { name: string; mimeType: string; bytes: Uint8Array },
+  file: { name: string; mimeType: string; bytes: Uint8Array; folderId?: string },
 ): Promise<{ id: string; url: string }> {
-  const folderId = await ensureLnwcostFolder(token);
+  const folderId = file.folderId?.trim() || (await ensureLnwcostFolder(token));
   const boundary = "lnwcost_drive_boundary";
   const meta = JSON.stringify({
     name: file.name.slice(0, 200) || "upload",

@@ -29,6 +29,20 @@ function text(value?: string): string {
   return (value ?? "").trim();
 }
 
+export function withPurchaseQty(line: Record<string, string>, qty: string): Record<string, string> {
+  const q = Number.parseFloat(text(qty).replace(/,/g, ""));
+  if (!Number.isFinite(q) || q <= 0) {
+    return { ...line, original_qty: text(qty), line_amount: "0" };
+  }
+  const unit = Number.parseFloat(text(line.effective_unit_price).replace(/,/g, ""));
+  const printed = Number.parseFloat(text(line.printed_unit_price).replace(/,/g, ""));
+  const price = Number.isFinite(unit) ? unit : printed;
+  const scaled =
+    Number.isFinite(price) ? price * q : Number.parseFloat(text(line.line_amount).replace(/,/g, ""));
+  const lineAmount = Number.isFinite(scaled) ? String(Math.round(scaled * 100) / 100) : text(line.line_amount);
+  return { ...line, original_qty: String(q), line_amount: lineAmount };
+}
+
 function ensurePurchaseGrids(grids: Record<string, TabGrid>): {
   quotes: TabGrid;
   lineItems: TabGrid;
@@ -152,12 +166,16 @@ export function buildPurchase(options: {
   lines: Record<string, string>[];
   scope: typeof PURCHASE_SCOPE_WHOLE | typeof PURCHASE_SCOPE_LINES;
   note?: string;
+  includeVat?: boolean;
 }): { purchase: Record<string, string>; lines: Record<string, string>[] } {
   const quoteTotal =
     text(options.quote.calculated_total) ||
     text(options.quote.stated_total) ||
     text(options.quote.payment_amount);
-  const total = options.scope === PURCHASE_SCOPE_LINES ? sumLineAmounts(options.lines) || quoteTotal : quoteTotal;
+  const lineTotal = sumLineAmounts(options.lines);
+  const base = Number.parseFloat(lineTotal || quoteTotal);
+  const withVat = options.includeVat && Number.isFinite(base) ? Math.round(base * 1.07 * 100) / 100 : null;
+  const total = withVat != null ? String(withVat) : lineTotal || quoteTotal;
   const purchase = filled(PURCHASE_HEADERS, {
     purchase_id: options.purchaseId,
     created_by: options.createdBy,
@@ -185,6 +203,7 @@ export function buildPurchase(options: {
       line_amount: text(line.line_amount),
       match_key: text(line.match_key),
       sku: text(line.sku),
+      spec: text(line.spec),
       created_at: options.now,
     }),
   );
@@ -224,6 +243,8 @@ export function applyPurchase(
     now: string;
     sourceDocId: string;
     itemRowIds?: string[] | null;
+    qtyByItemRowId?: Record<string, string>;
+    includeVat?: boolean;
     note?: string;
   },
 ): PurchaseApplyResult {
@@ -274,15 +295,22 @@ export function applyPurchase(
         error: "ใบนี้ซื้อบางรายการไว้แล้ว เลือกเฉพาะรายการที่ยังไม่ซื้อ",
       };
     }
+    const qtyOverrides = options.qtyByItemRowId ?? {};
+    const adjustedAll = allLines.map((line) => {
+      const id = text(line.item_row_id);
+      const override = qtyOverrides[id];
+      return override ? withPurchaseQty(line, override) : line;
+    });
     const built = buildPurchase({
       purchaseId: options.purchaseId,
       createdBy: options.createdBy,
       purchasedAt: options.purchasedAt,
       now: options.now,
       quote,
-      lines: allLines,
+      lines: adjustedAll,
       scope: PURCHASE_SCOPE_WHOLE,
       note: options.note,
+      includeVat: options.includeVat,
     });
     appendPurchase(purchases, purchaseLines, built);
     return { ok: true, purchaseId: options.purchaseId, scope: PURCHASE_SCOPE_WHOLE, lineCount: allLines.length };
@@ -308,20 +336,29 @@ export function applyPurchase(
     };
   }
 
+  const qtyOverrides = options.qtyByItemRowId ?? {};
+  const hasQtyOverride = fresh.some((line) => qtyOverrides[text(line.item_row_id)]);
   const buyingAllRemaining =
+    !hasQtyOverride &&
     fresh.length === allLines.filter((line) => !already.has(text(line.item_row_id))).length &&
     already.size === 0 &&
     fresh.length === allLines.length;
   const scope = buyingAllRemaining ? PURCHASE_SCOPE_WHOLE : PURCHASE_SCOPE_LINES;
+  const adjustedFresh = fresh.map((line) => {
+    const id = text(line.item_row_id);
+    const override = qtyOverrides[id];
+    return override ? withPurchaseQty(line, override) : line;
+  });
   const built = buildPurchase({
     purchaseId: options.purchaseId,
     createdBy: options.createdBy,
     purchasedAt: options.purchasedAt,
     now: options.now,
     quote,
-    lines: fresh,
+    lines: adjustedFresh,
     scope,
     note: options.note,
+    includeVat: options.includeVat,
   });
   appendPurchase(purchases, purchaseLines, built);
   return { ok: true, purchaseId: options.purchaseId, scope, lineCount: fresh.length };
@@ -350,6 +387,7 @@ export function applySelectedLinesPurchase(
     now: string;
     sourceDocId: string;
     itemRowIds: string[];
+    qtyByItemRowId?: Record<string, string>;
     note?: string;
   },
 ): PurchaseApplyResult {

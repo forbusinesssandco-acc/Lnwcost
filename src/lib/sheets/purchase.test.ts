@@ -15,6 +15,7 @@ import {
   findWholeDocPurchase,
   listPurchasedItemRowIds,
   listWholeDocPurchasedSourceIds,
+  withPurchaseQty,
 } from "@/lib/sheets/purchase";
 
 function grid(headers: readonly string[], rows: string[][] = []): TabGrid {
@@ -74,6 +75,7 @@ describe("buildWholeDocPurchase", () => {
           line_amount: "1000",
           match_key: "steel",
           sku: "S1",
+          spec: "SS400",
         },
       ],
     });
@@ -81,6 +83,8 @@ describe("buildWholeDocPurchase", () => {
     expect(built.purchase.source_doc_id).toBe("doc-1");
     expect(built.lines).toHaveLength(1);
     expect(built.lines[0]?.source_item_row_id).toBe("line-1");
+    expect(built.lines[0]?.spec).toBe("SS400");
+    expect(built.purchase.total).toBe("1000");
   });
 });
 
@@ -253,5 +257,35 @@ describe("applySelectedLinesPurchase", () => {
       itemRowIds: ["line-1", "line-2"],
     });
     expect(result).toMatchObject({ ok: true, scope: PURCHASE_SCOPE_WHOLE, lineCount: 2 });
+  });
+
+  it("stores overridden qty on selected lines", () => {
+    const grids = sampleGrids();
+    const result = applySelectedLinesPurchase(grids, {
+      purchaseId: "p-qty",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+      itemRowIds: ["line-1"],
+      qtyByItemRowId: { "line-1": "5" },
+    });
+    expect(result).toMatchObject({ ok: true, scope: PURCHASE_SCOPE_LINES, lineCount: 1 });
+    const row = grids[TAB_NAMES.purchaseLines]!.rows[0]!;
+    const qtyIndex = grids[TAB_NAMES.purchaseLines]!.headers.indexOf("original_qty");
+    const amountIndex = grids[TAB_NAMES.purchaseLines]!.headers.indexOf("line_amount");
+    expect(row[qtyIndex]).toBe("5");
+    expect(row[amountIndex]).toBe("2500");
+  });
+});
+
+describe("withPurchaseQty", () => {
+  it("recomputes line amount from unit price", () => {
+    expect(
+      withPurchaseQty(
+        { effective_unit_price: "500", line_amount: "1000", original_qty: "2" },
+        "5",
+      ).line_amount,
+    ).toBe("2500");
   });
 });

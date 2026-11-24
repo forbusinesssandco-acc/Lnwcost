@@ -143,6 +143,7 @@ export const PURCHASE_LINE_HEADERS = [
   "line_amount",
   "match_key",
   "sku",
+  "spec",
   "created_at",
 ] as const;
 
