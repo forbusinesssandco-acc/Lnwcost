@@ -1,0 +1,138 @@
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+const FOLDER = "Lnwcost";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+
+export class DriveError extends Error {
+  constructor(readonly status: number) {
+    super("drive_failed");
+  }
+}
+
+async function driveJson<T>(token: string, url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    console.error(JSON.stringify({ drive: response.status, detail: text.slice(0, 200) }));
+    throw new DriveError(response.status);
+  }
+  if (!text) return {} as T;
+  return JSON.parse(text) as T;
+}
+
+const FOLDER_MARK = "uploads";
+
+async function findFolder(token: string, query: string): Promise<string | null> {
+  const params = new URLSearchParams({
+    q: `${query} and mimeType='${FOLDER_MIME}' and trashed=false`,
+    fields: "files(id)",
+    pageSize: "1",
+    spaces: "drive",
+  });
+  const found = await driveJson<{ files?: { id?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
+  return found.files?.[0]?.id ?? null;
+}
+
+async function rememberFolder(token: string, folderId: string): Promise<void> {
+  await driveJson(token, `${DRIVE}/${encodeURIComponent(folderId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ appProperties: { lnwcost: FOLDER_MARK } }),
+  });
+}
+
+export async function listLnwcostFolders(token: string): Promise<{ id: string; name: string }[]> {
+  const params = new URLSearchParams({
+    q: `mimeType='${FOLDER_MIME}' and trashed=false`,
+    fields: "files(id,name)",
+    pageSize: "50",
+    spaces: "drive",
+  });
+  const found = await driveJson<{ files?: { id?: string; name?: string }[] }>(
+    token,
+    `${DRIVE}?${params.toString()}`,
+  );
+  return (found.files ?? [])
+    .filter((file): file is { id: string; name?: string } => Boolean(file.id))
+    .map((file) => ({ id: file.id, name: file.name?.trim() || FOLDER }));
+}
+
+export async function renameDriveFolder(token: string, folderId: string, name: string): Promise<void> {
+  await driveJson(token, `${DRIVE}/${encodeURIComponent(folderId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function trashDriveFolder(token: string, folderId: string): Promise<void> {
+  await driveJson(token, `${DRIVE}/${encodeURIComponent(folderId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ trashed: true }),
+  });
+}
+
+export async function findLnwcostFolder(token: string): Promise<{ id: string; name: string } | null> {
+  const folders = await listLnwcostFolders(token);
+  return folders.find((folder) => folder.name === FOLDER) ?? folders[0] ?? null;
+}
+
+export async function ensureLnwcostFolder(token: string): Promise<string> {
+  const marked = await findFolder(token, `appProperties has { key='lnwcost' and value='${FOLDER_MARK}' }`);
+  if (marked) return marked;
+  const named = await findFolder(token, `name='${FOLDER}'`);
+  if (named) {
+    await rememberFolder(token, named);
+    return named;
+  }
+  const created = await driveJson<{ id?: string }>(token, DRIVE, {
+    method: "POST",
+    body: JSON.stringify({
+      name: FOLDER,
+      mimeType: FOLDER_MIME,
+      appProperties: { lnwcost: FOLDER_MARK },
+    }),
+  });
+  if (!created.id) throw new DriveError(502);
+  return created.id;
+}
+
+export async function uploadToLnwcostFolder(
+  token: string,
+  file: { name: string; mimeType: string; bytes: Uint8Array },
+): Promise<{ id: string; url: string }> {
+  const folderId = await ensureLnwcostFolder(token);
+  const boundary = "lnwcost_drive_boundary";
+  const meta = JSON.stringify({
+    name: file.name.slice(0, 200) || "upload",
+    parents: [folderId],
+  });
+  const mime = file.mimeType || "application/octet-stream";
+  const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`;
+  const tail = `\r\n--${boundary}--`;
+  const body = new Blob([head, Buffer.from(file.bytes), tail]);
+  const response = await fetch(`${UPLOAD}?uploadType=multipart&fields=id,webViewLink`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": `multipart/related; boundary=${boundary}`,
+    },
+    body,
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    console.error(JSON.stringify({ drive: response.status, detail: text.slice(0, 200) }));
+    throw new DriveError(response.status);
+  }
+  const json = JSON.parse(text) as { id?: string; webViewLink?: string };
+  if (!json.id) throw new DriveError(502);
+  return {
+    id: json.id,
+    url: json.webViewLink ?? `https://drive.google.com/file/d/${json.id}/view`,
+  };
+}

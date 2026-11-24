@@ -19,6 +19,7 @@ import {
   Sheet,
   Upload,
   Users,
+  createLucideIcon,
   type LucideIcon,
   type LucideProps,
 } from "lucide-react";
@@ -98,6 +99,13 @@ export function SimpleGlyph({
   );
 }
 
+/** โลโก้ Drive แบบเส้น สีตามข้อความ ไม่เติมสีแบรนด์ */
+export const DriveLineIcon = createLucideIcon("drive-line", [
+  ["path", { d: "M12 10 6 20 3 15l6-10z", key: "drive-left" }],
+  ["path", { d: "M9 15h12l-3 5H6", key: "drive-base" }],
+  ["path", { d: "m15 15-6-10h6l6 10", key: "drive-right" }],
+]);
+
 export const UiIcons = {
   /** ถ่ายรูปบิล */
   camera: Camera,
@@ -118,6 +126,7 @@ export const UiIcons = {
   signOut: LogOut,
   plus: Plus,
   sheetList: List,
+  driveFolder: DriveLineIcon,
   refresh: RefreshCw,
   review: FileText,
   settings: Settings,

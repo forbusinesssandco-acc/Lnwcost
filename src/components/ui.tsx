@@ -28,12 +28,14 @@ export const glassHintTooltipClass = "glass-hint-tooltip";
 export function GlassHintIconButton({
   hint,
   ariaLabel,
+  hintClassName = "",
   className = "",
   children,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   hint: string;
   ariaLabel: string;
+  hintClassName?: string;
   children: ReactNode;
 }) {
   return (
@@ -41,7 +43,7 @@ export function GlassHintIconButton({
       <button type="button" aria-label={ariaLabel} className={`${glassIconBtnClass} ${className}`} {...props}>
         {children}
       </button>
-      <span role="tooltip" className={glassHintTooltipClass}>
+      <span role="tooltip" className={`${glassHintTooltipClass} ${hintClassName ?? ""}`}>
         {hint}
       </span>
     </span>

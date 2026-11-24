@@ -13,6 +13,8 @@ export interface QueueRecord {
   blob?: Blob;
   /** เก็บสำหรับ thumbnail — ไม่ลบตอนบันทึกชีต */
   previewBlob?: Blob;
+  driveFileId?: string;
+  driveUrl?: string;
   draft: DraftDocument;
   error?: string;
   updatedAt: string;

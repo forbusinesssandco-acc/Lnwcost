@@ -2,6 +2,7 @@ import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { planSheetHeal } from "@/lib/sheets/heal";
 import { applyDocument, cloneGrids, planOwnedRemoval, planTabFlush, type TabGrid } from "@/lib/sheets/mutate";
+import { quoteBusinessKey } from "@/lib/quote-data-key";
 import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
@@ -294,6 +295,22 @@ async function writeRanges(
 
 export { uniqueSheetTitle };
 
+export async function listAppSpreadsheets(
+  token: string,
+  trashed = false,
+): Promise<{ id: string; title: string }[]> {
+  const params = new URLSearchParams({
+    q: `mimeType='application/vnd.google-apps.spreadsheet' and trashed=${trashed ? "true" : "false"}`,
+    fields: "files(id,name)",
+    pageSize: "50",
+    spaces: "drive",
+  });
+  const data = await googleFetch<{ files?: { id?: string; name?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
+  return (data.files ?? [])
+    .filter((file): file is { id: string; name?: string } => Boolean(file.id))
+    .map((file) => ({ id: file.id, title: file.name?.trim() || "ชีต" }));
+}
+
 export async function listSpreadsheetTitles(token: string, nameContains: string): Promise<string[]> {
   const titles: string[] = [];
   let pageToken = "";
@@ -381,6 +398,7 @@ export interface DocumentWriteResult {
   docId: string;
   ok: boolean;
   status?: number;
+  unchanged?: boolean;
 }
 
 const SYNC_TABS = [
@@ -421,6 +439,25 @@ async function flushGrids(
   });
 }
 
+function gridObjects(grid: TabGrid | undefined): Record<string, string>[] {
+  const headers = grid?.headers ?? [];
+  return (grid?.rows ?? []).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""])));
+}
+
+function matchesSavedQuote(grids: Record<string, TabGrid>, records: SyncRecords): boolean {
+  const docId = records.quote.doc_id ?? "";
+  const key = quoteBusinessKey(records.quote, records.lines, records.payments ?? []);
+  const quotes = gridObjects(grids[TAB_NAMES.quotes]);
+  const lines = gridObjects(grids[TAB_NAMES.lines]);
+  const banks = gridObjects(grids[TAB_NAMES.banks]);
+  return quotes.some((quote) => {
+    if (!quote.doc_id || quote.doc_id === docId) return false;
+    const docLines = lines.filter((line) => line.doc_id === quote.doc_id);
+    const docBanks = banks.filter((row) => row.doc_id === quote.doc_id);
+    return quoteBusinessKey(quote, docLines, docBanks) === key;
+  });
+}
+
 export async function syncRecords(
   token: string,
   spreadsheetId: string,
@@ -431,6 +468,11 @@ export async function syncRecords(
   const before = cloneGrids(prepared.grids);
   const results: DocumentWriteResult[] = [];
   for (const records of documents) {
+    const docId = records.quote.doc_id ?? "";
+    if (matchesSavedQuote(prepared.grids, records)) {
+      results.push({ docId, ok: true, unchanged: true });
+      continue;
+    }
     const applied = applyDocument(prepared.grids, records, createdBy);
     results.push({
       docId: records.quote.doc_id ?? "",

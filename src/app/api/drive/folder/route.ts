@@ -1,0 +1,93 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { DriveError, listLnwcostFolders, renameDriveFolder, trashDriveFolder } from "@/lib/drive/files";
+import { guardRequest, logDone } from "@/lib/security/guard";
+import { requireSession } from "@/lib/security/session";
+
+function driveFailure(error: unknown, action: string): { status: number; error: string } {
+  if (error instanceof DriveError) {
+    if (error.status === 401) return { status: 401, error: "เซสชัน Google หมดอายุ เข้าสู่ระบบใหม่" };
+    if (error.status === 403) return { status: 403, error: "ใช้ Drive ไม่ได้ ออกจากระบบแล้วเข้าใหม่" };
+  }
+  return { status: 502, error: action };
+}
+
+export async function GET(request: Request) {
+  const guard = guardRequest(request, "standard", false);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/drive/folder";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อน" }, { status: 401 });
+  }
+  try {
+    const folders = await listLnwcostFolders(session.accessToken);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({
+      folders: folders.map((folder) => ({
+        ...folder,
+        url: `https://drive.google.com/drive/folders/${folder.id}`,
+      })),
+    });
+  } catch (error) {
+    const failure = driveFailure(error, "อ่านโฟลเดอร์ใน Drive ไม่ได้");
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
+  }
+}
+
+const renameSchema = z.object({
+  folderId: z.string().min(8).max(200),
+  name: z.string().trim().min(1).max(200),
+});
+
+export async function POST(request: Request) {
+  const guard = guardRequest(request, "standard", true);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/drive/folder";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบก่อนเปลี่ยนชื่อโฟลเดอร์" }, { status: 401 });
+  }
+  const parsed = renameSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "ชื่อโฟลเดอร์ไม่ถูกต้อง" }, { status: 400 });
+  }
+  try {
+    await renameDriveFolder(session.accessToken, parsed.data.folderId, parsed.data.name);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({ id: parsed.data.folderId, name: parsed.data.name });
+  } catch (error) {
+    const failure = driveFailure(error, "เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ");
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
+  }
+}
+
+export async function DELETE(request: Request) {
+  const guard = guardRequest(request, "standard", true);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/drive/folder";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบก่อนลบโฟลเดอร์" }, { status: 401 });
+  }
+  const folderId = new URL(request.url).searchParams.get("folderId")?.trim() ?? "";
+  if (folderId.length < 8) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "ยังไม่ได้เลือกโฟลเดอร์" }, { status: 400 });
+  }
+  try {
+    await trashDriveFolder(session.accessToken, folderId);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    const failure = driveFailure(error, "ลบโฟลเดอร์ไม่สำเร็จ");
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
+  }
+}

@@ -60,6 +60,7 @@ type QuoteView = {
   docNumber: string;
   note: string;
   fileName: string;
+  driveUrl?: string;
   mimeType: string;
   blob?: Blob;
   lines: { name: string; quantity: string; unit: string; lineAmount: string; unitPrice: string }[];
@@ -104,6 +105,7 @@ function toView(item: QueueRecord): QuoteView {
     docNumber: item.draft.docNumber.trim(),
     note: item.draft.note,
     fileName: item.fileName,
+    driveUrl: item.driveUrl,
     mimeType: item.mimeType,
     blob: queuePreviewBlob(item),
     lines: pricing.lines.map((line) => ({
@@ -515,14 +517,10 @@ function ImportStackSheetSyncButton({
       : syncing
         ? "กำลังบันทึก…"
         : sheetSaved
-          ? "บันทึกลงชีตแล้ว"
-          : "บันทึกลง Google Sheet";
+          ? "บันทึกแล้ว"
+          : "บันทึก";
   const ariaLabel =
-    syncing && syncPercent != null
-      ? `กำลังบันทึก ${syncPercent} เปอร์เซ็นต์`
-      : sheetSaved
-        ? "บันทึกลงชีตแล้ว"
-        : "บันทึกลง Google Sheet";
+    syncing && syncPercent != null ? `กำลังบันทึก ${syncPercent} เปอร์เซ็นต์` : hint;
   const showWaves = syncing && !reduceMotion;
   const iconTone = syncing
     ? "text-[var(--emerald-ink-sync)]"
@@ -606,6 +604,8 @@ export function HomeImportStack({
   const [unsyncing, setUnsyncing] = useState(false);
   const [unsyncPercent, setUnsyncPercent] = useState<number | null>(null);
   const [confirmUnsync, setConfirmUnsync] = useState(false);
+  const [confirmSave, setConfirmSave] = useState(false);
+  const [sameFileOpen, setSameFileOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [pickSheets, setPickSheets] = useState<LinkedSheet[] | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -869,6 +869,7 @@ export function HomeImportStack({
     setSyncNote("");
     let ok = 0;
     let failed = 0;
+    let unchanged = 0;
     let lastError = "";
     let processed = 0;
     try {
@@ -885,6 +886,7 @@ export function HomeImportStack({
         setSyncNote("บันทึกครบแล้ว");
         return;
       }
+      let driveFailed = 0;
       for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
         const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
         const response = await fetch("/api/sheets/sync", {
@@ -894,22 +896,39 @@ export function HomeImportStack({
         });
         const data = (await response.json().catch(() => ({}))) as {
           error?: string;
-          results?: { docId: string; ok: boolean; error?: string }[];
+          results?: { docId: string; ok: boolean; unchanged?: boolean; error?: string }[];
         };
         const byDoc = new Map((data.results ?? []).map((result) => [result.docId, result]));
         for (const item of chunk) {
           const result = byDoc.get(item.draft.docId);
           const succeeded = response.ok && result?.ok === true;
+          const sameData = succeeded && result?.unchanged === true;
           const error = result?.error ?? data.error;
+          if (succeeded && !sameData && !item.driveFileId) {
+            const file = item.blob ?? item.previewBlob;
+            if (file) {
+              const body = new FormData();
+              body.set("file", file, item.fileName || "upload");
+              const uploaded = await fetch("/api/drive/upload", { method: "POST", body });
+              const saved = (await uploaded.json().catch(() => ({}))) as { id?: string; url?: string };
+              if (!uploaded.ok || !saved.id || !saved.url) driveFailed += 1;
+              else {
+                item.driveFileId = saved.id;
+                item.driveUrl = saved.url;
+              }
+            }
+          }
           await putQueueItem({
             ...item,
-            status: succeeded ? "synced" : "failed",
+            status: sameData ? item.status : succeeded ? "synced" : "failed",
             blob: item.blob,
             previewBlob: item.previewBlob ?? item.blob,
             error,
             updatedAt: new Date().toISOString(),
           });
-          if (succeeded) {
+          if (sameData) {
+            unchanged += 1;
+          } else if (succeeded) {
             ok += 1;
             syncedAtRef.current.set(item.draft.docId, Date.now());
             setSheetDocIds((prev) => {
@@ -927,11 +946,15 @@ export function HomeImportStack({
       }
       await app.refreshQueue();
       await refreshSheetPresence(true);
+      if (unchanged > 0) setSameFileOpen(true);
       const summary =
         failed === 0
           ? `บันทึกลงชีตแล้ว ${ok} ใบ`
           : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`;
-      setSyncNote(lastError && failed > 0 ? `${summary} — ${lastError}` : summary);
+      const driveNote = driveFailed > 0 ? ` · ไฟล์ลง Drive ไม่สำเร็จ ${driveFailed} ไฟล์` : "";
+      if (ok > 0 || failed > 0) {
+        setSyncNote(lastError && failed > 0 ? `${summary}${driveNote} — ${lastError}` : `${summary}${driveNote}`);
+      }
     } finally {
       savingRef.current = false;
       setSyncing(false);
@@ -1051,7 +1074,7 @@ export function HomeImportStack({
           syncing={syncing}
           sheetSaved={sheetSaved}
           syncPercent={syncPercent}
-          onClick={() => void requestSheetSync()}
+          onClick={() => setConfirmSave(true)}
         />
       ) : null}
       {source === "upload" && (sheetSaved || unsyncing) ? (
@@ -1329,6 +1352,16 @@ export function HomeImportStack({
                       key={quote.id}
                       className="home-import-quote-sheet overflow-hidden rounded-xl border border-line/50 bg-white/55 shadow-[0_4px_14px_rgba(58,82,120,0.05)]"
                     >
+                      {quote.driveUrl ? (
+                        <a
+                          href={quote.driveUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`inline-flex min-h-11 items-center px-3 text-xs text-muted underline-offset-2 hover:underline ${focusRing}`}
+                        >
+                          ไฟล์ต้นฉบับใน Drive
+                        </a>
+                      ) : null}
                       <QuoteLinesTable quote={quote} />
                     </div>
                   ))}
@@ -1387,6 +1420,28 @@ export function HomeImportStack({
         </ul>
       </div>
     </DismissibleOverlay>
+
+    <ConfirmDialog
+      open={sameFileOpen}
+      onDismiss={() => setSameFileOpen(false)}
+      title="ไฟล์เดิม"
+      description="ข้อมูลเหมือนเดิม จึงไม่บันทึกลง Google Sheet และ Drive"
+      confirmLabel="รับทราบ"
+      tone="notice"
+    />
+
+    <ConfirmDialog
+      open={confirmSave}
+      onDismiss={() => setConfirmSave(false)}
+      title="บันทึกชุดนี้?"
+      description="ข้อมูลลง Google Sheet ไฟล์ต้นฉบับลงโฟลเดอร์ Lnwcost ใน Drive ไฟล์เกิน 4 MB บันทึกไม่ได้"
+      confirmLabel="บันทึก"
+      tone="neutral"
+      onConfirm={() => {
+        setConfirmSave(false);
+        void requestSheetSync();
+      }}
+    />
 
     <ConfirmDialog
       open={confirmUnsync}

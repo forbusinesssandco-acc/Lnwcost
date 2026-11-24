@@ -4,6 +4,7 @@ import { assignDocumentFacts, emptyDraft, readLine } from "@/lib/draft";
 import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { compressImage } from "@/lib/image";
 import { deleteQueueItem, getQueueItem, putQueueItem, queueId } from "@/lib/offline/db";
+import { draftHasQuoteData } from "@/lib/quote-data-key";
 import { parseTabular } from "@/lib/parse/tabular";
 import type { AiConsent } from "@/types/procurement";
 import type { DraftDocument, SourceKind } from "@/types/procurement";
@@ -30,7 +31,7 @@ export type IngestContext = {
 };
 
 export type IngestResult =
-  | { ok: true; id: string; ids: string[]; existing: boolean }
+  | { ok: true; id: string; ids: string[]; existing: boolean; duplicate: boolean }
   | { ok: false; message: string };
 
 export async function ingestCaptureFile(
@@ -54,22 +55,8 @@ export async function ingestCaptureFile(
   const hash = await sha256Hex(bytes);
   const id = queueId(ctx.accountId, hash);
   const existing = await getQueueItem(id);
-  const hasPricedLines = existing?.draft.lines.some((line) => Number.parseFloat(line.amount) > 0) === true;
-  if (!isAnydocFileName(file.name) && existing && existing.draft.supplierName.trim() && hasPricedLines) {
-    if (!existing.blob && !existing.previewBlob) {
-      await putQueueItem({
-        ...existing,
-        blob,
-        previewBlob: blob,
-        mimeType: mime,
-        fileName: file.name || existing.fileName,
-        updatedAt: new Date().toISOString(),
-      });
-    }
-    return { ok: true, id, ids: [id], existing: true };
-  }
-
-  const draft: DraftDocument = emptyDraft(hash, source);
+  const separateCopy = Boolean(existing && draftHasQuoteData(existing.draft));
+  const draft: DraftDocument = emptyDraft(hash, source, separateCopy ? undefined : existing?.draft.docId);
   let drafts: DraftDocument[] = [draft];
   if (isAnydocFileName(file.name)) {
     if (!ctx.online && (source === "xlsx" || source === "csv")) {
@@ -120,7 +107,7 @@ export async function ingestCaptureFile(
   const bundled = drafts.length > 1;
   for (let index = 0; index < drafts.length; index++) {
     const part = drafts[index]!;
-    const partHash = bundled ? `${hash}:${index}` : hash;
+    const partHash = bundled ? `${hash}:${index}` : separateCopy ? `${hash}:${crypto.randomUUID()}` : hash;
     const partId = queueId(ctx.accountId, partHash);
     part.contentHash = partHash;
     await putQueueItem({
@@ -137,8 +124,8 @@ export async function ingestCaptureFile(
     });
     ids.push(partId);
   }
-  if (bundled) await deleteQueueItem(id);
-  return { ok: true, id: ids[0] ?? id, ids, existing: false };
+  if (bundled && !separateCopy) await deleteQueueItem(id);
+  return { ok: true, id: ids[0] ?? id, ids, existing: false, duplicate: false };
 }
 
 export async function ingestManualQuote(accountId: string, docType: "quote" | "bill" = "quote"): Promise<string> {
@@ -184,6 +171,7 @@ export type CaptureBatchItemError = { fileName: string; message: string };
 export type CaptureBatchResult = {
   ids: string[];
   errors: CaptureBatchItemError[];
+  duplicates: string[];
 };
 
 export type CaptureBatchProgress = {
@@ -201,6 +189,7 @@ export async function ingestCaptureFiles(
 ): Promise<CaptureBatchResult> {
   const ids: string[] = [];
   const errors: CaptureBatchItemError[] = [];
+  const duplicates: string[] = [];
   const total = files.length;
   for (let index = 0; index < files.length; index++) {
     const file = files[index]!;
@@ -212,8 +201,10 @@ export async function ingestCaptureFiles(
       status: "processing",
     });
     const result = await ingestCaptureFile(file, sourceFromFileName(file.name), ctx);
-    if (result.ok) ids.push(...result.ids);
-    else errors.push({ fileName: file.name, message: result.message });
+    if (result.ok) {
+      ids.push(...result.ids);
+      if (result.duplicate) duplicates.push(file.name);
+    } else errors.push({ fileName: file.name, message: result.message });
     onProgress?.({
       index,
       total,
@@ -222,7 +213,7 @@ export async function ingestCaptureFiles(
       status: result.ok ? "done" : "error",
     });
   }
-  return { ids, errors };
+  return { ids, errors, duplicates };
 }
 
 export function captureBatchMessage(result: CaptureBatchResult): string {

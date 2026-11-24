@@ -85,6 +85,7 @@ export async function POST(request: Request) {
       ...written.map((result) => ({
         docId: result.docId,
         ok: result.ok,
+        unchanged: result.unchanged === true,
         error: result.ok ? undefined : sheetsFailure(new SheetsError(result.status ?? 502)).error,
       })),
     ];

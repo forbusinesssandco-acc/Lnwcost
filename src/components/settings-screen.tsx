@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Share2, Trash2 } from "lucide-react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -26,6 +26,8 @@ function sheetListKey(accountId: string) {
   return `lnwcost:sheets:${accountId}`;
 }
 
+const folderCache = new Map<string, { id: string; name: string; url: string }[]>();
+
 export function SettingsScreen() {
   const app = useApp();
   const [sheetInput, setSheetInput] = useState("");
@@ -37,8 +39,19 @@ export function SettingsScreen() {
       : "",
   );
   const [owner, setOwner] = useState("");
-  const [exporting, setExporting] = useState(false);
+  const [exportingId, setExportingId] = useState<string | null>(null);
   const [sheetListOpen, setSheetListOpen] = useState(false);
+  const [folderListOpen, setFolderListOpen] = useState(false);
+  const [folders, setFolders] = useState<{ id: string; name: string; url: string }[]>(
+    () => folderCache.get(app.accountId) ?? [],
+  );
+  const [folderNote, setFolderNote] = useState("");
+  const [folderEditingId, setFolderEditingId] = useState<string | null>(null);
+  const [folderEditingName, setFolderEditingName] = useState("");
+  const [folderRenaming, setFolderRenaming] = useState(false);
+  const [folderRemove, setFolderRemove] = useState<{ id: string; name: string } | null>(null);
+  const [folderRemoving, setFolderRemoving] = useState(false);
+  const folderListTitleId = useId();
   const [createOpen, setCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -113,6 +126,38 @@ export function SettingsScreen() {
       cancelled = true;
     };
   }, [app.signedIn, app.accountId, linkedSheets]);
+
+  async function refreshSheetsFromDrive() {
+    if (!app.signedIn) return;
+    const response = await fetch("/api/sheets/files");
+    const data = (await response.json().catch(() => ({}))) as {
+      files?: { id: string; title: string }[];
+      trashedIds?: string[];
+    };
+    if (!response.ok || !data.files) return;
+    const gone = new Set(data.trashedIds ?? []);
+    let next = readLinkedSheets(app.accountId).filter((row) => !gone.has(row.id));
+    for (const file of data.files) {
+      const title = file.title.trim() || "ชีต";
+      const index = next.findIndex((row) => row.id === file.id);
+      if (index >= 0) next[index] = { id: file.id, title };
+      else next = [...next, { id: file.id, title }];
+    }
+    const previous = readLinkedSheets(app.accountId);
+    const changed =
+      previous.length !== next.length ||
+      next.some((row, index) => row.id !== previous[index]?.id || row.title !== previous[index]?.title);
+    if (!changed) return;
+    writeLinkedSheets(app.accountId, next);
+    setLinkedSheets(next);
+  }
+
+  useEffect(() => {
+    if (!app.signedIn) return;
+    void refreshSheetsFromDrive();
+    const timer = window.setInterval(() => void refreshSheetsFromDrive(), 2000);
+    return () => window.clearInterval(timer);
+  }, [app.signedIn, app.accountId]);
 
   function openCreateSheet() {
     setCreateName(suggestedSheetTitle(linkedSheets.map((sheet) => sheet.title)));
@@ -213,11 +258,96 @@ export function SettingsScreen() {
     }
   }
 
-  async function exportExcel() {
-    if (!app.spreadsheetId || exporting) return;
-    setExporting(true);
+  async function loadFolders() {
+    const cached = folderCache.get(app.accountId);
+    if (cached) setFolders(cached);
     try {
-      const response = await fetch(`/api/sheets/export?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`);
+      const response = await fetch("/api/drive/folder");
+      const data = (await response.json()) as {
+        error?: string;
+        folders?: { id: string; name: string; url: string }[];
+      };
+      if (!response.ok) {
+        if (!cached?.length) setFolders([]);
+        setFolderNote(data.error ?? "อ่านโฟลเดอร์ใน Drive ไม่ได้");
+        return;
+      }
+      const rows = data.folders ?? [];
+      folderCache.set(app.accountId, rows);
+      setFolders(rows);
+      setFolderNote((note) =>
+        rows.length === 0
+          ? "ยังไม่มีโฟลเดอร์ บันทึกไฟล์ครั้งแรกแล้วจะสร้างให้"
+          : note === "กำลังอ่านโฟลเดอร์" || note.startsWith("ยังไม่มี")
+            ? ""
+            : note,
+      );
+    } catch {
+      if (!cached?.length) setFolders([]);
+      setFolderNote("อ่านโฟลเดอร์ใน Drive ไม่ได้");
+    }
+  }
+
+  useEffect(() => {
+    if (!app.signedIn) return;
+    void loadFolders();
+    const timer = window.setInterval(() => void loadFolders(), 2000);
+    return () => window.clearInterval(timer);
+  }, [app.signedIn, app.accountId]);
+
+  async function renameFolder(folder: { id: string; name: string }) {
+    const name = folderEditingName.trim();
+    if (!name || folderRenaming) return;
+    setFolderRenaming(true);
+    try {
+      const response = await fetch("/api/drive/folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folderId: folder.id, name }),
+      });
+      const data = (await response.json()) as { error?: string; name?: string };
+      if (!response.ok) {
+        setFolderNote(data.error ?? "เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ");
+        return;
+      }
+      const nextName = data.name?.trim() || name;
+      setFolders((current) => {
+        const next = current.map((item) => (item.id === folder.id ? { ...item, name: nextName } : item));
+        folderCache.set(app.accountId, next);
+        return next;
+      });
+      setFolderEditingId(null);
+    } finally {
+      setFolderRenaming(false);
+    }
+  }
+
+  async function removeFolder(folder: { id: string; name: string }) {
+    if (folderRemoving) return;
+    setFolderRemoving(true);
+    try {
+      const response = await fetch(`/api/drive/folder?folderId=${encodeURIComponent(folder.id)}`, { method: "DELETE" });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setFolderNote(data.error ?? "ลบโฟลเดอร์ไม่สำเร็จ");
+        return;
+      }
+      setFolders((current) => {
+        const next = current.filter((item) => item.id !== folder.id);
+        folderCache.set(app.accountId, next);
+        return next;
+      });
+      setFolderRemove(null);
+    } finally {
+      setFolderRemoving(false);
+    }
+  }
+
+  async function exportExcel(spreadsheetId: string) {
+    if (!spreadsheetId || exportingId) return;
+    setExportingId(spreadsheetId);
+    try {
+      const response = await fetch(`/api/sheets/export?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
       if (!response.ok) {
         const data = (await response.json().catch(() => null)) as { error?: string } | null;
         setMessage(data?.error ?? "ส่งออกไม่สำเร็จ");
@@ -240,7 +370,7 @@ export function SettingsScreen() {
     } catch {
       setMessage("ส่งออกไม่สำเร็จ ลองอีกครั้ง");
     } finally {
-      setExporting(false);
+      setExportingId(null);
     }
   }
 
@@ -268,7 +398,7 @@ export function SettingsScreen() {
             ) : null}
           </div>
         </div>
-        <div className={`grid gap-2 ${app.spreadsheetId ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <IconActionButton
             emphasis
             disabled={!app.signedIn}
@@ -281,7 +411,7 @@ export function SettingsScreen() {
           <IconActionButton
             disabled={!app.signedIn}
             icon={UiIcons.fileSheet}
-            label="เชื่อมชีต"
+            label="เชื่อมต่อ Sheet"
             aria-haspopup="dialog"
             aria-expanded={sheetConnectOpen}
             onClick={() => setSheetConnectOpen(true)}
@@ -289,19 +419,26 @@ export function SettingsScreen() {
           <IconActionButton
             disabled={!app.signedIn}
             icon={UiIcons.sheetList}
-            label="รายการชีต"
+            label="รายการ Sheet"
             aria-haspopup="dialog"
             aria-expanded={sheetListOpen}
-            onClick={() => setSheetListOpen(true)}
+            onClick={() => {
+              setSheetListOpen(true);
+              void refreshSheetsFromDrive();
+            }}
           />
-          {app.spreadsheetId ? (
-            <IconActionButton
-              disabled={exporting}
-              icon={UiIcons.fileSpreadsheet}
-              label={exporting ? "กำลังส่งออก" : "ส่งออก Excel"}
-              onClick={() => void exportExcel()}
-            />
-          ) : null}
+          <IconActionButton
+            disabled={!app.signedIn}
+            icon={UiIcons.driveFolder}
+            label="รายการโฟลเดอร์"
+            aria-haspopup="dialog"
+            aria-expanded={folderListOpen}
+            onClick={() => {
+              setFolderListOpen(true);
+              if (!(folderCache.get(app.accountId)?.length || folders.length)) setFolderNote("กำลังอ่านโฟลเดอร์");
+              void loadFolders();
+            }}
+          />
         </div>
         {!app.configured ? <p className="text-xs text-amber">ยังไม่ตั้ง OAuth</p> : null}
       </BentoTile>
@@ -325,6 +462,101 @@ export function SettingsScreen() {
       />
 
       <DismissibleOverlay
+        open={folderListOpen}
+        onDismiss={() => setFolderListOpen(false)}
+        contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={folderListTitleId}
+          className="glass-card space-y-3 rounded-3xl p-4 sm:p-5"
+        >
+          <div className="flex items-center gap-3">
+            <span className="inline-flex shrink-0 text-ink" aria-hidden>
+              <LucideGlyph icon={UiIcons.driveFolder} size={22} />
+            </span>
+            <h2 id={folderListTitleId} className="font-normal">
+              รายการโฟลเดอร์
+            </h2>
+          </div>
+          {folders.length === 0 ? (
+            <p className="text-sm text-muted">{folderNote}</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {folders.map((item) => {
+                const editing = folderEditingId === item.id;
+                return (
+                  <li key={item.id} className="flex min-w-0 items-center gap-1">
+                    {editing ? (
+                      <input
+                        className="min-h-11 min-w-0 flex-1 rounded-2xl border border-[var(--line)] bg-white px-3 text-sm"
+                        value={folderEditingName}
+                        autoFocus
+                        disabled={folderRenaming}
+                        onChange={(event) => setFolderEditingName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") void renameFolder(item);
+                          if (event.key === "Escape") setFolderEditingId(null);
+                        }}
+                        onBlur={() => {
+                          if (folderEditingName.trim() && folderEditingName.trim() !== item.name) void renameFolder(item);
+                          else setFolderEditingId(null);
+                        }}
+                      />
+                    ) : (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`min-w-0 flex-1 truncate px-3 text-sm text-ink underline-offset-2 hover:underline ${focusRing}`}
+                      >
+                        {item.name}
+                      </a>
+                    )}
+                    <GlassHintIconButton
+                      hint="แก้ชื่อ"
+                      ariaLabel={`แก้ชื่อ ${item.name}`}
+                      onClick={() => {
+                        setFolderEditingId(item.id);
+                        setFolderEditingName(item.name);
+                      }}
+                    >
+                      <LucideGlyph icon={Pencil} size={16} />
+                    </GlassHintIconButton>
+                    <GlassHintIconButton
+                      hint="แชร์โฟลเดอร์"
+                      ariaLabel={`แชร์ ${item.name}`}
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(item.url);
+                        setFolderNote("คัดลอกลิงก์โฟลเดอร์แล้ว");
+                      }}
+                    >
+                      <LucideGlyph icon={Share2} size={16} />
+                    </GlassHintIconButton>
+                    <GlassHintIconButton
+                      hint="ลบโฟลเดอร์"
+                      ariaLabel={`ลบ ${item.name}`}
+                      className="glass-btn-danger"
+                      onClick={() => setFolderRemove(item)}
+                    >
+                      <LucideGlyph icon={Trash2} size={16} className="text-[var(--color-destructive)]" />
+                    </GlassHintIconButton>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {folderNote && folders.length > 0 ? <p className="text-sm text-muted">{folderNote}</p> : null}
+          <div className="flex justify-end">
+            <Button type="button" variant="quiet" className="min-h-11" onClick={() => setFolderListOpen(false)}>
+              ปิด
+            </Button>
+          </div>
+        </div>
+      </DismissibleOverlay>
+
+      <DismissibleOverlay
         open={sheetConnectOpen}
         onDismiss={() => setSheetConnectOpen(false)}
         contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
@@ -341,7 +573,7 @@ export function SettingsScreen() {
             </span>
             <div className="min-w-0">
               <h2 id={sheetConnectTitleId} className="font-normal">
-                เชื่อมชีต
+                เชื่อมต่อ Sheet
               </h2>
               <p className="text-xs text-muted">วางลิงก์หรือรหัสจาก Google Sheet</p>
             </div>
@@ -384,7 +616,7 @@ export function SettingsScreen() {
               <LucideGlyph icon={UiIcons.sheetList} size={22} />
             </span>
             <h2 id={sheetListTitleId} className="font-normal">
-              รายการชีต
+              รายการ Sheet
             </h2>
           </div>
           {linkedSheets.length === 0 ? (
@@ -426,6 +658,14 @@ export function SettingsScreen() {
                       <LucideGlyph icon={Pencil} size={16} />
                     </GlassHintIconButton>
                     <GlassHintIconButton
+                      hint={exportingId === sheet.id ? "กำลังส่งออก" : "ส่งออก Excel"}
+                      ariaLabel={`ส่งออก ${label}`}
+                      disabled={exportingId === sheet.id}
+                      onClick={() => void exportExcel(sheet.id)}
+                    >
+                      <LucideGlyph icon={Share2} size={16} />
+                    </GlassHintIconButton>
+                    <GlassHintIconButton
                       hint="ลบชีต"
                       ariaLabel={`ลบ ${label}`}
                       className="glass-btn-danger"
@@ -445,6 +685,20 @@ export function SettingsScreen() {
           </div>
         </div>
       </DismissibleOverlay>
+
+      <ConfirmDialog
+        open={folderRemove != null}
+        onDismiss={() => {
+          if (!folderRemoving) setFolderRemove(null);
+        }}
+        title={`ลบ ${folderRemove?.name.trim() || "โฟลเดอร์นี้"}?`}
+        description="ย้ายโฟลเดอร์นี้ไปถังขยะของ Google Drive"
+        confirmLabel="ลบ"
+        pending={folderRemoving}
+        onConfirm={() => {
+          if (folderRemove) void removeFolder(folderRemove);
+        }}
+      />
 
       <ConfirmDialog
         open={removeTarget != null}
