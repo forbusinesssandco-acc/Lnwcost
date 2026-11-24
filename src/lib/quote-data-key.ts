@@ -1,3 +1,4 @@
+import { normalizeFlexibleDate } from "@/lib/dates";
 import type { DraftDocument } from "@/types/procurement";
 
 const QUOTE_FIELDS = [
@@ -57,8 +58,12 @@ const LINE_FIELDS = [
   "is_free_gift",
 ] as const;
 
+const DATE_FIELDS = new Set(["doc_date", "due_date", "prepared_at", "approved_at", "received_at"]);
+
 function cell(row: Record<string, string>, field: string): string {
-  return (row[field] ?? "").trim();
+  const value = (row[field] ?? "").trim();
+  if (!DATE_FIELDS.has(field) || !value) return value;
+  return normalizeFlexibleDate(value) || value;
 }
 
 /** Same business fields, including a one-digit change. Ignores ids, file name, and timestamps. */

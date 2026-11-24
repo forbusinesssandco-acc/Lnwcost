@@ -1,0 +1,257 @@
+import { describe, expect, it } from "vitest";
+import {
+  PURCHASE_HEADERS,
+  PURCHASE_LINE_HEADERS,
+  PURCHASE_SCOPE_LINES,
+  PURCHASE_SCOPE_WHOLE,
+  TAB_NAMES,
+} from "@/constants/sheets";
+import type { TabGrid } from "@/lib/sheets/mutate";
+import {
+  applyPurchase,
+  applySelectedLinesPurchase,
+  applyWholeDocPurchase,
+  buildWholeDocPurchase,
+  findWholeDocPurchase,
+  listPurchasedItemRowIds,
+  listWholeDocPurchasedSourceIds,
+} from "@/lib/sheets/purchase";
+
+function grid(headers: readonly string[], rows: string[][] = []): TabGrid {
+  return { headers: [...headers], rows };
+}
+
+function sampleGrids(docId = "doc-1"): Record<string, TabGrid> {
+  return {
+    [TAB_NAMES.quotes]: grid(
+      ["doc_id", "doc_number", "supplier_id", "supplier_name", "currency", "calculated_total", "stated_total"],
+      [[docId, "QT-1", "sup-1", "ร้านเอ", "THB", "1000", "1000"]],
+    ),
+    [TAB_NAMES.lines]: grid(
+      [
+        "doc_id",
+        "item_row_id",
+        "item_name",
+        "original_qty",
+        "original_unit",
+        "effective_unit_price",
+        "line_amount",
+        "match_key",
+        "sku",
+      ],
+      [
+        [docId, "line-1", "เหล็ก", "2", "เส้น", "500", "1000", "steel", "S1"],
+        [docId, "line-2", "น๊อต", "10", "ตัว", "5", "50", "bolt", ""],
+      ],
+    ),
+    [TAB_NAMES.purchases]: grid(PURCHASE_HEADERS),
+    [TAB_NAMES.purchaseLines]: grid(PURCHASE_LINE_HEADERS),
+  };
+}
+
+describe("buildWholeDocPurchase", () => {
+  it("snapshots quote and lines for a whole-doc purchase", () => {
+    const built = buildWholeDocPurchase({
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      quote: {
+        doc_id: "doc-1",
+        doc_number: "QT-1",
+        supplier_id: "sup-1",
+        supplier_name: "ร้านเอ",
+        currency: "THB",
+        calculated_total: "1000",
+      },
+      lines: [
+        {
+          item_row_id: "line-1",
+          item_name: "เหล็ก",
+          original_qty: "2",
+          original_unit: "เส้น",
+          effective_unit_price: "500",
+          line_amount: "1000",
+          match_key: "steel",
+          sku: "S1",
+        },
+      ],
+    });
+    expect(built.purchase.scope).toBe(PURCHASE_SCOPE_WHOLE);
+    expect(built.purchase.source_doc_id).toBe("doc-1");
+    expect(built.lines).toHaveLength(1);
+    expect(built.lines[0]?.source_item_row_id).toBe("line-1");
+  });
+});
+
+describe("applyWholeDocPurchase", () => {
+  it("writes purchase and line snapshots on first buy", () => {
+    const grids = sampleGrids();
+    const result = applyWholeDocPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+    });
+    expect(result).toMatchObject({ ok: true, purchaseId: "p-1", scope: PURCHASE_SCOPE_WHOLE, lineCount: 2 });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(1);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(2);
+    expect(grids[TAB_NAMES.quotes]?.rows).toHaveLength(1);
+  });
+
+  it("skips a second whole-doc buy for the same user and source doc", () => {
+    const grids = sampleGrids();
+    applyWholeDocPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+    });
+    const again = applyWholeDocPurchase(grids, {
+      purchaseId: "p-2",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-25",
+      now: "later",
+      sourceDocId: "doc-1",
+    });
+    expect(again).toMatchObject({ ok: true, purchaseId: "p-1", unchanged: true });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(1);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(2);
+  });
+
+  it("fails when the quote is missing from the sheet", () => {
+    const grids = sampleGrids();
+    grids[TAB_NAMES.quotes] = grid(["doc_id"], []);
+    const result = applyWholeDocPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+    });
+    expect(result).toEqual({
+      ok: false,
+      status: 404,
+      error: "ไม่พบใบเสนอราคาในชีต บันทึกใบลงชีตก่อน",
+    });
+  });
+
+  it("does not create purchases when only quote sync grids change", () => {
+    const grids = sampleGrids();
+    expect(listWholeDocPurchasedSourceIds(grids[TAB_NAMES.purchases], "user-a")).toEqual([]);
+    expect(findWholeDocPurchase(grids[TAB_NAMES.purchases], "doc-1", "user-a")).toBeNull();
+  });
+});
+
+describe("applySelectedLinesPurchase", () => {
+  it("writes only the selected lines with selected_lines scope", () => {
+    const grids = sampleGrids();
+    const result = applySelectedLinesPurchase(grids, {
+      purchaseId: "p-sel",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+      itemRowIds: ["line-2"],
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      purchaseId: "p-sel",
+      scope: PURCHASE_SCOPE_LINES,
+      lineCount: 1,
+    });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(1);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(1);
+    expect(listPurchasedItemRowIds(grids[TAB_NAMES.purchaseLines], grids[TAB_NAMES.purchases], "user-a", "doc-1")).toEqual([
+      "line-2",
+    ]);
+  });
+
+  it("skips lines that were already purchased and writes the rest", () => {
+    const grids = sampleGrids();
+    applySelectedLinesPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+      itemRowIds: ["line-1"],
+    });
+    const again = applySelectedLinesPurchase(grids, {
+      purchaseId: "p-2",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-25",
+      now: "later",
+      sourceDocId: "doc-1",
+      itemRowIds: ["line-1", "line-2"],
+    });
+    expect(again).toMatchObject({ ok: true, purchaseId: "p-2", scope: PURCHASE_SCOPE_LINES, lineCount: 1 });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(2);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(2);
+    expect(
+      listPurchasedItemRowIds(grids[TAB_NAMES.purchaseLines], grids[TAB_NAMES.purchases], "user-a", "doc-1").sort(),
+    ).toEqual(["line-1", "line-2"]);
+  });
+
+  it("returns unchanged when every selected line was already bought", () => {
+    const grids = sampleGrids();
+    applySelectedLinesPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+      itemRowIds: ["line-1"],
+    });
+    const again = applySelectedLinesPurchase(grids, {
+      purchaseId: "p-2",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-25",
+      now: "later",
+      sourceDocId: "doc-1",
+      itemRowIds: ["line-1"],
+    });
+    expect(again).toMatchObject({ ok: true, unchanged: true, scope: PURCHASE_SCOPE_LINES });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(1);
+  });
+
+  it("blocks whole-doc buy after a partial selected purchase", () => {
+    const grids = sampleGrids();
+    applySelectedLinesPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+      itemRowIds: ["line-1"],
+    });
+    const whole = applyPurchase(grids, {
+      purchaseId: "p-2",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-25",
+      now: "later",
+      sourceDocId: "doc-1",
+      itemRowIds: null,
+    });
+    expect(whole).toEqual({
+      ok: false,
+      status: 422,
+      error: "ใบนี้ซื้อบางรายการไว้แล้ว เลือกเฉพาะรายการที่ยังไม่ซื้อ",
+    });
+  });
+
+  it("promotes selecting every line of a fresh doc to whole_doc", () => {
+    const grids = sampleGrids();
+    const result = applySelectedLinesPurchase(grids, {
+      purchaseId: "p-all",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+      itemRowIds: ["line-1", "line-2"],
+    });
+    expect(result).toMatchObject({ ok: true, scope: PURCHASE_SCOPE_WHOLE, lineCount: 2 });
+  });
+});

@@ -40,7 +40,8 @@ export async function POST(request: Request) {
         const field = draftResult.error.issues[0]?.path.join(".") || "draft";
         return NextResponse.json({ error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` }, { status: 400 });
       }
-      early.push({ docId, error: "ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด" });
+      const field = draftResult.error.issues[0]?.path.join(".") || "draft";
+      early.push({ docId, error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` });
       continue;
     }
     incoming.push(draftResult.data);

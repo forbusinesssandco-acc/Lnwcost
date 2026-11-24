@@ -4,6 +4,8 @@ export const TAB_NAMES = {
   suppliers: "suppliers",
   history: "price_history",
   banks: "bank_accounts",
+  purchases: "purchases",
+  purchaseLines: "purchase_lines",
 } as const;
 
 export const QUOTE_HEADERS = [
@@ -114,6 +116,39 @@ export const HISTORY_HEADERS = [
   "sku",
 ] as const;
 
+export const PURCHASE_HEADERS = [
+  "purchase_id",
+  "created_by",
+  "purchased_at",
+  "source_doc_id",
+  "source_doc_number",
+  "supplier_id",
+  "supplier_name",
+  "currency",
+  "total",
+  "scope",
+  "note",
+  "created_at",
+] as const;
+
+export const PURCHASE_LINE_HEADERS = [
+  "purchase_id",
+  "line_id",
+  "source_doc_id",
+  "source_item_row_id",
+  "item_name",
+  "original_qty",
+  "original_unit",
+  "effective_unit_price",
+  "line_amount",
+  "match_key",
+  "sku",
+  "created_at",
+] as const;
+
+export const PURCHASE_SCOPE_WHOLE = "whole_doc";
+export const PURCHASE_SCOPE_LINES = "selected_lines";
+
 /** Drafts per /api/sheets/sync call. One call writes the whole chunk in a single Sheets batch. */
 export const SHEETS_SYNC_CHUNK = 20;
 
@@ -123,4 +158,6 @@ export const REQUIRED_TABS = [
   { title: TAB_NAMES.suppliers, headers: SUPPLIER_HEADERS },
   { title: TAB_NAMES.history, headers: HISTORY_HEADERS },
   { title: TAB_NAMES.banks, headers: BANK_HEADERS },
+  { title: TAB_NAMES.purchases, headers: PURCHASE_HEADERS },
+  { title: TAB_NAMES.purchaseLines, headers: PURCHASE_LINE_HEADERS },
 ] as const;

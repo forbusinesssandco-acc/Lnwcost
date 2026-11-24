@@ -20,11 +20,18 @@ function valuesBody() {
   };
 }
 
-function document(docId: string): SyncRecords {
+function document(docId: string, itemName: string): SyncRecords {
   return {
-    quote: { doc_id: docId, created_by: "user-a", supplier_id: "sup-1", created_at: "t" },
+    quote: {
+      doc_id: docId,
+      created_by: "user-a",
+      supplier_id: "sup-1",
+      supplier_name: "ร้านเอ",
+      doc_number: docId,
+      created_at: "t",
+    },
     supplier: { supplier_id: "sup-1", supplier_name: "ร้านเอ", created_at: "t" },
-    lines: [{ doc_id: docId, item_row_id: "line-1", created_at: "t" }],
+    lines: [{ doc_id: docId, item_row_id: "line-1", item_name: itemName, line_amount: "100", created_at: "t" }],
     history: [{ history_id: `${docId}:line-1`, doc_id: docId, item_row_id: "line-1", created_at: "t" }],
     payments: [],
   };
@@ -60,7 +67,12 @@ describe("syncRecords", () => {
       return Response.json({}, { status: 500 });
     });
 
-    const results = await syncRecords("token", spreadsheetId, [document("doc-1"), document("doc-2")], "user-a");
+    const results = await syncRecords(
+      "token",
+      spreadsheetId,
+      [document("doc-1", "เหล็ก"), document("doc-2", "น๊อต")],
+      "user-a",
+    );
     expect(results.map((result) => result.ok)).toEqual([true, true]);
     expect(calls.filter((call) => call.startsWith("GET ") && call.includes("values:batchGet"))).toHaveLength(1);
     expect(calls.some((call) => call.startsWith("POST ") && call.includes("values:batchGet"))).toBe(false);
@@ -83,7 +95,7 @@ describe("syncRecords", () => {
       return Response.json({}, { status: 500 });
     });
 
-    const [result] = await syncRecords("token-retry", spreadsheetId, [document("doc-9")], "user-a");
+    const [result] = await syncRecords("token-retry", spreadsheetId, [document("doc-9", "สายไฟ")], "user-a");
     expect(result?.ok).toBe(true);
     expect(metas).toBe(2);
   });
@@ -126,6 +138,7 @@ describe("readHistoryTables", () => {
     vi.stubGlobal("fetch", async (url: string) => {
       const target = String(url);
       calls.push(target);
+      if (target.includes("fields=")) return Response.json(metaBody());
       if (target.includes("values:batchGet")) {
         return Response.json({ valueRanges: [{ values: [["doc_id"], ["doc-1"], [" "], ["doc-2"]] }] });
       }
@@ -135,7 +148,8 @@ describe("readHistoryTables", () => {
     const bundle = await readHistoryTables("history-ids-token", "history-sheet-ids", "ids");
     expect(bundle.quotes.map((row) => row.doc_id)).toEqual(["doc-1", "doc-2"]);
     expect(bundle.suppliers).toEqual([]);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatch(/A(?::|%3A)A/);
+    expect(calls).toHaveLength(2);
+    expect(calls.some((call) => call.includes("fields="))).toBe(true);
+    expect(calls.some((call) => call.match(/A(?::|%3A)A/))).toBe(true);
   });
 });

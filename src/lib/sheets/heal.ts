@@ -10,6 +10,11 @@ export interface HealPlan {
   appendHeaders: { tab: string; headers: string[] }[];
 }
 
+/** Tabs Google renamed after two creates raced, e.g. purchases_conflict123. */
+export function conflictSheetTitles(titles: string[]): string[] {
+  return titles.filter((title) => /_conflict\d+$/.test(title));
+}
+
 export function planSheetHeal(found: SheetSnapshot[]): HealPlan {
   const byTitle = new Map(found.map((sheet) => [sheet.title, sheet.headers]));
   const createTabs: string[] = [];

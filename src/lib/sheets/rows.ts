@@ -5,6 +5,7 @@ import {
   QUOTE_HEADERS,
   SUPPLIER_HEADERS,
 } from "@/constants/sheets";
+import { formatDisplayDate } from "@/lib/dates";
 import type { PricingResult } from "@/lib/pricing-engine";
 import type { DraftDocument } from "@/types/procurement";
 
@@ -50,7 +51,7 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     supplier_name: doc.supplierName,
     doc_type: doc.docType,
     doc_number: doc.docNumber,
-    doc_date: doc.docDate,
+    doc_date: formatDisplayDate(doc.docDate),
     currency: doc.currency,
     vat_mode: doc.vatMode,
     bill_discount: pricing.discountPreVat,
@@ -78,15 +79,15 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     customer_email: text(doc.customerEmail),
     reference_no: text(doc.referenceNo),
     validity_text: text(doc.validityText),
-    due_date: text(doc.dueDate),
+    due_date: formatDisplayDate(text(doc.dueDate)),
     wht_amount: text(doc.whtAmount),
     payment_amount: text(doc.paymentAmount),
     prepared_by: text(doc.preparedBy),
-    prepared_at: text(doc.preparedAt),
+    prepared_at: formatDisplayDate(text(doc.preparedAt)),
     approved_by: text(doc.approvedBy),
-    approved_at: text(doc.approvedAt),
+    approved_at: formatDisplayDate(text(doc.approvedAt)),
     received_by: text(doc.receivedBy),
-    received_at: text(doc.receivedAt),
+    received_at: formatDisplayDate(text(doc.receivedAt)),
   });
 
   const lines = pricing.lines.map((line, index) => {

@@ -1,0 +1,125 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { brand } from "@/config/brand";
+import { setUserSpreadsheetId } from "@/lib/db/users";
+import { draftsFromFile, importDrafts, importSheetWithoutPrompt } from "@/lib/import/full-read";
+import { IMPORT_FILE_BYTES_MAX, IMPORT_FILE_MAX } from "@/lib/import/limits";
+import { parseSpreadsheetId } from "@/lib/sheets/ids";
+import { guardRequest, logDone } from "@/lib/security/guard";
+import { requireSession } from "@/lib/security/session";
+import { createSpreadsheet, listSpreadsheetTitles, uniqueSheetTitle } from "@/lib/sheets/google";
+import { sheetsFailure } from "@/lib/sheets/messages";
+
+async function destination(token: string, sub: string, form: FormData): Promise<{ spreadsheetId: string; title: string }> {
+  const mode = String(form.get("destMode") ?? "merge");
+  if (mode === "merge") {
+    const spreadsheetId = String(form.get("destSpreadsheetId") ?? "").trim();
+    if (!spreadsheetId) throw new Error("เลือกชีตปลายทางก่อน");
+    return { spreadsheetId, title: String(form.get("destTitle") ?? spreadsheetId) };
+  }
+  const requested = String(form.get("destTitle") ?? "").trim();
+  const fallback = String(form.get("sourceLabel") ?? "").trim();
+  const base = requested || fallback || (brand.name ? `${brand.name} ข้อมูลจัดซื้อ` : "ข้อมูลจัดซื้อ");
+  let known: string[] = [];
+  try {
+    known = z.array(z.string().max(200)).max(100).parse(JSON.parse(String(form.get("knownTitles") ?? "[]")));
+  } catch {
+    known = [];
+  }
+  const existing = await listSpreadsheetTitles(token, base);
+  const title = uniqueSheetTitle(base, [...existing, ...known]);
+  const created = await createSpreadsheet(token, title);
+  await setUserSpreadsheetId(sub, created.spreadsheetId);
+  return created;
+}
+
+export async function POST(request: Request) {
+  const guard = guardRequest(request, "standard", true);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/import/full";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนนำเข้า" }, { status: 401 });
+  }
+  try {
+    const form = await request.formData();
+    const kind = String(form.get("kind") ?? "");
+    const dest = await destination(session.accessToken, session.sub, form);
+    let written = 0;
+    let skipped = 0;
+    let failed = 0;
+    const blocked: string[] = [];
+    const savedNames: string[] = [];
+
+    if (kind === "sheet") {
+      const sourceSpreadsheetId = parseSpreadsheetId(String(form.get("input") ?? ""));
+      if (!sourceSpreadsheetId) {
+        logDone(guard.requestId, route, 400);
+        return NextResponse.json({ error: "วางลิงก์หรือรหัส Google Sheet ที่ถูกต้อง" }, { status: 400 });
+      }
+      const result = await importSheetWithoutPrompt({
+        token: session.accessToken,
+        sourceSpreadsheetId,
+        destSpreadsheetId: dest.spreadsheetId,
+        createdBy: session.sub,
+      });
+      written = result.written;
+      skipped = result.skipped;
+      failed = result.failed;
+      blocked.push(...result.blocked);
+    } else if (kind === "xlsx" || kind === "pdf" || kind === "image") {
+      const uploads = form.getAll("file").filter((item): item is File => item instanceof File);
+      if (uploads.length === 0 || uploads.length > IMPORT_FILE_MAX) {
+        logDone(guard.requestId, route, 400);
+        return NextResponse.json({ error: uploads.length ? `เลือกได้ไม่เกิน ${IMPORT_FILE_MAX} ไฟล์` : "แนบไฟล์ก่อน" }, { status: 400 });
+      }
+      for (const file of uploads) {
+        if (file.size > IMPORT_FILE_BYTES_MAX) {
+          logDone(guard.requestId, route, 413);
+          return NextResponse.json({ error: `ไฟล์ ${file.name} ใหญ่เกิน 8MB` }, { status: 413 });
+        }
+        const drafts = await draftsFromFile(new Uint8Array(await file.arrayBuffer()), file.name || "upload", kind, file.type);
+        const result = await importDrafts({
+          token: session.accessToken,
+          spreadsheetId: dest.spreadsheetId,
+          createdBy: session.sub,
+          drafts,
+        });
+        written += result.written;
+        skipped += result.skipped;
+        failed += result.failed;
+        blocked.push(...result.blocked);
+        if (result.written > 0) savedNames.push(file.name);
+      }
+    } else {
+      logDone(guard.requestId, route, 400);
+      return NextResponse.json({ error: "ชนิดต้นทางไม่รองรับ" }, { status: 400 });
+    }
+
+    await setUserSpreadsheetId(session.sub, dest.spreadsheetId);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({
+      ok: true,
+      spreadsheetId: dest.spreadsheetId,
+      title: dest.title,
+      written,
+      skipped,
+      failed,
+      blocked,
+      savedNames,
+      duplicate: written === 0 && skipped > 0,
+    });
+  } catch (error) {
+    if (error instanceof Error && /เลือกชีต|Google Sheet|ai_not_configured/.test(error.message)) {
+      logDone(guard.requestId, route, 400);
+      return NextResponse.json(
+        { error: error.message === "ai_not_configured" ? "เปิดความยินยอม AI ก่อนอ่านรูป" : error.message },
+        { status: 400 },
+      );
+    }
+    const failure = sheetsFailure(error);
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error || "นำเข้าไม่สำเร็จ" }, { status: failure.status });
+  }
+}

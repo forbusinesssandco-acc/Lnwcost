@@ -1,3 +1,4 @@
+import { normalizeFlexibleDate } from "@/lib/dates";
 import { EMPTY_FACTS, readDocumentFacts, splitProductSpec, peelSku, thaiLongDate, type DocumentFacts } from "@/lib/parse/document-facts";
 import { parseMarkdownTables } from "@/lib/parse/markdown-tables";
 import { parseTabular } from "@/lib/parse/tabular";
@@ -127,9 +128,7 @@ function parseIndexedPipeRows(markdown: string): { lines: DraftLine[]; warnings:
 }
 
 function toIsoDate(value: string): string {
-  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!match) return value;
-  return `${match[3]}-${match[2]}-${match[1]}`;
+  return normalizeFlexibleDate(value);
 }
 
 export function extractProcurementMeta(markdown: string): ProcurementMeta {

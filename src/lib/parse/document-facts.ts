@@ -1,3 +1,4 @@
+import { normalizeFlexibleDate } from "@/lib/dates";
 import type { DraftPayment } from "@/types/procurement";
 
 export interface DocumentFacts {
@@ -82,9 +83,7 @@ export function thaiLongDate(value: string): string {
 }
 
 function toIsoDate(value: string): string {
-  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!match) return "";
-  return `${match[3]}-${match[2]}-${match[1]}`;
+  return normalizeFlexibleDate(value);
 }
 
 function unique(values: string[]): string[] {

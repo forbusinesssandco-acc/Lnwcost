@@ -1,7 +1,13 @@
 import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
-import { planSheetHeal } from "@/lib/sheets/heal";
+import { conflictSheetTitles, planSheetHeal } from "@/lib/sheets/heal";
 import { applyDocument, cloneGrids, planOwnedRemoval, planTabFlush, type TabGrid } from "@/lib/sheets/mutate";
+import {
+  applyPurchase,
+  listPurchasedItemRowIds,
+  listPurchasedLineKeys,
+  listWholeDocPurchasedSourceIds,
+} from "@/lib/sheets/purchase";
 import { quoteBusinessKey } from "@/lib/quote-data-key";
 import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 import type { SyncRecords } from "@/lib/sheets/rows";
@@ -121,6 +127,64 @@ export function columnLetter(index: number): string {
   return letters;
 }
 
+/** First row only of every tab — for import column mapping, never heals the workbook. */
+export async function readSpreadsheetHeaderRows(
+  token: string,
+  spreadsheetId: string,
+): Promise<{ title: string; tabs: { title: string; headers: string[] }[] }> {
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
+  if (titles.length === 0) return { title: meta.title, tabs: [] };
+  const params = new URLSearchParams();
+  for (const title of titles) params.append("ranges", `${quotedSheet(title)}!1:1`);
+  params.set("majorDimension", "ROWS");
+  const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+    token,
+    `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
+  );
+  return {
+    title: meta.title,
+    tabs: titles.map((title, index) => ({
+      title,
+      headers: gridCells(data.valueRanges?.[index]?.values)[0] ?? [],
+    })),
+  };
+}
+
+/**
+ * Read only the mapped columns for a row window (1-based inclusive rows).
+ * Returns one array per data row, cells ordered like `columnIndexes`.
+ */
+export async function readSpreadsheetColumnChunk(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+  columnIndexes: number[],
+  startRow: number,
+  endRow: number,
+): Promise<string[][]> {
+  if (columnIndexes.length === 0 || endRow < startRow) return [];
+  const params = new URLSearchParams();
+  for (const index of columnIndexes) {
+    const letter = columnLetter(index);
+    params.append("ranges", `${quotedSheet(tab)}!${letter}${startRow}:${letter}${endRow}`);
+  }
+  params.set("majorDimension", "ROWS");
+  const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+    token,
+    `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
+  );
+  const columns = columnIndexes.map((_, index) => gridCells(data.valueRanges?.[index]?.values).map((row) => row[0] ?? ""));
+  const height = Math.max(0, ...columns.map((column) => column.length), endRow - startRow + 1);
+  const rows: string[][] = [];
+  for (let row = 0; row < height; row += 1) {
+    const cells = columns.map((column) => column[row] ?? "");
+    if (cells.every((cell) => !cell.trim())) continue;
+    rows.push(cells);
+  }
+  return rows;
+}
+
 async function spreadsheetMeta(token: string, spreadsheetId: string): Promise<{ title: string; sheets: SheetProps[] }> {
   const data = await googleFetch<{
     properties?: { title?: string };
@@ -196,8 +260,36 @@ interface PreparedWorkbook {
   grids: Record<string, TabGrid>;
 }
 
+const prepareLocks = new Map<string, Promise<unknown>>();
+
+function withPrepareLock<T>(spreadsheetId: string, work: () => Promise<T>): Promise<T> {
+  const previous = prepareLocks.get(spreadsheetId) ?? Promise.resolve();
+  const run = previous.catch(() => undefined).then(work);
+  const tracked = run.finally(() => {
+    if (prepareLocks.get(spreadsheetId) === tracked) prepareLocks.delete(spreadsheetId);
+  });
+  prepareLocks.set(spreadsheetId, tracked);
+  return run;
+}
+
 async function prepareWorkbook(token: string, spreadsheetId: string): Promise<PreparedWorkbook> {
+  return withPrepareLock(spreadsheetId, () => prepareWorkbookUnlocked(token, spreadsheetId));
+}
+
+async function prepareWorkbookUnlocked(token: string, spreadsheetId: string): Promise<PreparedWorkbook> {
   const meta = await spreadsheetMeta(token, spreadsheetId);
+  const conflictIds = meta.sheets
+    .filter((sheet) => conflictSheetTitles([sheet.title]).length > 0)
+    .map((sheet) => sheet.sheetId);
+  if (conflictIds.length > 0) {
+    await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+      method: "POST",
+      body: JSON.stringify({
+        requests: conflictIds.map((sheetId) => ({ deleteSheet: { sheetId } })),
+      }),
+    });
+    meta.sheets = meta.sheets.filter((sheet) => !conflictIds.includes(sheet.sheetId));
+  }
   const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
   const values = await batchRead(token, spreadsheetId, titles);
   const snapshots = titles.map((title) => ({ title, headers: values.get(title)?.[0] ?? [] }));
@@ -211,10 +303,22 @@ async function prepareWorkbook(token: string, spreadsheetId: string): Promise<Pr
         requests: plan.createTabs.map((title) => ({ addSheet: { properties: { title } } })),
       }),
     });
+    const raced: number[] = [];
     for (const reply of created.replies ?? []) {
       const props = reply.addSheet?.properties;
-      if (!props?.title) continue;
-      meta.sheets.push({ title: props.title, sheetId: props.sheetId ?? 0 });
+      if (!props?.title || props.sheetId == null) continue;
+      if (conflictSheetTitles([props.title]).length > 0) {
+        raced.push(props.sheetId);
+        continue;
+      }
+      meta.sheets.push({ title: props.title, sheetId: props.sheetId });
+    }
+    if (raced.length > 0) {
+      await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+        method: "POST",
+        body: JSON.stringify({ requests: raced.map((sheetId) => ({ deleteSheet: { sheetId } })) }),
+      });
+      plan.createTabs = plan.createTabs.filter((title) => meta.sheets.some((sheet) => sheet.title === title));
     }
   }
   const writes: { range: string; values: string[][] }[] = [];
@@ -409,16 +513,19 @@ const SYNC_TABS = [
   TAB_NAMES.banks,
 ] as const;
 
+const PURCHASE_TABS = [TAB_NAMES.purchases, TAB_NAMES.purchaseLines] as const;
+
 async function flushGrids(
   token: string,
   spreadsheetId: string,
   sheetIds: Map<string, number>,
   before: Record<string, TabGrid>,
   after: Record<string, TabGrid>,
+  tabs: readonly string[] = SYNC_TABS,
 ): Promise<void> {
   const data: { range: string; values: string[][] }[] = [];
   const deletes: { deleteDimension: { range: { sheetId: number; dimension: "ROWS"; startIndex: number; endIndex: number } } }[] = [];
-  for (const tab of SYNC_TABS) {
+  for (const tab of tabs) {
     const plan = planTabFlush(tab, before[tab]?.rows ?? [], after[tab]?.rows ?? []);
     if (!plan) continue;
     if (plan.values) data.push({ range: `${quotedSheet(tab)}!A2`, values: plan.values });
@@ -496,6 +603,90 @@ export async function upsertDocument(
   if (!result?.ok) throw new SheetsError(result?.status ?? 502);
 }
 
+export async function recordPurchase(
+  token: string,
+  spreadsheetId: string,
+  options: {
+    sourceDocId: string;
+    createdBy: string;
+    purchasedAt: string;
+    itemRowIds?: string[] | null;
+    note?: string;
+  },
+): Promise<{ purchaseId: string; unchanged: boolean; scope: string; lineCount: number }> {
+  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const before = cloneGrids(prepared.grids);
+  const purchaseId = crypto.randomUUID();
+  const applied = applyPurchase(prepared.grids, {
+    purchaseId,
+    createdBy: options.createdBy,
+    purchasedAt: options.purchasedAt,
+    now: new Date().toISOString(),
+    sourceDocId: options.sourceDocId,
+    itemRowIds: options.itemRowIds,
+    note: options.note,
+  });
+  if (!applied.ok) {
+    const error = new Error(applied.error) as Error & { status: number };
+    error.status = applied.status;
+    throw error;
+  }
+  if (!applied.unchanged) {
+    await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, PURCHASE_TABS);
+  }
+  return {
+    purchaseId: applied.purchaseId,
+    unchanged: Boolean(applied.unchanged),
+    scope: applied.scope,
+    lineCount: applied.lineCount,
+  };
+}
+
+export async function recordWholeDocPurchase(
+  token: string,
+  spreadsheetId: string,
+  options: { sourceDocId: string; createdBy: string; purchasedAt: string; note?: string },
+): Promise<{ purchaseId: string; unchanged: boolean; scope: string; lineCount: number }> {
+  return recordPurchase(token, spreadsheetId, { ...options, itemRowIds: null });
+}
+
+export async function listPurchasedSourceDocIds(
+  token: string,
+  spreadsheetId: string,
+  createdBy: string,
+): Promise<string[]> {
+  const prepared = await prepareWorkbook(token, spreadsheetId);
+  return listWholeDocPurchasedSourceIds(prepared.grids[TAB_NAMES.purchases], createdBy);
+}
+
+export async function listPurchasePresence(
+  token: string,
+  spreadsheetId: string,
+  createdBy: string,
+): Promise<{ purchasedSourceDocIds: string[]; purchasedLineKeys: string[]; purchasedItemIdsByDoc: Record<string, string[]> }> {
+  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const purchases = prepared.grids[TAB_NAMES.purchases];
+  const purchaseLines = prepared.grids[TAB_NAMES.purchaseLines];
+  const purchasedSourceDocIds = listWholeDocPurchasedSourceIds(purchases, createdBy);
+  const purchasedLineKeys = listPurchasedLineKeys(purchaseLines, purchases, createdBy);
+  const purchasedItemIdsByDoc: Record<string, string[]> = {};
+  for (const key of purchasedLineKeys) {
+    const split = key.indexOf(":");
+    if (split <= 0) continue;
+    const docId = key.slice(0, split);
+    const itemId = key.slice(split + 1);
+    const list = purchasedItemIdsByDoc[docId] ?? [];
+    list.push(itemId);
+    purchasedItemIdsByDoc[docId] = list;
+  }
+  for (const docId of purchasedSourceDocIds) {
+    if (!purchasedItemIdsByDoc[docId]) {
+      purchasedItemIdsByDoc[docId] = listPurchasedItemRowIds(purchaseLines, purchases, createdBy, docId);
+    }
+  }
+  return { purchasedSourceDocIds, purchasedLineKeys, purchasedItemIdsByDoc };
+}
+
 export async function readTable(token: string, spreadsheetId: string, tab: string): Promise<Record<string, string>[]> {
   return tableRows(await readValues(token, spreadsheetId, tab));
 }
@@ -545,22 +736,29 @@ function quotesFromDocIdColumn(column: string[][]): HistoryTables | null {
 }
 
 async function loadHistoryTables(token: string, spreadsheetId: string, scope: HistoryScope): Promise<HistoryTables> {
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const titles = new Set(meta.sheets.map((sheet) => sheet.title));
+  const schemaReady = REQUIRED_TABS.every((tab) => titles.has(tab.title));
+  if (!schemaReady) {
+    const ownerEmail = scope === "ids" ? "" : await readOwner(token, spreadsheetId);
+    return healedHistory(token, spreadsheetId, ownerEmail, scope);
+  }
   if (scope === "ids") {
     const column = await readQuoteDocIdColumn(token, spreadsheetId);
     const fromColumn = column ? quotesFromDocIdColumn(column) : null;
-    if (fromColumn) return fromColumn;
+    if (fromColumn) {
+      return { ...fromColumn, title: meta.title };
+    }
   }
   const wanted = scope === "ids" ? [TAB_NAMES.quotes] : [TAB_NAMES.quotes, TAB_NAMES.suppliers];
   const valuesTask = batchRead(token, spreadsheetId, wanted).then(
     (values) => ({ ok: true as const, values }),
     (error: unknown) => ({ ok: false as const, error }),
   );
-  const [meta, ownerEmail, valuesResult] = await Promise.all([
-    spreadsheetMeta(token, spreadsheetId),
+  const [ownerEmail, valuesResult] = await Promise.all([
     scope === "ids" ? Promise.resolve("") : readOwner(token, spreadsheetId),
     valuesTask,
   ]);
-  const titles = new Set(meta.sheets.map((sheet) => sheet.title));
   const structureReady =
     scope === "ids" ? titles.has(TAB_NAMES.quotes) : REQUIRED_TABS.every((tab) => titles.has(tab.title));
   const missed =

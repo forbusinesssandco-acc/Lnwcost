@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
+import { normalizeFlexibleDate } from "@/lib/dates";
 
 const cleaned = (max: number) =>
   z
@@ -19,18 +20,23 @@ const quantity = z
   .transform((value) => value.replace(/,/g, "").trim())
   .pipe(z.string().regex(/^\d+(\.\d+)?$/));
 
+const flexibleDate = z.preprocess(
+  (value) => normalizeFlexibleDate(typeof value === "string" ? value : ""),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")),
+);
+
 export const draftSchema = z.object({
   docId: z.string().regex(/^[a-zA-Z0-9:_-]{8,80}$/),
   docType: z.enum(["quote", "bill"]),
   docNumber: cleaned(80),
-  docDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")),
+  docDate: flexibleDate,
   supplierName: cleaned(200),
   vatMode: z.enum(["inclusive", "exclusive", "none"]),
   billDiscount: decimal,
   statedTotal: decimal,
   currency: z.literal("THB"),
   source: z.enum(["camera", "image", "pdf", "xlsx", "csv", "document", "manual"]),
-  contentHash: z.string().regex(/^[a-f0-9]{64}(?::\d+)?$/),
+  contentHash: z.string().regex(/^[a-f0-9]{64}(?::[A-Za-z0-9-]{1,40})?$/),
   note: cleaned(1000),
   sellerAddress: cleaned(300).optional().default(""),
   sellerTaxId: cleaned(20).optional().default(""),
@@ -46,15 +52,15 @@ export const draftSchema = z.object({
   customerEmail: cleaned(120).optional().default(""),
   referenceNo: cleaned(80).optional().default(""),
   validityText: cleaned(80).optional().default(""),
-  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  dueDate: flexibleDate.optional().default(""),
   whtAmount: z.string().max(40).optional().default("").transform((value) => value.replace(/,/g, "").trim()).pipe(z.string().regex(/^$|^\d+(\.\d+)?$/)),
   paymentAmount: z.string().max(40).optional().default("").transform((value) => value.replace(/,/g, "").trim()).pipe(z.string().regex(/^$|^\d+(\.\d+)?$/)),
   preparedBy: cleaned(120).optional().default(""),
-  preparedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  preparedAt: flexibleDate.optional().default(""),
   approvedBy: cleaned(120).optional().default(""),
-  approvedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  approvedAt: flexibleDate.optional().default(""),
   receivedBy: cleaned(200).optional().default(""),
-  receivedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default(""),
+  receivedAt: flexibleDate.optional().default(""),
   payments: z
     .array(
       z.object({

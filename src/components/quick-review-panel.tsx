@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
 import { ChevronEnd, UiIcons } from "@/components/icons";
-import { Button, Field, IconActionButton, TextInput } from "@/components/ui";
+import { Button, Field, IconActionButton, TextInput, ThaiDateInput } from "@/components/ui";
 import { draftToPricing, newLine, readLine, assignDocumentFacts } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
@@ -136,7 +136,7 @@ export function QuickReviewPanel({
           <TextInput value={draft.docNumber} onChange={(event) => setDraft({ ...draft, docNumber: event.target.value })} />
         </Field>
         <Field label="วันที่">
-          <TextInput type="date" value={draft.docDate} onChange={(event) => setDraft({ ...draft, docDate: event.target.value })} />
+          <ThaiDateInput value={draft.docDate} onChange={(docDate) => setDraft({ ...draft, docDate })} />
         </Field>
       </div>
       <fieldset>
@@ -267,7 +267,7 @@ export function QuickReviewPanel({
             <TextInput value={draft.validityText ?? ""} onChange={(event) => setDraft({ ...draft, validityText: event.target.value })} />
           </Field>
           <Field label="วันครบกำหนด">
-            <TextInput type="date" value={draft.dueDate ?? ""} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
+            <ThaiDateInput value={draft.dueDate ?? ""} onChange={(dueDate) => setDraft({ ...draft, dueDate })} />
           </Field>
           <Field label="หัก ณ ที่จ่าย">
             <TextInput className="num" inputMode="decimal" value={draft.whtAmount ?? ""} onChange={(event) => setDraft({ ...draft, whtAmount: event.target.value })} />
@@ -279,19 +279,19 @@ export function QuickReviewPanel({
             <TextInput value={draft.preparedBy ?? ""} onChange={(event) => setDraft({ ...draft, preparedBy: event.target.value })} />
           </Field>
           <Field label="วันที่จัดทำ">
-            <TextInput type="date" value={draft.preparedAt ?? ""} onChange={(event) => setDraft({ ...draft, preparedAt: event.target.value })} />
+            <ThaiDateInput value={draft.preparedAt ?? ""} onChange={(preparedAt) => setDraft({ ...draft, preparedAt })} />
           </Field>
           <Field label="ผู้อนุมัติ">
             <TextInput value={draft.approvedBy ?? ""} onChange={(event) => setDraft({ ...draft, approvedBy: event.target.value })} />
           </Field>
           <Field label="วันที่อนุมัติ">
-            <TextInput type="date" value={draft.approvedAt ?? ""} onChange={(event) => setDraft({ ...draft, approvedAt: event.target.value })} />
+            <ThaiDateInput value={draft.approvedAt ?? ""} onChange={(approvedAt) => setDraft({ ...draft, approvedAt })} />
           </Field>
           <Field label="ผู้รับเอกสาร">
             <TextInput value={draft.receivedBy ?? ""} onChange={(event) => setDraft({ ...draft, receivedBy: event.target.value })} />
           </Field>
           <Field label="วันที่รับ">
-            <TextInput type="date" value={draft.receivedAt ?? ""} onChange={(event) => setDraft({ ...draft, receivedAt: event.target.value })} />
+            <ThaiDateInput value={draft.receivedAt ?? ""} onChange={(receivedAt) => setDraft({ ...draft, receivedAt })} />
           </Field>
           <Field label="หมายเหตุ">
             <TextInput value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />

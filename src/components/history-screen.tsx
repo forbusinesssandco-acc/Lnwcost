@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { UiIcons } from "@/components/icons";
 import { Card, EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
+import { formatDisplayDate } from "@/lib/dates";
 import { formatBaht } from "@/utils/format";
 
 interface QuoteRow {
@@ -75,7 +76,7 @@ export function HistoryScreen() {
             <li key={quote.docId} className="glass-card rounded-3xl p-4">
               <p className="font-normal">{quote.supplierName || "ไม่ระบุผู้ขาย"}</p>
               <p className="text-sm text-muted">
-                {quote.docType === "quote" ? "ใบเสนอราคา" : "บิล"} · <span className="num">{quote.docDate || "—"}</span>
+                {quote.docType === "quote" ? "ใบเสนอราคา" : "บิล"} · <span className="num">{formatDisplayDate(quote.docDate) || "—"}</span>
               </p>
               <p className="num mt-2 text-sm">
                 ยอดบิล {formatBaht(quote.statedTotal)} · คำนวณ {formatBaht(quote.calculatedTotal)}

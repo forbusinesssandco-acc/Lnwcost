@@ -1,7 +1,8 @@
 "use client";
 
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
-import { forwardRef, useState } from "react";
+import { forwardRef, useEffect, useState } from "react";
+import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
@@ -124,6 +125,40 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...props}
       className={`glass-chip min-h-12 w-full rounded-2xl px-3 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${props.className ?? ""}`}
+    />
+  );
+}
+
+/** Shows DD-MM-YYYY. `value` and `onChange` stay ISO `YYYY-MM-DD` or empty. */
+export function ThaiDateInput({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (iso: string) => void;
+  disabled?: boolean;
+}) {
+  const [text, setText] = useState(() => formatDisplayDate(value));
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!focused) setText(formatDisplayDate(value));
+  }, [focused, value]);
+  return (
+    <TextInput
+      inputMode="numeric"
+      placeholder="วว-ดด-ปปปป"
+      autoComplete="off"
+      disabled={disabled}
+      value={text}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        const iso = normalizeFlexibleDate(text);
+        onChange(iso);
+        setText(iso ? formatDisplayDate(iso) : "");
+      }}
+      onChange={(event) => setText(event.target.value)}
     />
   );
 }

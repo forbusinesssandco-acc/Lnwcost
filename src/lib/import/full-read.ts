@@ -1,0 +1,160 @@
+import { createHash } from "node:crypto";
+import { convertDocumentBytes, type DocumentConvertResult } from "@/lib/anydoc/convert";
+import { extractBillFromImage } from "@/lib/ai/provider";
+import { assignDocumentFacts, emptyDraft } from "@/lib/draft";
+import { draftToPricing } from "@/lib/draft";
+import { priceBill } from "@/lib/pricing-engine";
+import { groupHeaderPages, mappedFieldIndexes, mappingReady } from "@/lib/import/column-map";
+import { commitGoogleSheetImport } from "@/lib/import/commit-source";
+import { readSpreadsheetHeaderRows, syncRecords } from "@/lib/sheets/google";
+import { supplierIdFromName } from "@/lib/sheets/ids";
+import { buildSyncRecords, type SyncRecords } from "@/lib/sheets/rows";
+import type { DraftDocument, SourceKind } from "@/types/procurement";
+
+function applyConverted(draft: DraftDocument, data: DocumentConvertResult): void {
+  draft.lines = data.lines ?? [];
+  draft.note = data.note ?? "";
+  if (data.supplierName) draft.supplierName = data.supplierName;
+  if (data.docNumber) draft.docNumber = data.docNumber;
+  if (data.docDate) draft.docDate = data.docDate;
+  if (data.statedTotal) draft.statedTotal = data.statedTotal;
+  if (data.docType) draft.docType = data.docType;
+  assignDocumentFacts(draft, data);
+}
+
+export async function draftsFromFile(
+  bytes: Uint8Array,
+  fileName: string,
+  kind: "xlsx" | "pdf" | "image",
+  mediaType = "image/jpeg",
+): Promise<DraftDocument[]> {
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const source: SourceKind = kind === "xlsx" ? "xlsx" : kind === "pdf" ? "pdf" : "image";
+  if (kind === "image") {
+    const extracted = await extractBillFromImage(bytes, mediaType || "image/jpeg");
+    const draft = emptyDraft(hash, source);
+    applyConverted(draft, {
+      lines: extracted.lines.map((line, index) => ({
+        rowId: `img-${index + 1}`,
+        name: line.name,
+        quantity: line.quantity,
+        unit: line.unit,
+        amount: line.amount,
+        freeQuantity: line.freeQuantity ?? "0",
+        isFreeGift: false,
+        sku: line.sku,
+        spec: line.spec,
+        unitPrice: line.unitPrice,
+        lineDiscount: line.lineDiscount,
+        vatRate: line.vatRate,
+      })),
+      warnings: [],
+      note: "",
+      supplierName: extracted.supplierName,
+      docNumber: extracted.docNumber,
+      docDate: extracted.docDate,
+      statedTotal: extracted.statedTotal,
+      docType: extracted.docType,
+      payments: extracted.payments.map((payment, index) => ({
+        rowId: `pay-${index + 1}`,
+        bankName: payment.bankName,
+        accountType: payment.accountType,
+        accountNumber: payment.accountNumber,
+        accountName: payment.accountName,
+      })),
+    });
+    return [draft];
+  }
+  const converted = await convertDocumentBytes(bytes, fileName);
+  const parts = converted.documents && converted.documents.length > 1 ? converted.documents : [converted];
+  return parts.map((part, index) => {
+    const draft = emptyDraft(index === 0 ? hash : `${hash}:${index}`, source);
+    applyConverted(draft, part);
+    return draft;
+  });
+}
+
+function readyRecords(drafts: DraftDocument[], createdBy: string): { records: SyncRecords[]; blocked: string[] } {
+  const records: SyncRecords[] = [];
+  const blocked: string[] = [];
+  const now = new Date().toISOString();
+  for (const draft of drafts) {
+    if (!draft.supplierName.trim() && !draft.docNumber.trim()) {
+      blocked.push("ไม่พบชื่อซัพพลายเออร์หรือเลขที่ใบ");
+      continue;
+    }
+    if (!draft.supplierName.trim()) draft.supplierName = draft.docNumber.trim();
+    const pricing = priceBill(draftToPricing(draft));
+    if (!pricing.canSync) {
+      blocked.push("ยอดไม่ครบ ยังบันทึกไม่ได้");
+      continue;
+    }
+    records.push(
+      buildSyncRecords(draft, pricing, {
+        createdBy,
+        supplierId: supplierIdFromName(draft.supplierName),
+        now,
+      }),
+    );
+  }
+  return { records, blocked };
+}
+
+export async function importDrafts(options: {
+  token: string;
+  spreadsheetId: string;
+  createdBy: string;
+  drafts: DraftDocument[];
+}): Promise<{ written: number; skipped: number; failed: number; blocked: string[] }> {
+  const { records, blocked } = readyRecords(options.drafts, options.createdBy);
+  if (records.length === 0) return { written: 0, skipped: 0, failed: 0, blocked };
+  const results = await syncRecords(options.token, options.spreadsheetId, records, options.createdBy);
+  let written = 0;
+  let skipped = 0;
+  let failed = 0;
+  for (const result of results) {
+    if (!result.ok) failed += 1;
+    else if (result.unchanged) skipped += 1;
+    else written += 1;
+  }
+  return { written, skipped, failed, blocked };
+}
+
+/** Sheet link: map headers with the dictionary only, then read every mapped column. */
+export async function importSheetWithoutPrompt(options: {
+  token: string;
+  sourceSpreadsheetId: string;
+  destSpreadsheetId: string;
+  createdBy: string;
+}): Promise<{ written: number; skipped: number; failed: number; blocked: string[] }> {
+  const headers = await readSpreadsheetHeaderRows(options.token, options.sourceSpreadsheetId);
+  const groups = groupHeaderPages(
+    headers.tabs
+      .filter((tab) => tab.headers.some((cell) => cell.trim()))
+      .map((tab) => ({ id: tab.title, title: tab.title, headers: tab.headers })),
+  );
+  let written = 0;
+  let skipped = 0;
+  let failed = 0;
+  let used = false;
+  for (const group of groups) {
+    if (!mappingReady(group.pairs)) continue;
+    used = true;
+    const result = await commitGoogleSheetImport({
+      token: options.token,
+      sourceSpreadsheetId: options.sourceSpreadsheetId,
+      destSpreadsheetId: options.destSpreadsheetId,
+      createdBy: options.createdBy,
+      mapping: {
+        pageIds: group.pages.map((page) => page.id),
+        pageTitles: group.pages.map((page) => page.title),
+        fields: mappedFieldIndexes(group.pairs),
+      },
+    });
+    written += result.written;
+    skipped += result.skipped;
+    failed += result.failed;
+  }
+  if (!used) return { written: 0, skipped: 0, failed: 0, blocked: ["อ่านชื่อคอลัมน์ไม่ตรงกับใบหรือรายการสินค้า"] };
+  return { written, skipped, failed, blocked: [] };
+}

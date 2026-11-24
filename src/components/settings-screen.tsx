@@ -6,6 +6,7 @@ import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { ColumnImportDialog } from "@/components/column-import-dialog";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { SiteLegalFooter } from "@/components/site-legal-footer";
 import { suggestedSheetTitle } from "@/lib/sheet-title";
@@ -14,11 +15,9 @@ import { forgetSheet, readLinkedSheets, rememberSheet, writeLinkedSheets, type L
 import {
   BentoTile,
   Button,
-  Field,
   GlassHintIconButton,
   IconActionButton,
   PageHeader,
-  TextInput,
   focusRing,
 } from "@/components/ui";
 
@@ -30,9 +29,7 @@ const folderCache = new Map<string, { id: string; name: string; url: string }[]>
 
 export function SettingsScreen() {
   const app = useApp();
-  const [sheetInput, setSheetInput] = useState("");
   const [sheetConnectOpen, setSheetConnectOpen] = useState(false);
-  const sheetConnectTitleId = useId();
   const [message, setMessage] = useState(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("error") === "oauth"
       ? "เข้าสู่ระบบไม่สำเร็จ ตรวจ Google OAuth และ SESSION_SECRET บนเซิร์ฟเวอร์"
@@ -186,32 +183,6 @@ export function SettingsScreen() {
     } finally {
       setCreating(false);
     }
-  }
-
-  async function connectSheet() {
-    const response = await fetch("/api/sheets/connect", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ input: sheetInput }),
-    });
-    const data = (await response.json()) as {
-      error?: string;
-      spreadsheetId?: string;
-      title?: string;
-      createdTabs?: string[];
-      addedHeaders?: number;
-      ownerEmail?: string;
-    };
-    if (!response.ok || !data.spreadsheetId) {
-      setMessage(data.error ?? "เชื่อมชีตไม่สำเร็จ");
-      return;
-    }
-    app.setSpreadsheetId(data.spreadsheetId);
-    setLinkedSheets(rememberSheet(app.accountId, { id: data.spreadsheetId, title: data.title?.trim() || "ชีต" }));
-    setOwner(data.ownerEmail ?? "");
-    const added = (data.createdTabs?.length ?? 0) + (data.addedHeaders ?? 0);
-    setMessage(added > 0 ? "เติมแท็บหรือคอลัมน์ที่ขาดแล้ว ไม่ลบข้อมูลเดิม" : "ชีตนี้พร้อมใช้");
-    setSheetConnectOpen(false);
   }
 
   async function renameSheet(sheet: LinkedSheet) {
@@ -409,9 +380,8 @@ export function SettingsScreen() {
             onClick={openCreateSheet}
           />
           <IconActionButton
-            disabled={!app.signedIn}
             icon={UiIcons.fileSheet}
-            label="เชื่อมต่อ Sheet"
+            label="เชื่อมต่อข้อมูล"
             aria-haspopup="dialog"
             aria-expanded={sheetConnectOpen}
             onClick={() => setSheetConnectOpen(true)}
@@ -556,49 +526,19 @@ export function SettingsScreen() {
         </div>
       </DismissibleOverlay>
 
-      <DismissibleOverlay
+      <ColumnImportDialog
         open={sheetConnectOpen}
         onDismiss={() => setSheetConnectOpen(false)}
-        contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
-      >
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={sheetConnectTitleId}
-          className="glass-card space-y-4 rounded-3xl p-4 sm:p-5"
-        >
-          <div className="flex items-center gap-3">
-            <span className="inline-flex shrink-0 text-ink" aria-hidden>
-              <LucideGlyph icon={UiIcons.fileSheet} size={22} />
-            </span>
-            <div className="min-w-0">
-              <h2 id={sheetConnectTitleId} className="font-normal">
-                เชื่อมต่อ Sheet
-              </h2>
-              <p className="text-xs text-muted">วางลิงก์หรือรหัสจาก Google Sheet</p>
-            </div>
-          </div>
-          <Field label="ลิงก์หรือรหัสชีต">
-            <TextInput
-              autoFocus
-              value={sheetInput}
-              onChange={(event) => setSheetInput(event.target.value)}
-              placeholder="ลิงก์ Google Sheet"
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void connectSheet();
-              }}
-            />
-          </Field>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="quiet" className="min-h-11" onClick={() => setSheetConnectOpen(false)}>
-              ยกเลิก
-            </Button>
-            <Button type="button" className="min-h-11" disabled={!app.signedIn} onClick={() => void connectSheet()}>
-              เชื่อมต่อ
-            </Button>
-          </div>
-        </div>
-      </DismissibleOverlay>
+        consent={app.consent}
+        linkedSheets={linkedSheets}
+        activeSpreadsheetId={app.spreadsheetId}
+        onImported={(result) => {
+          app.setSpreadsheetId(result.spreadsheetId);
+          setLinkedSheets(rememberSheet(app.accountId, { id: result.spreadsheetId, title: result.title }));
+          setMessage(`นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped}`);
+          setSheetConnectOpen(false);
+        }}
+      />
 
       <DismissibleOverlay
         open={sheetListOpen}

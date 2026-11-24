@@ -43,6 +43,13 @@ describe("draftSchema", () => {
     expect(parsed.success).toBe(true);
   });
 
+  it("accepts a second copy of the same file", () => {
+    const parsed = draftSchema.safeParse(
+      draft({ contentHash: `${hash}:11111111-2222-4333-8444-555555555555` }),
+    );
+    expect(parsed.success).toBe(true);
+  });
+
   it("rejects a content hash that is not a file digest", () => {
     const parsed = draftSchema.safeParse(draft({ contentHash: "not-a-hash" }));
     expect(parsed.success).toBe(false);

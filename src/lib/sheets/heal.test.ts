@@ -3,11 +3,13 @@ import {
   BANK_HEADERS,
   HISTORY_HEADERS,
   LINE_HEADERS,
+  PURCHASE_HEADERS,
+  PURCHASE_LINE_HEADERS,
   QUOTE_HEADERS,
   SUPPLIER_HEADERS,
   TAB_NAMES,
 } from "@/constants/sheets";
-import { planSheetHeal } from "@/lib/sheets/heal";
+import { conflictSheetTitles, planSheetHeal } from "@/lib/sheets/heal";
 
 describe("sheet schema", () => {
   it("keeps procurement tabs and stable header names", () => {
@@ -17,6 +19,8 @@ describe("sheet schema", () => {
       suppliers: "suppliers",
       history: "price_history",
       banks: "bank_accounts",
+      purchases: "purchases",
+      purchaseLines: "purchase_lines",
     });
     expect(QUOTE_HEADERS.slice(0, 20)).toEqual([
       "doc_id",
@@ -47,6 +51,23 @@ describe("sheet schema", () => {
     expect(SUPPLIER_HEADERS).toContain("address");
     expect(HISTORY_HEADERS).toContain("sku");
     expect(BANK_HEADERS).toContain("account_number");
+    expect(PURCHASE_HEADERS).toContain("source_doc_id");
+    expect(PURCHASE_HEADERS).toContain("scope");
+    expect(PURCHASE_LINE_HEADERS).toContain("source_item_row_id");
+  });
+});
+
+describe("conflictSheetTitles", () => {
+  it("selects only Google conflict copies", () => {
+    expect(
+      conflictSheetTitles([
+        "purchases",
+        "purchase_lines",
+        "purchases_conflict1982842899",
+        "purchase_lines_conflict138575948",
+        "quotes_and_bills",
+      ]),
+    ).toEqual(["purchases_conflict1982842899", "purchase_lines_conflict138575948"]);
   });
 });
 
@@ -57,7 +78,14 @@ describe("planSheetHeal", () => {
       { title: "สรุปของฉัน", headers: ["อะไรก็ได้"] },
     ]);
 
-    expect(plan.createTabs).toEqual(["line_items", "suppliers", "price_history", "bank_accounts"]);
+    expect(plan.createTabs).toEqual([
+      "line_items",
+      "suppliers",
+      "price_history",
+      "bank_accounts",
+      "purchases",
+      "purchase_lines",
+    ]);
     expect(plan.appendHeaders).toEqual([
       { tab: "quotes_and_bills", headers: QUOTE_HEADERS.slice(1) },
     ]);
@@ -72,6 +100,8 @@ describe("planSheetHeal", () => {
       { title: "suppliers", headers: [...SUPPLIER_HEADERS] },
       { title: "price_history", headers: [...HISTORY_HEADERS] },
       { title: "bank_accounts", headers: [...BANK_HEADERS] },
+      { title: "purchases", headers: [...PURCHASE_HEADERS] },
+      { title: "purchase_lines", headers: [...PURCHASE_LINE_HEADERS] },
     ]);
 
     expect(plan.createTabs).toEqual([]);
