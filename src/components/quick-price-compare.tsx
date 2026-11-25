@@ -21,7 +21,7 @@ import {
   type QuickCompareLine,
   type QuickCompareRowInput,
 } from "@/lib/quick-compare";
-import { formatBaht } from "@/utils/format";
+import { formatBaht, formatQtyAmount, formatQtyFieldInput } from "@/utils/format";
 
 const STORAGE_KEY = "lnwcost:quick-compare:v2";
 const STORAGE_KEY_LEGACY = "lnwcost:quick-compare:v1";
@@ -600,7 +600,7 @@ export function QuickPriceCompare({
                       }}
                       value={row.quantity}
                       onChange={(event) =>
-                        updateRow(row.id, { quantity: formatQuickCompareFieldInput(event.target.value) })
+                        updateRow(row.id, { quantity: formatQtyFieldInput(event.target.value) })
                       }
                       placeholder="0"
                       inputMode="decimal"
@@ -608,7 +608,7 @@ export function QuickPriceCompare({
                       aria-label="จำนวน"
                       className={`${qcNumField} sm:col-start-3`}
                       onBlur={(event) =>
-                        updateRow(row.id, { quantity: formatQuickCompareAmount(event.target.value) })
+                        updateRow(row.id, { quantity: formatQtyAmount(event.target.value) })
                       }
                     />
                       <div

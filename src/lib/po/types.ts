@@ -48,6 +48,8 @@ export type PoLaunch = {
   sellerTaxId: string;
   sellerPhone: string;
   sellerContact: string;
+  /** ชื่อผู้สั่งซื้อเมื่อเปิดจากยืนยันการซื้อ (ค่าตั้งต้นจากตั้งค่าบริษัทหรือกรอกในไดอะล็อก) */
+  buyerName?: string;
   driveFileId?: string;
   lines: PoLaunchLine[];
 };

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { useApp } from "@/components/app-state";
 import { PoEditor } from "@/components/po-editor";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PurchaseSyncNoticeBody } from "@/components/purchase-sync-notice";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
@@ -20,6 +21,7 @@ import {
   focusRing,
   GlassHintIconButton,
   LineItemDetail,
+  QtyStepper,
   ThaiDateInput,
   TextInput,
 } from "@/components/ui";
@@ -42,9 +44,15 @@ import { rememberSheet, sheetsForAccount, type LinkedSheet } from "@/lib/linked-
 import { suggestedSheetTitle } from "@/lib/sheet-title";
 import { normalizeFlexibleDate, todayIsoDate } from "@/lib/dates";
 import { tryDec, money } from "@/lib/money";
-import { formatBaht } from "@/utils/format";
+import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import { createSmoothPercent } from "@/lib/smooth-percent";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
+import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
+import { mergeVendorFields } from "@/lib/import/merge-vendor-fields";
+import { pdfPlainText } from "@/lib/pdf/client-render";
+import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
+import { displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
+import type { DraftDocument } from "@/types/procurement";
 import { ensureCompanies, forgetIssuedPo, listIssuedPos, rememberIssuedPo } from "@/lib/companies/store";
 import type { PoLaunch } from "@/lib/po/types";
 import { buildPurchaseConfirmPdf, buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
@@ -58,14 +66,11 @@ import {
 const SHEET_PRESENCE_GRACE_MS = 20_000;
 
 function parsePurchaseQty(value: string): number {
-  const n = Number.parseFloat(value.replace(/,/g, ""));
-  return Number.isFinite(n) && n >= 0 ? n : 0;
+  return parseQtyNumber(value);
 }
 
 function formatPurchaseQty(value: number): string {
-  if (!Number.isFinite(value) || value < 0) return "0";
-  if (Number.isInteger(value)) return String(value);
-  return String(Math.round(value * 1000) / 1000);
+  return formatQtyAmount(value);
 }
 
 const presenceCache = new Map<string, { at: number; ids: string[] }>();
@@ -137,6 +142,14 @@ type QuoteView = {
   totalLabel: string;
 };
 
+function purchaseLineNameWithoutIndex(name: string, sequence: number): string {
+  const trimmed = name.trim();
+  const lead = trimmed.match(/^(\d+)[.)]?\s+/);
+  if (!lead) return trimmed;
+  if (Number(lead[1]) === sequence) return trimmed.slice(lead[0].length).trim() || trimmed;
+  return trimmed;
+}
+
 function purchaseLineTotal(line: QuoteView["lines"][number], qtyText: string): string {
   const qty = parsePurchaseQty(qtyText);
   if (qty <= 0) return "—";
@@ -195,11 +208,11 @@ function PurchaseLineScroller({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="relative">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <ul
         ref={scrollerRef}
         onScroll={sync}
-        className="purchase-lines-scroll max-h-[min(28rem,68vh)] space-y-1 overflow-y-auto overscroll-contain rounded-2xl border border-[var(--line)] bg-white p-1.5 pr-4"
+        className="purchase-lines-scroll min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain rounded-xl border border-[var(--line)] bg-white p-1 pr-3.5"
       >
         {children}
       </ul>
@@ -243,20 +256,74 @@ function compareValue(quote: QuoteView, byUnit: boolean): number {
   return quote.total / qty;
 }
 
-function toView(item: QueueRecord): QuoteView {
-  const pricing = priceBill(draftToPricing(item.draft));
+async function refillMissingVendor(
+  item: QueueRecord,
+  companies: CompanyIdentity[],
+  spreadsheetId: string,
+): Promise<QueueRecord> {
+  const current = resolveSellerParty(detachOwnCompany(item.draft, companies), item.fileName, companies);
+  if (current.name) return item;
+  const file = item.blob ?? item.previewBlob;
+  if (!file) return item;
+  const bytes = await file.arrayBuffer();
+  let draft = detachOwnCompany(item.draft, companies);
+  const plain = await pdfPlainText(bytes.slice(0)).catch(() => "");
+  if (plain.trim()) {
+    const parsed = parseProcurementMarkdown(plain);
+    draft = detachOwnCompany(
+      mergeVendorFields(draft, {
+        lines: draft.lines,
+        warnings: [],
+        note: draft.note,
+        supplierName: parsed.meta.supplierName,
+        sellerAddress: parsed.meta.sellerAddress,
+        sellerTaxId: parsed.meta.sellerTaxId,
+        sellerPhone: parsed.meta.sellerPhone,
+        salesperson: parsed.meta.salesperson,
+      }),
+      companies,
+    );
+  }
+  let party = resolveSellerParty(draft, item.fileName, companies);
+  if (!party.name && spreadsheetId) {
+    const taxIds = [...plain.matchAll(/(?<!\d)(\d{13})(?!\d)/g)].map((match) => match[1] ?? "");
+    const response = await fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
+    const data = (await response.json().catch(() => ({}))) as {
+      suppliers?: { supplierName?: string; taxId?: string }[];
+    };
+    const known = (data.suppliers ?? []).find((row) => {
+      const tax = (row.taxId ?? "").replace(/\D/g, "");
+      return tax.length === 13 && taxIds.includes(tax) && (row.supplierName ?? "").trim();
+    });
+    if (known?.supplierName) {
+      draft.supplierName = known.supplierName.trim();
+      if (!draft.sellerTaxId) draft.sellerTaxId = (known.taxId ?? "").replace(/\D/g, "");
+      party = resolveSellerParty(draft, item.fileName, companies);
+    }
+  }
+  if (party.name) draft.supplierName = party.name;
+  if (!party.name) return item;
+  const next = { ...item, draft, updatedAt: new Date().toISOString() };
+  await putQueueItem(next);
+  return next;
+}
+
+function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
+  const detached = detachOwnCompany(item.draft, companies);
+  const pricing = priceBill(draftToPricing(detached));
   const archiveTotal = quickCompareArchiveTotal(item.draft);
   const archiveDec = archiveTotal ? tryDec(archiveTotal.replace(/,/g, "")) : null;
   const displayTotal = archiveDec ? money(archiveDec) : pricing.calculatedTotal;
   const displayAmount = archiveDec ? displayTotal : pricing.calculatedTotal;
+  const party = resolveSellerParty(detached, item.fileName, companies);
   return {
     id: item.id,
     docId: item.draft.docId,
-    seller: item.draft.supplierName.trim() || item.fileName || "ไม่พบชื่อผู้ขาย",
-    sellerAddress: item.draft.sellerAddress?.trim() ?? "",
-    sellerTaxId: item.draft.sellerTaxId?.trim() ?? "",
-    sellerPhone: item.draft.sellerPhone?.trim() || item.draft.sellerMobile?.trim() || "",
-    sellerContact: item.draft.salesperson?.trim() ?? "",
+    seller: displaySellerName(party),
+    sellerAddress: party.address,
+    sellerTaxId: party.taxId,
+    sellerPhone: party.phone,
+    sellerContact: party.contact,
     billDiscount: item.draft.billDiscount?.trim() || "0",
     docNumber: item.draft.docNumber.trim(),
     note: item.draft.note,
@@ -804,6 +871,9 @@ export function HomeImportStack({
   const [purchaseIncludeVat, setPurchaseIncludeVat] = useState(true);
   const [saveBeforeOrder, setSaveBeforeOrder] = useState<"purchase" | "po" | null>(null);
   const [purchaseDate, setPurchaseDate] = useState(todayIsoDate);
+  const [purchaseSellerContact, setPurchaseSellerContact] = useState("");
+  const [purchaseBuyerName, setPurchaseBuyerName] = useState("");
+  const [purchaseBuyerFromSettings, setPurchaseBuyerFromSettings] = useState(false);
   const [purchasing, setPurchasing] = useState(false);
   const [saveProgress, setSaveProgress] = useState<{ percent: number; step: string } | null>(null);
   const [saveProgressCancelable, setSaveProgressCancelable] = useState(false);
@@ -845,7 +915,15 @@ export function HomeImportStack({
   const purchaseDevBypassRef = useRef(false);
   const syncedAtRef = useRef<Map<string, number>>(new Map());
   const savingRef = useRef(false);
-  const [syncNote, setSyncNote] = useState("");
+  const [syncNotice, setSyncNotice] = useState<{
+    title: string;
+    description?: ReactNode;
+    descriptionClassName?: string;
+    wide?: boolean;
+  } | null>(null);
+  function showSyncMessage(title: string, description?: ReactNode) {
+    setSyncNotice(description ? { title, description } : { title });
+  }
   const prevQueueLen = useRef(queueIds.length);
   const reduceMotion = useReducedMotion();
   const stackPanelId = "home-import-stack-panel";
@@ -872,17 +950,21 @@ export function HomeImportStack({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      const rows = await ensureCompanies();
+      const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
       const next: QuoteView[] = [];
       for (const id of queueIds) {
         const item = await getQueueItem(id);
-        if (item) next.push(toView(item));
+        if (!item) continue;
+        const ready = app.online ? await refillMissingVendor(item, companies, app.spreadsheetId) : item;
+        next.push(toView(ready, companies));
       }
       if (!cancelled) setQuotes(next);
     })();
     return () => {
       cancelled = true;
     };
-  }, [queueIds, app.items]);
+  }, [queueIds, app.items, app.online]);
 
   const byUnit = useMemo(() => ranksByUnitPrice(quotes), [quotes]);
 
@@ -1101,17 +1183,42 @@ export function HomeImportStack({
     return "partial";
   }
 
-  function openPurchaseConfirm(quote: QuoteView) {
+  async function draftWithVendorFromSource(
+    item: QueueRecord,
+    companies: CompanyIdentity[],
+  ): Promise<DraftDocument> {
+    const filled = await refillMissingVendor(item, companies, app.spreadsheetId);
+    return filled.draft;
+  }
+
+  async function quoteWithResolvedSeller(quote: QuoteView): Promise<QuoteView> {
+    const companies = await ensureCompanies();
+    const identities = companies.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
+    const item = await getQueueItem(quote.id);
+    if (!item) return quote;
+    const draft = await draftWithVendorFromSource(item, identities);
+    const party = resolveSellerParty(draft, item.fileName, identities);
+    return {
+      ...quote,
+      seller: displaySellerName(party),
+      sellerAddress: party.address,
+      sellerTaxId: party.taxId,
+      sellerPhone: party.phone,
+      sellerContact: party.contact,
+    };
+  }
+
+  async function openPurchaseConfirm(quote: QuoteView) {
     if (!app.signedIn) {
-      setSyncNote("ล็อกอินก่อนบันทึกการซื้อ");
+      showSyncMessage("ล็อกอินก่อนบันทึกการซื้อ");
       return;
     }
     if (!app.spreadsheetId) {
-      setSyncNote("เชื่อมชีตก่อนบันทึกการซื้อ");
+      showSyncMessage("เชื่อมชีตก่อนบันทึกการซื้อ");
       return;
     }
     if (quotePurchaseState(quote) === "full" && process.env.NODE_ENV !== "development") {
-      setSyncNote("ใบนี้บันทึกการซื้อครบแล้ว");
+      showSyncMessage("ใบนี้บันทึกการซื้อครบแล้ว");
       return;
     }
     const repurchaseDev =
@@ -1130,7 +1237,24 @@ export function HomeImportStack({
     setPurchaseSelectedIds(available);
     setPurchaseQtyByRowId(qtyMap);
     setPurchaseIncludeVat(true);
-    setPurchaseTarget(quote);
+    const enriched = await quoteWithResolvedSeller(quote);
+    const companies = await ensureCompanies();
+    const company = defaultCompany(companies);
+    const settingsBuyer = company?.buyerName.trim() ?? "";
+    setPurchaseSellerContact("");
+    setPurchaseBuyerFromSettings(Boolean(settingsBuyer));
+    setPurchaseBuyerName(settingsBuyer);
+    setPurchaseTarget(enriched);
+  }
+
+  function resolvedPurchaseBuyerName(company: { buyerName: string } | null): string {
+    const fromSettings = company?.buyerName.trim() ?? "";
+    if (fromSettings) return fromSettings;
+    return purchaseBuyerName.trim();
+  }
+
+  function purchaseBuyerReady(): boolean {
+    return purchaseBuyerFromSettings || purchaseBuyerName.trim().length > 0;
   }
 
   function togglePurchaseLine(rowId: string, checked: boolean) {
@@ -1140,16 +1264,33 @@ export function HomeImportStack({
     });
   }
 
-  function stepPurchaseQty(rowId: string, delta: number) {
-    if (purchasing) return;
-    const current = parsePurchaseQty(purchaseQtyByRowId[rowId] ?? "1");
-    const nextQty = Math.max(0, current + delta);
+  function applyPurchaseQty(rowId: string, nextQty: number) {
     setPurchaseQtyByRowId((prev) => ({ ...prev, [rowId]: formatPurchaseQty(nextQty) }));
     if (nextQty <= 0) {
       setPurchaseSelectedIds((prev) => prev.filter((id) => id !== rowId));
       return;
     }
     setPurchaseSelectedIds((prev) => (prev.includes(rowId) ? prev : [...prev, rowId]));
+  }
+
+  function stepPurchaseQty(rowId: string, delta: number) {
+    if (purchasing) return;
+    const current = parsePurchaseQty(purchaseQtyByRowId[rowId] ?? "1");
+    applyPurchaseQty(rowId, Math.max(0, current + delta));
+  }
+
+  function setPurchaseQtyRaw(rowId: string, raw: string) {
+    if (purchasing) return;
+    setPurchaseQtyByRowId((prev) => ({ ...prev, [rowId]: raw }));
+    const parsed = parsePurchaseQty(raw);
+    if (parsed > 0) {
+      setPurchaseSelectedIds((prev) => (prev.includes(rowId) ? prev : [...prev, rowId]));
+    }
+  }
+
+  function commitPurchaseQty(rowId: string, raw: string) {
+    if (purchasing) return;
+    applyPurchaseQty(rowId, parsePurchaseQty(raw));
   }
 
   function quoteNeedsArchive(quote: QuoteView): boolean {
@@ -1197,7 +1338,7 @@ export function HomeImportStack({
     setSaveProgressCancelable(false);
     setSaveProgressReversing(false);
     setPurchasing(false);
-    setSyncNote("ยกเลิกการซื้อและย้อนกลับแล้ว");
+    showSyncMessage("ยกเลิกการซื้อและย้อนกลับแล้ว");
   }
 
   function fetchWithTimeout(input: string, init: RequestInit = {}, ms = 20000): Promise<Response> {
@@ -1285,7 +1426,7 @@ export function HomeImportStack({
       void refreshSheetPresence(true);
       void app.refreshQueue();
     } catch {
-      setSyncNote("ยกเลิกแล้ว แต่ย้อนกลับบางส่วนไม่สำเร็จ ตรวจชีตและ Drive");
+      showSyncMessage("ยกเลิกแล้ว แต่ย้อนกลับบางส่วนไม่สำเร็จ ตรวจชีตและ Drive");
     } finally {
       finishPurchaseCancel();
     }
@@ -1332,29 +1473,44 @@ export function HomeImportStack({
       docDate: purchaseDate,
       includeVat: purchaseIncludeVat,
       billDiscount: lines.length === quote.lines.length ? quote.billDiscount || "0" : "0",
-      sellerName: quote.seller,
+      sellerName: quote.seller === "ไม่ระบุผู้ขาย" ? "" : quote.seller,
       sellerAddress: quote.sellerAddress,
       sellerTaxId: quote.sellerTaxId,
       sellerPhone: quote.sellerPhone,
-      sellerContact: quote.sellerContact,
+      sellerContact: purchaseSellerContact.trim(),
       driveFileId: quote.driveFileId,
       lines,
     };
   }
 
-  async function openPo(quote: QuoteView, ids: string[], qtyMap: Record<string, string>) {
+  async function openPo(
+    quote: QuoteView,
+    ids: string[],
+    qtyMap: Record<string, string>,
+    buyerName?: string,
+  ) {
     const rows = await ensureCompanies();
     if (rows.length === 0) {
       router.push("/settings?company=required");
       return;
     }
-    setPoLaunch(launchFromQuote(quote, ids, qtyMap));
+    const enriched = await quoteWithResolvedSeller(quote);
+    const resolvedBuyer =
+      buyerName?.trim() || resolvedPurchaseBuyerName(defaultCompany(rows));
+    setPoLaunch({ ...launchFromQuote(enriched, ids, qtyMap), buyerName: resolvedBuyer });
     setPurchaseTarget(null);
     setGroupPurchaseOpen(false);
     pendingPurchaseRef.current = null;
   }
 
-  function continueOrder(kind: "purchase" | "po") {
+  async function continueOrder(kind: "purchase" | "po") {
+    const companies = await ensureCompanies();
+    const company = defaultCompany(companies);
+    const buyerName = resolvedPurchaseBuyerName(company);
+    if (!buyerName) {
+      showSyncMessage("กรอกชื่อผู้สั่งซื้อก่อนยืนยัน");
+      return;
+    }
     if (kind === "po") {
       const pending = pendingPurchaseRef.current;
       const quote = pending?.quote ?? purchaseTarget;
@@ -1364,10 +1520,10 @@ export function HomeImportStack({
         (id) => parsePurchaseQty(qtyMap[id] ?? "0") > 0,
       );
       if (selected.length === 0) {
-        setSyncNote("เลือกอย่างน้อย 1 รายการ");
+        showSyncMessage("เลือกอย่างน้อย 1 รายการ");
         return;
       }
-      void openPo(quote, selected, qtyMap);
+      void openPo(quote, selected, qtyMap, buyerName);
       return;
     }
     void confirmPurchase();
@@ -1448,14 +1604,14 @@ export function HomeImportStack({
       qtyByRowId: purchaseQtyByRowId,
     };
     if (kind === "po") {
-      continueOrder("po");
+      void continueOrder("po");
       return;
     }
     if (quoteNeedsArchive(quote)) {
       setSaveBeforeOrder(kind);
       return;
     }
-    continueOrder(kind);
+    void continueOrder(kind);
   }
 
   function orderSupplier(quote: QuoteView, kind: "purchase" | "po") {
@@ -1463,7 +1619,7 @@ export function HomeImportStack({
       const bought = purchasedItemsFor(quote.docId);
       const available = quote.lines.map((line) => line.rowId).filter((id) => id && !bought.has(id));
       if (available.length === 0) {
-        setSyncNote(`ใบของ ${quote.seller} ไม่มีรายการเหลือ`);
+        showSyncMessage(`ใบของ ${quote.seller} ไม่มีรายการเหลือ`);
         return;
       }
       const qtyMap: Record<string, string> = {};
@@ -1475,15 +1631,15 @@ export function HomeImportStack({
       return;
     }
     if (!app.signedIn) {
-      setSyncNote("ล็อกอินก่อนบันทึกการซื้อ");
+      showSyncMessage("ล็อกอินก่อนบันทึกการซื้อ");
       return;
     }
     if (!app.spreadsheetId) {
-      setSyncNote("เชื่อมชีตก่อนบันทึกการซื้อ");
+      showSyncMessage("เชื่อมชีตก่อนบันทึกการซื้อ");
       return;
     }
     if (quotePurchaseState(quote) === "full") {
-      setSyncNote(`ใบของ ${quote.seller} บันทึกการซื้อครบแล้ว`);
+      showSyncMessage(`ใบของ ${quote.seller} บันทึกการซื้อครบแล้ว`);
       return;
     }
     setGroupPurchaseOpen(false);
@@ -1496,13 +1652,19 @@ export function HomeImportStack({
     if (present?.has(quote.docId)) return true;
     const item = await getQueueItem(quote.id);
     if (!item) {
-      setSyncNote("ไม่พบใบนี้ในรายการนำเข้า จึงยังไม่สร้างโฟลเดอร์");
+      showSyncMessage("ไม่พบใบนี้ในรายการนำเข้า จึงยังไม่สร้างโฟลเดอร์");
       return false;
+    }
+    const companies = await ensureCompanies();
+    const draft = detachOwnCompany(item.draft, companies);
+    if (draft !== item.draft) {
+      item.draft = draft;
+      await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
     }
     const response = await fetch("/api/sheets/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ spreadsheetId: app.spreadsheetId, drafts: [item.draft] }),
+      body: JSON.stringify({ spreadsheetId: app.spreadsheetId, drafts: [draft] }),
     });
     const data = (await response.json().catch(() => ({}))) as {
       error?: string;
@@ -1510,7 +1672,7 @@ export function HomeImportStack({
     };
     const result = data.results?.find((row) => row.docId === item.draft.docId);
     if (!response.ok || result?.ok !== true) {
-      setSyncNote(result?.error ?? data.error ?? "บันทึกใบลงชีตไม่สำเร็จ จึงยังไม่สร้างโฟลเดอร์");
+      showSyncMessage(result?.error ?? data.error ?? "บันทึกใบลงชีตไม่สำเร็จ จึงยังไม่สร้างโฟลเดอร์");
       return false;
     }
     await putQueueItem({
@@ -1543,14 +1705,35 @@ export function HomeImportStack({
     );
     if (activeIds.length === 0) {
       pendingPurchaseRef.current = null;
-      setSyncNote("เลือกรายการที่จะซื้ออย่างน้อยหนึ่งรายการ");
+      showSyncMessage("เลือกรายการที่จะซื้ออย่างน้อยหนึ่งรายการ");
       return;
     }
-    const seller = quote.seller;
+    const companiesForSeller = await ensureCompanies();
+    const storedQuote = await getQueueItem(quote.id);
+    const companiesForSellerIdentities = companiesForSeller.map((row) => ({
+      legalName: row.legalName,
+      taxId: row.taxId,
+    }));
+    const recorded = storedQuote
+      ? await draftWithVendorFromSource(storedQuote, companiesForSellerIdentities)
+      : null;
+    if (storedQuote && recorded) {
+      const party = resolveSellerParty(recorded, storedQuote.fileName, companiesForSellerIdentities);
+      quote.seller = displaySellerName(party);
+      quote.sellerAddress = party.address;
+      quote.sellerTaxId = party.taxId;
+      quote.sellerPhone = party.phone;
+      quote.sellerContact = party.contact;
+    }
+    const seller = storedQuote
+      ? resolveSellerParty(recorded ?? storedQuote.draft, storedQuote.fileName, companiesForSellerIdentities).name
+      : quote.seller === "ไม่ระบุผู้ขาย"
+        ? ""
+        : quote.seller;
     const purchasedAt = normalizeFlexibleDate(purchaseDate);
     if (!purchasedAt) {
       pendingPurchaseRef.current = null;
-      setSyncNote("ใส่วันที่ซื้อเป็น วว-ดด-ปปปป");
+      showSyncMessage("ใส่วันที่ซื้อเป็น วว-ดด-ปปปป");
       return;
     }
     const allIds = quote.lines.map((line) => line.rowId).filter(Boolean);
@@ -1587,7 +1770,12 @@ export function HomeImportStack({
       const companies = await ensureCompanies();
       const company = defaultCompany(companies);
       if (!company) {
-        setSyncNote("ตั้งค่าบริษัทในเมนูตั้งค่าก่อนยืนยันการซื้อ");
+        showSyncMessage("ตั้งค่าบริษัทในเมนูตั้งค่าก่อนยืนยันการซื้อ");
+        return;
+      }
+      const buyerName = resolvedPurchaseBuyerName(company);
+      if (!buyerName) {
+        showSyncMessage("กรอกชื่อผู้สั่งซื้อก่อนยืนยัน");
         return;
       }
       const issued = await listIssuedPos(company.id);
@@ -1616,7 +1804,7 @@ export function HomeImportStack({
         url?: string;
       };
       if (!folderResponse.ok || !folderData.id || !folderData.url) {
-        setSyncNote(folderData.error ?? "สร้างโฟลเดอร์ไม่สำเร็จ");
+        showSyncMessage(folderData.error ?? "สร้างโฟลเดอร์ไม่สำเร็จ");
         return;
       }
       const bundleFolderId = folderData.id;
@@ -1639,6 +1827,7 @@ export function HomeImportStack({
         sellerTaxId: launch.sellerTaxId,
         sellerPhone: launch.sellerPhone,
         sellerContact: launch.sellerContact,
+        buyerName,
         logo,
         lines: launch.lines.map(({ id: _lineId, ...line }) => line),
       });
@@ -1714,7 +1903,7 @@ export function HomeImportStack({
       if (!response.ok) {
         await fetch(`/api/drive/folder?folderId=${encodeURIComponent(bundleFolderId)}`, { method: "DELETE" });
         purchaseArtifactsRef.current.bundleFolderId = undefined;
-        setSyncNote(data.error ?? "บันทึกการซื้อไม่สำเร็จ จึงลบโฟลเดอร์ใน Drive แล้ว");
+        showSyncMessage(data.error ?? "บันทึกการซื้อไม่สำเร็จ จึงลบโฟลเดอร์ใน Drive แล้ว");
         return;
       }
       if (response.ok && !data.unchanged && !data.duplicate && data.purchaseId) {
@@ -1740,21 +1929,34 @@ export function HomeImportStack({
       setPurchaseTarget(null);
       await refreshPurchasedPresence(true);
       if (data.unchanged || data.duplicate) {
-        setSyncNote(`รายการที่เลือกบันทึกการซื้อไว้แล้ว · โฟลเดอร์ ${folderName}`);
+        setSyncNotice({
+          title: "ซื้อรายการนี้ไว้แล้ว",
+          description: `รายการที่เลือกมีในชีตแล้ว โฟลเดอร์ชื่อ ${folderName}`,
+        });
         return;
       }
       const scopeNote =
         data.scope === "selected_lines"
           ? `${data.lineCount ?? selectedIds.length} รายการ`
           : "ทั้งใบ";
-      const pdfNote = poUpload.ok && confirmUpload.ok ? "ครบ 3 ไฟล์" : "PDF บางไฟล์ไม่สำเร็จ";
-      const quoteNote = quoteArchived ? "มีใบเสนอราคา" : "ไม่มีไฟล์ใบเสนอราคา";
-      setSyncNote(
-        `บันทึกแล้ว · ${poNumber} · ${scopeNote} · ${seller}\nโฟลเดอร์: ${bundleFolderUrl}\n${pdfNote} · ${quoteNote}`,
-      );
+      setSyncNotice({
+        title: "บันทึกการซื้อแล้ว",
+        description: (
+          <PurchaseSyncNoticeBody
+            poNumber={poNumber}
+            seller={seller}
+            scopeLabel={scopeNote}
+            folderUrl={bundleFolderUrl}
+            pdfsOk={poUpload.ok && confirmUpload.ok}
+            hasQuote={quoteArchived}
+          />
+        ),
+        descriptionClassName: "w-full text-left text-sm leading-relaxed",
+        wide: true,
+      });
     } catch (error) {
       if (purchaseCancelled() || (error instanceof DOMException && error.name === "AbortError")) return;
-      setSyncNote("บันทึกการซื้อไม่สำเร็จ");
+      showSyncMessage("บันทึกการซื้อไม่สำเร็จ");
     } finally {
       pendingPurchaseRef.current = null;
       purchaseFolderRef.current = undefined;
@@ -1771,11 +1973,11 @@ export function HomeImportStack({
   async function requestSheetSync() {
     if (savingRef.current || sheetSaved) return;
     if (!app.online) {
-      setSyncNote("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
+      showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
       return;
     }
     if (!app.signedIn) {
-      setSyncNote("ล็อกอินก่อนบันทึก");
+      showSyncMessage("ล็อกอินก่อนบันทึก");
       return;
     }
     const known = sheetsForAccount(app.accountId, app.spreadsheetId);
@@ -1810,7 +2012,7 @@ export function HomeImportStack({
       });
       const data = (await response.json()) as { error?: string; spreadsheetId?: string; title?: string };
       if (!response.ok || !data.spreadsheetId) {
-        setSyncNote(data.error ?? "สร้างชีตไม่สำเร็จ");
+        showSyncMessage(data.error ?? "สร้างชีตไม่สำเร็จ");
         return;
       }
       const createdTitle = data.title?.trim() || title;
@@ -1825,17 +2027,17 @@ export function HomeImportStack({
   async function saveToSheet(spreadsheetId: string, folderId?: string) {
     if (savingRef.current || sheetSaved || !spreadsheetId) return;
     if (!app.online) {
-      setSyncNote("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
+      showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
       return;
     }
     if (!app.signedIn) {
-      setSyncNote("ล็อกอินก่อนบันทึก");
+      showSyncMessage("ล็อกอินก่อนบันทึก");
       return;
     }
     setSyncing(true);
     savingRef.current = true;
     syncSmooth.start();
-    setSyncNote("");
+    setSyncNotice(null);
     if (purchaseAfterSaveRef.current) {
       beginSaveProgress("กำลังบันทึกลงชีต");
     }
@@ -1850,7 +2052,7 @@ export function HomeImportStack({
         : undefined;
       if (purchaseAfterSaveRef.current && !onlyQueueId) {
         purchaseAfterSaveRef.current = false;
-        setSyncNote("ไม่พบใบที่จะบันทึกก่อนยืนยันการซื้อ");
+        showSyncMessage("ไม่พบใบที่จะบันทึกก่อนยืนยันการซื้อ");
         return;
       }
       const pending: QueueRecord[] = [];
@@ -1870,7 +2072,7 @@ export function HomeImportStack({
         }
       };
       if (total === 0) {
-        if (!purchaseAfterSaveRef.current) setSyncNote("บันทึกครบแล้ว");
+        if (!purchaseAfterSaveRef.current) showSyncMessage("บันทึกครบแล้ว");
         else {
           purchaseAfterSaveRef.current = false;
           await confirmPurchase();
@@ -1878,6 +2080,7 @@ export function HomeImportStack({
         return;
       }
       if (purchaseAfterSaveRef.current) aimSaveProgress(36, "กำลังบันทึกลงชีต");
+      const companies = await ensureCompanies();
       const skipped: string[] = [];
       let driveFailed = 0;
       let driveSaved = 0;
@@ -1886,7 +2089,19 @@ export function HomeImportStack({
         const response = await fetch("/api/sheets/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ spreadsheetId, drafts: chunk.map((item) => item.draft) }),
+          body: JSON.stringify({
+          spreadsheetId,
+          drafts: await Promise.all(
+            chunk.map(async (item) => {
+              const draft = detachOwnCompany(item.draft, companies);
+              if (draft !== item.draft) {
+                item.draft = draft;
+                await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
+              }
+              return draft;
+            }),
+          ),
+        }),
         });
         const data = (await response.json().catch(() => ({}))) as {
           error?: string;
@@ -1968,7 +2183,12 @@ export function HomeImportStack({
           : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`;
       const driveNote = driveFailed > 0 ? ` · ไฟล์ลง Drive ไม่สำเร็จ ${driveFailed} ไฟล์` : "";
       if ((ok > 0 || failed > 0) && !continuePurchase) {
-        setSyncNote(lastError && failed > 0 ? `${summary}${driveNote} — ${lastError}` : `${summary}${driveNote}`);
+        const headline = `${summary}${driveNote}`;
+        if (lastError && failed > 0) {
+          setSyncNotice({ title: headline, description: lastError });
+        } else {
+          showSyncMessage(headline);
+        }
       }
       purchaseAfterSaveRef.current = false;
       if (continuePurchase) {
@@ -1992,7 +2212,7 @@ export function HomeImportStack({
       if (item.driveFileId) driveFileIds.push(item.driveFileId);
     }
     if (docIds.length === 0) {
-      setSyncNote("ใบนี้ยังไม่อยู่ในชีต");
+      showSyncMessage("ใบนี้ยังไม่อยู่ในชีต");
       return;
     }
     setUnsyncing(true);
@@ -2007,7 +2227,7 @@ export function HomeImportStack({
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; removed?: number };
       if (!response.ok) {
-        setSyncNote(data.error ?? "ยกเลิกการบันทึกไม่สำเร็จ");
+        showSyncMessage(data.error ?? "ยกเลิกการบันทึกไม่สำเร็จ");
         return;
       }
       const alreadyGone = !data.removed;
@@ -2054,7 +2274,7 @@ export function HomeImportStack({
       await refreshPurchasedPresence(true);
       unsyncSmooth.aim(100);
       const count = data.removed ?? 0;
-      setSyncNote(
+      showSyncMessage(
         alreadyGone
           ? driveNote
             ? `ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้ — ${driveNote}`
@@ -2098,7 +2318,7 @@ export function HomeImportStack({
       }
       if (batch.errors.length > 0 || batch.ids.length === 0) {
         const notice = captureBatchMessage(batch);
-        if (notice) setSyncNote(notice);
+        if (notice) showSyncMessage(notice);
       }
     } finally {
       setAddingFiles(false);
@@ -2526,29 +2746,71 @@ export function HomeImportStack({
           setPurchaseTarget(null);
         }
       }}
-      contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
+      contentClassName="mx-auto flex min-h-0 w-full max-h-[calc(100dvh-1rem)] max-w-[min(24rem,calc(100%-0.35rem))] sm:max-w-[min(30rem,calc(100%-1rem))]"
     >
-      <div role="dialog" aria-modal="true" aria-label="ยืนยันการซื้อ" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <h2 className="font-normal">ยืนยันการซื้อ?</h2>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="ยืนยันการซื้อ"
+        className="glass-card flex min-h-0 w-full max-h-[calc(100dvh-1rem)] flex-1 flex-col overflow-hidden rounded-2xl p-3 sm:p-4"
+      >
+        <h2 className="shrink-0 pb-2 text-base font-normal leading-tight sm:text-lg">ยืนยันการซื้อ?</h2>
         {purchaseTarget ? (
-          <>
-            <dl className="space-y-1.5 rounded-2xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-3 py-2.5 text-sm text-ink shadow-[0_1px_0_rgba(255,255,255,0.7)_inset]">
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted">ซัพพลายเออร์</dt>
-                <dd className="truncate text-end">{purchaseTarget.seller}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted">เลขที่ใบเสนอราคา</dt>
-                <dd className="truncate text-end">{purchaseTarget.docNumber || "—"}</dd>
-              </div>
-              <div className="flex justify-between gap-3 border-t border-[var(--line)]/70 pt-1.5">
-                <dt className="text-muted">ยอดรวม</dt>
-                <dd className="num text-end">
-                  {purchaseTarget.total > 0 ? withoutZeroFraction(purchaseTarget.totalLabel) : "—"}
-                </dd>
-              </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <div className="shrink-0 space-y-2">
+            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-x-2 gap-y-1 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-2.5 py-2 text-xs text-ink shadow-[0_1px_0_rgba(255,255,255,0.7)_inset] sm:text-sm">
+              <dt className="text-muted">ซัพพลายเออร์</dt>
+              <dd className="truncate text-end">{purchaseTarget.seller}</dd>
+              <dt className="text-muted">เลขที่ใบเสนอราคา</dt>
+              <dd className="truncate text-end">{purchaseTarget.docNumber || "—"}</dd>
+              <dt className="border-t border-[var(--line)]/70 pt-1 text-muted">ยอดรวม</dt>
+              <dd className="num border-t border-[var(--line)]/70 pt-1 text-end">
+                {purchaseTarget.total > 0 ? withoutZeroFraction(purchaseTarget.totalLabel) : "—"}
+              </dd>
             </dl>
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-2 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-2.5 py-2 shadow-[0_1px_0_rgba(255,255,255,0.7)_inset] sm:grid-cols-2 sm:gap-x-3">
+              <div className="min-w-0 space-y-0.5">
+                <label className="text-xs text-muted" htmlFor="purchase-seller-contact">
+                  ผู้ติดต่อ (ฝั่งผู้ขาย)
+                </label>
+                <TextInput
+                  id="purchase-seller-contact"
+                  value={purchaseSellerContact}
+                  disabled={purchasing}
+                  placeholder="ชื่อผู้ติดต่อ"
+                  className="purchase-party-contact-field"
+                  onChange={(event) => setPurchaseSellerContact(event.target.value)}
+                />
+              </div>
+              {purchaseBuyerFromSettings ? (
+                <div
+                  className="flex min-h-9 flex-col justify-end gap-0.5 sm:justify-center"
+                  title="ใช้ชื่อจากตั้งค่าข้อมูลบริษัท"
+                >
+                  <p className="text-xs text-muted">ผู้สั่งซื้อ</p>
+                  <p className="truncate text-end text-sm text-ink sm:text-start">{purchaseBuyerName || "—"}</p>
+                </div>
+              ) : (
+                <div className="min-w-0 space-y-0.5">
+                  <label className="text-xs text-muted" htmlFor="purchase-buyer-name">
+                    ผู้สั่งซื้อ
+                  </label>
+                  <TextInput
+                    id="purchase-buyer-name"
+                    value={purchaseBuyerName}
+                    disabled={purchasing}
+                    placeholder="ชื่อผู้สั่งซื้อ"
+                    className="min-h-9 rounded-xl px-2.5 py-1 text-sm"
+                    onChange={(event) => setPurchaseBuyerName(event.target.value)}
+                  />
+                </div>
+              )}
+              {!purchaseBuyerFromSettings ? (
+                <p className="col-span-full text-[0.6875rem] leading-snug text-muted sm:col-span-2">
+                  ตั้งค่าเริ่มต้นผู้สั่งซื้อได้ที่ตั้งค่าข้อมูลบริษัท
+                </p>
+              ) : null}
+            </div>
               <div className="flex justify-end gap-1.5">
                   <button
                     type="button"
@@ -2572,17 +2834,21 @@ export function HomeImportStack({
                     ล้าง
                   </button>
               </div>
+            </div>
               <PurchaseLineScroller>
-                {purchaseTarget.lines.map((line) => {
+                {purchaseTarget.lines.map((line, lineIndex) => {
                   const bought = purchaseSelectionBought(purchaseTarget.docId).has(line.rowId);
                   const qtyText = purchaseQtyByRowId[line.rowId] ?? line.quantity;
+                  const sequence = lineIndex + 1;
+                  const lineTotal = purchaseLineTotal(line, qtyText);
+                  const checkId = `purchase-line-${line.rowId}`;
                   const checked =
                     bought ||
                     (parsePurchaseQty(qtyText) > 0 && purchaseSelectedIds.includes(line.rowId));
                   return (
                     <li
                       key={line.rowId}
-                      className={`flex min-h-0 items-start gap-2 rounded-xl border px-2 py-1.5 shadow-[0_1px_2px_rgba(58,82,120,0.05)] ${
+                      className={`grid min-h-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-stretch gap-x-1.5 rounded-lg border px-1.5 py-1 shadow-[0_1px_2px_rgba(58,82,120,0.05)] ${
                         bought
                           ? "border-[color-mix(in_srgb,var(--ok)_28%,var(--line))] bg-[var(--tone-positive-bg)]"
                           : checked
@@ -2590,64 +2856,62 @@ export function HomeImportStack({
                             : "border-[var(--line)]/80 bg-white/70"
                       }`}
                     >
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
-                        <input
-                          type="checkbox"
-                          className={`mt-1 size-4 shrink-0 accent-[var(--emerald)] ${focusRing}`}
-                          checked={checked}
-                          disabled={purchasing || bought}
-                          onChange={(event) => togglePurchaseLine(line.rowId, event.target.checked)}
+                      <span className="num mt-0.5 w-4 shrink-0 self-start text-center text-xs leading-snug text-muted tabular-nums">
+                        {sequence}
+                      </span>
+                      <input
+                        id={checkId}
+                        type="checkbox"
+                        className={`purchase-line-check mt-0.5 shrink-0 self-start accent-[var(--emerald)] ${focusRing}`}
+                        checked={checked}
+                        disabled={purchasing || bought}
+                        onChange={(event) => togglePurchaseLine(line.rowId, event.target.checked)}
+                      />
+                      <label htmlFor={checkId} className="min-w-0 cursor-pointer self-stretch">
+                        <LineItemDetail
+                          name={purchaseLineNameWithoutIndex(line.name, sequence)}
+                          spec={line.spec}
+                          className="!min-h-0 gap-0.5 py-0"
+                          pricingChipsAfterSpec
+                          pricingStripVariant="plain"
+                          omitPricingKeys={["discount", "total"]}
+                          showEmptyPricingKeys={["unit"]}
+                          pricingMeta={{
+                            unit: line.unit,
+                            unitPrice: withoutZeroFraction(line.unitPrice),
+                          }}
                         />
-                        <span className="min-w-0 flex-1">
-                          <LineItemDetail
-                            name={line.name}
-                            spec={line.spec}
-                            className="min-h-0 py-0"
-                            pricingMeta={{
-                              unit: line.unit,
-                              unitPrice: withoutZeroFraction(line.unitPrice),
-                              discount: withoutZeroFraction(line.discount) || "0.00",
-                              total: purchaseLineTotal(line, qtyText),
-                            }}
-                          />
-                          {bought ? (
-                            <span className="mt-0.5 block text-xs text-[var(--ok)]">ยืนยันแล้ว</span>
-                          ) : null}
-                        </span>
+                        {bought ? (
+                          <span className="mt-0.5 block text-xs text-[var(--ok)]">ยืนยันแล้ว</span>
+                        ) : null}
                       </label>
-                      {!bought ? (
-                        <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] p-0.5 shadow-[0_1px_2px_rgba(58,82,120,0.08)]">
-                          <button
-                            type="button"
-                            className={`glass-btn flex size-7 items-center justify-center rounded-lg bg-white touch-manipulation disabled:opacity-40 ${focusRing}`}
-                            aria-label={`ลดจำนวน ${line.name}`}
-                            disabled={purchasing || parsePurchaseQty(qtyText) <= 0}
-                            onClick={() => stepPurchaseQty(line.rowId, -1)}
-                          >
-                            <LucideGlyph icon={Minus} size={14} className="text-ink" />
-                          </button>
-                          <span className="num w-7 text-center text-xs text-ink">{qtyText}</span>
-                          <button
-                            type="button"
-                            className={`glass-btn flex size-7 items-center justify-center rounded-lg bg-white touch-manipulation disabled:opacity-40 ${focusRing}`}
-                            aria-label={`เพิ่มจำนวน ${line.name}`}
+                      <div className="flex min-h-full shrink-0 flex-col items-end self-stretch">
+                        {!bought ? (
+                          <QtyStepper
+                            value={qtyText}
+                            itemLabel={line.name}
                             disabled={purchasing}
-                            onClick={() => stepPurchaseQty(line.rowId, 1)}
-                          >
-                            <LucideGlyph icon={Plus} size={14} className="text-[var(--emerald-ink)]" />
-                          </button>
-                        </div>
-                      ) : null}
+                            minQty={0}
+                            onStep={(delta) => stepPurchaseQty(line.rowId, delta)}
+                            onChange={(next) => setPurchaseQtyRaw(line.rowId, next)}
+                            onBlur={() => commitPurchaseQty(line.rowId, qtyText)}
+                          />
+                        ) : null}
+                        <span className="mt-auto inline-flex items-baseline gap-1 pb-0.5 text-[0.6875rem] leading-snug">
+                          <span className="shrink-0 text-muted">รวม</span>
+                          <span className="num text-ink tabular-nums">{lineTotal}</span>
+                        </span>
+                      </div>
                     </li>
                   );
                 })}
               </PurchaseLineScroller>
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-3 py-2 shadow-[0_1px_0_rgba(255,255,255,0.7)_inset]">
-                <div className="flex items-center gap-3 text-sm text-ink">
+              <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-2.5 py-1.5 shadow-[0_1px_0_rgba(255,255,255,0.7)_inset]">
+                <div className="flex items-center gap-2 text-xs text-ink sm:text-sm">
                   <span className="shrink-0">วันที่สั่งซื้อ</span>
                   <ThaiDateInput compact value={purchaseDate} onChange={setPurchaseDate} disabled={purchasing} />
                 </div>
-                <p className="num flex shrink-0 items-center justify-end gap-1.5 text-end text-sm text-ink">
+                <p className="num flex shrink-0 items-center justify-end gap-1 text-end text-xs text-ink sm:text-sm">
                   <button
                     type="button"
                     aria-pressed={purchaseIncludeVat}
@@ -2686,14 +2950,13 @@ export function HomeImportStack({
                   </span>
               </p>
               </div>
-            </div>
-          </>
+          </div>
         ) : null}
-        <div className="flex flex-col gap-2 border-t border-[var(--line)]/80 pt-3 sm:flex-row">
+        <div className="mt-2 grid shrink-0 grid-cols-3 gap-1.5 border-t border-[var(--line)]/80 pt-2 sm:mt-3 sm:gap-2 sm:pt-2.5">
           <Button
             type="button"
             variant="cancel"
-            className="min-h-11 sm:min-w-[5.5rem] sm:flex-1"
+            className="min-h-10 px-1.5 text-xs sm:min-h-11 sm:px-3 sm:text-sm"
             disabled={purchasing}
             onClick={() => {
               purchaseDevBypassRef.current = false;
@@ -2705,8 +2968,8 @@ export function HomeImportStack({
           <Button
             type="button"
             variant="quiet"
-            className="min-h-11 sm:flex-1"
-            disabled={purchasing || !purchaseTarget}
+            className="min-h-10 px-1.5 text-xs sm:min-h-11 sm:px-3 sm:text-sm"
+            disabled={purchasing || !purchaseTarget || !purchaseBuyerReady()}
             onClick={() => requestOrder("po")}
           >
             สร้างใบ PO
@@ -2714,9 +2977,10 @@ export function HomeImportStack({
           <Button
             type="button"
             variant="primary"
-            className="min-h-11 sm:flex-1"
+            className="min-h-10 px-1.5 text-xs sm:min-h-11 sm:px-3 sm:text-sm"
             disabled={
               purchasing ||
+              !purchaseBuyerReady() ||
               purchaseSelectedIds.filter((id) => parsePurchaseQty(purchaseQtyByRowId[id] ?? "1") > 0).length === 0
             }
             onClick={() => requestOrder("purchase")}
@@ -2931,9 +3195,16 @@ export function HomeImportStack({
     />
 
     <ConfirmDialog
-      open={Boolean(syncNote)}
-      onDismiss={() => setSyncNote("")}
-      title={syncNote || "รับทราบ"}
+      open={syncNotice !== null}
+      onDismiss={() => setSyncNotice(null)}
+      title={syncNotice?.title ?? "รับทราบ"}
+      description={syncNotice?.description}
+      descriptionClassName={
+        syncNotice?.description
+          ? (syncNotice.descriptionClassName ?? "text-pretty text-sm leading-relaxed text-muted")
+          : undefined
+      }
+      contentClassName={syncNotice?.wide ? "w-full max-w-md" : undefined}
       confirmLabel="รับทราบ"
       tone="notice"
     />

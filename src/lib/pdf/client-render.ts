@@ -66,6 +66,18 @@ export async function rasterizePdf(bytes: ArrayBuffer, maxCssWidth: number): Pro
   return pages;
 }
 
+export async function pdfPlainText(bytes: ArrayBuffer): Promise<string> {
+  const { getDocument } = await pdfjs();
+  const doc = await getDocument({ data: bytes.slice(0) }).promise;
+  const pages: string[] = [];
+  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
+    const page = await doc.getPage(pageNumber);
+    const content = await page.getTextContent();
+    pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join("\n"));
+  }
+  return pages.join("\n");
+}
+
 /** Pages that open a new quotation inside a bundled PDF. 1-based. */
 export async function quotationStartPages(bytes: ArrayBuffer): Promise<number[]> {
   const { getDocument } = await pdfjs();

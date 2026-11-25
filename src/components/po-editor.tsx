@@ -1,14 +1,14 @@
 "use client";
 
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph } from "@/components/icons";
-import { Button, Field, TextInput, ThaiDateInput, focusRing } from "@/components/ui";
+import { Button, Field, QtyStepper, TextInput, ThaiDateInput, focusRing } from "@/components/ui";
 import { poTotals } from "@/lib/po/money";
-import { formatBaht } from "@/utils/format";
+import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import {
   ensureCompanies,
   listIssuedPos,
@@ -141,8 +141,7 @@ function pdfBlob(bytes: Uint8Array): Blob {
 }
 
 function qtyOf(value: string): number {
-  const n = Number.parseFloat(value.replace(/,/g, ""));
-  return Number.isFinite(n) ? n : 0;
+  return parseQtyNumber(value);
 }
 
 function lineAmount(line: PoLaunchLine): string {
@@ -167,8 +166,8 @@ function newPoLine(partial?: Partial<PoLaunchLine>): PoLaunchLine {
 
 function qtyLabel(value: string): string {
   const n = qtyOf(value);
-  if (!Number.isFinite(n) || n <= 0) return "1";
-  return String(n);
+  if (n <= 0) return "1";
+  return formatQtyAmount(n);
 }
 
 const poLineShell =
@@ -252,37 +251,15 @@ function PoLineQtyControl({
 }) {
   const title = description || `รายการ ${index + 1}`;
   return (
-    <div
-      className={`${poLineShell} flex h-8 w-[4.85rem] shrink-0 items-center justify-between gap-px overflow-hidden p-0.5`}
-      title="จำนวน"
-    >
-      <button
-        type="button"
-        className={`glass-btn flex size-[1.375rem] shrink-0 items-center justify-center rounded-md bg-white touch-manipulation disabled:opacity-40 ${focusRing}`}
-        aria-label={`ลดจำนวน ${title}`}
-        disabled={qtyOf(quantity) <= 1}
-        onClick={() => onStep(-1)}
-      >
-        <LucideGlyph icon={Minus} size={12} className="text-ink" />
-      </button>
-      <input
-        type="text"
-        aria-label="จำนวน"
-        title={quantity}
-        inputMode="decimal"
-        value={quantity}
-        className={`num h-[1.375rem] w-[1.65rem] max-w-[1.65rem] shrink-0 overflow-hidden rounded-md bg-white px-0.5 text-center text-[0.6875rem] leading-snug text-ink outline-none focus:ring-2 focus:ring-emerald/15 ${focusRing}`}
-        onChange={(event) => onQuantity(event.target.value)}
-      />
-      <button
-        type="button"
-        className={`glass-btn flex size-[1.375rem] shrink-0 items-center justify-center rounded-md bg-white touch-manipulation disabled:opacity-40 ${focusRing}`}
-        aria-label={`เพิ่มจำนวน ${title}`}
-        onClick={() => onStep(1)}
-      >
-        <LucideGlyph icon={Plus} size={12} className="text-[var(--emerald-ink)]" />
-      </button>
-    </div>
+    <QtyStepper
+      density="po"
+      value={quantity}
+      itemLabel={title}
+      minQty={1}
+      onStep={onStep}
+      onChange={onQuantity}
+      onBlur={() => onQuantity(qtyLabel(quantity))}
+    />
   );
 }
 
@@ -439,6 +416,12 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
 
   const company = companies.find((row) => row.id === companyId) ?? null;
 
+  const companyForPdf = useMemo(() => {
+    if (!company) return null;
+    const buyerName = launch.buyerName?.trim() || company.buyerName.trim();
+    return { ...company, buyerName };
+  }, [company, launch.buyerName]);
+
   const itemGroups = useMemo(
     () =>
       sellerName.trim()
@@ -463,16 +446,16 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
   }, [launch, company, docDate, numberTouched]);
 
   useEffect(() => {
-    if (!launch || !company) return;
+    if (!launch || !companyForPdf) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
           const font = await loadPoFont();
-          const logo = company.logo ? new Uint8Array(await company.logo.arrayBuffer()) : null;
+          const logo = companyForPdf.logo ? new Uint8Array(await companyForPdf.logo.arrayBuffer()) : null;
           const bytes = await buildPurchaseOrderPdf(
             {
-              company,
+              company: companyForPdf,
               logoPng: logo,
               number,
               docDate,
@@ -507,7 +490,7 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
     };
   }, [
     launch,
-    company,
+    companyForPdf,
     number,
     docDate,
     deliveryDate,

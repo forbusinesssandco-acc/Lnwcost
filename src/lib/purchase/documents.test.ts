@@ -5,14 +5,19 @@ import { purchaseBundleFolderName, reservePoNumber } from "@/lib/purchase/docume
 describe("purchaseBundleFolderName", () => {
   it("joins PO number, supplier, and quote number", () => {
     expect(purchaseBundleFolderName("PO691125-02", "หจก. สหรุ่ง", "QT-2401")).toBe(
-      "PO691125-02 — หจก. สหรุ่ง — QT-2401",
+      "PO691125-02/หจก. สหรุ่ง/QT-2401",
     );
   });
 });
 
 describe("formatPurchaseBundleFolderName", () => {
-  it("strips illegal Drive characters", () => {
-    expect(formatPurchaseBundleFolderName("PO691125-01", "A/B", "Q:1")).toBe("PO691125-01 — A B — Q 1");
+  it("strips illegal Drive characters in segments", () => {
+    expect(formatPurchaseBundleFolderName("PO691125-01", "A/B", "Q:1")).toBe("PO691125-01/A B/Q 1");
+  });
+
+  it("uses - for empty segments", () => {
+    expect(formatPurchaseBundleFolderName("PO691125-03", "หจก. ทดสอบ", "")).toBe("PO691125-03/หจก. ทดสอบ/-");
+    expect(formatPurchaseBundleFolderName("PO691125-03", "", "")).toBe("PO691125-03/-/-");
   });
 });
 

@@ -89,7 +89,7 @@ export function applyDocument(
   const keepAccounts = new Set(payments.map((payment) => payment.account_row_id));
 
   upsert(quotes, [records.quote], (row) => row.doc_id ?? "");
-  upsert(suppliers, [supplier], (row) => row.supplier_id ?? "");
+  if (supplier.supplier_name?.trim()) upsert(suppliers, [supplier], (row) => row.supplier_id ?? "");
   upsert(lines, records.lines, (row) => `${row.doc_id ?? ""}:${row.item_row_id ?? ""}`);
   upsert(history, records.history, (row) => row.history_id ?? "");
   upsert(banks, payments, (row) => `${row.doc_id ?? ""}:${row.account_row_id ?? ""}`);

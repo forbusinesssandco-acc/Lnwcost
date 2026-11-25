@@ -233,7 +233,7 @@ describe("priceBill", () => {
     expect(result.calculatedTotal).toBe("0.02");
   });
 
-  it("blocks sync when the calculated total does not match the bill", () => {
+  it("still syncs line items when the calculated total does not match the bill", () => {
     const result = priceBill({
       vatMode: "none",
       statedTotal: "100",
@@ -243,7 +243,7 @@ describe("priceBill", () => {
     });
 
     expect(result.matches).toBe(false);
-    expect(result.canSync).toBe(false);
+    expect(result.canSync).toBe(true);
     expect(result.calculatedTotal).toBe("200.00");
     expect(result.difference).toBe("100.00");
     expect(result.issues).toContain("total_mismatch");

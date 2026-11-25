@@ -239,6 +239,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       target.drawText(normalized, { x, y: baseline, size, font, color });
       return;
     }
+    target.drawText(normalized, { x, y: baseline, size, font, color: rgb(1, 1, 1) });
     drawLayouted(target, normalized, x, baseline, size, color);
   };
 

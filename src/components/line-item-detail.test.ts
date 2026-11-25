@@ -61,4 +61,10 @@ describe("lineItemPricingChipItems", () => {
       lineItemPricingChipItems({ unit: "ชิ้น", unitPrice: "10", total: "100" }).map((item) => item.label),
     ).toEqual(["หน่วย", "ราคา/หน่วย", "รวม"]);
   });
+
+  it("hides placeholder unit when document did not specify", () => {
+    expect(
+      lineItemPricingChipItems({ unit: "หน่วย", unitPrice: "1,150", total: "2,300" }).map((item) => item.label),
+    ).toEqual(["ราคา/หน่วย", "รวม"]);
+  });
 });

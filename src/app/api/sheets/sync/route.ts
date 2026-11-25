@@ -48,7 +48,8 @@ export async function POST(request: Request) {
   }
 
   for (const draft of incoming) {
-    if (!draft.supplierName) {
+    const pricing = priceBill(draftToPricing(draft));
+    if (!draft.supplierName && pricing.lines.length === 0) {
       if (!batched) {
         logDone(guard.requestId, route, 422);
         return NextResponse.json({ error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" }, { status: 422 });
@@ -56,7 +57,6 @@ export async function POST(request: Request) {
       early.push({ docId: draft.docId, error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" });
       continue;
     }
-    const pricing = priceBill(draftToPricing(draft));
     if (!pricing.canSync) {
       if (!batched) {
         logDone(guard.requestId, route, 422);
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     ready.push(
       buildSyncRecords(draft, pricing, {
         createdBy: session.sub,
-        supplierId: supplierIdFromName(draft.supplierName),
+        supplierId: draft.supplierName.trim() ? supplierIdFromName(draft.supplierName) : "",
         now: new Date().toISOString(),
       }),
     );

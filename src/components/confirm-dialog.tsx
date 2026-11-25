@@ -16,6 +16,8 @@ export function ConfirmDialog({
   onConfirm,
   tone = "danger",
   pending = false,
+  contentClassName,
+  descriptionClassName,
 }: {
   open: boolean;
   onDismiss: () => void;
@@ -26,12 +28,18 @@ export function ConfirmDialog({
   onConfirm?: () => void;
   tone?: ConfirmTone;
   pending?: boolean;
+  contentClassName?: string;
+  descriptionClassName?: string;
 }) {
   const titleId = useId();
   const descId = useId();
 
   return (
-    <DismissibleOverlay open={open} onDismiss={onDismiss} contentClassName="w-full max-w-[22rem]">
+    <DismissibleOverlay
+      open={open}
+      onDismiss={onDismiss}
+      contentClassName={contentClassName ?? "w-full max-w-[22rem]"}
+    >
       <div
         role={tone === "notice" ? "dialog" : "alertdialog"}
         aria-modal="true"
@@ -49,9 +57,9 @@ export function ConfirmDialog({
             {title}
           </h2>
           {description ? (
-            <p id={descId} className="text-pretty text-sm leading-relaxed text-muted">
+            <div id={descId} className={descriptionClassName ?? "text-pretty text-sm leading-relaxed text-muted"}>
               {description}
-            </p>
+            </div>
           ) : null}
         </div>
         <div className={tone === "notice" ? "flex justify-center" : "grid grid-cols-2 gap-2"}>

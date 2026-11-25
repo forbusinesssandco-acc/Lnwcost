@@ -71,6 +71,47 @@ describe("parseProcurementMarkdown", () => {
     expect(parseProcurementDocuments("### บริษัท เดี่ยว จำกัด\n|1|ชื่อ|1|ชิ้น|10|").length).toBe(1);
   });
 
+  it("reads seller fields stacked under labels the way this app prints a PO", () => {
+    const md = [
+      "บริษัท โฟร์ เอ็นจิเนียริ่ง โซลูชั่นส์ จำกัด",
+      "ใบสั่งซื้อ",
+      "เลขที่  PO691120-01",
+      "ผู้ขาย",
+      "หจก. สหรุ่งเรืองวิศวกรรม",
+      "ผู้ติดต่อ",
+      "คุณไอยารัช",
+      "ที่อยู่",
+      "23/2 ม.5 ต.บางพระ อ.เมือง จ.ฉะเชิงเทรา 24000",
+      "เลขประจำตัวผู้เสียภาษี",
+      "0243556001142",
+      "โทร",
+      "038-086860",
+      "|1|Shaft|2|เส้น|1300|2600|",
+    ].join("\n");
+    const parsed = parseProcurementMarkdown(md);
+    expect(parsed.meta.supplierName).toContain("สหรุ่งเรือง");
+    expect(parsed.meta.sellerAddress).toContain("24000");
+    expect(parsed.meta.sellerTaxId).toBe("0243556001142");
+    expect(parsed.meta.sellerPhone).toContain("038");
+    expect(parsed.meta.salesperson).toContain("ไอยารัช");
+  });
+
+  it("reads vendor name from a purchase order seller label", () => {
+    const md = [
+      "### บริษัท ซื้อเอง จำกัด",
+      "ใบสั่งซื้อ",
+      "เลขที่: PO691120-01",
+      "ผู้ขาย: หจก. สหรุ่งเรืองวิศวกรรม",
+      "ที่อยู่: 88/5 ถนนรังสิต ปทุมธานี 12130",
+      "เลขประจำตัวผู้เสียภาษี: 0243556001142",
+      "|1|เพลา|2|เส้น|1300|2600|",
+    ].join("\n");
+    const parsed = parseProcurementMarkdown(md);
+    expect(parsed.meta.supplierName).toContain("สหรุ่งเรือง");
+    expect(parsed.meta.sellerTaxId).toBe("0243556001142");
+    expect(parsed.meta.sellerAddress).toContain("12130");
+  });
+
   it("keeps commercial fields from the comparison quotation", () => {
     const path = "C:/Users/chach/AppData/Local/Temp/quote-md.txt";
     if (!existsSync(path)) return;

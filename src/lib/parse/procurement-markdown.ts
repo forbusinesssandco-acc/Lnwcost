@@ -1,5 +1,13 @@
 import { normalizeFlexibleDate } from "@/lib/dates";
-import { EMPTY_FACTS, readDocumentFacts, splitProductSpec, peelSku, thaiLongDate, type DocumentFacts } from "@/lib/parse/document-facts";
+import {
+  EMPTY_FACTS,
+  extractLabeledVendorName,
+  readDocumentFacts,
+  splitProductSpec,
+  peelSku,
+  thaiLongDate,
+  type DocumentFacts,
+} from "@/lib/parse/document-facts";
 import { parseMarkdownTables } from "@/lib/parse/markdown-tables";
 import { parseTabular } from "@/lib/parse/tabular";
 import { parseVisionBlockQuotation } from "@/lib/parse/vision-block-quote";
@@ -132,7 +140,7 @@ function toIsoDate(value: string): string {
 }
 
 export function extractProcurementMeta(markdown: string): ProcurementMeta {
-  const supplierName =
+  const headerSupplier =
     markdown.match(/^#{1,4}\s*(บริษัท\s+.+)$/m)?.[1]?.trim().replace(/\s+/g, " ") ??
     markdown.match(/^##\s*ในนาม\s+(.+)$/m)?.[1]?.trim().replace(/\s+/g, " ") ??
     markdown.match(/\*\*Seller\s*:\s*([^*\n]+)/i)?.[1]?.trim().replace(/\s+/g, " ") ??
@@ -161,6 +169,15 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
     "0";
 
   const docType = /ใบเสนอราคา|quotation/i.test(markdown) ? "quote" : "bill";
+
+  const labeledVendor = extractLabeledVendorName(markdown);
+  const docNumberTrim = docNumberRaw?.trim().replace(/\s+/g, "") ?? "";
+  const purchaseOrder =
+    /ใบสั่งซื้อ|ใบสั่งของ|purchase\s*order/i.test(markdown) || /^PO[\d-]+$/i.test(docNumberTrim);
+  let supplierName = headerSupplier;
+  if (labeledVendor) {
+    if (purchaseOrder || !headerSupplier || labeledVendor !== headerSupplier) supplierName = labeledVendor;
+  }
 
   return {
     ...EMPTY_FACTS,

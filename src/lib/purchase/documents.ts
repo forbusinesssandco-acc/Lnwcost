@@ -31,8 +31,10 @@ export function poDocumentInput(
     lines: PoLineInput[];
     paymentTerms?: string;
     deliveryDate?: string;
+    buyerName?: string;
   },
 ): PoDocumentInput {
+  const buyerName = options.buyerName?.trim() || company.buyerName.trim();
   return {
     company: {
       legalName: company.legalName,
@@ -41,7 +43,7 @@ export function poDocumentInput(
       phone: company.phone,
       taxId: company.taxId,
       email: company.email,
-      buyerName: company.buyerName,
+      buyerName,
     },
     logoPng: options.logo,
     number: options.number,

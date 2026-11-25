@@ -163,7 +163,7 @@ export async function getDriveParent(token: string, fileId: string): Promise<str
   return data.parents?.[0] ?? null;
 }
 
-export function sanitizeDriveName(value: string, maxLen = 80): string {
+function sanitizeDriveNameSegment(value: string, maxLen: number): string {
   return value
     .replace(/[\\/:*?"<>|]/g, " ")
     .replace(/\s+/g, " ")
@@ -171,11 +171,23 @@ export function sanitizeDriveName(value: string, maxLen = 80): string {
     .slice(0, maxLen);
 }
 
-/** PO691125-01 — ซัพ — เลขใบเสนอ */
+export function sanitizeDriveName(value: string, maxLen = 80): string {
+  if (value.includes("/")) {
+    return value
+      .split("/")
+      .map((part) => sanitizeDriveNameSegment(part, maxLen) || "-")
+      .join("/")
+      .slice(0, maxLen);
+  }
+  return sanitizeDriveNameSegment(value, maxLen);
+}
+
+/** PO691125-01/ซัพ/เลขใบเสนอ — ช่วงว่างใช้ - */
 export function formatPurchaseBundleFolderName(poNumber: string, supplier: string, quoteNumber: string): string {
-  const supplierPart = sanitizeDriveName(supplier, 48) || "ซัพพลายเออร์";
-  const quotePart = sanitizeDriveName(quoteNumber, 48) || "—";
-  return `${poNumber} — ${supplierPart} — ${quotePart}`.slice(0, 200);
+  const po = sanitizeDriveNameSegment(poNumber.trim(), 48) || "-";
+  const supplierPart = sanitizeDriveNameSegment(supplier, 48) || "-";
+  const quotePart = sanitizeDriveNameSegment(quoteNumber, 48) || "-";
+  return `${po}/${supplierPart}/${quotePart}`.slice(0, 200);
 }
 
 export async function createDriveSubfolder(

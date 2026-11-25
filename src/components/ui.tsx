@@ -4,9 +4,11 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ThaiCalendarPopover } from "@/components/thai-date-picker";
 import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
+import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
 import { createPortal, flushSync } from "react-dom";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 
 export const focusRing =
@@ -127,6 +129,82 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
       {...props}
       className={`glass-chip min-h-12 w-full rounded-2xl px-3 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${props.className ?? ""}`}
     />
+  );
+}
+
+const qtyStepperShell =
+  "rounded-lg border border-[var(--line)] bg-[var(--glass-fill-subtle)] shadow-[0_1px_2px_rgba(58,82,120,0.08)]";
+
+/** ปรับจำนวนด้วย +/- หรือพิมพ์เลขเอง */
+export function QtyStepper({
+  value,
+  onChange,
+  onStep,
+  onBlur,
+  disabled,
+  minQty = 0,
+  itemLabel = "รายการ",
+  density = "compact",
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  onStep: (delta: number) => void;
+  onBlur?: () => void;
+  disabled?: boolean;
+  minQty?: number;
+  itemLabel?: string;
+  density?: "compact" | "po";
+}) {
+  const qty = parseQtyNumber(value);
+  const atMin = qty <= minQty;
+  const isPo = density === "po";
+  return (
+    <div
+      className={`flex max-w-full items-center gap-px ${qtyStepperShell} ${
+        isPo ? "h-8 w-fit min-w-[5.75rem] justify-between p-0.5" : "gap-0.5 p-0.5"
+      }`}
+      title="จำนวน"
+    >
+      <button
+        type="button"
+        className={`glass-btn flex shrink-0 items-center justify-center rounded-md bg-white touch-manipulation disabled:opacity-40 ${focusRing} ${
+          isPo ? "size-[1.375rem]" : "size-6"
+        }`}
+        aria-label={`ลดจำนวน ${itemLabel}`}
+        disabled={disabled || atMin}
+        onClick={() => onStep(-1)}
+      >
+        <LucideGlyph icon={Minus} size={isPo ? 12 : 14} className="text-ink" />
+      </button>
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label="จำนวน"
+        title={value}
+        value={value}
+        disabled={disabled}
+        className={`num min-w-0 flex-1 rounded-md bg-white px-1 text-center text-ink outline-none focus:ring-2 focus:ring-emerald/15 ${focusRing} ${
+          isPo ? "h-[1.375rem] min-w-[3.25rem] text-[0.6875rem] leading-snug" : "h-6 min-w-[3.5rem] text-[0.6875rem] leading-snug"
+        }`}
+        size={Math.max(4, value.replace(/,/g, "").length)}
+        onChange={(event) => onChange(formatQtyFieldInput(event.target.value))}
+        onBlur={() => {
+          onChange(formatQtyAmount(value));
+          onBlur?.();
+        }}
+      />
+      <button
+        type="button"
+        className={`glass-btn flex shrink-0 items-center justify-center rounded-md bg-white touch-manipulation disabled:opacity-40 ${focusRing} ${
+          isPo ? "size-[1.375rem]" : "size-6"
+        }`}
+        aria-label={`เพิ่มจำนวน ${itemLabel}`}
+        disabled={disabled}
+        onClick={() => onStep(1)}
+      >
+        <LucideGlyph icon={Plus} size={isPo ? 12 : 14} className="text-[var(--emerald-ink)]" />
+      </button>
+    </div>
   );
 }
 
@@ -315,6 +393,13 @@ function pricingValue(value: string | undefined): string {
   return trimmed;
 }
 
+/** หน่วยจาก parse ที่ว่างจะถูกเติม «หน่วย» — ไม่แสดงในชิป */
+export function lineItemUnitForDisplay(unit: string | undefined): string {
+  const trimmed = pricingValue(unit);
+  if (!trimmed || trimmed === "หน่วย") return "";
+  return trimmed;
+}
+
 /** แยกข้อความแบบ «หน่วย: Set · ราคา/หน่วย: …» เป็นฟิลด์ราคา */
 export function lineItemPricingFromText(text: string): LineItemPricingMeta | null {
   const trimmed = text.replace(/\s+/g, " ").trim();
@@ -373,11 +458,21 @@ export function lineItemPricingFromText(text: string): LineItemPricingMeta | nul
 
 export function lineItemPricingChipItems(
   meta: LineItemPricingMeta,
+  options?: { omit?: (keyof LineItemPricingMeta)[]; showEmpty?: (keyof LineItemPricingMeta)[] },
 ): { label: string; value: string }[] {
+  const omit = new Set(options?.omit ?? []);
+  const showEmpty = new Set(options?.showEmpty ?? []);
   const items: { label: string; value: string }[] = [];
   for (const [key, label] of PRICING_FIELD_ORDER) {
-    const value = pricingValue(meta[key]);
-    if (value) items.push({ label, value });
+    if (omit.has(key)) continue;
+    const value = key === "unit" ? lineItemUnitForDisplay(meta.unit) : pricingValue(meta[key]);
+    if (value) {
+      items.push({ label, value });
+      continue;
+    }
+    if (showEmpty.has(key)) {
+      items.push({ label, value: key === "unit" ? "—" : "" });
+    }
   }
   return items.length >= 2 ? items : [];
 }
@@ -420,18 +515,37 @@ function proseAfterPricingStrip(text: string): string {
   return allPricing ? "" : trimmed;
 }
 
-export function LineItemPricingStrip({ meta }: { meta: LineItemPricingMeta }) {
-  const items = lineItemPricingChipItems(meta);
+export function LineItemPricingStrip({
+  meta,
+  omit,
+  showEmpty,
+  variant = "chip",
+  className,
+}: {
+  meta: LineItemPricingMeta;
+  omit?: (keyof LineItemPricingMeta)[];
+  showEmpty?: (keyof LineItemPricingMeta)[];
+  variant?: "chip" | "plain";
+  className?: string;
+}) {
+  const items = lineItemPricingChipItems(meta, { omit, showEmpty });
   if (items.length === 0) return null;
+  const itemClass =
+    variant === "plain"
+      ? "inline-flex max-w-full min-w-0 items-baseline gap-1"
+      : "inline-flex max-w-full min-w-0 items-baseline gap-1 rounded-md border border-line/55 bg-white/55 px-1.5 py-0.5 shadow-[0_1px_2px_rgba(58,82,120,0.05)]";
   return (
-    <div className="flex flex-wrap gap-1" role="group" aria-label="รายละเอียดราคา">
+    <div
+      className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 ${className ?? ""}`}
+      role="group"
+      aria-label="รายละเอียดราคา"
+    >
       {items.map(({ label, value }) => (
-        <span
-          key={label}
-          className="inline-flex max-w-full min-w-0 items-baseline gap-1 rounded-md border border-line/55 bg-white/55 px-1.5 py-0.5 shadow-[0_1px_2px_rgba(58,82,120,0.05)]"
-        >
-          <span className="shrink-0 text-[0.6875rem] leading-none text-muted">{label}</span>
-          <span className="num truncate text-[0.6875rem] leading-none text-ink tabular-nums">{value}</span>
+        <span key={label} className={itemClass}>
+          <span className="shrink-0 text-[0.6875rem] leading-snug text-muted">{label}</span>
+          <span className="num min-w-[0.35rem] truncate text-[0.6875rem] leading-snug text-ink tabular-nums">
+            {value || "\u00a0"}
+          </span>
         </span>
       ))}
     </div>
@@ -445,6 +559,10 @@ export function LineItemDetail({
   className,
   pricingMeta,
   hidePricingChips = false,
+  pricingChipsAfterSpec = false,
+  omitPricingKeys,
+  showEmptyPricingKeys,
+  pricingStripVariant,
 }: {
   name: string;
   spec?: string;
@@ -452,6 +570,12 @@ export function LineItemDetail({
   pricingMeta?: LineItemPricingMeta;
   /** ตัดข้อความราคาซ้ำ — ใช้เมื่อตารางมีคอลัมน์ราคาแล้ว */
   hidePricingChips?: boolean;
+  /** วางชิปราคาหลังสเปก (บรรทัดล่างสุด) */
+  pricingChipsAfterSpec?: boolean;
+  omitPricingKeys?: (keyof LineItemPricingMeta)[];
+  /** แสดงชิปแม้ค่าว่าง (เช่น หน่วยที่ไม่ระบุในเอกสาร) */
+  showEmptyPricingKeys?: (keyof LineItemPricingMeta)[];
+  pricingStripVariant?: "chip" | "plain";
 }) {
   const { primary, secondary } = lineItemDisplayParts(name, spec);
   const mergedPricing = mergeLineItemPricing(
@@ -459,10 +583,20 @@ export function LineItemDetail({
     lineItemPricingFromText(spec ?? ""),
     pricingMeta,
   );
-  const chipItems = lineItemPricingChipItems(mergedPricing);
+  const chipOptions = { omit: omitPricingKeys, showEmpty: showEmptyPricingKeys };
+  const chipItems = lineItemPricingChipItems(mergedPricing, chipOptions);
   const showChips = !hidePricingChips && chipItems.length >= 2;
 
   const prose = proseAfterPricingStrip(secondary);
+  const chips = showChips ? (
+    <LineItemPricingStrip
+      meta={mergedPricing}
+      omit={omitPricingKeys}
+      showEmpty={showEmptyPricingKeys}
+      variant={pricingStripVariant}
+      className={pricingChipsAfterSpec ? "mt-0.5 w-full" : undefined}
+    />
+  ) : null;
 
   const hasBelow = Boolean(showChips || prose);
   return (
@@ -470,10 +604,21 @@ export function LineItemDetail({
       className={`flex flex-col justify-center gap-1 py-0.5${hasBelow ? " min-h-[2.5rem]" : ""} ${className ?? ""}`}
     >
       <span className="text-sm leading-snug text-ink [overflow-wrap:anywhere]">{primary}</span>
-      {showChips ? <LineItemPricingStrip meta={mergedPricing} /> : null}
-      {prose ? (
-        <span className="text-xs leading-snug text-muted [overflow-wrap:anywhere]">{prose}</span>
-      ) : null}
+      {pricingChipsAfterSpec ? (
+        <>
+          {prose ? (
+            <span className="text-xs leading-snug text-muted [overflow-wrap:anywhere]">{prose}</span>
+          ) : null}
+          {chips}
+        </>
+      ) : (
+        <>
+          {chips}
+          {prose ? (
+            <span className="text-xs leading-snug text-muted [overflow-wrap:anywhere]">{prose}</span>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

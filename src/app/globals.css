@@ -484,9 +484,30 @@ input.lnw-editable-group-name--live {
 }
 
 /* Thai Sarabun in glass chips — avoid vertical glyph clipping (group names use .lnw-editable-group-name) */
-input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name):not(.thai-date-field--compact) {
+input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name):not(.thai-date-field--compact):not(
+    .purchase-party-contact-field
+  ) {
   line-height: 1.625;
   min-height: 3rem;
+}
+
+/* ยืนยันการซื้อ — checkbox ขนาดพอดีความสูงบรรทัดชื่อ */
+input.purchase-line-check {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  min-height: 0;
+  min-width: 0;
+  margin-block: 0.125rem 0;
+}
+
+/* ยืนยันการซื้อ — กะทัดรัดแต่ไม่ clip สระ/วรรณยุกต์ */
+input.glass-chip.purchase-party-contact-field {
+  min-height: 2rem;
+  height: auto;
+  line-height: 1.625;
+  padding: 0.2rem 0.5rem 0.125rem;
+  font-size: 0.8125rem;
+  border-radius: 0.5rem;
 }
 
 input.glass-chip.thai-date-field--compact {

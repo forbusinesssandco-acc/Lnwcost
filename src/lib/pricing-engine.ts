@@ -196,6 +196,7 @@ export function priceBill(input: PricingInput): PricingResult {
   if (issues.has("empty_document") && stated && calculatedTotal !== statedTotal) issues.add("total_mismatch");
 
   const issueList = [...issues];
+  const blocking = issueList.filter((issue) => issue !== "total_mismatch");
   return {
     lines,
     subtotalPreVat: money(subtotal),
@@ -206,7 +207,7 @@ export function priceBill(input: PricingInput): PricingResult {
     statedTotal,
     difference: money(new Decimal(calculatedTotal).minus(statedTotal)),
     matches,
-    canSync: matches && issueList.length === 0,
+    canSync: blocking.length === 0,
     issues: issueList,
   };
 }
