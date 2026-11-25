@@ -33,7 +33,8 @@
   --shell-rail-gap: 1.25rem;
   --shell-content-pl: calc(var(--shell-rail-inset) + var(--shell-rail-width) + var(--shell-rail-gap));
   --content-margin-end: 1.25rem;
-  --shell-account-clearance: 2.5rem;
+  /* top-4 header inset + account chip (touch-min) + gap before first tile */
+  --shell-account-clearance: calc(var(--shell-rail-inset) + var(--touch-min) + var(--space-md));
   --pastel-mint: #e4ecd6;
   --pastel-peach: #f8f1de;
   --pastel-lilac: #e4eaf1;

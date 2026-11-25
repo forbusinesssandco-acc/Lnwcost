@@ -1203,34 +1203,37 @@ input.glass-chip.thai-date-field--compact {
   }
 }
 
-/* Company row — no glass-btn scale; logo must not shift on hover */
+/* Company row — chip tiles; logo must not scale on hover */
 .settings-company-row {
-  transition: background-color 200ms ease;
+  border: 1px solid var(--line);
+  background-color: #ffffff;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 6px 18px rgba(58, 82, 120, 0.1);
+  cursor: pointer;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms ease;
 }
 
 @media (hover: hover) {
   .settings-company-row:hover:not(:disabled) {
-    background: var(--glass-fill-subtle);
+    border-color: rgba(74, 147, 130, 0.38);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.95) inset,
+      0 10px 24px rgba(58, 82, 120, 0.14);
   }
 }
 
 .settings-company-row:active:not(:disabled) {
-  opacity: 0.92;
-}
-
-@media (hover: hover) {
-  .settings-add-company:hover:not(:disabled) {
-    background: var(--glass-fill-subtle);
-  }
-
-  .settings-add-company.glass-btn:hover:not(:disabled) > * {
-    transform: none;
-  }
-}
-
-.settings-add-company:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.99);
   opacity: 0.94;
+}
+
+.settings-add-company.glass-btn:hover:not(:disabled) > * {
+  transform: none;
 }
 
 .bento-tile {

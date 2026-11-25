@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { lineItemDisplayParts } from "@/components/ui";
+import {
+  lineItemDisplayParts,
+  lineItemPricingChipItems,
+  lineItemPricingFromText,
+} from "@/components/ui";
 
 describe("lineItemDisplayParts", () => {
   it("uses spec as the second line when present", () => {
@@ -21,5 +25,40 @@ describe("lineItemDisplayParts", () => {
       primary: "Shaft 30x240",
       secondary: "",
     });
+  });
+});
+
+describe("lineItemPricingFromText", () => {
+  it("parses colon-separated pricing blobs", () => {
+    expect(
+      lineItemPricingFromText("หน่วย: Set · ราคา/หน่วย: 151,091.0800 · ส่วนลด: 0.00 · รวม: 151,091.08"),
+    ).toEqual({
+      unit: "Set",
+      unitPrice: "151,091.0800",
+      discount: "0.00",
+      total: "151,091.08",
+    });
+  });
+
+  it("parses space-separated po-style labels", () => {
+    expect(lineItemPricingFromText("หน่วย ชุด · ราคา/หน่วย 100 · ส่วนลด 0 · รวม 100")).toEqual({
+      unit: "ชุด",
+      unitPrice: "100",
+      discount: "0",
+      total: "100",
+    });
+  });
+
+  it("returns null for unstructured spec", () => {
+    expect(lineItemPricingFromText("30x240 SS400")).toBeNull();
+  });
+});
+
+describe("lineItemPricingChipItems", () => {
+  it("needs at least two fields", () => {
+    expect(lineItemPricingChipItems({ unit: "ชิ้น" })).toEqual([]);
+    expect(
+      lineItemPricingChipItems({ unit: "ชิ้น", unitPrice: "10", total: "100" }).map((item) => item.label),
+    ).toEqual(["หน่วย", "ราคา/หน่วย", "รวม"]);
   });
 });

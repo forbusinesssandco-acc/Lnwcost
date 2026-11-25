@@ -1,5 +1,5 @@
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import { formatDisplayDate } from "@/lib/dates";
 import { bahtText } from "@/lib/po/baht-text";
 import { poTotals } from "@/lib/po/money";
@@ -25,21 +25,70 @@ const COLS = [
   { label: "จำนวนเงิน", en: "Amount", w: 75 },
 ] as const;
 
-function wrap(text: string, font: PDFFont, size: number, max: number): string[] {
+function isThaiChar(ch: string): boolean {
+  const code = ch.codePointAt(0) ?? 0;
+  return code >= 0x0e00 && code <= 0x0e7f;
+}
+
+function normalizeInk(value: string): string {
+  return value.replace(/\r/g, "").normalize("NFC");
+}
+
+function isWhitespaceToken(token: string): boolean {
+  return /^\s+$/.test(token);
+}
+
+/** Words and whitespace chunks (spaces stay attached for wrap decisions). */
+function lineTokens(paragraph: string): string[] {
+  return paragraph.split(/(\s+)/).filter((part) => part.length > 0);
+}
+
+function splitOversizedToken(
+  token: string,
+  max: number,
+  measure: (value: string) => number,
+): string[] {
+  if (!token || isWhitespaceToken(token) || measure(token) <= max) return [token];
+  const parts: string[] = [];
+  let current = "";
+  for (const ch of token) {
+    const next = current + ch;
+    if (current && measure(next) > max) {
+      parts.push(current);
+      current = ch;
+    } else current = next;
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+/** Break at spaces; keep whole words when they fit. Split only tokens wider than the column. */
+function wrap(text: string, size: number, max: number, measure: (value: string) => number): string[] {
   const lines: string[] = [];
-  const source = text.replace(/\r/g, "");
+  const source = normalizeInk(text);
   for (const paragraph of (source.length ? source : "").split("\n")) {
+    const tokens = lineTokens(paragraph).flatMap((token) => splitOversizedToken(token, max, measure));
     let current = "";
-    for (const ch of paragraph) {
-      const next = current + ch;
-      if (current && font.widthOfTextAtSize(next, size) > max) {
-        lines.push(current);
-        current = ch.trim() ? ch : "";
+    for (const token of tokens) {
+      const next = current + token;
+      if (current && measure(next) > max) {
+        lines.push(current.trimEnd());
+        current = isWhitespaceToken(token) ? "" : token;
       } else current = next;
     }
-    lines.push(current);
+    if (current.length > 0) lines.push(current.trimEnd());
   }
   return lines.length ? lines : [""];
+}
+
+/** @internal tests */
+export function wrapPoText(
+  text: string,
+  size: number,
+  max: number,
+  measure: (value: string) => number,
+): string[] {
+  return wrap(text, size, max, measure);
 }
 
 function moneyLabel(value: string): string {
@@ -50,11 +99,54 @@ function blankMoney(value: string): string {
   return Number(value) === 0 ? "" : formatBaht(value);
 }
 
+type GlyphCommand = { command: string; args: number[] };
+
+/** SVG y grows downward. pdf-lib flips it back, which keeps สระบน above the base. */
+function glyphToSvgPath(commands: GlyphCommand[], yOffset: number): string {
+  let path = "";
+  let cursorX = 0;
+  let cursorY = 0;
+  const point = (glyphX: number, glyphY: number) =>
+    `${glyphX.toFixed(2)} ${(-(glyphY + yOffset)).toFixed(2)}`;
+  for (const command of commands) {
+    const args = command.args;
+    if (command.command === "moveTo") {
+      path += `M ${point(args[0] ?? 0, args[1] ?? 0)} `;
+      cursorX = args[0] ?? 0;
+      cursorY = args[1] ?? 0;
+    } else if (command.command === "lineTo") {
+      path += `L ${point(args[0] ?? 0, args[1] ?? 0)} `;
+      cursorX = args[0] ?? 0;
+      cursorY = args[1] ?? 0;
+    } else if (command.command === "quadraticCurveTo") {
+      const controlX = args[0] ?? 0;
+      const controlY = args[1] ?? 0;
+      const endX = args[2] ?? 0;
+      const endY = args[3] ?? 0;
+      const c1 = point(cursorX + (2 / 3) * (controlX - cursorX), cursorY + (2 / 3) * (controlY - cursorY));
+      const c2 = point(endX + (2 / 3) * (controlX - endX), endY + (2 / 3) * (controlY - endY));
+      path += `C ${c1} ${c2} ${point(endX, endY)} `;
+      cursorX = endX;
+      cursorY = endY;
+    } else if (command.command === "bezierCurveTo") {
+      path += `C ${point(args[0] ?? 0, args[1] ?? 0)} ${point(args[2] ?? 0, args[3] ?? 0)} ${point(args[4] ?? 0, args[5] ?? 0)} `;
+      cursorX = args[4] ?? 0;
+      cursorY = args[5] ?? 0;
+    } else if (command.command === "closePath") {
+      path += "Z ";
+    }
+  }
+  return path;
+}
+
 export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: Uint8Array): Promise<Uint8Array> {
+  const docTitle = input.docTitle?.trim() || "ใบสั่งซื้อ";
   const totals = poTotals(input.lines, input.billDiscount, input.includeVat);
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  const font = await doc.embedFont(fontBytes, { subset: true });
+  const font = await doc.embedFont(fontBytes, { subset: false });
+  const shaped = await fontkit.create(fontBytes);
+  const shapedUnits = shaped.unitsPerEm;
   let logo: PDFImage | null = null;
   if (input.logoPng && input.logoPng.byteLength > 8) {
     try {
@@ -70,9 +162,84 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   let page = doc.addPage([PAGE_W, PAGE_H]);
   let y = PAGE_H - M;
 
-  const text = (target: PDFPage, value: string, x: number, baseline: number, size: number, color = INK) => {
+  const hasThai = (value: string) => /[\u0e00-\u0e7f]/i.test(value);
+
+  const shapedWidthAt = (value: string, size: number) => {
+    const run = shaped.layout(normalizeInk(value));
+    const scale = size / shapedUnits;
+    return run.positions.reduce((width, position) => width + position.xAdvance * scale, 0);
+  };
+
+  const measureWidthAt = (value: string, size: number) => {
+    const normalized = normalizeInk(value);
+    if (!hasThai(normalized)) return font.widthOfTextAtSize(normalized, size);
+    let width = 0;
+    let latin = "";
+    let thai = "";
+    const flushLatin = () => {
+      if (!latin) return;
+      width += font.widthOfTextAtSize(latin, size);
+      latin = "";
+    };
+    const flushThai = () => {
+      if (!thai) return;
+      width += shapedWidthAt(thai, size);
+      thai = "";
+    };
+    for (const ch of normalized) {
+      if (isThaiChar(ch)) {
+        flushLatin();
+        thai += ch;
+        continue;
+      }
+      flushThai();
+      latin += ch;
+    }
+    flushLatin();
+    flushThai();
+    return width;
+  };
+
+  const wrapInk = (value: string, size: number, max: number) =>
+    wrap(value, size, max, (segment) => measureWidthAt(segment, size));
+
+  const drawLayouted = (
+    target: PDFPage,
+    value: string,
+    x: number,
+    baseline: number,
+    size: number,
+    color: RGB,
+  ) => {
+    const run = shaped.layout(normalizeInk(value));
+    const scale = size / shapedUnits;
+    let pen = 0;
+    for (let index = 0; index < run.glyphs.length; index += 1) {
+      const glyph = run.glyphs[index];
+      const position = run.positions[index];
+      if (!glyph || !position) continue;
+      const commands = (glyph.path as { commands?: GlyphCommand[] } | undefined)?.commands ?? [];
+      const path = glyphToSvgPath(commands, position.yOffset);
+      if (path) {
+        target.drawSvgPath(path, {
+          x: x + (pen + position.xOffset) * scale,
+          y: baseline,
+          scale,
+          color,
+        });
+      }
+      pen += position.xAdvance;
+    }
+  };
+
+  const text = (target: PDFPage, value: string, x: number, baseline: number, size: number, color: RGB = INK) => {
     if (!value) return;
-    target.drawText(value, { x, y: baseline, size, font, color });
+    const normalized = normalizeInk(value);
+    if (!hasThai(normalized)) {
+      target.drawText(normalized, { x, y: baseline, size, font, color });
+      return;
+    }
+    drawLayouted(target, normalized, x, baseline, size, color);
   };
 
   const rule = (target: PDFPage, top: number, color = HAIR, thickness = 0.6) => {
@@ -86,7 +253,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
 
   function drawHeader(first: boolean) {
     if (!first) {
-      text(page, `ใบสั่งซื้อ  ${input.number}`, M, y - 12, 10);
+      text(page, `${docTitle}  ${input.number}`, M, y - 12, 10);
       y -= 22;
       rule(page, y, BLUE, 1.25);
       y -= 14;
@@ -103,7 +270,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const textX = M + (logo ? 100 : 0);
     const rightW = 150;
     let cursor = y - 13;
-    const nameLines = wrap(input.company.legalName, font, 12, CONTENT_W - (logo ? 100 : 0) - rightW);
+    const nameLines = wrapInk(input.company.legalName, 12, CONTENT_W - (logo ? 100 : 0) - rightW);
     for (const line of nameLines) {
       text(page, line, textX, cursor, 12);
       cursor -= 15;
@@ -116,13 +283,13 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
         .join("  "),
     ].filter(Boolean);
     for (const block of meta) {
-      for (const line of wrap(block, font, 8, CONTENT_W - (logo ? 100 : 0) - rightW)) {
+      for (const line of wrapInk(block, 8, CONTENT_W - (logo ? 100 : 0) - rightW)) {
         text(page, line, textX, cursor, 8, MUTED);
         cursor -= 11;
       }
     }
 
-    const title = "ใบสั่งซื้อ";
+    const title = docTitle;
     const titleW = font.widthOfTextAtSize(title, 16);
     text(page, title, PAGE_W - M - titleW, y - 16, 16);
     const number = input.number || "—";
@@ -145,8 +312,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     ];
     const colW = (CONTENT_W - 16) / 2;
     const prepared = rows.map(([l1, v1, l2, v2]) => {
-      const left = wrap(v1 || "—", font, 9, colW - 8);
-      const right = wrap(v2 || "—", font, 9, colW - 8);
+      const left = wrapInk(v1 || "—", 9, colW - 8);
+      const right = wrapInk(v2 || "—", 9, colW - 8);
       const height = 12 + Math.max(left.length, right.length) * 12;
       return { l1, left, l2, right, height };
     });
@@ -183,27 +350,47 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     y -= 8;
   }
 
-  function newPage(first: boolean) {
+  function newPage(first: boolean, options?: { withTableHeader?: boolean }) {
     if (!first) {
       page = doc.addPage([PAGE_W, PAGE_H]);
       y = PAGE_H - M;
     }
     drawHeader(first);
     if (first) drawParties();
-    drawTableHeader();
+    if (options?.withTableHeader !== false) drawTableHeader();
   }
 
   newPage(true);
 
+  const descSize = 8.5;
+  /** Room above the next baseline for นิคหิต/ไม้โท (~1.25em) plus a gap. */
+  const descLineLead = 16;
+  const rowTopPad = 14;
+  const inkBelow = (value: string, size: number) => {
+    const run = shaped.layout(value);
+    const scale = size / shapedUnits;
+    let lowest = 0;
+    for (let index = 0; index < run.glyphs.length; index += 1) {
+      const glyph = run.glyphs[index];
+      const position = run.positions[index];
+      const box = glyph?.path?.bbox;
+      if (!box || !position) continue;
+      const bottom = (box.minY + position.yOffset) * scale;
+      if (bottom < lowest) lowest = bottom;
+    }
+    return -lowest;
+  };
   input.lines.forEach((line, index) => {
-    const desc = wrap(line.description || "—", font, 8.5, COLS[1].w - 8);
-    const rowH = Math.max(16, desc.length * 11);
+    const desc = wrapInk(line.description || "—", descSize, COLS[1].w - 8);
+    const lastLine = desc[desc.length - 1] ?? "";
+    const belowBaseline = Math.max(12, inkBelow(lastLine, descSize) + 6);
+    const rowH = rowTopPad + Math.max(0, desc.length - 1) * descLineLead + belowBaseline;
     if (y - rowH < 120) newPage(false);
     let x = M;
-    const base = y - 10;
-    text(page, String(index + 1), x + 4, base, 8.5);
+    const base = y - rowTopPad;
+    text(page, String(index + 1), x + 4, base, descSize);
     x += COLS[0].w;
-    desc.forEach((part, lineIndex) => text(page, part, x + 4, base - lineIndex * 11, 8.5));
+    desc.forEach((part, lineIndex) => text(page, part, x + 4, base - lineIndex * descLineLead, descSize));
     x += COLS[1].w;
     const qty = line.quantity.trim();
     text(page, qty, x + COLS[2].w - 6 - font.widthOfTextAtSize(qty, 8.5), base, 8.5);
@@ -219,17 +406,14 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const amount = moneyLabel(totals.lineAmounts[index] ?? "0.00");
     text(page, amount, x + COLS[6].w - 4 - font.widthOfTextAtSize(amount, 8.5), base, 8.5);
     y -= rowH;
-    rule(page, y + 2, HAIR, 0.4);
-    y -= 6;
+    rule(page, y, HAIR, 0.4);
+    y -= 3;
   });
 
   const footerBlock = input.includeVat ? 118 : 104;
-  if (y - footerBlock < 108) newPage(false);
+  if (y - footerBlock < 108) newPage(false, { withTableHeader: false });
 
-  const totalRows: [string, string][] = [
-    ["รวมเงิน", moneyLabel(totals.subtotal)],
-    ["ส่วนลด", moneyLabel(totals.billDiscount)],
-  ];
+  const totalRows: [string, string][] = [["รวมเงิน", moneyLabel(totals.subtotal)]];
   if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
   totalRows.push(["รวมเงินทั้งสิ้น", moneyLabel(totals.net)]);
 
@@ -243,15 +427,14 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   }
   y = totalY - 6;
   const words = `(${bahtText(totals.net)})`;
-  for (const line of wrap(words, font, 9, CONTENT_W)) {
+  for (const line of wrapInk(words, 9, CONTENT_W)) {
     text(page, line, M, y - 11, 9);
     y -= 13;
   }
 
   y -= 18;
   if (y < 96) {
-    page = doc.addPage([PAGE_W, PAGE_H]);
-    y = PAGE_H - M - 24;
+    newPage(false, { withTableHeader: false });
   }
   const signW = CONTENT_W / 3;
   const signs = ["ผู้สั่งซื้อ", "ผู้รับสินค้า", "ผู้อนุมัติ"];
@@ -279,6 +462,10 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   });
 
   return doc.save();
+}
+
+export async function buildPurchaseConfirmPdf(input: PoDocumentInput, fontBytes: Uint8Array): Promise<Uint8Array> {
+  return buildPurchaseOrderPdf({ ...input, docTitle: "ใบยืนยันการซื้อ" }, fontBytes);
 }
 
 let fontBytes: Promise<Uint8Array> | null = null;

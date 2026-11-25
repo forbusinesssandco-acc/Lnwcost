@@ -308,6 +308,7 @@ export function QuickPriceCompare({
   const [ready, setReady] = useState(false);
   const [copyPhase, setCopyPhase] = useState<CopyVisualPhase>("idle");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [confirmRemoveRowId, setConfirmRemoveRowId] = useState<string | null>(null);
   const copyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const skipPromoteRef = useRef(false);
   const rowsRef = useRef(rows);
@@ -640,7 +641,7 @@ export function QuickPriceCompare({
                         className={`${qcIconBtn} ${focusRing}`}
                         aria-label={`ลบแถว ${row.name || optionLetter(index + 1)}`}
                         disabled={rows.length <= 1}
-                        onClick={() => removeRow(row.id)}
+                        onClick={() => setConfirmRemoveRowId(row.id)}
                       >
                         <LucideGlyph icon={Trash2} size={17} />
                       </button>
@@ -678,16 +679,31 @@ export function QuickPriceCompare({
     />
   );
 
+  const removeRowConfirmDialog = (
+    <ConfirmDialog
+      open={confirmRemoveRowId != null}
+      onDismiss={() => setConfirmRemoveRowId(null)}
+      title="ลบตัวเลือกนี้?"
+      confirmLabel="ลบ"
+      onConfirm={() => {
+        if (confirmRemoveRowId) removeRow(confirmRemoveRowId);
+        setConfirmRemoveRowId(null);
+      }}
+    />
+  );
+
   if (anchored) {
     return (
       <>
         <div className="space-y-3">{panel}</div>
         {discardConfirmDialog}
+        {removeRowConfirmDialog}
       </>
     );
   }
 
   return (
+    <>
     <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <button
@@ -725,6 +741,9 @@ export function QuickPriceCompare({
         panel
       )}
     </div>
+    {discardConfirmDialog}
+    {removeRowConfirmDialog}
+    </>
   );
 }
 

@@ -13,15 +13,6 @@ export function blankPoLaunch(docDate = todayIsoDate()): PoLaunch {
     sellerTaxId: "",
     sellerPhone: "",
     sellerContact: "",
-    lines: [
-      {
-        id: crypto.randomUUID(),
-        description: "",
-        quantity: "1",
-        unit: "",
-        unitPrice: "",
-        discount: "0",
-      },
-    ],
+    lines: [],
   };
 }

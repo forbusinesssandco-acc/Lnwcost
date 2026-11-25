@@ -112,7 +112,6 @@ async function seedCompanies(): Promise<void> {
     localStorage.setItem(SEED_FLAG, "1");
     return;
   }
-  if (localStorage.getItem(SEED_FLAG) === "1") return;
   let logo: Blob | undefined;
   try {
     const response = await fetch(SEED_LOGO_PATH);
@@ -169,6 +168,14 @@ export async function rememberIssuedPo(record: IssuedPoRecord): Promise<void> {
   const db = await openAppDb();
   const tx = db.transaction(ISSUED_PO_STORE, "readwrite");
   tx.objectStore(ISSUED_PO_STORE).put(record);
+  await txDone(tx);
+  db.close();
+}
+
+export async function forgetIssuedPo(id: string): Promise<void> {
+  const db = await openAppDb();
+  const tx = db.transaction(ISSUED_PO_STORE, "readwrite");
+  tx.objectStore(ISSUED_PO_STORE).delete(id);
   await txDone(tx);
   db.close();
 }

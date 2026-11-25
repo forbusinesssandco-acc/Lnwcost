@@ -15,6 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Buttons (baseline):** `glass-btn` = transparent, borderless; hover = **scale children** + `.glass-btn-label` (`--icon-hover-scale` **1.14**; dense **1.22**). Mobile nav: `liquid-glass-pill` + blob (`--liquid-glass-*`). See `DESIGN.md` § Buttons.
 - **Motion:** `framer-motion` via `AppMotion` / `RouteMotion` / shared springs in `src/components/motion-provider.tsx`; mobile nav `LayoutGroup` + `layoutId="liquid-nav-blob"`; overlays `DismissibleOverlay` + `AnimatePresence`. Hover scale stays CSS. Respect `reducedMotion="user"`.
 - **Cursor rule:** `.cursor/rules/ui-ux-pro-max.mdc` (project-specific overrides).
+- **Delete safety:** `.cursor/rules/confirm-before-delete.mdc` — every user-facing delete/remove uses `ConfirmDialog` before the action runs.
 - **ui-ux-pro-max skill:** `~/.agents/skills/ui-ux-pro-max` and `.agents/skills/ui-ux-pro-max`.
 
 ## Stageshow (marketing illustrations)

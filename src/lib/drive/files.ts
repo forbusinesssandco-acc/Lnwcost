@@ -162,3 +162,62 @@ export async function getDriveParent(token: string, fileId: string): Promise<str
   );
   return data.parents?.[0] ?? null;
 }
+
+export function sanitizeDriveName(value: string, maxLen = 80): string {
+  return value
+    .replace(/[\\/:*?"<>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+/** PO691125-01 — ซัพ — เลขใบเสนอ */
+export function formatPurchaseBundleFolderName(poNumber: string, supplier: string, quoteNumber: string): string {
+  const supplierPart = sanitizeDriveName(supplier, 48) || "ซัพพลายเออร์";
+  const quotePart = sanitizeDriveName(quoteNumber, 48) || "—";
+  return `${poNumber} — ${supplierPart} — ${quotePart}`.slice(0, 200);
+}
+
+export async function createDriveSubfolder(
+  token: string,
+  parentId: string,
+  name: string,
+): Promise<{ id: string; url: string }> {
+  const created = await driveJson<{ id?: string }>(token, DRIVE, {
+    method: "POST",
+    body: JSON.stringify({
+      name: sanitizeDriveName(name, 200) || "ซื้อ",
+      mimeType: FOLDER_MIME,
+      parents: [parentId],
+    }),
+  });
+  if (!created.id) throw new DriveError(502);
+  return {
+    id: created.id,
+    url: `https://drive.google.com/drive/folders/${created.id}`,
+  };
+}
+
+export async function copyDriveFileToFolder(
+  token: string,
+  fileId: string,
+  parentFolderId: string,
+  name?: string,
+): Promise<{ id: string; url: string }> {
+  const created = await driveJson<{ id?: string; webViewLink?: string }>(
+    token,
+    `${DRIVE}/${encodeURIComponent(fileId)}/copy?fields=id,webViewLink`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        parents: [parentFolderId],
+        ...(name ? { name: sanitizeDriveName(name, 200) } : {}),
+      }),
+    },
+  );
+  if (!created.id) throw new DriveError(502);
+  return {
+    id: created.id,
+    url: created.webViewLink ?? `https://drive.google.com/file/d/${created.id}/view`,
+  };
+}

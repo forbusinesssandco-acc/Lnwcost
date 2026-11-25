@@ -19,6 +19,8 @@ export type PoLineInput = {
 export type PoDocumentInput = {
   company: PoCompany;
   logoPng: Uint8Array | null;
+  /** หัวเอกสารบน PDF — ค่าเริ่มต้น「ใบสั่งซื้อ」 */
+  docTitle?: string;
   number: string;
   docDate: string;
   deliveryDate: string;

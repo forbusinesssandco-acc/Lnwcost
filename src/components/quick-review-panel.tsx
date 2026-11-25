@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
 import { ChevronEnd, UiIcons } from "@/components/icons";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button, Field, IconActionButton, TextInput, ThaiDateInput } from "@/components/ui";
 import { draftToPricing, newLine, readLine, assignDocumentFacts } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
@@ -27,6 +28,8 @@ export function QuickReviewPanel({
   const [draft, setDraft] = useState<DraftDocument | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
+  const [confirmRemovePaymentId, setConfirmRemovePaymentId] = useState<string | null>(null);
   const pricing = useMemo(() => (draft ? priceBill(draftToPricing(draft)) : null), [draft]);
 
   useEffect(() => {
@@ -233,7 +236,11 @@ export function QuickReviewPanel({
               <Field label="ชื่อบัญชี">
                 <TextInput value={payment.accountName} onChange={(event) => patchPayment(payment.rowId, { accountName: event.target.value })} />
               </Field>
-              <button type="button" className="min-h-11 text-left text-sm text-amber" onClick={() => setDraft({ ...draft, payments: (draft.payments ?? []).filter((item) => item.rowId !== payment.rowId) })}>
+              <button
+                type="button"
+                className="min-h-11 text-left text-sm text-amber"
+                onClick={() => setConfirmRemovePaymentId(payment.rowId)}
+              >
                 ลบบัญชีนี้
               </button>
             </div>
@@ -343,7 +350,7 @@ export function QuickReviewPanel({
               ของแถม
             </label>
             {priced ? <PriceTicket price={priced.effectiveUnitPrice} unit={priced.standardUnit} tone="plain" /> : null}
-            <button type="button" className="min-h-11 text-sm text-amber" onClick={() => setDraft({ ...draft, lines: draft.lines.filter((item) => item.rowId !== line.rowId) })}>
+            <button type="button" className="min-h-11 text-sm text-amber" onClick={() => setConfirmRemoveLineId(line.rowId)}>
               ลบรายการ
             </button>
           </article>
@@ -392,25 +399,65 @@ export function QuickReviewPanel({
     </div>
   );
 
+  const deleteConfirmDialogs = draft ? (
+    <>
+      <ConfirmDialog
+        open={confirmRemoveLineId != null}
+        onDismiss={() => setConfirmRemoveLineId(null)}
+        title="ลบรายการนี้?"
+        confirmLabel="ลบ"
+        onConfirm={() => {
+          if (confirmRemoveLineId) {
+            setDraft({ ...draft, lines: draft.lines.filter((item) => item.rowId !== confirmRemoveLineId) });
+          }
+          setConfirmRemoveLineId(null);
+        }}
+      />
+      <ConfirmDialog
+        open={confirmRemovePaymentId != null}
+        onDismiss={() => setConfirmRemovePaymentId(null)}
+        title="ลบบัญชีนี้?"
+        confirmLabel="ลบ"
+        onConfirm={() => {
+          if (confirmRemovePaymentId) {
+            setDraft({
+              ...draft,
+              payments: (draft.payments ?? []).filter((item) => item.rowId !== confirmRemovePaymentId),
+            });
+          }
+          setConfirmRemovePaymentId(null);
+        }}
+      />
+    </>
+  ) : null;
+
   if (layout === "page") {
     return (
-      <div className="space-y-4 pb-36">
-        {form}
-        <div className="fixed inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-20 md:right-6 md:bottom-6 md:left-[var(--shell-content-pl)]">
-          <div className="glass mx-auto flex max-w-3xl justify-center rounded-full p-2">
-            <IconActionButton
-              emphasis
-              className="min-w-[5.5rem]"
-              disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
-              icon={UiIcons.syncSheet}
-              label={pricing.canSync && draft.supplierName.trim() ? "บันทึกชีต" : "ยังบันทึกไม่ได้"}
-              onClick={() => void save(true)}
-            />
+      <>
+        <div className="space-y-4 pb-36">
+          {form}
+          <div className="fixed inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-20 md:right-6 md:bottom-6 md:left-[var(--shell-content-pl)]">
+            <div className="glass mx-auto flex max-w-3xl justify-center rounded-full p-2">
+              <IconActionButton
+                emphasis
+                className="min-w-[5.5rem]"
+                disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
+                icon={UiIcons.syncSheet}
+                label={pricing.canSync && draft.supplierName.trim() ? "บันทึกชีต" : "ยังบันทึกไม่ได้"}
+                onClick={() => void save(true)}
+              />
+            </div>
           </div>
         </div>
-      </div>
+        {deleteConfirmDialogs}
+      </>
     );
   }
 
-  return form;
+  return (
+    <>
+      {form}
+      {deleteConfirmDialogs}
+    </>
+  );
 }

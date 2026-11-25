@@ -127,6 +127,8 @@ export const PURCHASE_HEADERS = [
   "currency",
   "total",
   "scope",
+  "po_number",
+  "folder_url",
   "note",
   "created_at",
 ] as const;

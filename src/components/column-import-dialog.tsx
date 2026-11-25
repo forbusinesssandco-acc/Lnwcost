@@ -123,6 +123,7 @@ export function ColumnImportDialog({
   const [destSpreadsheetId, setDestSpreadsheetId] = useState(activeSpreadsheetId);
   const [resultNote, setResultNote] = useState("");
   const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [fileRemoveKey, setFileRemoveKey] = useState<string | null>(null);
   const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
   const importSmooth = useSmoothPercent();
 
@@ -606,7 +607,7 @@ export function ColumnImportDialog({
                             type="button"
                             className={`glass-btn flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
                             aria-label={`ลบ ${item.name}`}
-                            onClick={() => removeFile(key)}
+                            onClick={() => setFileRemoveKey(key)}
                           >
                             <LucideGlyph icon={X} size={16} className="text-[var(--color-destructive)]" />
                           </button>
@@ -820,6 +821,16 @@ export function ColumnImportDialog({
       description="ข้อมูลเหมือนที่มีในชีตแล้ว จึงไม่บันทึกลง Sheet และ Drive"
       confirmLabel="รับทราบ"
       tone="notice"
+    />
+    <ConfirmDialog
+      open={fileRemoveKey != null}
+      onDismiss={() => setFileRemoveKey(null)}
+      title="ลบไฟล์นี้จากรายการ?"
+      confirmLabel="ลบ"
+      onConfirm={() => {
+        if (fileRemoveKey) removeFile(fileRemoveKey);
+        setFileRemoveKey(null);
+      }}
     />
     </>
   );

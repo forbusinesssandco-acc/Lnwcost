@@ -15,6 +15,7 @@ import {
   findWholeDocPurchase,
   listPurchasedItemRowIds,
   listWholeDocPurchasedSourceIds,
+  revertPurchase,
   withPurchaseQty,
 } from "@/lib/sheets/purchase";
 
@@ -276,6 +277,39 @@ describe("applySelectedLinesPurchase", () => {
     const amountIndex = grids[TAB_NAMES.purchaseLines]!.headers.indexOf("line_amount");
     expect(row[qtyIndex]).toBe("5");
     expect(row[amountIndex]).toBe("2500");
+  });
+});
+
+describe("revertPurchase", () => {
+  it("removes purchase header and lines for the same user", () => {
+    const grids = sampleGrids();
+    applyWholeDocPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+    });
+    const reverted = revertPurchase(grids, { purchaseId: "p-1", createdBy: "user-a" });
+    expect(reverted).toEqual({ ok: true, lineCount: 2 });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(0);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(0);
+  });
+
+  it("refuses another user's purchase", () => {
+    const grids = sampleGrids();
+    applyWholeDocPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+    });
+    expect(revertPurchase(grids, { purchaseId: "p-1", createdBy: "user-b" })).toEqual({
+      ok: false,
+      status: 403,
+      error: "ไม่มีสิทธิ์ย้อนการซื้อนี้",
+    });
   });
 });
 

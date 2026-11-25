@@ -295,24 +295,184 @@ export function lineItemDisplayParts(
   return { primary: name.trim() || "—", secondary: "" };
 }
 
+export type LineItemPricingMeta = {
+  unit?: string;
+  unitPrice?: string;
+  discount?: string;
+  total?: string;
+};
+
+const PRICING_FIELD_ORDER = [
+  ["unit", "หน่วย"],
+  ["unitPrice", "ราคา/หน่วย"],
+  ["discount", "ส่วนลด"],
+  ["total", "รวม"],
+] as const;
+
+function pricingValue(value: string | undefined): string {
+  const trimmed = (value ?? "").trim();
+  if (!trimmed || trimmed === "—") return "";
+  return trimmed;
+}
+
+/** แยกข้อความแบบ «หน่วย: Set · ราคา/หน่วย: …» เป็นฟิลด์ราคา */
+export function lineItemPricingFromText(text: string): LineItemPricingMeta | null {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  if (!trimmed) return null;
+  const segments = trimmed.split(/\s*·\s*/).map((part) => part.trim()).filter(Boolean);
+  if (segments.length < 2) return null;
+
+  const meta: LineItemPricingMeta = {};
+  let matched = 0;
+
+  for (const segment of segments) {
+    const colon = segment.match(/^(.+?):\s*(.+)$/);
+    if (colon) {
+      const label = colon[1]!.trim();
+      const value = colon[2]!.trim();
+      if (label === "หน่วย") {
+        meta.unit = value;
+        matched++;
+      } else if (label === "ราคา/หน่วย") {
+        meta.unitPrice = value;
+        matched++;
+      } else if (label === "ส่วนลด") {
+        meta.discount = value;
+        matched++;
+      } else if (label === "รวม") {
+        meta.total = value;
+        matched++;
+      }
+      continue;
+    }
+
+    const spaceUnit = segment.match(/^หน่วย\s+(.+)$/);
+    if (spaceUnit) {
+      meta.unit = spaceUnit[1]!.trim();
+      matched++;
+      continue;
+    }
+    if (segment.startsWith("ราคา/หน่วย ")) {
+      meta.unitPrice = segment.slice("ราคา/หน่วย ".length).trim();
+      matched++;
+      continue;
+    }
+    if (segment.startsWith("ส่วนลด ")) {
+      meta.discount = segment.slice("ส่วนลด ".length).trim();
+      matched++;
+      continue;
+    }
+    if (segment.startsWith("รวม ")) {
+      meta.total = segment.slice("รวม ".length).trim();
+      matched++;
+    }
+  }
+
+  return matched >= 2 ? meta : null;
+}
+
+export function lineItemPricingChipItems(
+  meta: LineItemPricingMeta,
+): { label: string; value: string }[] {
+  const items: { label: string; value: string }[] = [];
+  for (const [key, label] of PRICING_FIELD_ORDER) {
+    const value = pricingValue(meta[key]);
+    if (value) items.push({ label, value });
+  }
+  return items.length >= 2 ? items : [];
+}
+
+function mergeLineItemPricing(
+  ...sources: (LineItemPricingMeta | null | undefined)[]
+): LineItemPricingMeta {
+  const merged: LineItemPricingMeta = {};
+  for (const source of sources) {
+    if (!source) continue;
+    if (pricingValue(source.unit)) merged.unit = source.unit!.trim();
+    if (pricingValue(source.unitPrice)) merged.unitPrice = source.unitPrice!.trim();
+    if (pricingValue(source.discount)) merged.discount = source.discount!.trim();
+    if (pricingValue(source.total)) merged.total = source.total!.trim();
+  }
+  return merged;
+}
+
+function proseAfterPricingStrip(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  const parsed = lineItemPricingFromText(trimmed);
+  if (!parsed) return trimmed;
+  const chipItems = lineItemPricingChipItems(parsed);
+  if (chipItems.length < 2) return trimmed;
+  const segments = trimmed.split(/\s*·\s*/).map((part) => part.trim()).filter(Boolean);
+  const allPricing = segments.every((segment) => {
+    const colon = segment.match(/^(.+?):\s*(.+)$/);
+    if (colon) {
+      const label = colon[1]!.trim();
+      return label === "หน่วย" || label === "ราคา/หน่วย" || label === "ส่วนลด" || label === "รวม";
+    }
+    return (
+      /^หน่วย\s+/.test(segment) ||
+      segment.startsWith("ราคา/หน่วย ") ||
+      segment.startsWith("ส่วนลด ") ||
+      segment.startsWith("รวม ")
+    );
+  });
+  return allPricing ? "" : trimmed;
+}
+
+export function LineItemPricingStrip({ meta }: { meta: LineItemPricingMeta }) {
+  const items = lineItemPricingChipItems(meta);
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1" role="group" aria-label="รายละเอียดราคา">
+      {items.map(({ label, value }) => (
+        <span
+          key={label}
+          className="inline-flex max-w-full min-w-0 items-baseline gap-1 rounded-md border border-line/55 bg-white/55 px-1.5 py-0.5 shadow-[0_1px_2px_rgba(58,82,120,0.05)]"
+        >
+          <span className="shrink-0 text-[0.6875rem] leading-none text-muted">{label}</span>
+          <span className="num truncate text-[0.6875rem] leading-none text-ink tabular-nums">{value}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** ชื่อรายการบรรทัดแรก รายละเอียด/สเปกบรรทัดสอง (ถ้ามี). */
 export function LineItemDetail({
   name,
   spec,
   className,
+  pricingMeta,
+  hidePricingChips = false,
 }: {
   name: string;
   spec?: string;
   className?: string;
+  pricingMeta?: LineItemPricingMeta;
+  /** ตัดข้อความราคาซ้ำ — ใช้เมื่อตารางมีคอลัมน์ราคาแล้ว */
+  hidePricingChips?: boolean;
 }) {
   const { primary, secondary } = lineItemDisplayParts(name, spec);
+  const mergedPricing = mergeLineItemPricing(
+    lineItemPricingFromText(secondary),
+    lineItemPricingFromText(spec ?? ""),
+    pricingMeta,
+  );
+  const chipItems = lineItemPricingChipItems(mergedPricing);
+  const showChips = !hidePricingChips && chipItems.length >= 2;
+
+  const prose = proseAfterPricingStrip(secondary);
+
+  const hasBelow = Boolean(showChips || prose);
   return (
     <div
-      className={`flex flex-col justify-center gap-0.5 py-0.5${secondary ? " min-h-[2.5rem]" : ""} ${className ?? ""}`}
+      className={`flex flex-col justify-center gap-1 py-0.5${hasBelow ? " min-h-[2.5rem]" : ""} ${className ?? ""}`}
     >
       <span className="text-sm leading-snug text-ink [overflow-wrap:anywhere]">{primary}</span>
-      {secondary ? (
-        <span className="text-xs leading-snug text-muted [overflow-wrap:anywhere]">{secondary}</span>
+      {showChips ? <LineItemPricingStrip meta={mergedPricing} /> : null}
+      {prose ? (
+        <span className="text-xs leading-snug text-muted [overflow-wrap:anywhere]">{prose}</span>
       ) : null}
     </div>
   );

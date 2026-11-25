@@ -4,6 +4,7 @@ import { conflictSheetTitles, planSheetHeal } from "@/lib/sheets/heal";
 import { applyDocument, cloneGrids, planOwnedRemoval, planTabFlush, type TabGrid } from "@/lib/sheets/mutate";
 import {
   applyPurchase,
+  revertPurchase,
   listPurchasedItemRowIds,
   listPurchasedLineKeys,
   listWholeDocPurchasedSourceIds,
@@ -613,6 +614,8 @@ export async function recordPurchase(
     itemRowIds?: string[] | null;
     qtyByItemRowId?: Record<string, string>;
     includeVat?: boolean;
+    poNumber?: string;
+    folderUrl?: string;
     note?: string;
   },
 ): Promise<{ purchaseId: string; unchanged: boolean; scope: string; lineCount: number }> {
@@ -628,6 +631,8 @@ export async function recordPurchase(
     itemRowIds: options.itemRowIds,
     qtyByItemRowId: options.qtyByItemRowId,
     includeVat: options.includeVat,
+    poNumber: options.poNumber,
+    folderUrl: options.folderUrl,
     note: options.note,
   });
   if (!applied.ok) {
@@ -644,6 +649,23 @@ export async function recordPurchase(
     scope: applied.scope,
     lineCount: applied.lineCount,
   };
+}
+
+export async function revertPurchaseRecord(
+  token: string,
+  spreadsheetId: string,
+  options: { purchaseId: string; createdBy: string },
+): Promise<{ lineCount: number }> {
+  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const before = cloneGrids(prepared.grids);
+  const applied = revertPurchase(prepared.grids, options);
+  if (!applied.ok) {
+    const error = new Error(applied.error) as Error & { status: number };
+    error.status = applied.status;
+    throw error;
+  }
+  await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, PURCHASE_TABS);
+  return { lineCount: applied.lineCount };
 }
 
 export async function recordWholeDocPurchase(
@@ -843,4 +865,95 @@ export async function deleteOwnedDocuments(
     });
   }
   return removed;
+}
+
+export type PoCatalogSupplier = {
+  id: string;
+  name: string;
+  address: string;
+  taxId: string;
+  phone: string;
+  contact: string;
+};
+
+export type PoCatalogItem = {
+  name: string;
+  unit: string;
+  unitPrice: string;
+  supplierId: string;
+  supplierName: string;
+};
+
+/** Seller and line choices for the purchase-order form. */
+export async function readPoCatalog(
+  token: string,
+  spreadsheetId: string,
+): Promise<{ suppliers: PoCatalogSupplier[]; items: PoCatalogItem[] }> {
+  const values = await batchRead(token, spreadsheetId, [TAB_NAMES.suppliers, TAB_NAMES.quotes, TAB_NAMES.lines]);
+  const suppliers = tableRows(values.get(TAB_NAMES.suppliers) ?? []);
+  const quotes = tableRows(values.get(TAB_NAMES.quotes) ?? []);
+  const lines = tableRows(values.get(TAB_NAMES.lines) ?? []);
+  const byName = new Map<string, PoCatalogSupplier>();
+  for (const row of suppliers) {
+    const name = (row.supplier_name ?? "").trim();
+    if (!name) continue;
+    byName.set(name, {
+      id: row.supplier_id ?? "",
+      name,
+      address: (row.address ?? "").trim(),
+      taxId: (row.tax_id ?? "").trim(),
+      phone: (row.phone ?? "").trim(),
+      contact: "",
+    });
+  }
+  for (const row of quotes) {
+    const name = (row.supplier_name ?? "").trim();
+    if (!name) continue;
+    const current = byName.get(name) ?? { id: row.supplier_id ?? "", name, address: "", taxId: "", phone: "", contact: "" };
+    byName.set(name, {
+      ...current,
+      address: current.address || (row.seller_address ?? "").trim(),
+      taxId: current.taxId || (row.seller_tax_id ?? "").trim(),
+      phone: current.phone || (row.seller_phone ?? "").trim() || (row.seller_mobile ?? "").trim(),
+      contact: current.contact || (row.salesperson ?? "").trim(),
+    });
+  }
+  const supplierNameById = new Map<string, string>();
+  for (const row of suppliers) {
+    const id = (row.supplier_id ?? "").trim();
+    const name = (row.supplier_name ?? "").trim();
+    if (id && name) supplierNameById.set(id, name);
+  }
+  for (const row of quotes) {
+    const id = (row.supplier_id ?? "").trim();
+    const name = (row.supplier_name ?? "").trim();
+    if (id && name && !supplierNameById.has(id)) supplierNameById.set(id, name);
+  }
+  const docSupplier = new Map<string, { id: string; name: string }>();
+  for (const row of quotes) {
+    const docId = (row.doc_id ?? "").trim();
+    if (!docId) continue;
+    docSupplier.set(docId, { id: (row.supplier_id ?? "").trim(), name: (row.supplier_name ?? "").trim() });
+  }
+  const items = new Map<string, PoCatalogItem>();
+  for (const row of lines) {
+    const name = (row.item_name ?? "").trim();
+    if (!name) continue;
+    const fromDoc = docSupplier.get((row.doc_id ?? "").trim());
+    const supplierId = (row.supplier_id ?? "").trim() || fromDoc?.id || "";
+    const supplierName = supplierNameById.get(supplierId) || fromDoc?.name || "";
+    const key = `${supplierId}\n${name}`;
+    const prev = items.get(key);
+    items.set(key, {
+      name,
+      supplierId,
+      supplierName,
+      unit: (row.standard_unit ?? "").trim() || (row.original_unit ?? "").trim() || prev?.unit || "",
+      unitPrice: (row.printed_unit_price ?? "").trim() || (row.effective_unit_price ?? "").trim() || prev?.unitPrice || "",
+    });
+  }
+  return {
+    suppliers: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
+    items: [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
+  };
 }

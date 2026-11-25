@@ -97,4 +97,40 @@ describe("buildPurchaseOrderPdf", () => {
     );
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
   });
+
+  it("lays out นิ้ว and น้ำ in line descriptions", async () => {
+    const font = new Uint8Array(readFileSync("public/fonts/Sarabun-Regular.ttf"));
+    const bytes = await buildPurchaseOrderPdf(
+      {
+        company: {
+          legalName: "ทดสอบ",
+          branch: "",
+          address: "",
+          phone: "",
+          taxId: "",
+          email: "",
+          buyerName: "",
+        },
+        logoPng: null,
+        number: "PO-TH",
+        docDate: "2026-11-25",
+        deliveryDate: "",
+        paymentTerms: "",
+        sellerName: "",
+        sellerAddress: "",
+        sellerTaxId: "",
+        sellerPhone: "",
+        sellerContact: "",
+        lines: [
+          { description: "15 นิ้ว Touch", quantity: "1", unit: "นิ้ว", unitPrice: "100", discount: "0" },
+          { description: "น้ำมันเครื่อง", quantity: "2", unit: "", unitPrice: "50", discount: "0" },
+        ],
+        billDiscount: "0",
+        includeVat: false,
+      },
+      font,
+    );
+    expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
+    expect(bytes.byteLength).toBeGreaterThan(4000);
+  });
 });

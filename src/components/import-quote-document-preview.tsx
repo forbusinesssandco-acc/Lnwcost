@@ -245,7 +245,7 @@ export function ImportQuoteDocumentPreview({
   sheetSynced?: boolean;
   unsyncing?: boolean;
   unsyncPercent?: number | null;
-  /** ตกลงซื้อ — ไอคอนรถเข็นมุมบน thumbnail (ก่อนเมฆบันทึกชีต) */
+  /** ยืนยันการซื้อ — ไอคอนรถเข็นมุมบน thumbnail (ก่อนเมฆบันทึกชีต) */
   purchase?: {
     state: "none" | "partial" | "full";
     disabled?: boolean;
@@ -308,10 +308,12 @@ export function ImportQuoteDocumentPreview({
 
   const purchaseHint =
     purchase?.state === "full"
-      ? "ซื้อแล้ว"
+      ? "ยืนยันการซื้อครบแล้ว"
       : purchase?.state === "partial"
-        ? "ซื้อรายการที่เหลือ"
-        : "ตกลงซื้อ";
+        ? "ยืนยันการซื้อที่เหลือ"
+        : "ยืนยันการซื้อ";
+  const purchaseLocked =
+    purchase?.state === "full" && process.env.NODE_ENV !== "development";
 
   const thumbChrome = sheetSynced || purchase || (onRemove && url) ? (
     <div className="relative z-10 mb-1 flex h-8 items-center justify-end gap-0.5 overflow-visible">
@@ -321,11 +323,11 @@ export function ImportQuoteDocumentPreview({
             type="button"
             className={`glass-btn flex size-8 items-center justify-center rounded-lg touch-manipulation disabled:opacity-40 ${focusRing}`}
             aria-label={purchaseHint}
-            disabled={purchase.disabled}
+            disabled={purchase.disabled || purchaseLocked}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              if (!purchase.disabled) purchase.onClick();
+              if (!purchase.disabled && !purchaseLocked) purchase.onClick();
             }}
           >
             <LucideGlyph
@@ -368,9 +370,13 @@ export function ImportQuoteDocumentPreview({
               setConfirmUnsync(true);
             }}
           >
-            <LucideGlyph icon={CloudOff} size={14} className="text-[var(--color-destructive)]" />
+            <LucideGlyph
+              icon={CloudOff}
+              size={14}
+              className={`text-[var(--color-destructive)]${unsyncing && unsyncPercent != null ? " invisible" : ""}`}
+            />
             {unsyncing && unsyncPercent != null ? (
-              <span className="num pointer-events-none absolute left-1/2 top-0 z-[20] -translate-x-1/2 -translate-y-[calc(100%+3px)] whitespace-nowrap rounded-md bg-white px-1 py-px text-[10px] leading-none tracking-tight text-[var(--color-destructive)] tabular-nums shadow-[0_1px_3px_rgba(58,82,120,0.12)]">
+              <span className="num pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[10px] leading-none tracking-tight text-[var(--color-destructive)] tabular-nums">
                 {unsyncPercent}%
               </span>
             ) : null}

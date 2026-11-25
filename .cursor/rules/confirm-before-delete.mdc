@@ -1,0 +1,28 @@
+---
+description: Every user-facing delete or irreversible remove must open ConfirmDialog first
+alwaysApply: true
+---
+
+# Confirm before delete
+
+Any action that **removes persisted or staged user data** must not run on the first click.
+
+## Required
+
+1. Use `ConfirmDialog` from `src/components/confirm-dialog.tsx` (or equivalent modal with explicit confirm + dismiss).
+2. Wire the destructive handler only in `onConfirm`, never directly from the trash/remove button.
+3. Copy pattern: title as a question (`ลบ …?`), short `description` when context helps, `confirmLabel="ลบ"` (or specific verb), cancel via dismiss.
+
+## Applies to
+
+- Companies, queue items, import files/cards, sheet/folder links, documents in a stack, PO/review lines and rows when removed from saved drafts, quick-compare rows, column-import staged files, account logout when it drops local queue (already confirm in shell).
+
+## Exceptions (no dialog)
+
+- Internal dedup/migration code that users never trigger.
+- `Eraser` / clear-field actions that do not remove a whole row or record.
+- Server routes: keep auth checks; UI must still confirm.
+
+## New work
+
+When adding any delete/remove/trash control in `src/`, add the matching `ConfirmDialog` in the same change. Do not ship a one-click permanent delete.

@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { DriveError, getDriveParent, listLnwcostFolders, renameDriveFolder, trashDriveFolder } from "@/lib/drive/files";
+import {
+  createDriveSubfolder,
+  DriveError,
+  ensureLnwcostFolder,
+  getDriveParent,
+  listLnwcostFolders,
+  renameDriveFolder,
+  trashDriveFolder,
+} from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 
@@ -58,6 +66,11 @@ const renameSchema = z.object({
   name: z.string().trim().min(1).max(200),
 });
 
+const createSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  parentId: z.string().min(8).max(200).optional(),
+});
+
 export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
@@ -65,19 +78,33 @@ export async function POST(request: Request) {
   const session = await requireSession();
   if (!session) {
     logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบก่อนเปลี่ยนชื่อโฟลเดอร์" }, { status: 401 });
+    return NextResponse.json({ error: "เข้าสู่ระบบก่อนจัดการโฟลเดอร์" }, { status: 401 });
   }
-  const parsed = renameSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
+  const body = await request.json().catch(() => null);
+  const rename = renameSchema.safeParse(body);
+  if (rename.success) {
+    try {
+      await renameDriveFolder(session.accessToken, rename.data.folderId, rename.data.name);
+      logDone(guard.requestId, route, 200);
+      return NextResponse.json({ id: rename.data.folderId, name: rename.data.name });
+    } catch (error) {
+      const failure = driveFailure(error, "เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ");
+      logDone(guard.requestId, route, failure.status);
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
+  }
+  const create = createSchema.safeParse(body);
+  if (!create.success) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ชื่อโฟลเดอร์ไม่ถูกต้อง" }, { status: 400 });
   }
   try {
-    await renameDriveFolder(session.accessToken, parsed.data.folderId, parsed.data.name);
+    const parentId = create.data.parentId?.trim() || (await ensureLnwcostFolder(session.accessToken));
+    const saved = await createDriveSubfolder(session.accessToken, parentId, create.data.name);
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ id: parsed.data.folderId, name: parsed.data.name });
+    return NextResponse.json(saved);
   } catch (error) {
-    const failure = driveFailure(error, "เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ");
+    const failure = driveFailure(error, "สร้างโฟลเดอร์ไม่สำเร็จ");
     logDone(guard.requestId, route, failure.status);
     return NextResponse.json({ error: failure.error }, { status: failure.status });
   }

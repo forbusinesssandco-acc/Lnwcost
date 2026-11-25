@@ -165,6 +165,8 @@ export function buildPurchase(options: {
   quote: Record<string, string>;
   lines: Record<string, string>[];
   scope: typeof PURCHASE_SCOPE_WHOLE | typeof PURCHASE_SCOPE_LINES;
+  poNumber?: string;
+  folderUrl?: string;
   note?: string;
   includeVat?: boolean;
 }): { purchase: Record<string, string>; lines: Record<string, string>[] } {
@@ -187,6 +189,8 @@ export function buildPurchase(options: {
     currency: text(options.quote.currency) || "THB",
     total,
     scope: options.scope,
+    po_number: text(options.poNumber),
+    folder_url: text(options.folderUrl),
     note: text(options.note),
     created_at: options.now,
   });
@@ -245,6 +249,8 @@ export function applyPurchase(
     itemRowIds?: string[] | null;
     qtyByItemRowId?: Record<string, string>;
     includeVat?: boolean;
+    poNumber?: string;
+    folderUrl?: string;
     note?: string;
   },
 ): PurchaseApplyResult {
@@ -309,6 +315,8 @@ export function applyPurchase(
       quote,
       lines: adjustedAll,
       scope: PURCHASE_SCOPE_WHOLE,
+      poNumber: options.poNumber,
+      folderUrl: options.folderUrl,
       note: options.note,
       includeVat: options.includeVat,
     });
@@ -357,6 +365,8 @@ export function applyPurchase(
     quote,
     lines: adjustedFresh,
     scope,
+    poNumber: options.poNumber,
+    folderUrl: options.folderUrl,
     note: options.note,
     includeVat: options.includeVat,
   });
@@ -376,6 +386,39 @@ export function applyWholeDocPurchase(
   },
 ): PurchaseApplyResult {
   return applyPurchase(grids, { ...options, itemRowIds: null });
+}
+
+export type PurchaseRevertResult =
+  | { ok: true; lineCount: number }
+  | { ok: false; status: 403 | 404; error: string };
+
+/** Remove a purchase row and its purchase_lines by purchase_id (same user only). */
+export function revertPurchase(
+  grids: Record<string, TabGrid>,
+  options: { purchaseId: string; createdBy: string },
+): PurchaseRevertResult {
+  const { purchases, purchaseLines } = ensurePurchaseGrids(grids);
+  const purchaseId = text(options.purchaseId);
+  if (!purchaseId) return { ok: false, status: 404, error: "ไม่พบการซื้อ" };
+
+  const header = purchases.rows.find((row) => rowObject(purchases.headers, row).purchase_id === purchaseId);
+  if (!header) return { ok: false, status: 404, error: "ไม่พบการซื้อในชีต" };
+  const purchase = rowObject(purchases.headers, header);
+  if (purchase.created_by !== options.createdBy) {
+    return { ok: false, status: 403, error: "ไม่มีสิทธิ์ย้อนการซื้อนี้" };
+  }
+
+  purchases.rows = purchases.rows.filter((row) => rowObject(purchases.headers, row).purchase_id !== purchaseId);
+  let lineCount = 0;
+  purchaseLines.rows = purchaseLines.rows.filter((row) => {
+    const item = rowObject(purchaseLines.headers, row);
+    if (item.purchase_id === purchaseId) {
+      lineCount += 1;
+      return false;
+    }
+    return true;
+  });
+  return { ok: true, lineCount };
 }
 
 export function applySelectedLinesPurchase(
