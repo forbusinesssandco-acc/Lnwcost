@@ -245,7 +245,7 @@ export function ImportQuoteDocumentPreview({
   sheetSynced?: boolean;
   unsyncing?: boolean;
   unsyncPercent?: number | null;
-  /** ยืนยันการซื้อ — ไอคอนรถเข็นมุมบน thumbnail (ก่อนเมฆบันทึกชีต) */
+  /** สร้างใบ PO — ไอคอนรถเข็นมุมบน thumbnail (ก่อนเมฆบันทึกชีต) */
   purchase?: {
     state: "none" | "partial" | "full";
     disabled?: boolean;
@@ -308,10 +308,10 @@ export function ImportQuoteDocumentPreview({
 
   const purchaseHint =
     purchase?.state === "full"
-      ? "ยืนยันการซื้อครบแล้ว"
+      ? "สร้างใบ PO ครบแล้ว"
       : purchase?.state === "partial"
-        ? "ยืนยันการซื้อที่เหลือ"
-        : "ยืนยันการซื้อ";
+        ? "สร้างใบ PO ที่เหลือ"
+        : "สร้างใบ PO";
   const purchaseLocked =
     purchase?.state === "full" && process.env.NODE_ENV !== "development";
 

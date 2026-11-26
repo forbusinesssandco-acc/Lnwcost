@@ -17,7 +17,15 @@ import {
 const fieldClass =
   "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
 
-function CompanyMark({ logo, preview = false }: { logo?: Blob; preview?: boolean }) {
+function CompanyMark({
+  logo,
+  preview = false,
+  previewClass = "h-20 w-auto max-w-[11rem]",
+}: {
+  logo?: Blob;
+  preview?: boolean;
+  previewClass?: string;
+}) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     if (!logo) {
@@ -28,7 +36,7 @@ function CompanyMark({ logo, preview = false }: { logo?: Blob; preview?: boolean
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [logo]);
-  const box = preview ? "h-20 w-auto max-w-[11rem]" : "size-11";
+  const box = preview ? previewClass : "size-11";
   const icon = preview ? 24 : 22;
   if (!url) {
     return (
@@ -64,14 +72,22 @@ async function toPng(file: File): Promise<Blob | null> {
   }
 }
 
-function CompanyLogoUpload({
-  logo,
+function CompanyImageUpload({
+  fieldLabel,
+  clearTitle,
+  hint,
+  previewClass = "h-20 w-auto max-w-[11rem]",
+  image,
   disabled,
   onPick,
   onClear,
   onError,
 }: {
-  logo?: Blob;
+  fieldLabel: string;
+  clearTitle: string;
+  hint?: string;
+  previewClass?: string;
+  image?: Blob;
   disabled?: boolean;
   onPick: (blob: Blob) => void;
   onClear: () => void;
@@ -86,7 +102,7 @@ function CompanyLogoUpload({
     event.target.value = "";
     if (!file) return;
     if (file.size > 2_000_000) {
-      onError("โลโก้ใหญ่เกิน 2 MB");
+      onError(`${fieldLabel}ใหญ่เกิน 2 MB`);
       return;
     }
     void toPng(file).then((blob) => {
@@ -111,11 +127,13 @@ function CompanyLogoUpload({
     />
   );
 
-  if (logo) {
+  if (image) {
     return (
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-col gap-1.5">
+        {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+        <div className="flex flex-wrap items-end gap-3">
         {fileInput}
-        <CompanyMark logo={logo} preview />
+        <CompanyMark logo={image} preview previewClass={previewClass} />
         <div className="flex translate-y-3 flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -135,19 +153,20 @@ function CompanyLogoUpload({
             onClick={() => setConfirmClear(true)}
           >
             <LucideGlyph icon={Trash2} size={16} />
-            ลบโลโก้
+            ลบรูป
           </Button>
         </div>
         <ConfirmDialog
           open={confirmClear}
           onDismiss={() => setConfirmClear(false)}
-          title="ลบโลโก้?"
+          title={clearTitle}
           confirmLabel="ลบ"
           onConfirm={() => {
             setConfirmClear(false);
             onClear();
           }}
         />
+        </div>
       </div>
     );
   }
@@ -155,8 +174,9 @@ function CompanyLogoUpload({
   return (
     <label className="block">
       <span id={inputId} className="mb-1.5 block text-sm text-ink">
-        โลโก้
+        {fieldLabel}
       </span>
+      {hint ? <span className="mb-1.5 block text-xs text-muted">{hint}</span> : null}
       {fileInput}
       <Button
         type="button"
@@ -375,11 +395,24 @@ export function CompanySettings() {
                 />
               </Field>
             </div>
-            <CompanyLogoUpload
-              logo={draft.logo}
+            <CompanyImageUpload
+              fieldLabel="โลโก้"
+              clearTitle="ลบโลโก้?"
+              image={draft.logo}
               disabled={saving}
               onPick={(logo) => patch({ logo })}
               onClear={() => patch({ logo: undefined })}
+              onError={setLogoAlert}
+            />
+            <CompanyImageUpload
+              fieldLabel="ลายเซ็นผู้สั่งซื้อ"
+              clearTitle="ลบลายเซ็น?"
+              hint="ใช้บนใบสั่งซื้อ ช่องผู้สั่งซื้อ (เหนือเส้น ไม่ทับชื่อ)"
+              previewClass="h-14 w-auto max-w-[14rem]"
+              image={draft.signature}
+              disabled={saving}
+              onPick={(signature) => patch({ signature })}
+              onClear={() => patch({ signature: undefined })}
               onError={setLogoAlert}
             />
             {note && draft ? <p className="text-sm text-muted">{note}</p> : null}

@@ -268,6 +268,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       for (const item of queued) {
         if (cancelled || item.status !== "queued") continue;
         if (!item.blob || item.draft.lines.length > 0 || !item.mimeType.startsWith("image/") || item.error) continue;
+        if (item.draft.note.startsWith("อ่าน")) continue;
         const bytes = await item.blob.arrayBuffer();
         const response = await fetch("/api/extract", {
           method: "POST",

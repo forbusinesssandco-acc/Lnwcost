@@ -45,7 +45,7 @@ export function PurchaseSyncNoticeBody({
         <ChevronEnd />
       </a>
       <ul className="flex flex-col gap-1.5 text-sm leading-relaxed text-muted">
-        <li>{pdfsOk ? "ใบสั่งซื้อและใบยืนยันอัปโหลดครบแล้ว" : "ไฟล์ PDF บางส่วนอัปโหลดไม่สำเร็จ"}</li>
+        <li>{pdfsOk ? "ใบสั่งซื้ออัปโหลดครบแล้ว" : "ไฟล์ PDF บางส่วนอัปโหลดไม่สำเร็จ"}</li>
         <li>{hasQuote ? "มีไฟล์ใบเสนอราคาในโฟลเดอร์" : "ไม่มีไฟล์ใบเสนอราคาในโฟลเดอร์"}</li>
       </ul>
     </div>

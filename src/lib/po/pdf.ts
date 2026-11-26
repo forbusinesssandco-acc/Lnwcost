@@ -95,6 +95,19 @@ function moneyLabel(value: string): string {
   return formatBaht(value);
 }
 
+async function embedRaster(doc: PDFDocument, bytes: Uint8Array): Promise<PDFImage | null> {
+  if (bytes.byteLength < 8) return null;
+  try {
+    const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+    const jpg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    if (png) return await doc.embedPng(bytes);
+    if (jpg) return await doc.embedJpg(bytes);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function blankMoney(value: string): string {
   return Number(value) === 0 ? "" : formatBaht(value);
 }
@@ -147,17 +160,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   const font = await doc.embedFont(fontBytes, { subset: false });
   const shaped = await fontkit.create(fontBytes);
   const shapedUnits = shaped.unitsPerEm;
-  let logo: PDFImage | null = null;
-  if (input.logoPng && input.logoPng.byteLength > 8) {
-    try {
-      const png = input.logoPng[0] === 0x89 && input.logoPng[1] === 0x50;
-      const jpg = input.logoPng[0] === 0xff && input.logoPng[1] === 0xd8;
-      if (png) logo = await doc.embedPng(input.logoPng);
-      else if (jpg) logo = await doc.embedJpg(input.logoPng);
-    } catch {
-      logo = null;
-    }
-  }
+  const logo = input.logoPng ? await embedRaster(doc, input.logoPng) : null;
+  const purchaserSignature = input.signaturePng ? await embedRaster(doc, input.signaturePng) : null;
 
   let page = doc.addPage([PAGE_W, PAGE_H]);
   let y = PAGE_H - M;
@@ -305,20 +309,33 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   }
 
   function drawParties() {
-    const rows: [string, string, string, string][] = [
-      ["ผู้ขาย", input.sellerName, "ผู้ติดต่อ", input.sellerContact],
-      ["ที่อยู่", input.sellerAddress, "วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
-      ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId, "เงื่อนไขการชำระ", input.paymentTerms],
-      ["โทร", input.sellerPhone, "ผู้สั่งซื้อ", input.company.buyerName],
+    const leftFields: [string, string][] = [
+      ["ผู้ขาย", input.sellerName],
+      ["ที่อยู่", input.sellerAddress],
+      ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
+      ["โทร", input.sellerPhone],
+    ];
+    const rightFields: [string, string][] = [
+      ["ผู้ติดต่อ", input.sellerContact],
+      ["วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
+      ["เงื่อนไขการชำระ", input.paymentTerms],
+      ["ผู้สั่งซื้อ", input.company.buyerName],
     ];
     const colW = (CONTENT_W - 16) / 2;
-    const prepared = rows.map(([l1, v1, l2, v2]) => {
-      const left = wrapInk(v1 || "—", 9, colW - 8);
-      const right = wrapInk(v2 || "—", 9, colW - 8);
-      const height = 12 + Math.max(left.length, right.length) * 12;
-      return { l1, left, l2, right, height };
-    });
-    const boxH = prepared.reduce((sum, row) => sum + row.height, 8);
+    const labelSize = 8.5;
+    const valueSize = 9.5;
+    const valueLead = 13;
+    const stack = (fields: [string, string][]) =>
+      fields.map(([label, value]) => {
+        const lines = wrapInk(value || "—", valueSize, colW - 16);
+        return { label, lines, height: 24 + Math.max(0, lines.length - 1) * valueLead };
+      });
+    const left = stack(leftFields);
+    const right = stack(rightFields);
+    const boxH = Math.max(
+      left.reduce((sum, row) => sum + row.height, 0),
+      right.reduce((sum, row) => sum + row.height, 0),
+    ) + 10;
     page.drawRectangle({
       x: M,
       y: y - boxH,
@@ -327,14 +344,16 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       borderColor: HAIR,
       borderWidth: 0.7,
     });
-    let rowTop = y - 4;
-    for (const row of prepared) {
-      text(page, row.l1, M + 8, rowTop - 11, 7.5, MUTED);
-      text(page, row.l2, M + 8 + colW, rowTop - 11, 7.5, MUTED);
-      row.left.forEach((line, index) => text(page, line, M + 8, rowTop - 23 - index * 12, 9));
-      row.right.forEach((line, index) => text(page, line, M + 8 + colW, rowTop - 23 - index * 12, 9));
-      rowTop -= row.height;
-    }
+    const paint = (rows: { label: string; lines: string[]; height: number }[], x: number) => {
+      let rowTop = y - 4;
+      for (const row of rows) {
+        text(page, row.label, x, rowTop - 11, labelSize, INK);
+        row.lines.forEach((line, index) => text(page, line, x, rowTop - 24 - index * valueLead, valueSize, MUTED));
+        rowTop -= row.height;
+      }
+    };
+    paint(left, M + 8);
+    paint(right, M + 8 + colW);
     y -= boxH + 14;
   }
 
@@ -422,16 +441,20 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   for (const [label, value] of totalRows) {
     const strong = label === "รวมเงินทั้งสิ้น";
     const size = strong ? 10 : 8.5;
-    text(page, label, PAGE_W - M - 168, totalY - size, size, strong ? INK : MUTED);
-    text(page, value, PAGE_W - M - font.widthOfTextAtSize(value, size), totalY - size, size);
+    const baseline = totalY - size;
+    if (strong) {
+      const words = `(${bahtText(totals.net)})`;
+      const labelX = PAGE_W - M - 168;
+      const room = Math.max(80, labelX - M - 10);
+      let wordSize = 9;
+      while (wordSize > 7 && font.widthOfTextAtSize(words, wordSize) > room) wordSize -= 0.5;
+      text(page, words, M, baseline, wordSize);
+    }
+    text(page, label, PAGE_W - M - 168, baseline, size, strong ? INK : MUTED);
+    text(page, value, PAGE_W - M - font.widthOfTextAtSize(value, size), baseline, size);
     totalY -= strong ? 16 : 13;
   }
   y = totalY - 6;
-  const words = `(${bahtText(totals.net)})`;
-  for (const line of wrapInk(words, 9, CONTENT_W)) {
-    text(page, line, M, y - 11, 9);
-    y -= 13;
-  }
 
   y -= 18;
   if (y < 96) {
@@ -450,6 +473,20 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       thickness: 0.6,
       color: HAIR,
     });
+    if (index === 0 && purchaserSignature) {
+      const pad = 22;
+      const maxW = signW - pad * 2;
+      const maxH = 28;
+      const scale = Math.min(maxW / purchaserSignature.width, maxH / purchaserSignature.height);
+      const w = purchaserSignature.width * scale;
+      const h = purchaserSignature.height * scale;
+      page.drawImage(purchaserSignature, {
+        x: x + (signW - w) / 2,
+        y: lineY + 3,
+        width: w,
+        height: h,
+      });
+    }
     if (index === 0 && input.company.buyerName) {
       const name = input.company.buyerName;
       text(page, name, x + (signW - font.widthOfTextAtSize(name, 8)) / 2, lineY - 14, 8);
@@ -465,9 +502,6 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   return doc.save();
 }
 
-export async function buildPurchaseConfirmPdf(input: PoDocumentInput, fontBytes: Uint8Array): Promise<Uint8Array> {
-  return buildPurchaseOrderPdf({ ...input, docTitle: "ใบยืนยันการซื้อ" }, fontBytes);
-}
 
 let fontBytes: Promise<Uint8Array> | null = null;
 

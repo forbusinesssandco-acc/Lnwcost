@@ -19,6 +19,9 @@ describe("parseProcurementMarkdown", () => {
     expect(parsed.lines[0]?.name).toContain("ESD RUBBER MAT");
     expect(parsed.lines[0]).toMatchObject({ sku: "P03221", unitPrice: "670.00", vatRate: "7" });
     expect(parsed.meta.sellerTaxId).toBe("0105562098511");
+    expect(parsed.meta.sellerAddress).toBe(
+      "53 Phathanachonnabot 4\nKlongsongtonnoon Ladkrabang\nBangkok Thailand 10520",
+    );
     expect(parsed.meta.dueDate).toBe("2026-12-05");
     expect(parsed.payments.map((payment) => payment.accountNumber)).toEqual(["430-0-38270-8", "220-8-61525-7"]);
   });

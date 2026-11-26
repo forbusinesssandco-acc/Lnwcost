@@ -1,4 +1,5 @@
 import { normalizeFlexibleDate } from "@/lib/dates";
+import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import type { DraftPayment } from "@/types/procurement";
 
 export interface DocumentFacts {
@@ -203,6 +204,46 @@ export function peelSku(name: string, sku = ""): { name: string; sku: string } {
   return { name: (match[1] ?? name).trim() || name.trim(), sku: match[2].trim() };
 }
 
+/** House number like 23/2, not a calendar token such as 12/2026 or 26/11/2569. */
+function isCalendarSlash(token: string): boolean {
+  return /^\d{1,2}\/\d{4}$/.test(token) || /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(token);
+}
+
+function thaiHouseAddress(markdown: string): string {
+  const hits = [...markdown.matchAll(/\d+\/\d+(?:\/\d+)?\s+[^\n|]{0,180}?\d{5}/g)];
+  for (const hit of hits) {
+    const text = hit[0].replace(/\s+/g, " ").replace(/\s+QUOTATION\b/i, " ").trim();
+    const head = text.match(/^(\d+\/\d+(?:\/\d+)?)/)?.[1] ?? "";
+    if (isCalendarSlash(head)) continue;
+    if (/due\s*date|\*\*/i.test(text)) continue;
+    return text;
+  }
+  return "";
+}
+
+/** Seller `Address:` block. Stops at the customer section so the buyer's address is not reused. */
+function englishAddressBlock(markdown: string): string {
+  const sellerSlice = markdown.split(/\bCustomer\s*:/i)[0] ?? markdown;
+  const street = sellerSlice.match(/Address\s*:\s*\**\s*([^*|\n]{4,80})/i)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  const area =
+    sellerSlice.match(/([A-Za-z][A-Za-z ]{3,48}?)\s+\d{1,2}\/\d{1,2}\/\d{2,4}\s+\*{0,2}\s*Due\s*Date/i)?.[1]?.replace(/\s+/g, " ").trim()
+    ?? "";
+  const city =
+    sellerSlice.match(/Due\s*Date\s*:\s*\**\s*([A-Za-z][^|*]{3,80}?\d{5})/i)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  if (street && (area || city)) return [street, area, city].filter(Boolean).join("\n");
+
+  const multiline = sellerSlice.match(
+    /Address\s*:\s*\**\s*([\s\S]{6,280}?)(?=\n\s*\**\s*(?:Due\s*Date|Tel(?:ephone)?|Phone|Fax|Tax|Email|Attention|Contact)\b|\n\s*\*\*|$)/i,
+  );
+  if (!multiline?.[1]) return "";
+  const lines = multiline[1]
+    .split(/\n/)
+    .map((line) => line.replace(/\*+/g, " ").replace(/\s+/g, " ").trim())
+    .filter((line) => line && !/^due\s*date\b/i.test(line));
+  if (lines.length > 1) return lines.join("\n");
+  return street || lines.join("\n");
+}
+
 export function readDocumentFacts(
   markdown: string,
   docDate = "",
@@ -266,21 +307,20 @@ export function readDocumentFacts(
     .replace(/\s+/g, " ")
     .trim();
 
-  const sellerThaiAddress = (
-    markdown.match(/\d+\/\d+\s+(?:หมู่|ม\.|อาคาร|ถ\.)[^\n|]{0,180}?\d{5}/)?.[0]
-    ?? markdown.match(/\d+\/\d+\s+[^\n|]{0,180}?\d{5}/)?.[0]
-  )?.replace(/\s+/g, " ").replace(/\s+QUOTATION\b/i, " ").trim();
+  const sellerThaiAddress = thaiHouseAddress(markdown);
   const customerThaiAddress = (
     markdown.match(/ที่อยู่:\s*((?:\d+\s+)?เขต[^\n]{0,48})/)?.[1]
     ?? markdown.match(/\d+\/\d+\s+ถนน[^\n|]{0,120}?\d{5}/)?.[0]
   )?.replace(/\s+/g, " ").trim();
-  const sellerEnglish = markdown.match(/Address\s*:\s*\**\s*([^*|\n]{6,80})/i)?.[1]?.replace(/\s+/g, " ").trim();
-  facts.sellerAddress = sellerThaiAddress || sellerEnglish || "";
+  const sellerEnglish = englishAddressBlock(markdown);
+  if (sellerEnglish) facts.sellerAddress = sellerEnglish;
+  else if (sellerThaiAddress) facts.sellerAddress = sellerThaiAddress;
   facts.customerAddress = customerThaiAddress || "";
   const project = markdown.match(/ชื่อโครงการ:\s*([^\n]+)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   if (project && !facts.referenceNo) facts.referenceNo = project.slice(0, 80);
   const paymentTerms = markdown.match(/เงื่อนไขชำระเงิน:\s*(.+?)(?=\s*(?:ระยะเวลาจัดส่ง|ผู้ติดต่อ|ชื่อโครงการ|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   const delivery = markdown.match(/ระยะเวลาจัดส่ง:\s*(.+?)(?=\s*(?:ผู้ติดต่อ|ชื่อโครงการ|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  facts.salesperson = contactPersonOnly(facts.salesperson);
   const termsNote = [paymentTerms && `ชำระเงิน: ${paymentTerms}`, delivery && `จัดส่ง: ${delivery}`].filter(Boolean).join(" · ");
 
   const banks = unique([...markdown.matchAll(/\b(SCB|KBANK|KTB|BBL|TTB|BAY|GSB|BAAC|UOB|CIMB)\b/gi)].map((match) => (match[1] ?? "").toUpperCase()));

@@ -80,10 +80,23 @@ export function Button({
 export function Field({
   label,
   children,
+  htmlFor,
 }: {
   label: string;
   children: ReactNode;
+  /** Pair label with control `id` (WCAG); avoids wrong focus/autofill when several fields look alike */
+  htmlFor?: string;
 }) {
+  if (htmlFor) {
+    return (
+      <div className="block">
+        <label htmlFor={htmlFor} className="mb-1.5 block text-sm text-ink">
+          {label}
+        </label>
+        {children}
+      </div>
+    );
+  }
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm text-ink">{label}</span>
@@ -160,8 +173,8 @@ export function QtyStepper({
   const isPo = density === "po";
   return (
     <div
-      className={`flex max-w-full items-center gap-px ${qtyStepperShell} ${
-        isPo ? "h-8 w-fit min-w-[5.75rem] justify-between p-0.5" : "gap-0.5 p-0.5"
+      className={`flex max-w-full items-center ${qtyStepperShell} ${
+        isPo ? "h-[1.375rem] w-fit min-w-[5.25rem] justify-between gap-px p-px" : "gap-0.5 gap-px p-0.5"
       }`}
       title="จำนวน"
     >
@@ -183,8 +196,10 @@ export function QtyStepper({
         title={value}
         value={value}
         disabled={disabled}
-        className={`num min-w-0 flex-1 rounded-md bg-white px-1 text-center text-ink outline-none focus:ring-2 focus:ring-emerald/15 ${focusRing} ${
-          isPo ? "h-[1.375rem] min-w-[3.25rem] text-[0.6875rem] leading-snug" : "h-6 min-w-[3.5rem] text-[0.6875rem] leading-snug"
+        className={`num min-w-0 flex-1 px-1 text-center text-ink outline-none ${focusRing} ${
+          isPo
+            ? "h-[1.25rem] min-w-[2.75rem] border-0 bg-transparent text-sm leading-snug focus:ring-0"
+            : "h-6 min-w-[3.5rem] rounded-md bg-white text-[0.6875rem] leading-snug focus:ring-2 focus:ring-emerald/15"
         }`}
         size={Math.max(4, value.replace(/,/g, "").length)}
         onChange={(event) => onChange(formatQtyFieldInput(event.target.value))}

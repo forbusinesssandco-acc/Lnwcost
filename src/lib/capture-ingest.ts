@@ -1,7 +1,8 @@
 import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
+import { applyOcrText, recognizeImageLocally } from "@/lib/ocr/browser-ocr";
+import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { assignDocumentFacts, emptyDraft, readLine } from "@/lib/draft";
-import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { compressImage } from "@/lib/image";
 import { deleteQueueItem, getQueueItem, putQueueItem, queueId } from "@/lib/offline/db";
 import { draftHasQuoteData } from "@/lib/quote-data-key";
@@ -58,7 +59,50 @@ export async function ingestCaptureFile(
   const separateCopy = Boolean(existing && draftHasQuoteData(existing.draft));
   const draft: DraftDocument = emptyDraft(hash, source, separateCopy ? undefined : existing?.draft.docId);
   let drafts: DraftDocument[] = [draft];
-  if (isAnydocFileName(file.name)) {
+  const image = mime.startsWith("image/") || source === "camera" || source === "image";
+  let readImage = false;
+  if (image && ctx.online && typeof window !== "undefined") {
+    try {
+      const response = await fetch("/api/ocr/paddle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { text?: string };
+      if (response.ok && data.text && applyOcrText(draft, data.text)) {
+        draft.note = draft.lines.length > 0 ? "อ่านด้วย PaddleOCR" : draft.note;
+        readImage = true;
+      }
+    } catch {
+      draft.note = "";
+    }
+  }
+  if (image && !readImage && ctx.online && typeof window !== "undefined") {
+    try {
+      const response = await fetch("/api/ocr/vision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { text?: string };
+      if (response.ok && data.text && applyOcrText(draft, data.text)) {
+        draft.note = draft.lines.length > 0 ? "อ่านด้วย Vision" : draft.note;
+        readImage = true;
+      }
+    } catch {
+      draft.note = "";
+    }
+  }
+  if (image && !readImage && typeof window !== "undefined") {
+    try {
+      readImage = applyOcrText(draft, await recognizeImageLocally(blob));
+    } catch {
+      draft.note = "อ่านในเครื่องไม่สำเร็จ";
+    }
+  }
+  if (readImage || image) {
+    if (image && !readImage && !draft.note) draft.note = "อ่านใบเสร็จไม่ได้ กรอกเองได้";
+  } else if (isAnydocFileName(file.name)) {
     if (!ctx.online && (source === "xlsx" || source === "csv")) {
       const parsed = parseTabular(await tableRows(bytes));
       draft.lines = parsed.lines;

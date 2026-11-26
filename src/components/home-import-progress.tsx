@@ -24,8 +24,23 @@ export function HomeImportProgress({
   }, [smooth.start, smooth.clear]);
 
   useEffect(() => {
-    smooth.aim(progress.percent);
-  }, [progress.percent, smooth.aim]);
+    if (progress.status !== "processing") {
+      smooth.aim(progress.percent);
+      return;
+    }
+    const start = progress.total > 0 ? (progress.index / progress.total) * 100 : 0;
+    const end = progress.total > 0 ? ((progress.index + 1) / progress.total) * 100 : 100;
+    const ceiling = Math.min(99, Math.max(start + 1, end - 1));
+    let next = Math.max(progress.percent, start + 1);
+    smooth.aim(next);
+    const timer = window.setInterval(() => {
+      const gap = ceiling - next;
+      if (gap <= 0.5) return;
+      next = Math.min(ceiling, next + Math.max(0.6, gap * 0.07));
+      smooth.aim(Math.round(next));
+    }, 400);
+    return () => window.clearInterval(timer);
+  }, [progress.index, progress.percent, progress.status, progress.total, smooth.aim]);
 
   const percent = smooth.display ?? progress.percent;
 

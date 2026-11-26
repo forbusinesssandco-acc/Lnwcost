@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displaySellerName, isPoorSupplierLabel, resolveSellerParty } from "@/lib/parties/seller-from-draft";
+import { contactPersonOnly, displaySellerName, isPoorSupplierLabel, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
 
 function draft(patch: Partial<DraftDocument>): DraftDocument {
@@ -22,6 +22,19 @@ function draft(patch: Partial<DraftDocument>): DraftDocument {
 }
 
 describe("seller-from-draft", () => {
+  it("keeps the contact person and drops delivery lead time", () => {
+    expect(
+      contactPersonOnly("คณะกรรมการจัดซื้อเครื่องจักรฝ่ายผลิต ระยะเวลาจัดส่ง: 75-90 วัน หลังได้รับใบสั่งซื้อ"),
+    ).toBe("คณะกรรมการจัดซื้อเครื่องจักรฝ่ายผลิต");
+    const party = resolveSellerParty(
+      draft({
+        supplierName: "บริษัท เอ จำกัด",
+        salesperson: "คุณสมชาย ระยะเวลาจัดส่ง: 30 วัน",
+      }),
+    );
+    expect(party.contact).toBe("คุณสมชาย");
+  });
+
   it("rejects filenames and bare document codes as supplier labels", () => {
     const base = draft({});
     expect(isPoorSupplierLabel("PO691120-01.pdf", base, "PO691120-01.pdf")).toBe(true);

@@ -28,6 +28,7 @@ export function poDocumentInput(
     sellerPhone: string;
     sellerContact: string;
     logo: Uint8Array | null;
+    signature?: Uint8Array | null;
     lines: PoLineInput[];
     paymentTerms?: string;
     deliveryDate?: string;
@@ -46,6 +47,7 @@ export function poDocumentInput(
       buyerName,
     },
     logoPng: options.logo,
+    signaturePng: options.signature ?? null,
     number: options.number,
     docDate: options.docDate,
     deliveryDate: options.deliveryDate ?? "",

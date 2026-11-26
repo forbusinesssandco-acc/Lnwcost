@@ -484,31 +484,11 @@ input.lnw-editable-group-name--live {
 }
 
 /* Thai Sarabun in glass chips — avoid vertical glyph clipping (group names use .lnw-editable-group-name) */
-input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name):not(.thai-date-field--compact):not(
-    .purchase-party-contact-field
-  ) {
+input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name):not(.thai-date-field--compact) {
   line-height: 1.625;
   min-height: 3rem;
 }
 
-/* ยืนยันการซื้อ — checkbox ขนาดพอดีความสูงบรรทัดชื่อ */
-input.purchase-line-check {
-  width: 0.9375rem;
-  height: 0.9375rem;
-  min-height: 0;
-  min-width: 0;
-  margin-block: 0.125rem 0;
-}
-
-/* ยืนยันการซื้อ — กะทัดรัดแต่ไม่ clip สระ/วรรณยุกต์ */
-input.glass-chip.purchase-party-contact-field {
-  min-height: 2rem;
-  height: auto;
-  line-height: 1.625;
-  padding: 0.2rem 0.5rem 0.125rem;
-  font-size: 0.8125rem;
-  border-radius: 0.5rem;
-}
 
 input.glass-chip.thai-date-field--compact {
   min-height: 0;
@@ -516,6 +496,37 @@ input.glass-chip.thai-date-field--compact {
   line-height: 1.375rem;
   padding-block: 0;
   font-size: 0.875rem;
+}
+
+/* Combobox fields — same chevron inset as native select */
+input.glass-chip.glass-combobox-field {
+  box-sizing: border-box;
+  min-height: 3rem;
+  padding-block: 0.5rem;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2358718a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+}
+
+/* Native select caret — keep chevron off the rounded edge (project-wide) */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2358718a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.5rem;
+}
+
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) {
+    appearance: auto;
+    background-image: none;
+    padding-right: 0.75rem;
+  }
 }
 
 .thai-calendar-popover {
@@ -1301,6 +1312,51 @@ input.glass-chip.thai-date-field--compact {
 
 .lnw-scrollbar-v::-webkit-scrollbar {
   width: 8px;
+}
+
+/* PO editor — thumb only (must be a real class, not a Tailwind lg: variant) */
+.po-editor-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(146, 165, 190, 0.72) transparent;
+}
+
+.po-editor-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+
+.po-editor-scroll::-webkit-scrollbar-track,
+.po-editor-scroll::-webkit-scrollbar-track-piece {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.po-editor-scroll::-webkit-scrollbar-thumb {
+  background: rgba(146, 165, 190, 0.55);
+  border-radius: 999px;
+  border: none;
+}
+
+.po-editor-scroll::-webkit-scrollbar-button,
+.po-editor-scroll::-webkit-scrollbar-button:single-button,
+.po-editor-scroll::-webkit-scrollbar-button:vertical:start:decrement,
+.po-editor-scroll::-webkit-scrollbar-button:vertical:end:increment {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+
+.po-editor-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@media (hover: hover) {
+  .po-editor-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(146, 165, 190, 0.78);
+  }
 }
 
 .purchase-lines-scroll {

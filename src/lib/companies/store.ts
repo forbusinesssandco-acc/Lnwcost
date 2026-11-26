@@ -12,6 +12,8 @@ export type CompanyRecord = {
   paymentTerms: string;
   buyerName: string;
   logo?: Blob;
+  /** ลายเซ็นผู้สั่งซื้อบนใบ PO */
+  signature?: Blob;
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;

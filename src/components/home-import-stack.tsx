@@ -8,7 +8,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { useApp } from "@/components/app-state";
 import { PoEditor } from "@/components/po-editor";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { PurchaseSyncNoticeBody } from "@/components/purchase-sync-notice";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
@@ -45,23 +44,16 @@ import { suggestedSheetTitle } from "@/lib/sheet-title";
 import { normalizeFlexibleDate, todayIsoDate } from "@/lib/dates";
 import { tryDec, money } from "@/lib/money";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
-import { createSmoothPercent } from "@/lib/smooth-percent";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
 import { mergeVendorFields } from "@/lib/import/merge-vendor-fields";
 import { pdfPlainText } from "@/lib/pdf/client-render";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
-import { displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
+import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
-import { ensureCompanies, forgetIssuedPo, listIssuedPos, rememberIssuedPo } from "@/lib/companies/store";
+import { ensureCompanies } from "@/lib/companies/store";
 import type { PoLaunch } from "@/lib/po/types";
-import { buildPurchaseConfirmPdf, buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
-import {
-  defaultCompany,
-  poDocumentInput,
-  purchaseBundleFolderName,
-  reservePoNumber,
-} from "@/lib/purchase/documents";
+import { defaultCompany } from "@/lib/purchase/documents";
 
 const SHEET_PRESENCE_GRACE_MS = 20_000;
 
@@ -131,6 +123,7 @@ type QuoteView = {
   lines: {
     rowId: string;
     name: string;
+    sku: string;
     spec: string;
     quantity: string;
     unit: string;
@@ -142,94 +135,21 @@ type QuoteView = {
   totalLabel: string;
 };
 
+function purchaseLineDescription(name: string, sku: string, spec: string): string {
+  const title = name.trim();
+  const code = sku.trim();
+  const titled = code && !title.includes(`(${code})`) ? `${title} (${code})` : title;
+  const detail = spec.trim();
+  if (!detail || detail === titled) return titled;
+  return `${titled}\n${detail}`;
+}
+
 function purchaseLineNameWithoutIndex(name: string, sequence: number): string {
   const trimmed = name.trim();
   const lead = trimmed.match(/^(\d+)[.)]?\s+/);
   if (!lead) return trimmed;
   if (Number(lead[1]) === sequence) return trimmed.slice(lead[0].length).trim() || trimmed;
   return trimmed;
-}
-
-function purchaseLineTotal(line: QuoteView["lines"][number], qtyText: string): string {
-  const qty = parsePurchaseQty(qtyText);
-  if (qty <= 0) return "—";
-  const unit = Number.parseFloat(line.unitPrice.replace(/,/g, ""));
-  if (Number.isFinite(unit)) {
-    return withoutZeroFraction(formatBaht(String(Math.round(unit * qty * 100) / 100)));
-  }
-  return line.lineAmount ? withoutZeroFraction(line.lineAmount) : "—";
-}
-
-function PurchaseLineScroller({ children }: { children: ReactNode }) {
-  const scrollerRef = useRef<HTMLUListElement>(null);
-  const dragRef = useRef<{ y: number; scroll: number } | null>(null);
-  const [bar, setBar] = useState({ show: false, top: 0, height: 36 });
-  const sync = useCallback(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const overflow = el.scrollHeight - el.clientHeight;
-    if (overflow <= 1) {
-      setBar((prev) => (prev.show ? { show: false, top: 0, height: 36 } : prev));
-      return;
-    }
-    const height = Math.max(36, (el.clientHeight / el.scrollHeight) * el.clientHeight);
-    const top = (el.scrollTop / overflow) * (el.clientHeight - height);
-    setBar({ show: true, top, height });
-  }, []);
-  useEffect(() => {
-    sync();
-    const el = scrollerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(sync);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [children, sync]);
-
-  const onThumbDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = { y: event.clientY, scroll: el.scrollTop };
-  };
-  const onThumbMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const el = scrollerRef.current;
-    const drag = dragRef.current;
-    if (!el || !drag) return;
-    const overflow = el.scrollHeight - el.clientHeight;
-    const travel = Math.max(1, el.clientHeight - bar.height);
-    el.scrollTop = drag.scroll + ((event.clientY - drag.y) / travel) * overflow;
-  };
-  const onThumbUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    dragRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
-
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <ul
-        ref={scrollerRef}
-        onScroll={sync}
-        className="purchase-lines-scroll min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain rounded-xl border border-[var(--line)] bg-white p-1 pr-3.5"
-      >
-        {children}
-      </ul>
-      {bar.show ? (
-        <button
-          type="button"
-          aria-label="เลื่อนรายการ"
-          className="absolute top-1 right-0.5 w-2.5 cursor-grab touch-none rounded-full bg-[#b4b4b4] active:cursor-grabbing"
-          style={{ height: bar.height - 8, transform: `translateY(${bar.top}px)` }}
-          onPointerDown={onThumbDown}
-          onPointerMove={onThumbMove}
-          onPointerUp={onThumbUp}
-          onPointerCancel={onThumbUp}
-        />
-      ) : null}
-    </div>
-  );
 }
 
 type SellerGroup = {
@@ -313,7 +233,13 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
   const pricing = priceBill(draftToPricing(detached));
   const archiveTotal = quickCompareArchiveTotal(item.draft);
   const archiveDec = archiveTotal ? tryDec(archiveTotal.replace(/,/g, "")) : null;
-  const displayTotal = archiveDec ? money(archiveDec) : pricing.calculatedTotal;
+  const printedTotal =
+    item.draft.note.startsWith("อ่าน") ? tryDec(item.draft.statedTotal.replace(/,/g, "")) : null;
+  const displayTotal = archiveDec
+    ? money(archiveDec)
+    : printedTotal && printedTotal.gt(0)
+      ? money(printedTotal)
+      : pricing.calculatedTotal;
   const displayAmount = archiveDec ? displayTotal : pricing.calculatedTotal;
   const party = resolveSellerParty(detached, item.fileName, companies);
   return {
@@ -337,6 +263,7 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
       return {
         rowId: line.rowId,
         name: line.name,
+        sku: source?.sku?.trim() ?? "",
         spec: source?.spec?.trim() ?? "",
         quantity: line.originalQuantity,
         unit: line.originalUnit,
@@ -345,7 +272,11 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
         discount: source?.lineDiscount?.trim() || "0",
       };
     }),
-    total: archiveDec ? archiveDec.toNumber() : Number.parseFloat(pricing.calculatedTotal) || 0,
+    total: archiveDec
+      ? archiveDec.toNumber()
+      : printedTotal && printedTotal.gt(0)
+        ? printedTotal.toNumber()
+        : Number.parseFloat(pricing.calculatedTotal) || 0,
     totalLabel: formatBaht(displayTotal),
   };
 }
@@ -865,54 +796,11 @@ export function HomeImportStack({
   const [sheetDocIds, setSheetDocIds] = useState<Set<string> | null>(null);
   const [purchasedDocIds, setPurchasedDocIds] = useState<Set<string>>(new Set());
   const [purchasedItemIdsByDoc, setPurchasedItemIdsByDoc] = useState<Record<string, string[]>>({});
-  const [purchaseTarget, setPurchaseTarget] = useState<QuoteView | null>(null);
-  const [purchaseSelectedIds, setPurchaseSelectedIds] = useState<string[]>([]);
-  const [purchaseQtyByRowId, setPurchaseQtyByRowId] = useState<Record<string, string>>({});
   const [purchaseIncludeVat, setPurchaseIncludeVat] = useState(true);
-  const [saveBeforeOrder, setSaveBeforeOrder] = useState<"purchase" | "po" | null>(null);
   const [purchaseDate, setPurchaseDate] = useState(todayIsoDate);
-  const [purchaseSellerContact, setPurchaseSellerContact] = useState("");
-  const [purchaseBuyerName, setPurchaseBuyerName] = useState("");
-  const [purchaseBuyerFromSettings, setPurchaseBuyerFromSettings] = useState(false);
-  const [purchasing, setPurchasing] = useState(false);
-  const [saveProgress, setSaveProgress] = useState<{ percent: number; step: string } | null>(null);
-  const [saveProgressCancelable, setSaveProgressCancelable] = useState(false);
-  const [saveProgressReversing, setSaveProgressReversing] = useState(false);
-  const saveStepRef = useRef("");
-  const saveProgressReversingRef = useRef(false);
-  const purchaseCancelRef = useRef(false);
-  const purchaseAbortRef = useRef<AbortController | null>(null);
-  const purchaseUploadXhrRef = useRef<XMLHttpRequest | null>(null);
-  const purchaseArtifactsRef = useRef<{
-    bundleFolderId?: string;
-    purchaseId?: string;
-    issuedPoId?: string;
-    queueRevert?: { quoteId: string; driveFileId?: string; driveUrl?: string };
-    syncedQueueId?: string;
-    syncedDocId?: string;
-    syncedDriveFileId?: string;
-  }>({});
-  const purchaseRollbackDoneRef = useRef(false);
-  const purchaseRollbackRunningRef = useRef(false);
-  const saveProgressLiveRef = useRef(false);
-  const saveProgressCtrl = useRef(
-    createSmoothPercent((percent) => {
-      if (!saveProgressLiveRef.current) return;
-      setSaveProgress({ percent, step: saveStepRef.current });
-    }),
-  );
+  const [groupPurchaseOpen, setGroupPurchaseOpen] = useState(false);
   const syncSmooth = useSmoothPercent();
   const unsyncSmooth = useSmoothPercent();
-  const purchaseAfterSaveRef = useRef(false);
-  const pendingPurchaseRef = useRef<{
-    quote: QuoteView;
-    selectedIds: string[];
-    qtyByRowId: Record<string, string>;
-  } | null>(null);
-  const [groupPurchaseOpen, setGroupPurchaseOpen] = useState(false);
-  const purchaseFolderRef = useRef<string | undefined>(undefined);
-  /** dev: เปิดโมdal ซื้อซ้ำได้แม้ชีตบันทึกครบแล้ว (ทดสอบ flow) */
-  const purchaseDevBypassRef = useRef(false);
   const syncedAtRef = useRef<Map<string, number>>(new Map());
   const savingRef = useRef(false);
   const [syncNotice, setSyncNotice] = useState<{
@@ -1161,21 +1049,15 @@ export function HomeImportStack({
   }, [onSheetByQueueId, quotes]);
 
   useEffect(() => {
-    if (source !== "upload" || purchasing) return;
+    if (source !== "upload" || syncing) return;
     void refreshPurchasedPresence(true);
-  }, [refreshPurchasedPresence, purchasing, queueIds.length, source, sheetSaved]);
+  }, [refreshPurchasedPresence, queueIds.length, source, sheetSaved]);
 
   function purchasedItemsFor(docId: string): Set<string> {
     return new Set(purchasedItemIdsByDoc[docId] ?? []);
   }
 
-  function purchaseSelectionBought(docId: string): Set<string> {
-    if (purchaseDevBypassRef.current) return new Set();
-    return purchasedItemsFor(docId);
-  }
-
   function quotePurchaseState(quote: QuoteView): "none" | "partial" | "full" {
-    if (purchasedDocIds.has(quote.docId)) return "full";
     const bought = purchasedItemsFor(quote.docId);
     if (bought.size === 0) return "none";
     const lineIds = quote.lines.map((line) => line.rowId).filter(Boolean);
@@ -1208,251 +1090,8 @@ export function HomeImportStack({
     };
   }
 
-  async function openPurchaseConfirm(quote: QuoteView) {
-    if (!app.signedIn) {
-      showSyncMessage("ล็อกอินก่อนบันทึกการซื้อ");
-      return;
-    }
-    if (!app.spreadsheetId) {
-      showSyncMessage("เชื่อมชีตก่อนบันทึกการซื้อ");
-      return;
-    }
-    if (quotePurchaseState(quote) === "full" && process.env.NODE_ENV !== "development") {
-      showSyncMessage("ใบนี้บันทึกการซื้อครบแล้ว");
-      return;
-    }
-    const repurchaseDev =
-      process.env.NODE_ENV === "development" && quotePurchaseState(quote) === "full";
-    purchaseDevBypassRef.current = repurchaseDev;
-    const bought = purchasedItemsFor(quote.docId);
-    const available = quote.lines
-      .map((line) => line.rowId)
-      .filter((id) => id && (repurchaseDev || !bought.has(id)));
-    const qtyMap: Record<string, string> = {};
-    for (const line of quote.lines) {
-      if (!line.rowId) continue;
-      qtyMap[line.rowId] = line.quantity.trim() || "1";
-    }
-    setPurchaseDate(todayIsoDate());
-    setPurchaseSelectedIds(available);
-    setPurchaseQtyByRowId(qtyMap);
-    setPurchaseIncludeVat(true);
-    const enriched = await quoteWithResolvedSeller(quote);
-    const companies = await ensureCompanies();
-    const company = defaultCompany(companies);
-    const settingsBuyer = company?.buyerName.trim() ?? "";
-    setPurchaseSellerContact("");
-    setPurchaseBuyerFromSettings(Boolean(settingsBuyer));
-    setPurchaseBuyerName(settingsBuyer);
-    setPurchaseTarget(enriched);
-  }
-
   function resolvedPurchaseBuyerName(company: { buyerName: string } | null): string {
-    const fromSettings = company?.buyerName.trim() ?? "";
-    if (fromSettings) return fromSettings;
-    return purchaseBuyerName.trim();
-  }
-
-  function purchaseBuyerReady(): boolean {
-    return purchaseBuyerFromSettings || purchaseBuyerName.trim().length > 0;
-  }
-
-  function togglePurchaseLine(rowId: string, checked: boolean) {
-    setPurchaseSelectedIds((prev) => {
-      if (checked) return prev.includes(rowId) ? prev : [...prev, rowId];
-      return prev.filter((id) => id !== rowId);
-    });
-  }
-
-  function applyPurchaseQty(rowId: string, nextQty: number) {
-    setPurchaseQtyByRowId((prev) => ({ ...prev, [rowId]: formatPurchaseQty(nextQty) }));
-    if (nextQty <= 0) {
-      setPurchaseSelectedIds((prev) => prev.filter((id) => id !== rowId));
-      return;
-    }
-    setPurchaseSelectedIds((prev) => (prev.includes(rowId) ? prev : [...prev, rowId]));
-  }
-
-  function stepPurchaseQty(rowId: string, delta: number) {
-    if (purchasing) return;
-    const current = parsePurchaseQty(purchaseQtyByRowId[rowId] ?? "1");
-    applyPurchaseQty(rowId, Math.max(0, current + delta));
-  }
-
-  function setPurchaseQtyRaw(rowId: string, raw: string) {
-    if (purchasing) return;
-    setPurchaseQtyByRowId((prev) => ({ ...prev, [rowId]: raw }));
-    const parsed = parsePurchaseQty(raw);
-    if (parsed > 0) {
-      setPurchaseSelectedIds((prev) => (prev.includes(rowId) ? prev : [...prev, rowId]));
-    }
-  }
-
-  function commitPurchaseQty(rowId: string, raw: string) {
-    if (purchasing) return;
-    applyPurchaseQty(rowId, parsePurchaseQty(raw));
-  }
-
-  function quoteNeedsArchive(quote: QuoteView): boolean {
-    return onSheetByQueueId.get(quote.id) !== true || !quote.driveUrl;
-  }
-
-  function aimSaveProgress(percent: number, step: string) {
-    if (saveProgressReversingRef.current) return;
-    saveStepRef.current = step;
-    setSaveProgress((prev) => ({ percent: prev?.percent ?? 0, step }));
-    saveProgressCtrl.current.aim(percent);
-  }
-
-  function beginSaveProgress(step: string, options?: { cancelable?: boolean }) {
-    if (saveProgressReversingRef.current) return;
-    saveStepRef.current = step;
-    saveProgressLiveRef.current = true;
-    setSaveProgressCancelable(Boolean(options?.cancelable));
-    setSaveProgressReversing(false);
-    saveProgressReversingRef.current = false;
-    saveProgressCtrl.current.reset(0);
-    setSaveProgress({ percent: 0, step });
-    saveProgressCtrl.current.aim(2);
-  }
-
-  function closeSaveProgress() {
-    saveProgressLiveRef.current = false;
-    saveProgressCtrl.current.stop();
-    setSaveProgress(null);
-    setSaveProgressCancelable(false);
-    setSaveProgressReversing(false);
-    saveProgressReversingRef.current = false;
-  }
-
-  function finishPurchaseCancel() {
-    saveProgressLiveRef.current = false;
-    saveProgressReversingRef.current = false;
-    purchaseRollbackDoneRef.current = false;
-    purchaseRollbackRunningRef.current = false;
-    purchaseCancelRef.current = false;
-    purchaseAbortRef.current = null;
-    purchaseArtifactsRef.current = {};
-    saveProgressCtrl.current.stop();
-    setSaveProgress(null);
-    setSaveProgressCancelable(false);
-    setSaveProgressReversing(false);
-    setPurchasing(false);
-    showSyncMessage("ยกเลิกการซื้อและย้อนกลับแล้ว");
-  }
-
-  function fetchWithTimeout(input: string, init: RequestInit = {}, ms = 20000): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), ms);
-    return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
-  }
-
-  async function runPurchaseRollback() {
-    if (purchaseRollbackRunningRef.current) return;
-    purchaseRollbackRunningRef.current = true;
-    const artifacts = { ...purchaseArtifactsRef.current };
-    const spreadsheetId = app.spreadsheetId;
-    try {
-      if (artifacts.purchaseId && spreadsheetId) {
-        saveStepRef.current = "ย้อนบันทึกชีต";
-        setSaveProgress((prev) => (prev ? { ...prev, step: "ย้อนบันทึกชีต" } : null));
-        await fetchWithTimeout("/api/sheets/purchase", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            spreadsheetId,
-            purchaseId: artifacts.purchaseId,
-          }),
-        });
-      }
-      if (artifacts.syncedDocId && spreadsheetId) {
-        saveStepRef.current = "ย้อนใบเสนอราคาในชีต";
-        setSaveProgress((prev) => (prev ? { ...prev, step: "ย้อนใบเสนอราคาในชีต" } : null));
-        await fetchWithTimeout("/api/sheets/delete", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ spreadsheetId, docIds: [artifacts.syncedDocId] }),
-        });
-        syncedAtRef.current.delete(artifacts.syncedDocId);
-        setSheetDocIds((prev) => {
-          if (!prev) return prev;
-          const next = new Set(prev);
-          next.delete(artifacts.syncedDocId!);
-          return next;
-        });
-      }
-      if (artifacts.bundleFolderId) {
-        saveStepRef.current = "ลบโฟลเดอร์และเอกสาร";
-        setSaveProgress((prev) => (prev ? { ...prev, step: "ลบโฟลเดอร์และเอกสาร" } : null));
-        await fetchWithTimeout(
-          `/api/drive/folder?folderId=${encodeURIComponent(artifacts.bundleFolderId)}`,
-          { method: "DELETE" },
-        );
-      }
-      if (artifacts.syncedDriveFileId) {
-        await fetchWithTimeout("/api/drive/file", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileIds: [artifacts.syncedDriveFileId] }),
-        });
-      }
-      if (artifacts.issuedPoId) {
-        await forgetIssuedPo(artifacts.issuedPoId);
-      }
-      if (artifacts.syncedQueueId) {
-        const queued = await getQueueItem(artifacts.syncedQueueId);
-        if (queued) {
-          await putQueueItem({
-            ...queued,
-            status: "queued",
-            driveFileId: artifacts.queueRevert?.driveFileId,
-            driveUrl: artifacts.queueRevert?.driveUrl,
-            error: undefined,
-            updatedAt: new Date().toISOString(),
-          });
-        }
-      } else if (artifacts.queueRevert) {
-        const queued = await getQueueItem(artifacts.queueRevert.quoteId);
-        if (queued) {
-          await putQueueItem({
-            ...queued,
-            driveFileId: artifacts.queueRevert.driveFileId,
-            driveUrl: artifacts.queueRevert.driveUrl,
-            updatedAt: new Date().toISOString(),
-          });
-        }
-      }
-      void refreshPurchasedPresence(true);
-      void refreshSheetPresence(true);
-      void app.refreshQueue();
-    } catch {
-      showSyncMessage("ยกเลิกแล้ว แต่ย้อนกลับบางส่วนไม่สำเร็จ ตรวจชีตและ Drive");
-    } finally {
-      finishPurchaseCancel();
-    }
-  }
-
-  function cancelPurchaseProgress() {
-    if (!saveProgressCancelable || saveProgressReversingRef.current) return;
-    purchaseCancelRef.current = true;
-    purchaseAbortRef.current?.abort();
-    purchaseUploadXhrRef.current?.abort();
-    purchaseUploadXhrRef.current = null;
-    purchaseRollbackDoneRef.current = false;
-    saveStepRef.current = "กำลังยกเลิก";
-    saveProgressReversingRef.current = true;
-    setSaveProgressReversing(true);
-    setSaveProgressCancelable(false);
-    setSaveProgress((prev) => (prev ? { ...prev, step: "กำลังยกเลิก" } : { percent: 0, step: "กำลังยกเลิก" }));
-    saveProgressCtrl.current.aim(0, true);
-    void runPurchaseRollback();
-    window.setTimeout(() => {
-      if (saveProgressReversingRef.current) finishPurchaseCancel();
-    }, 25000);
-  }
-
-  function purchaseCancelled(): boolean {
-    return purchaseCancelRef.current;
+    return company?.buyerName.trim() ?? "";
   }
 
   function launchFromQuote(quote: QuoteView, ids: string[], qtyMap: Record<string, string>): PoLaunch {
@@ -1461,7 +1100,7 @@ export function HomeImportStack({
       .filter((line) => picked.has(line.rowId) && parsePurchaseQty(qtyMap[line.rowId] ?? line.quantity) > 0)
       .map((line) => ({
         id: line.rowId,
-        description: [line.name, line.spec].filter(Boolean).join("\n"),
+        description: purchaseLineDescription(line.name, line.sku, line.spec),
         quantity: qtyMap[line.rowId] ?? line.quantity,
         unit: line.unit,
         unitPrice: line.unitPrice,
@@ -1469,7 +1108,7 @@ export function HomeImportStack({
       }));
     return {
       lockLines: true,
-      lockSeller: true,
+      lockSeller: false,
       docDate: purchaseDate,
       includeVat: purchaseIncludeVat,
       billDiscount: lines.length === quote.lines.length ? quote.billDiscount || "0" : "0",
@@ -1477,7 +1116,7 @@ export function HomeImportStack({
       sellerAddress: quote.sellerAddress,
       sellerTaxId: quote.sellerTaxId,
       sellerPhone: quote.sellerPhone,
-      sellerContact: purchaseSellerContact.trim(),
+      sellerContact: contactPersonOnly(quote.sellerContact),
       driveFileId: quote.driveFileId,
       lines,
     };
@@ -1498,476 +1137,23 @@ export function HomeImportStack({
     const resolvedBuyer =
       buyerName?.trim() || resolvedPurchaseBuyerName(defaultCompany(rows));
     setPoLaunch({ ...launchFromQuote(enriched, ids, qtyMap), buyerName: resolvedBuyer });
-    setPurchaseTarget(null);
     setGroupPurchaseOpen(false);
-    pendingPurchaseRef.current = null;
   }
 
-  async function continueOrder(kind: "purchase" | "po") {
-    const companies = await ensureCompanies();
-    const company = defaultCompany(companies);
-    const buyerName = resolvedPurchaseBuyerName(company);
-    if (!buyerName) {
-      showSyncMessage("กรอกชื่อผู้สั่งซื้อก่อนยืนยัน");
+  function orderSupplier(quote: QuoteView) {
+    const bought = purchasedItemsFor(quote.docId);
+    const available = quote.lines.map((line) => line.rowId).filter((id) => id && !bought.has(id));
+    if (available.length === 0) {
+      showSyncMessage(`ใบของ ${quote.seller} ไม่มีรายการเหลือ`);
       return;
     }
-    if (kind === "po") {
-      const pending = pendingPurchaseRef.current;
-      const quote = pending?.quote ?? purchaseTarget;
-      if (!quote) return;
-      const qtyMap = pending?.qtyByRowId ?? purchaseQtyByRowId;
-      const selected = (pending?.selectedIds ?? purchaseSelectedIds).filter(
-        (id) => parsePurchaseQty(qtyMap[id] ?? "0") > 0,
-      );
-      if (selected.length === 0) {
-        showSyncMessage("เลือกอย่างน้อย 1 รายการ");
-        return;
-      }
-      void openPo(quote, selected, qtyMap, buyerName);
-      return;
-    }
-    void confirmPurchase();
-  }
-
-  async function uploadBytesToFolder(
-    bytes: Uint8Array,
-    fileName: string,
-    folderId: string,
-    signal?: AbortSignal,
-  ): Promise<{ ok: boolean; id?: string; url?: string }> {
-    const body = new FormData();
-    body.set("file", new Blob([bytes as BlobPart], { type: "application/pdf" }), fileName);
-    body.set("folderId", folderId);
-    try {
-      const response = await fetch("/api/drive/upload", { method: "POST", body, signal });
-      const data = (await response.json().catch(() => ({}))) as { id?: string; url?: string; error?: string };
-      return {
-        ok: response.ok && Boolean(data.id && data.url),
-        id: data.id,
-        url: data.url,
-      };
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") throw error;
-      return { ok: false };
-    }
-  }
-
-  function uploadPurchaseFile(
-    file: Blob,
-    fileName: string,
-    folderId: string | undefined,
-    onRatio: (ratio: number) => void,
-  ): Promise<{ ok: boolean; id?: string; url?: string }> {
-    return new Promise((resolve) => {
-      const body = new FormData();
-      body.set("file", file, fileName || "upload");
-      if (folderId) body.set("folderId", folderId);
-      const xhr = new XMLHttpRequest();
-      purchaseUploadXhrRef.current = xhr;
-      xhr.open("POST", "/api/drive/upload");
-      xhr.upload.onprogress = (event) => {
-        if (event.lengthComputable && event.total > 0) onRatio(event.loaded / event.total);
-      };
-      xhr.onload = () => {
-        const saved = (() => {
-          try {
-            return JSON.parse(xhr.responseText) as { id?: string; url?: string };
-          } catch {
-            return {};
-          }
-        })();
-        resolve({
-          ok: xhr.status >= 200 && xhr.status < 300 && Boolean(saved.id && saved.url),
-          id: saved.id,
-          url: saved.url,
-        });
-      };
-      xhr.onerror = () => {
-        purchaseUploadXhrRef.current = null;
-        resolve({ ok: false });
-      };
-      xhr.onabort = () => resolve({ ok: false });
-      xhr.onloadend = () => {
-        if (xhr !== purchaseUploadXhrRef.current) return;
-        purchaseUploadXhrRef.current = null;
-      };
-      xhr.send(body);
-    });
-  }
-
-  function requestOrder(kind: "purchase" | "po") {
-    const quote = purchaseTarget;
-    if (!quote) return;
-    pendingPurchaseRef.current = {
-      quote,
-      selectedIds: purchaseSelectedIds,
-      qtyByRowId: purchaseQtyByRowId,
-    };
-    if (kind === "po") {
-      void continueOrder("po");
-      return;
-    }
-    if (quoteNeedsArchive(quote)) {
-      setSaveBeforeOrder(kind);
-      return;
-    }
-    void continueOrder(kind);
-  }
-
-  function orderSupplier(quote: QuoteView, kind: "purchase" | "po") {
-    if (kind === "po") {
-      const bought = purchasedItemsFor(quote.docId);
-      const available = quote.lines.map((line) => line.rowId).filter((id) => id && !bought.has(id));
-      if (available.length === 0) {
-        showSyncMessage(`ใบของ ${quote.seller} ไม่มีรายการเหลือ`);
-        return;
-      }
-      const qtyMap: Record<string, string> = {};
-      for (const line of quote.lines) {
-        if (!line.rowId) continue;
-        qtyMap[line.rowId] = line.quantity.trim() || "1";
-      }
-      void openPo(quote, available, qtyMap);
-      return;
-    }
-    if (!app.signedIn) {
-      showSyncMessage("ล็อกอินก่อนบันทึกการซื้อ");
-      return;
-    }
-    if (!app.spreadsheetId) {
-      showSyncMessage("เชื่อมชีตก่อนบันทึกการซื้อ");
-      return;
-    }
-    if (quotePurchaseState(quote) === "full") {
-      showSyncMessage(`ใบของ ${quote.seller} บันทึกการซื้อครบแล้ว`);
-      return;
+    const qtyMap: Record<string, string> = {};
+    for (const line of quote.lines) {
+      if (!line.rowId) continue;
+      qtyMap[line.rowId] = line.quantity.trim() || "1";
     }
     setGroupPurchaseOpen(false);
-    openPurchaseConfirm(quote);
-  }
-
-  async function ensurePurchaseQuoteOnSheet(quote: QuoteView): Promise<boolean> {
-    if (!app.spreadsheetId) return false;
-    const present = await fetchSheetDocIds(app.spreadsheetId, true);
-    if (present?.has(quote.docId)) return true;
-    const item = await getQueueItem(quote.id);
-    if (!item) {
-      showSyncMessage("ไม่พบใบนี้ในรายการนำเข้า จึงยังไม่สร้างโฟลเดอร์");
-      return false;
-    }
-    const companies = await ensureCompanies();
-    const draft = detachOwnCompany(item.draft, companies);
-    if (draft !== item.draft) {
-      item.draft = draft;
-      await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
-    }
-    const response = await fetch("/api/sheets/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ spreadsheetId: app.spreadsheetId, drafts: [draft] }),
-    });
-    const data = (await response.json().catch(() => ({}))) as {
-      error?: string;
-      results?: { docId: string; ok: boolean; error?: string }[];
-    };
-    const result = data.results?.find((row) => row.docId === item.draft.docId);
-    if (!response.ok || result?.ok !== true) {
-      showSyncMessage(result?.error ?? data.error ?? "บันทึกใบลงชีตไม่สำเร็จ จึงยังไม่สร้างโฟลเดอร์");
-      return false;
-    }
-    await putQueueItem({
-      ...item,
-      status: "synced",
-      blob: item.blob,
-      previewBlob: item.previewBlob ?? item.blob,
-      error: undefined,
-      updatedAt: new Date().toISOString(),
-    });
-    syncedAtRef.current.set(item.draft.docId, Date.now());
-    setSheetDocIds((prev) => {
-      const next = new Set(prev ?? []);
-      next.add(item.draft.docId);
-      return next;
-    });
-    purchaseArtifactsRef.current.syncedQueueId = item.id;
-    purchaseArtifactsRef.current.syncedDocId = item.draft.docId;
-    return true;
-  }
-
-  async function confirmPurchase() {
-    const pending = pendingPurchaseRef.current;
-    const quote = pending?.quote ?? purchaseTarget;
-    const selectedIds = pending?.selectedIds ?? purchaseSelectedIds;
-    const qtyByRowId = pending?.qtyByRowId ?? purchaseQtyByRowId;
-    if (!quote || !app.spreadsheetId || purchasing) return;
-    const activeIds = selectedIds.filter(
-      (id) => parsePurchaseQty(qtyByRowId[id] ?? "1") > 0,
-    );
-    if (activeIds.length === 0) {
-      pendingPurchaseRef.current = null;
-      showSyncMessage("เลือกรายการที่จะซื้ออย่างน้อยหนึ่งรายการ");
-      return;
-    }
-    const companiesForSeller = await ensureCompanies();
-    const storedQuote = await getQueueItem(quote.id);
-    const companiesForSellerIdentities = companiesForSeller.map((row) => ({
-      legalName: row.legalName,
-      taxId: row.taxId,
-    }));
-    const recorded = storedQuote
-      ? await draftWithVendorFromSource(storedQuote, companiesForSellerIdentities)
-      : null;
-    if (storedQuote && recorded) {
-      const party = resolveSellerParty(recorded, storedQuote.fileName, companiesForSellerIdentities);
-      quote.seller = displaySellerName(party);
-      quote.sellerAddress = party.address;
-      quote.sellerTaxId = party.taxId;
-      quote.sellerPhone = party.phone;
-      quote.sellerContact = party.contact;
-    }
-    const seller = storedQuote
-      ? resolveSellerParty(recorded ?? storedQuote.draft, storedQuote.fileName, companiesForSellerIdentities).name
-      : quote.seller === "ไม่ระบุผู้ขาย"
-        ? ""
-        : quote.seller;
-    const purchasedAt = normalizeFlexibleDate(purchaseDate);
-    if (!purchasedAt) {
-      pendingPurchaseRef.current = null;
-      showSyncMessage("ใส่วันที่ซื้อเป็น วว-ดด-ปปปป");
-      return;
-    }
-    const allIds = quote.lines.map((line) => line.rowId).filter(Boolean);
-    const qtyUnchanged = activeIds.every((id) => {
-      const line = quote.lines.find((item) => item.rowId === id);
-      if (!line) return true;
-      return formatPurchaseQty(parsePurchaseQty(qtyByRowId[id] ?? line.quantity)) === formatPurchaseQty(parsePurchaseQty(line.quantity));
-    });
-    const buyingAll =
-      allIds.length > 0 &&
-      allIds.every((id) => activeIds.includes(id)) &&
-      activeIds.length === allIds.length;
-    const itemQty = Object.fromEntries(
-      activeIds.map((id) => [id, qtyByRowId[id] ?? "1"]),
-    );
-    purchaseCancelRef.current = false;
-    purchaseAbortRef.current = new AbortController();
-    const purchaseSignal = purchaseAbortRef.current.signal;
-    const keptSync = {
-      syncedQueueId: purchaseArtifactsRef.current.syncedQueueId,
-      syncedDocId: purchaseArtifactsRef.current.syncedDocId,
-      syncedDriveFileId: purchaseArtifactsRef.current.syncedDriveFileId,
-      queueRevert: purchaseArtifactsRef.current.queueRevert,
-    };
-    purchaseArtifactsRef.current = keptSync;
-    purchaseRollbackDoneRef.current = false;
-    purchaseRollbackRunningRef.current = false;
-    setPurchasing(true);
-    beginSaveProgress("สร้างโฟลเดอร์และเอกสาร", { cancelable: true });
-    let bundleFolderUrl = "";
-    try {
-      aimSaveProgress(8, "เตรียมเลข PO");
-      if (purchaseCancelled()) return;
-      const companies = await ensureCompanies();
-      const company = defaultCompany(companies);
-      if (!company) {
-        showSyncMessage("ตั้งค่าบริษัทในเมนูตั้งค่าก่อนยืนยันการซื้อ");
-        return;
-      }
-      const buyerName = resolvedPurchaseBuyerName(company);
-      if (!buyerName) {
-        showSyncMessage("กรอกชื่อผู้สั่งซื้อก่อนยืนยัน");
-        return;
-      }
-      const issued = await listIssuedPos(company.id);
-      const poNumber = reservePoNumber(
-        issued.map((row) => row.number),
-        purchasedAt,
-      );
-      const folderName = purchaseBundleFolderName(poNumber, seller, quote.docNumber);
-
-      aimSaveProgress(12, "บันทึกใบลงชีต");
-      if (purchaseCancelled()) return;
-      const quoteOnSheet = await ensurePurchaseQuoteOnSheet(quote);
-      if (!quoteOnSheet || purchaseCancelled()) return;
-
-      aimSaveProgress(16, "สร้างโฟลเดอร์ใน Drive");
-      if (purchaseCancelled()) return;
-      const folderResponse = await fetch("/api/drive/folder", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: folderName }),
-        signal: purchaseSignal,
-      });
-      const folderData = (await folderResponse.json().catch(() => ({}))) as {
-        error?: string;
-        id?: string;
-        url?: string;
-      };
-      if (!folderResponse.ok || !folderData.id || !folderData.url) {
-        showSyncMessage(folderData.error ?? "สร้างโฟลเดอร์ไม่สำเร็จ");
-        return;
-      }
-      const bundleFolderId = folderData.id;
-      bundleFolderUrl = folderData.url;
-      purchaseArtifactsRef.current.bundleFolderId = bundleFolderId;
-      if (purchaseCancelled()) return;
-
-      aimSaveProgress(30, "สร้าง PDF");
-      if (purchaseCancelled()) return;
-      const launch = launchFromQuote(quote, activeIds, qtyByRowId);
-      const font = await loadPoFont();
-      const logo = company.logo ? new Uint8Array(await company.logo.arrayBuffer()) : null;
-      const docInput = poDocumentInput(company, {
-        number: poNumber,
-        docDate: purchasedAt,
-        includeVat: purchaseIncludeVat,
-        billDiscount: launch.billDiscount,
-        sellerName: launch.sellerName,
-        sellerAddress: launch.sellerAddress,
-        sellerTaxId: launch.sellerTaxId,
-        sellerPhone: launch.sellerPhone,
-        sellerContact: launch.sellerContact,
-        buyerName,
-        logo,
-        lines: launch.lines.map(({ id: _lineId, ...line }) => line),
-      });
-      const [poPdf, confirmPdf] = await Promise.all([
-        buildPurchaseOrderPdf(docInput, font),
-        buildPurchaseConfirmPdf(docInput, font),
-      ]);
-
-      aimSaveProgress(48, "อัปโหลด PDF");
-      if (purchaseCancelled()) return;
-      const poUpload = await uploadBytesToFolder(poPdf, `${poNumber}.pdf`, bundleFolderId, purchaseSignal);
-      const confirmUpload = await uploadBytesToFolder(
-        confirmPdf,
-        `${poNumber}-ยืนยัน.pdf`,
-        bundleFolderId,
-        purchaseSignal,
-      );
-
-      aimSaveProgress(62, "คัดลอกใบเสนอราคา");
-      if (purchaseCancelled()) return;
-      let quoteArchived = false;
-      if (quote.driveFileId) {
-        const copyResponse = await fetch("/api/drive/copy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            fileId: quote.driveFileId,
-            parentFolderId: bundleFolderId,
-            name: quote.docNumber ? `ใบเสนอราคา ${quote.docNumber}` : undefined,
-          }),
-          signal: purchaseSignal,
-        });
-        quoteArchived = copyResponse.ok;
-      } else {
-        const queued = await getQueueItem(quote.id);
-        const file = queued?.blob ?? queued?.previewBlob;
-        if (queued && file) {
-          const uploaded = await uploadPurchaseFile(file, queued.fileName || "quote.pdf", bundleFolderId, (ratio) => {
-            aimSaveProgress(62 + Math.round(ratio * 12), "อัปโหลดใบเสนอราคา");
-          });
-          if (uploaded.ok && uploaded.id && uploaded.url) {
-            quoteArchived = true;
-          }
-        }
-      }
-
-      aimSaveProgress(82, "บันทึก purchases");
-      if (purchaseCancelled()) return;
-      const response = await fetch("/api/sheets/purchase", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: purchaseSignal,
-        body: JSON.stringify({
-          spreadsheetId: app.spreadsheetId,
-          docId: quote.docId,
-          purchasedAt,
-          itemRowIds:
-            buyingAll && qtyUnchanged && quotePurchaseState(quote) === "none" ? undefined : activeIds,
-          itemQty: buyingAll && qtyUnchanged && quotePurchaseState(quote) === "none" ? undefined : itemQty,
-          includeVat: purchaseIncludeVat,
-          poNumber,
-          folderUrl: bundleFolderUrl,
-        }),
-      });
-      const data = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        purchaseId?: string;
-        unchanged?: boolean;
-        duplicate?: boolean;
-        scope?: string;
-        lineCount?: number;
-      };
-      if (!response.ok) {
-        await fetch(`/api/drive/folder?folderId=${encodeURIComponent(bundleFolderId)}`, { method: "DELETE" });
-        purchaseArtifactsRef.current.bundleFolderId = undefined;
-        showSyncMessage(data.error ?? "บันทึกการซื้อไม่สำเร็จ จึงลบโฟลเดอร์ใน Drive แล้ว");
-        return;
-      }
-      if (response.ok && !data.unchanged && !data.duplicate && data.purchaseId) {
-        purchaseArtifactsRef.current.purchaseId = data.purchaseId;
-      }
-      if (purchaseCancelled()) return;
-      if (!data.unchanged && !data.duplicate && poUpload.ok) {
-        const issuedPoId = `${company.id}:${poNumber}`;
-        await rememberIssuedPo({
-          id: issuedPoId,
-          companyId: company.id,
-          number: poNumber,
-          docDate: purchasedAt,
-          supplierName: seller,
-          driveUrl: poUpload.url,
-          driveFileId: poUpload.id,
-          createdAt: new Date().toISOString(),
-        });
-        purchaseArtifactsRef.current.issuedPoId = issuedPoId;
-      }
-      if (purchaseCancelled()) return;
-      aimSaveProgress(100, "บันทึกครบแล้ว");
-      setPurchaseTarget(null);
-      await refreshPurchasedPresence(true);
-      if (data.unchanged || data.duplicate) {
-        setSyncNotice({
-          title: "ซื้อรายการนี้ไว้แล้ว",
-          description: `รายการที่เลือกมีในชีตแล้ว โฟลเดอร์ชื่อ ${folderName}`,
-        });
-        return;
-      }
-      const scopeNote =
-        data.scope === "selected_lines"
-          ? `${data.lineCount ?? selectedIds.length} รายการ`
-          : "ทั้งใบ";
-      setSyncNotice({
-        title: "บันทึกการซื้อแล้ว",
-        description: (
-          <PurchaseSyncNoticeBody
-            poNumber={poNumber}
-            seller={seller}
-            scopeLabel={scopeNote}
-            folderUrl={bundleFolderUrl}
-            pdfsOk={poUpload.ok && confirmUpload.ok}
-            hasQuote={quoteArchived}
-          />
-        ),
-        descriptionClassName: "w-full text-left text-sm leading-relaxed",
-        wide: true,
-      });
-    } catch (error) {
-      if (purchaseCancelled() || (error instanceof DOMException && error.name === "AbortError")) return;
-      showSyncMessage("บันทึกการซื้อไม่สำเร็จ");
-    } finally {
-      pendingPurchaseRef.current = null;
-      purchaseFolderRef.current = undefined;
-      if (saveProgressReversingRef.current) {
-        void runPurchaseRollback();
-        return;
-      }
-      setPurchasing(false);
-      purchaseAbortRef.current = null;
-      closeSaveProgress();
-    }
+    void openPo(quote, available, qtyMap);
   }
 
   async function requestSheetSync() {
@@ -2038,26 +1224,14 @@ export function HomeImportStack({
     savingRef.current = true;
     syncSmooth.start();
     setSyncNotice(null);
-    if (purchaseAfterSaveRef.current) {
-      beginSaveProgress("กำลังบันทึกลงชีต");
-    }
     let ok = 0;
     let failed = 0;
     let unchanged = 0;
     let lastError = "";
     let processed = 0;
     try {
-      const onlyQueueId = purchaseAfterSaveRef.current
-        ? pendingPurchaseRef.current?.quote.id
-        : undefined;
-      if (purchaseAfterSaveRef.current && !onlyQueueId) {
-        purchaseAfterSaveRef.current = false;
-        showSyncMessage("ไม่พบใบที่จะบันทึกก่อนยืนยันการซื้อ");
-        return;
-      }
       const pending: QueueRecord[] = [];
       for (const id of queueIds) {
-        if (onlyQueueId && id !== onlyQueueId) continue;
         const item = await getQueueItem(id);
         if (!item) continue;
         if (onSheetByQueueId.get(id) === true) continue;
@@ -2067,19 +1241,11 @@ export function HomeImportStack({
       const bump = () => {
         const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 100;
         syncSmooth.aim(percent);
-        if (purchaseAfterSaveRef.current) {
-          aimSaveProgress(Math.max(8, Math.round(percent * 0.7)), "กำลังบันทึกลงชีตและ Drive");
-        }
       };
       if (total === 0) {
-        if (!purchaseAfterSaveRef.current) showSyncMessage("บันทึกครบแล้ว");
-        else {
-          purchaseAfterSaveRef.current = false;
-          await confirmPurchase();
-        }
+        showSyncMessage("บันทึกครบแล้ว");
         return;
       }
-      if (purchaseAfterSaveRef.current) aimSaveProgress(36, "กำลังบันทึกลงชีต");
       const companies = await ensureCompanies();
       const skipped: string[] = [];
       let driveFailed = 0;
@@ -2126,20 +1292,8 @@ export function HomeImportStack({
                 driveSaved += 1;
                 item.driveFileId = saved.id;
                 item.driveUrl = saved.url;
-                if (purchaseAfterSaveRef.current) {
-                  purchaseArtifactsRef.current.syncedDriveFileId = saved.id;
-                }
               }
             }
-          }
-          if (purchaseAfterSaveRef.current && succeeded && !sameData) {
-            purchaseArtifactsRef.current.syncedQueueId = item.id;
-            purchaseArtifactsRef.current.syncedDocId = item.draft.docId;
-            purchaseArtifactsRef.current.queueRevert = {
-              quoteId: item.id,
-              driveFileId: undefined,
-              driveUrl: undefined,
-            };
           }
           await putQueueItem({
             ...item,
@@ -2170,8 +1324,7 @@ export function HomeImportStack({
       }
       await app.refreshQueue();
       await refreshSheetPresence(true);
-      const continuePurchase = purchaseAfterSaveRef.current && failed === 0;
-      if (skipped.length > 0 && !continuePurchase) {
+      if (skipped.length > 0) {
         setDuplicateNames(skipped);
         setSameFileOpen(true);
       }
@@ -2182,17 +1335,13 @@ export function HomeImportStack({
             : `บันทึกลงชีตแล้ว ${ok} ใบ`
           : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`;
       const driveNote = driveFailed > 0 ? ` · ไฟล์ลง Drive ไม่สำเร็จ ${driveFailed} ไฟล์` : "";
-      if ((ok > 0 || failed > 0) && !continuePurchase) {
+      if (ok > 0 || failed > 0) {
         const headline = `${summary}${driveNote}`;
         if (lastError && failed > 0) {
           setSyncNotice({ title: headline, description: lastError });
         } else {
           showSyncMessage(headline);
         }
-      }
-      purchaseAfterSaveRef.current = false;
-      if (continuePurchase) {
-        await confirmPurchase();
       }
     } finally {
       savingRef.current = false;
@@ -2347,9 +1496,9 @@ export function HomeImportStack({
         </GlassHintIconButton>
       )}
       <GlassHintIconButton
-        hint="ตกลงซื้อทั้งกลุ่ม"
-        ariaLabel="ตกลงซื้อทั้งกลุ่ม"
-        disabled={purchasing || quotes.length === 0}
+        hint="สร้างใบ PO ทั้งกลุ่ม"
+        ariaLabel="สร้างใบ PO ทั้งกลุ่ม"
+        disabled={syncing || quotes.length === 0}
         onClick={() => {
           setPurchaseDate(todayIsoDate());
           setGroupPurchaseOpen(true);
@@ -2531,8 +1680,8 @@ export function HomeImportStack({
                     onRemove={source === "upload" ? () => void removeQuote(quote.id) : undefined}
                     purchase={{
                       state: quotePurchaseState(quote),
-                      disabled: purchasing,
-                      onClick: () => openPurchaseConfirm(quote),
+                      disabled: syncing,
+                      onClick: () => orderSupplier(quote),
                     }}
                   />
                   <div className="mt-2 flex min-h-[7.75rem] flex-1 flex-col gap-1.5">
@@ -2646,7 +1795,6 @@ export function HomeImportStack({
       name={createName}
       onName={setCreateName}
       onDismiss={() => {
-        purchaseAfterSaveRef.current = false;
         setCreateOpen(false);
       }}
       onConfirm={() => void createThenSync()}
@@ -2655,22 +1803,22 @@ export function HomeImportStack({
     <DismissibleOverlay
       open={groupPurchaseOpen}
       onDismiss={() => {
-        if (!purchasing) setGroupPurchaseOpen(false);
+        if (!syncing) setGroupPurchaseOpen(false);
       }}
       contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
     >
-      <div role="dialog" aria-modal="true" aria-label="ตกลงซื้อทั้งกลุ่ม" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <h2 className="font-normal">ตกลงซื้อทั้งกลุ่ม?</h2>
-        <p className="text-sm text-muted">แยกตามซัพพลายเออร์ ทั้งสร้างใบ PO และยืนยันการซื้อ</p>
+      <div role="dialog" aria-modal="true" aria-label="สร้างใบ PO ทั้งกลุ่ม" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
+        <h2 className="font-normal">สร้างใบ PO ทั้งกลุ่ม?</h2>
+        <p className="text-sm text-muted">แยกตามซัพพลายเออร์ สร้างใบ PO ให้แต่ละราย</p>
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-3 py-2">
           <div className="flex items-center gap-3 text-sm text-ink">
             <span className="shrink-0">วันที่สั่งซื้อ</span>
-            <ThaiDateInput compact value={purchaseDate} onChange={setPurchaseDate} disabled={purchasing} />
+            <ThaiDateInput compact value={purchaseDate} onChange={setPurchaseDate} disabled={syncing} />
           </div>
           <button
             type="button"
             aria-pressed={purchaseIncludeVat}
-            disabled={purchasing}
+            disabled={syncing}
             className={`spring min-h-7 shrink-0 touch-manipulation rounded-xl px-2.5 text-xs disabled:opacity-40 ${
               purchaseIncludeVat
                 ? "glass-chip tone-surface tone-surface--positive text-emerald"
@@ -2702,26 +1850,15 @@ export function HomeImportStack({
                     ? "ซื้อครบแล้ว"
                     : `เหลือ ${remaining.length} รายการ`}
                 </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    className="min-h-11"
-                    disabled={purchasing || state === "full"}
-                    onClick={() => orderSupplier(quote, "po")}
-                  >
-                    สร้างใบ PO
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    className="min-h-11"
-                    disabled={purchasing || state === "full" || remaining.length === 0}
-                    onClick={() => orderSupplier(quote, "purchase")}
-                  >
-                    ยืนยันการซื้อ
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="min-h-11 w-full"
+                  disabled={syncing || state === "full" || remaining.length === 0}
+                  onClick={() => orderSupplier(quote)}
+                >
+                  สร้างใบ PO
+                </Button>
               </li>
             );
           })}
@@ -2730,7 +1867,7 @@ export function HomeImportStack({
           type="button"
           variant="cancel"
           className="min-h-11 w-full"
-          disabled={purchasing}
+          disabled={syncing}
           onClick={() => setGroupPurchaseOpen(false)}
         >
           ปิด
@@ -2739,332 +1876,8 @@ export function HomeImportStack({
     </DismissibleOverlay>
 
     <DismissibleOverlay
-      open={purchaseTarget != null && !groupPurchaseOpen}
-      onDismiss={() => {
-        if (!purchasing) {
-          purchaseDevBypassRef.current = false;
-          setPurchaseTarget(null);
-        }
-      }}
-      contentClassName="mx-auto flex min-h-0 w-full max-h-[calc(100dvh-1rem)] max-w-[min(24rem,calc(100%-0.35rem))] sm:max-w-[min(30rem,calc(100%-1rem))]"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="ยืนยันการซื้อ"
-        className="glass-card flex min-h-0 w-full max-h-[calc(100dvh-1rem)] flex-1 flex-col overflow-hidden rounded-2xl p-3 sm:p-4"
-      >
-        <h2 className="shrink-0 pb-2 text-base font-normal leading-tight sm:text-lg">ยืนยันการซื้อ?</h2>
-        {purchaseTarget ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <div className="shrink-0 space-y-2">
-            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-x-2 gap-y-1 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-2.5 py-2 text-xs text-ink shadow-[0_1px_0_rgba(255,255,255,0.7)_inset] sm:text-sm">
-              <dt className="text-muted">ซัพพลายเออร์</dt>
-              <dd className="truncate text-end">{purchaseTarget.seller}</dd>
-              <dt className="text-muted">เลขที่ใบเสนอราคา</dt>
-              <dd className="truncate text-end">{purchaseTarget.docNumber || "—"}</dd>
-              <dt className="border-t border-[var(--line)]/70 pt-1 text-muted">ยอดรวม</dt>
-              <dd className="num border-t border-[var(--line)]/70 pt-1 text-end">
-                {purchaseTarget.total > 0 ? withoutZeroFraction(purchaseTarget.totalLabel) : "—"}
-              </dd>
-            </dl>
-            <div className="grid grid-cols-1 gap-2 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-2.5 py-2 shadow-[0_1px_0_rgba(255,255,255,0.7)_inset] sm:grid-cols-2 sm:gap-x-3">
-              <div className="min-w-0 space-y-0.5">
-                <label className="text-xs text-muted" htmlFor="purchase-seller-contact">
-                  ผู้ติดต่อ (ฝั่งผู้ขาย)
-                </label>
-                <TextInput
-                  id="purchase-seller-contact"
-                  value={purchaseSellerContact}
-                  disabled={purchasing}
-                  placeholder="ชื่อผู้ติดต่อ"
-                  className="purchase-party-contact-field"
-                  onChange={(event) => setPurchaseSellerContact(event.target.value)}
-                />
-              </div>
-              {purchaseBuyerFromSettings ? (
-                <div
-                  className="flex min-h-9 flex-col justify-end gap-0.5 sm:justify-center"
-                  title="ใช้ชื่อจากตั้งค่าข้อมูลบริษัท"
-                >
-                  <p className="text-xs text-muted">ผู้สั่งซื้อ</p>
-                  <p className="truncate text-end text-sm text-ink sm:text-start">{purchaseBuyerName || "—"}</p>
-                </div>
-              ) : (
-                <div className="min-w-0 space-y-0.5">
-                  <label className="text-xs text-muted" htmlFor="purchase-buyer-name">
-                    ผู้สั่งซื้อ
-                  </label>
-                  <TextInput
-                    id="purchase-buyer-name"
-                    value={purchaseBuyerName}
-                    disabled={purchasing}
-                    placeholder="ชื่อผู้สั่งซื้อ"
-                    className="min-h-9 rounded-xl px-2.5 py-1 text-sm"
-                    onChange={(event) => setPurchaseBuyerName(event.target.value)}
-                  />
-                </div>
-              )}
-              {!purchaseBuyerFromSettings ? (
-                <p className="col-span-full text-[0.6875rem] leading-snug text-muted sm:col-span-2">
-                  ตั้งค่าเริ่มต้นผู้สั่งซื้อได้ที่ตั้งค่าข้อมูลบริษัท
-                </p>
-              ) : null}
-            </div>
-              <div className="flex justify-end gap-1.5">
-                  <button
-                    type="button"
-                    className={`glass-btn min-h-8 rounded-xl px-2.5 text-xs text-[var(--emerald-ink)] shadow-[0_1px_2px_rgba(58,82,120,0.08)] ${focusRing}`}
-                    disabled={purchasing}
-                    onClick={() => {
-                      const bought = purchaseSelectionBought(purchaseTarget.docId);
-                      setPurchaseSelectedIds(
-                        purchaseTarget.lines.map((line) => line.rowId).filter((id) => id && !bought.has(id)),
-                      );
-                    }}
-                  >
-                    เลือกทั้งหมด
-                  </button>
-                  <button
-                    type="button"
-                    className={`glass-btn min-h-8 rounded-xl px-2.5 text-xs text-muted shadow-[0_1px_2px_rgba(58,82,120,0.08)] ${focusRing}`}
-                    disabled={purchasing}
-                    onClick={() => setPurchaseSelectedIds([])}
-                  >
-                    ล้าง
-                  </button>
-              </div>
-            </div>
-              <PurchaseLineScroller>
-                {purchaseTarget.lines.map((line, lineIndex) => {
-                  const bought = purchaseSelectionBought(purchaseTarget.docId).has(line.rowId);
-                  const qtyText = purchaseQtyByRowId[line.rowId] ?? line.quantity;
-                  const sequence = lineIndex + 1;
-                  const lineTotal = purchaseLineTotal(line, qtyText);
-                  const checkId = `purchase-line-${line.rowId}`;
-                  const checked =
-                    bought ||
-                    (parsePurchaseQty(qtyText) > 0 && purchaseSelectedIds.includes(line.rowId));
-                  return (
-                    <li
-                      key={line.rowId}
-                      className={`grid min-h-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-stretch gap-x-1.5 rounded-lg border px-1.5 py-1 shadow-[0_1px_2px_rgba(58,82,120,0.05)] ${
-                        bought
-                          ? "border-[color-mix(in_srgb,var(--ok)_28%,var(--line))] bg-[var(--tone-positive-bg)]"
-                          : checked
-                            ? "border-[color-mix(in_srgb,var(--emerald)_30%,var(--line))] bg-white"
-                            : "border-[var(--line)]/80 bg-white/70"
-                      }`}
-                    >
-                      <span className="num mt-0.5 w-4 shrink-0 self-start text-center text-xs leading-snug text-muted tabular-nums">
-                        {sequence}
-                      </span>
-                      <input
-                        id={checkId}
-                        type="checkbox"
-                        className={`purchase-line-check mt-0.5 shrink-0 self-start accent-[var(--emerald)] ${focusRing}`}
-                        checked={checked}
-                        disabled={purchasing || bought}
-                        onChange={(event) => togglePurchaseLine(line.rowId, event.target.checked)}
-                      />
-                      <label htmlFor={checkId} className="min-w-0 cursor-pointer self-stretch">
-                        <LineItemDetail
-                          name={purchaseLineNameWithoutIndex(line.name, sequence)}
-                          spec={line.spec}
-                          className="!min-h-0 gap-0.5 py-0"
-                          pricingChipsAfterSpec
-                          pricingStripVariant="plain"
-                          omitPricingKeys={["discount", "total"]}
-                          showEmptyPricingKeys={["unit"]}
-                          pricingMeta={{
-                            unit: line.unit,
-                            unitPrice: withoutZeroFraction(line.unitPrice),
-                          }}
-                        />
-                        {bought ? (
-                          <span className="mt-0.5 block text-xs text-[var(--ok)]">ยืนยันแล้ว</span>
-                        ) : null}
-                      </label>
-                      <div className="flex min-h-full shrink-0 flex-col items-end self-stretch">
-                        {!bought ? (
-                          <QtyStepper
-                            value={qtyText}
-                            itemLabel={line.name}
-                            disabled={purchasing}
-                            minQty={0}
-                            onStep={(delta) => stepPurchaseQty(line.rowId, delta)}
-                            onChange={(next) => setPurchaseQtyRaw(line.rowId, next)}
-                            onBlur={() => commitPurchaseQty(line.rowId, qtyText)}
-                          />
-                        ) : null}
-                        <span className="mt-auto inline-flex items-baseline gap-1 pb-0.5 text-[0.6875rem] leading-snug">
-                          <span className="shrink-0 text-muted">รวม</span>
-                          <span className="num text-ink tabular-nums">{lineTotal}</span>
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </PurchaseLineScroller>
-              <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-2.5 py-1.5 shadow-[0_1px_0_rgba(255,255,255,0.7)_inset]">
-                <div className="flex items-center gap-2 text-xs text-ink sm:text-sm">
-                  <span className="shrink-0">วันที่สั่งซื้อ</span>
-                  <ThaiDateInput compact value={purchaseDate} onChange={setPurchaseDate} disabled={purchasing} />
-                </div>
-                <p className="num flex shrink-0 items-center justify-end gap-1 text-end text-xs text-ink sm:text-sm">
-                  <button
-                    type="button"
-                    aria-pressed={purchaseIncludeVat}
-                    disabled={purchasing}
-                    className={`spring min-h-7 shrink-0 touch-manipulation rounded-xl px-2.5 text-xs disabled:opacity-40 ${
-                      purchaseIncludeVat
-                        ? "glass-chip tone-surface tone-surface--positive text-emerald"
-                        : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
-                    }`}
-                    onClick={() => setPurchaseIncludeVat((on) => !on)}
-                  >
-                    +vat
-                  </button>
-                  <span>
-                ยอดรวม{" "}
-                {withoutZeroFraction(
-                  formatBaht(
-                    String(
-                      Math.round(
-                        purchaseTarget.lines.reduce((sum, line) => {
-                          const selected =
-                            purchaseSelectionBought(purchaseTarget.docId).has(line.rowId) ||
-                            purchaseSelectedIds.includes(line.rowId);
-                          if (!selected) return sum;
-                          const qty = parsePurchaseQty(purchaseQtyByRowId[line.rowId] ?? line.quantity);
-                          const unit = Number.parseFloat(line.unitPrice.replace(/,/g, ""));
-                          if (!Number.isFinite(unit) || qty <= 0) return sum;
-                          return sum + unit * qty;
-                        }, 0) *
-                          (purchaseIncludeVat ? 1.07 : 1) *
-                          100,
-                      ) / 100,
-                    ),
-                  ),
-                )}
-                  </span>
-              </p>
-              </div>
-          </div>
-        ) : null}
-        <div className="mt-2 grid shrink-0 grid-cols-3 gap-1.5 border-t border-[var(--line)]/80 pt-2 sm:mt-3 sm:gap-2 sm:pt-2.5">
-          <Button
-            type="button"
-            variant="cancel"
-            className="min-h-10 px-1.5 text-xs sm:min-h-11 sm:px-3 sm:text-sm"
-            disabled={purchasing}
-            onClick={() => {
-              purchaseDevBypassRef.current = false;
-              setPurchaseTarget(null);
-            }}
-          >
-            ยกเลิก
-          </Button>
-          <Button
-            type="button"
-            variant="quiet"
-            className="min-h-10 px-1.5 text-xs sm:min-h-11 sm:px-3 sm:text-sm"
-            disabled={purchasing || !purchaseTarget || !purchaseBuyerReady()}
-            onClick={() => requestOrder("po")}
-          >
-            สร้างใบ PO
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            className="min-h-10 px-1.5 text-xs sm:min-h-11 sm:px-3 sm:text-sm"
-            disabled={
-              purchasing ||
-              !purchaseBuyerReady() ||
-              purchaseSelectedIds.filter((id) => parsePurchaseQty(purchaseQtyByRowId[id] ?? "1") > 0).length === 0
-            }
-            onClick={() => requestOrder("purchase")}
-          >
-            {purchasing ? "กำลังบันทึก…" : "ยืนยันการซื้อ"}
-          </Button>
-        </div>
-      </div>
-    </DismissibleOverlay>
-
-    <DismissibleOverlay
-      open={saveProgress != null}
-      onDismiss={() => undefined}
-      contentClassName="mx-auto w-full max-w-[min(22rem,calc(100%-0.5rem))]"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="purchase-save-progress-title"
-        aria-busy="true"
-        className="glass-card space-y-3 rounded-3xl p-5 text-center"
-      >
-        <h2 id="purchase-save-progress-title" className="font-normal">
-          {saveProgressReversing ? "กำลังยกเลิก" : "กำลังบันทึก"}
-        </h2>
-        <p
-          className={`num text-3xl tabular-nums ${saveProgressReversing ? "animate-pulse text-[var(--color-destructive)]" : "text-ink"}`}
-          aria-live="polite"
-        >
-          {saveProgress?.percent ?? 0}%
-        </p>
-        <div
-          className="h-1.5 overflow-hidden rounded-full bg-[var(--line)]"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={saveProgress?.percent ?? 0}
-          aria-label={saveProgress?.step ?? (saveProgressReversing ? "กำลังยกเลิก" : "กำลังบันทึก")}
-        >
-          <div
-            className={`h-full rounded-full transition-[width] duration-150 ease-out ${
-              saveProgressReversing ? "animate-pulse bg-[var(--color-destructive)]" : "bg-[var(--ok)]"
-            }`}
-            style={{ width: `${saveProgress?.percent ?? 0}%` }}
-          />
-        </div>
-        <p className={`text-sm ${saveProgressReversing ? "text-[var(--color-destructive)]" : "text-muted"}`}>
-          {saveProgress?.step}
-        </p>
-        {saveProgressCancelable && !saveProgressReversing ? (
-          <Button type="button" variant="cancel" className="w-full min-h-11" onClick={cancelPurchaseProgress}>
-            ยกเลิก
-          </Button>
-        ) : null}
-      </div>
-    </DismissibleOverlay>
-
-    <ConfirmDialog
-      open={saveBeforeOrder != null}
-      onDismiss={() => {
-        pendingPurchaseRef.current = null;
-        setSaveBeforeOrder(null);
-      }}
-      title="บันทึกก่อนสั่งซื้อ?"
-      description="ต้องบันทึกข้อมูลลง Sheet และ Drive ก่อนสั่งซื้อหรือสร้างใบ PO"
-      confirmLabel="บันทึก"
-      onConfirm={() => {
-        const kind = saveBeforeOrder;
-        setSaveBeforeOrder(null);
-        if (kind === "purchase") {
-          if (sheetSaved) {
-            void confirmPurchase();
-            return;
-          }
-          purchaseAfterSaveRef.current = true;
-        }
-        void requestSheetSync();
-      }}
-    />
-
-    <DismissibleOverlay
       open={pickSheets != null}
       onDismiss={() => {
-        purchaseAfterSaveRef.current = false;
         setPickSheets(null);
       }}
       contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
@@ -3117,7 +1930,6 @@ export function HomeImportStack({
             variant="cancel"
             className="min-h-11"
             onClick={() => {
-              purchaseAfterSaveRef.current = false;
               setPickSheets(null);
             }}
           >
@@ -3131,7 +1943,6 @@ export function HomeImportStack({
             onClick={() => {
               const sheetId = pickedSheetId;
               const folderId = pickedFolderId;
-              purchaseFolderRef.current = folderId || undefined;
               setPickSheets(null);
               app.setSpreadsheetId(sheetId);
               void saveToSheet(sheetId, folderId || undefined);

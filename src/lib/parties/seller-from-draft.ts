@@ -9,6 +9,16 @@ export type SellerParty = {
   contact: string;
 };
 
+/** Keep only the contact person. Delivery lead time and payment terms belong elsewhere. */
+export function contactPersonOnly(raw: string): string {
+  let text = raw.replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  text = text.split(/\s*(?:ระยะเวลาจัดส่ง|วันที่กำหนดส่ง|กำหนดส่ง|เงื่อนไข(?:การ)?ชำระ(?:เงิน)?)\s*[:：]?/)[0] ?? "";
+  text = text.replace(/[:：,.\s]+$/, "").trim();
+  if (/^(?:จัดส่ง|ชำระ|เครดิต|หลังได้รับ)/.test(text)) return "";
+  return text.slice(0, 80);
+}
+
 /** ชื่อไฟล์ เลขที่เอกสาร หรือรหัสแบบ PO691120-01 ไม่ใช่ชื่อผู้ขาย */
 export function isPoorSupplierLabel(value: string, draft: DraftDocument, fileName?: string): boolean {
   const text = value.trim();
@@ -31,7 +41,7 @@ export function resolveSellerParty(draft: DraftDocument, fileName?: string, comp
   let address = draft.sellerAddress?.trim() ?? "";
   let taxId = draft.sellerTaxId?.trim() ?? "";
   let phone = draft.sellerPhone?.trim() || draft.sellerMobile?.trim() || "";
-  const contact = draft.salesperson?.trim() ?? "";
+  const contact = contactPersonOnly(draft.salesperson ?? "");
 
   if (!name) {
     for (const payment of draft.payments ?? []) {

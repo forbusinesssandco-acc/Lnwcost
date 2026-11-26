@@ -19,6 +19,7 @@ export type PoLineInput = {
 export type PoDocumentInput = {
   company: PoCompany;
   logoPng: Uint8Array | null;
+  signaturePng: Uint8Array | null;
   /** หัวเอกสารบน PDF — ค่าเริ่มต้น「ใบสั่งซื้อ」 */
   docTitle?: string;
   number: string;
@@ -48,7 +49,7 @@ export type PoLaunch = {
   sellerTaxId: string;
   sellerPhone: string;
   sellerContact: string;
-  /** ชื่อผู้สั่งซื้อเมื่อเปิดจากยืนยันการซื้อ (ค่าตั้งต้นจากตั้งค่าบริษัทหรือกรอกในไดอะล็อก) */
+  /** ชื่อผู้สั่งซื้อเมื่อเปิดจากใบ PO (ค่าตั้งต้นจากตั้งค่าบริษัท) */
   buyerName?: string;
   driveFileId?: string;
   lines: PoLaunchLine[];
