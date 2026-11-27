@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import { LucideGlyph } from "@/components/icons";
 import { Button, Field, QtyStepper, TextInput, ThaiDateInput, focusRing } from "@/components/ui";
 import { poTotals } from "@/lib/po/money";
@@ -21,6 +22,8 @@ import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { formatPoNumber, nextPoSequence } from "@/lib/po/number";
 import { buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
+import { placePurchaseFromPo } from "@/lib/purchase/place-order";
+import { createSmoothPercent } from "@/lib/smooth-percent";
 
 const areaClass =
   "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
@@ -448,7 +451,15 @@ function PoLineEditorRow({
   );
 }
 
-function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) {
+function PoForm({
+  launch,
+  onClose,
+  onOrdered,
+}: {
+  launch: PoLaunch;
+  onClose: () => void;
+  onOrdered?: () => void;
+}) {
   const app = useApp();
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -476,9 +487,55 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
   const [suppliers, setSuppliers] = useState<CatalogSupplier[]>([]);
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<"download" | "drive" | "">("");
+  const [busy, setBusy] = useState<"download" | "drive" | "order" | "">("");
+  const canPlaceOrder = Boolean(launch.sourceDocId?.trim());
+  const [orderProgressOpen, setOrderProgressOpen] = useState(false);
+  const [orderProgressStep, setOrderProgressStep] = useState("");
+  const [orderProgressPercent, setOrderProgressPercent] = useState(0);
+  const [orderProgressReversing, setOrderProgressReversing] = useState(false);
+  const orderProgressLiveRef = useRef(false);
+  const orderProgressReversingRef = useRef(false);
+  const orderAbortRef = useRef<AbortController | null>(null);
+  const orderProgressCtrl = useRef(
+    createSmoothPercent((value) => {
+      if (orderProgressLiveRef.current) setOrderProgressPercent(value);
+    }),
+  );
   const previewRef = useRef("");
   const bytesRef = useRef<Uint8Array | null>(null);
+
+  const aimOrderProgress = useCallback((percent: number, step: string) => {
+    if (orderProgressReversingRef.current) return;
+    setOrderProgressStep(step);
+    orderProgressCtrl.current.aim(percent);
+  }, []);
+
+  const beginOrderProgress = useCallback((step: string) => {
+    orderProgressLiveRef.current = true;
+    orderProgressReversingRef.current = false;
+    setOrderProgressReversing(false);
+    setOrderProgressOpen(true);
+    orderProgressCtrl.current.reset(0);
+    setOrderProgressStep(step);
+    orderProgressCtrl.current.aim(2);
+  }, []);
+
+  const closeOrderProgress = useCallback(() => {
+    orderProgressLiveRef.current = false;
+    orderProgressCtrl.current.stop();
+    setOrderProgressOpen(false);
+    setOrderProgressReversing(false);
+    orderProgressReversingRef.current = false;
+  }, []);
+
+  const cancelOrderProgress = useCallback(() => {
+    if (orderProgressReversingRef.current) return;
+    orderAbortRef.current?.abort();
+    orderProgressReversingRef.current = true;
+    setOrderProgressReversing(true);
+    setOrderProgressStep("กำลังยกเลิก");
+    orderProgressCtrl.current.aim(0, true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -733,6 +790,84 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
     }
   }
 
+  async function placeOrder() {
+    if (!app.signedIn) {
+      setNote("ล็อกอินก่อนสั่งซื้อ");
+      return;
+    }
+    if (!app.online) {
+      setNote("ออฟไลน์ ลองใหม่เมื่อเชื่อมต่อได้");
+      return;
+    }
+    if (!app.spreadsheetId) {
+      setNote("เชื่อมชีตก่อนสั่งซื้อ");
+      return;
+    }
+    if (!launch.sourceDocId?.trim()) {
+      setNote("สั่งซื้อได้จากใบเสนอราคาในกลุ่มนำเข้าเท่านั้น");
+      return;
+    }
+    if (!number.trim() || !usableLines()) {
+      setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
+      return;
+    }
+    const bytes = bytesRef.current;
+    if (!bytes) {
+      setNote("ตัวอย่างยังไม่พร้อม");
+      return;
+    }
+    const controller = new AbortController();
+    orderAbortRef.current = controller;
+    beginOrderProgress("สร้างโฟลเดอร์และเอกสาร");
+    setBusy("order");
+    try {
+      const result = await placePurchaseFromPo({
+        spreadsheetId: app.spreadsheetId,
+        sourceDocId: launch.sourceDocId.trim(),
+        sourceLineIds: launch.sourceLineIds ?? [],
+        queueId: launch.queueId,
+        quoteDriveFileId: launch.driveFileId,
+        quoteNumber: launch.quoteNumber?.trim() ?? "",
+        poNumber: number.trim(),
+        purchasedAtRaw: docDate,
+        includeVat,
+        sellerName: sellerName.trim() || "ไม่ระบุผู้ขาย",
+        lines: lines.map((line) => ({ id: line.id, quantity: line.quantity })),
+        sourceQtyByRowId: launch.sourceQtyByRowId ?? {},
+        purchaseState: launch.purchaseState ?? "none",
+        pdfBytes: bytes,
+        hooks: {
+          onProgress: aimOrderProgress,
+          signal: controller.signal,
+        },
+      });
+      if (!result.ok) {
+        if (result.cancelled) {
+          setNote("ยกเลิกการสั่งซื้อแล้ว");
+        } else {
+          setNote(result.error);
+        }
+        return;
+      }
+      await remember(result.poFile);
+      if (result.unchanged) {
+        setNote(`รายการนี้บันทึกการซื้อไว้แล้ว · โฟลเดอร์ใน Drive สร้างแล้ว`);
+      } else {
+        const scopeNote = result.scope === "selected_lines" ? `${result.lineCount} รายการ` : "ทั้งใบ";
+        setNote(`สั่งซื้อแล้ว · บันทึกชีต (${scopeNote}) · โฟลเดอร์ Drive พร้อมใบ PO`);
+      }
+      onOrdered?.();
+    } finally {
+      orderAbortRef.current = null;
+      if (orderProgressReversingRef.current) {
+        window.setTimeout(() => closeOrderProgress(), 450);
+      } else {
+        closeOrderProgress();
+      }
+      setBusy("");
+    }
+  }
+
   async function saveDrive() {
     if (!app.signedIn) {
       setNote("ล็อกอินก่อนเก็บใน Drive");
@@ -832,7 +967,7 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
     <DismissibleOverlay
       open
       onDismiss={() => {
-        if (!busy && !previewOpen) onClose();
+        if (!busy && !previewOpen && !orderProgressOpen) onClose();
       }}
       contentClassName="mx-auto w-full max-w-[min(64rem,calc(100%-2.5rem))]"
     >
@@ -1024,9 +1159,20 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
             <Button type="button" variant="quiet" className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1" disabled={!previewUrl || busy !== ""} onClick={() => setPreviewOpen(true)}>
               แสดงตัวอย่าง
             </Button>
-            <Button type="button" variant="primary" className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1" disabled={busy !== ""} onClick={() => void download()}>
+            <Button type="button" variant="quiet" className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1" disabled={busy !== ""} onClick={() => void download()}>
               {busy === "download" ? "กำลังดาวน์โหลด…" : "ดาวน์โหลด PDF"}
             </Button>
+            {canPlaceOrder ? (
+              <Button
+                type="button"
+                variant="primary"
+                className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1"
+                disabled={busy !== ""}
+                onClick={() => void placeOrder()}
+              >
+                {busy === "order" ? "กำลังสั่งซื้อ…" : "สั่งซื้อ"}
+              </Button>
+            ) : null}
             <Button type="button" variant="quiet" className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1" disabled={busy !== ""} onClick={() => void saveDrive()}>
               {busy === "drive" ? "กำลังเก็บ…" : "เก็บใน Drive"}
             </Button>
@@ -1063,6 +1209,14 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
         </div>
       </div>
     </DismissibleOverlay>
+    <OperationProgressDialog
+      open={orderProgressOpen}
+      title="กำลังสั่งซื้อ"
+      percent={orderProgressPercent}
+      step={orderProgressStep}
+      reversing={orderProgressReversing}
+      onCancel={orderProgressReversing ? undefined : cancelOrderProgress}
+    />
     <ConfirmDialog
       open={confirmRemoveLineId != null}
       onDismiss={() => setConfirmRemoveLineId(null)}
@@ -1079,8 +1233,16 @@ function PoForm({ launch, onClose }: { launch: PoLaunch; onClose: () => void }) 
   );
 }
 
-export function PoEditor({ launch, onClose }: { launch: PoLaunch | null; onClose: () => void }) {
+export function PoEditor({
+  launch,
+  onClose,
+  onOrdered,
+}: {
+  launch: PoLaunch | null;
+  onClose: () => void;
+  onOrdered?: () => void;
+}) {
   if (!launch) return null;
   const formKey = `${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
-  return <PoForm key={formKey} launch={launch} onClose={onClose} />;
+  return <PoForm key={formKey} launch={launch} onClose={onClose} onOrdered={onOrdered} />;
 }

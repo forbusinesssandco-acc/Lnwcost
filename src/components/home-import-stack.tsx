@@ -1096,6 +1096,11 @@ export function HomeImportStack({
 
   function launchFromQuote(quote: QuoteView, ids: string[], qtyMap: Record<string, string>): PoLaunch {
     const picked = new Set(ids);
+    const sourceQtyByRowId: Record<string, string> = {};
+    for (const line of quote.lines) {
+      if (!line.rowId) continue;
+      sourceQtyByRowId[line.rowId] = line.quantity.trim() || "1";
+    }
     const lines = quote.lines
       .filter((line) => picked.has(line.rowId) && parsePurchaseQty(qtyMap[line.rowId] ?? line.quantity) > 0)
       .map((line) => ({
@@ -1118,6 +1123,12 @@ export function HomeImportStack({
       sellerPhone: quote.sellerPhone,
       sellerContact: contactPersonOnly(quote.sellerContact),
       driveFileId: quote.driveFileId,
+      sourceDocId: quote.docId,
+      quoteNumber: quote.docNumber,
+      queueId: quote.id,
+      sourceLineIds: quote.lines.map((line) => line.rowId).filter(Boolean),
+      sourceQtyByRowId,
+      purchaseState: quotePurchaseState(quote),
       lines,
     };
   }
@@ -2019,7 +2030,11 @@ export function HomeImportStack({
       confirmLabel="รับทราบ"
       tone="notice"
     />
-    <PoEditor launch={poLaunch} onClose={() => setPoLaunch(null)} />
+    <PoEditor
+      launch={poLaunch}
+      onClose={() => setPoLaunch(null)}
+      onOrdered={() => void refreshPurchasedPresence(true)}
+    />
     </>
   );
 }

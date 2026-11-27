@@ -52,5 +52,14 @@ export type PoLaunch = {
   /** ชื่อผู้สั่งซื้อเมื่อเปิดจากใบ PO (ค่าตั้งต้นจากตั้งค่าบริษัท) */
   buyerName?: string;
   driveFileId?: string;
+  /** เปิดจากใบเสนอราคาในกลุ่มนำเข้า */
+  sourceDocId?: string;
+  quoteNumber?: string;
+  queueId?: string;
+  /** rowId ทุกแถวบนใบต้นทาง */
+  sourceLineIds?: string[];
+  /** จำนวนตามใบเสนอก่อนแก้ใน PO */
+  sourceQtyByRowId?: Record<string, string>;
+  purchaseState?: "none" | "partial" | "full";
   lines: PoLaunchLine[];
 };
