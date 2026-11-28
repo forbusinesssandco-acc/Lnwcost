@@ -28,6 +28,18 @@ async function ensureSchema(): Promise<void> {
       await sql`
         CREATE INDEX IF NOT EXISTS users_updated_at_idx ON users (updated_at)
       `;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TIMESTAMPTZ`;
+      await sql`
+        CREATE TABLE IF NOT EXISTS activity (
+          id BIGSERIAL PRIMARY KEY,
+          google_sub TEXT NOT NULL,
+          email TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          route TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`CREATE INDEX IF NOT EXISTS activity_sub_idx ON activity (google_sub, created_at DESC)`;
     })();
   }
   await schemaReady;
@@ -86,6 +98,87 @@ export async function getUserByGoogleSub(googleSub: string): Promise<UserRow | n
   const row = rows[0] as UserDbRow | undefined;
   if (!row) return null;
   return mapRow(row);
+}
+
+export function bannedSubsFromEnv(): Set<string> {
+  return new Set(
+    (process.env.BANNED_GOOGLE_SUBS ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+}
+
+export async function isUserBanned(googleSub: string): Promise<boolean> {
+  if (bannedSubsFromEnv().has(googleSub)) return true;
+  if (!isDbConfigured()) return false;
+  try {
+    await ensureSchema();
+    const sql = getSql();
+    if (!sql) return false;
+    const rows = await sql`SELECT banned_at FROM users WHERE google_sub = ${googleSub} LIMIT 1`;
+    const row = rows[0] as { banned_at: string | null } | undefined;
+    return Boolean(row?.banned_at);
+  } catch {
+    return false;
+  }
+}
+
+export async function setUserBanned(googleSub: string, banned: boolean): Promise<boolean> {
+  if (!isDbConfigured()) return false;
+  await ensureSchema();
+  const sql = getSql();
+  if (!sql) return false;
+  const rows = await sql`
+    UPDATE users
+    SET banned_at = ${banned ? new Date().toISOString() : null}, updated_at = NOW()
+    WHERE google_sub = ${googleSub}
+    RETURNING google_sub
+  `;
+  return rows.length > 0;
+}
+
+export async function recordActivity(entry: {
+  googleSub: string;
+  email: string;
+  kind: "login" | "ocr" | "blocked";
+  route: string;
+}): Promise<void> {
+  console.log(JSON.stringify({ activity: entry.kind, sub: entry.googleSub, email: entry.email, route: entry.route }));
+  if (!isDbConfigured()) return;
+  try {
+    await ensureSchema();
+    const sql = getSql();
+    if (!sql) return;
+    await sql`
+      INSERT INTO activity (google_sub, email, kind, route)
+      VALUES (${entry.googleSub}, ${entry.email}, ${entry.kind}, ${entry.route})
+    `;
+  } catch {
+    // The action still proceeds. The console line above is the fallback.
+  }
+}
+
+export async function recentActivity(limit = 50): Promise<
+  { googleSub: string; email: string; kind: string; route: string; createdAt: string }[]
+> {
+  if (!isDbConfigured()) return [];
+  await ensureSchema();
+  const sql = getSql();
+  if (!sql) return [];
+  const rows = await sql`
+    SELECT google_sub, email, kind, route, created_at
+    FROM activity
+    ORDER BY created_at DESC
+    LIMIT ${limit}
+  `;
+  return (rows as { google_sub: string; email: string; kind: string; route: string; created_at: string }[]).map((row) => ({
+    googleSub: row.google_sub,
+    email: row.email,
+    kind: row.kind,
+    route: row.route,
+    createdAt: row.created_at,
+  }));
 }
 
 export async function setUserSpreadsheetId(googleSub: string, spreadsheetId: string | null): Promise<UserRow | null> {

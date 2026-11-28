@@ -8,6 +8,8 @@ import { markdownTableFromWords } from "@/lib/ocr/vision-layout";
 import { visionConfigured } from "@/lib/ocr/vision-document";
 import { sniffImage } from "@/lib/image";
 import { guardRequest, logDone } from "@/lib/security/guard";
+import { recordActivity } from "@/lib/db/users";
+import { requireSession } from "@/lib/security/session";
 
 const bodySchema = z.object({
   consent: z.object({ ocr: z.literal(true) }),
@@ -19,6 +21,12 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "extract", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/extract";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบก่อนอ่านรูป" }, { status: 401 });
+  }
+  await recordActivity({ googleSub: session.sub, email: session.email, kind: "ocr", route });
   try {
     const parsed = bodySchema.safeParse(await request.json());
     if (!parsed.success) {

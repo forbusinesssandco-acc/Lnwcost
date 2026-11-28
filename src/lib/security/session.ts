@@ -1,5 +1,6 @@
 import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
+import { isUserBanned, recordActivity } from "@/lib/db/users";
 
 const SESSION_COOKIE = "lnwcost_session";
 const ACCOUNTS_COOKIE = "lnwcost_accounts";
@@ -151,6 +152,10 @@ export async function refreshAccessToken(refreshToken: string): Promise<{
 export async function requireSession(): Promise<SessionData | null> {
   const session = await readSession();
   if (!session) return null;
+  if (await isUserBanned(session.sub)) {
+    await recordActivity({ googleSub: session.sub, email: session.email, kind: "blocked", route: "session" });
+    return null;
+  }
   if (session.expiresAt > Date.now() + 60_000 || !session.refreshToken) return session;
   try {
     const refreshed = await refreshAccessToken(session.refreshToken);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isUserBanned, recordActivity } from "@/lib/db/users";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { readAccounts, refreshAccessToken, rememberSession, writeSession } from "@/lib/security/session";
 
@@ -12,6 +13,12 @@ export async function POST(request: Request) {
     logDone(guard.requestId, "/api/auth/switch", 404);
     return NextResponse.json({ error: "ไม่พบบัญชีนี้ เข้าสู่ระบบใหม่" }, { status: 404 });
   }
+  if (await isUserBanned(account.sub)) {
+    await recordActivity({ googleSub: account.sub, email: account.email, kind: "blocked", route: "/api/auth/switch" });
+    logDone(guard.requestId, "/api/auth/switch", 403);
+    return NextResponse.json({ error: "บัญชีนี้ถูกระงับ" }, { status: 403 });
+  }
+  await recordActivity({ googleSub: account.sub, email: account.email, kind: "login", route: "/api/auth/switch" });
   try {
     const refreshed = await refreshAccessToken(account.refreshToken);
     const session = {
