@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, deployed as a PWA on Vercel. Fonts via `next/font` (Sarabun + Inter). Client data flows include Google Sheets sync and document capture (PDF/images).
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, deployed as a PWA on Vercel. Fonts via `next/font` (Sarabun + Inter). Google OAuth (`iron-session`); optional Neon Postgres for user↔sheet linkage. Client: IndexedDB offline queue (per Google account), Google Sheets + Drive APIs, document capture (PDF/images/office via anydoc). Pricing and VAT: deterministic TypeScript (`src/lib/pricing-engine.ts`), never AI.
 
 ## Users
 
@@ -17,6 +17,8 @@ Procurement and back-office staff in Thailand who need to compare **unit prices*
 ## Product Purpose
 
 Lnwcost helps teams capture price documents, normalize line items, and compare cost per unit so they can pick the best offer with confidence. Success means fewer manual spreadsheet errors, faster comparisons, and a trustworthy audit trail in their sheet.
+
+Beyond capture-and-sync, the shipped app also supports **quick unit-price compare**, **batched home import stacks**, **column import into the sheet template**, **our-company profiles** (logo/signature for documents), and **issuing PO / sales quotes (PQT)** to Google Drive with rows in the linked spreadsheet.
 
 ## Positioning
 
@@ -38,6 +40,18 @@ Target WCAG-minded defaults: minimum 44×44px touch targets, visible focus rings
 ## Voice
 
 Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; labels should match how buyers already talk about VAT and unit pricing.
+
+## Surfaces (Operate)
+
+| Route | Job |
+|-------|-----|
+| `/` | Capture, import stacks, quick compare, start blank PO/PQT |
+| `/review` | Edit lines and VAT before sheet sync |
+| `/history` | Unit-price history from sheet |
+| `/suppliers` | Supplier directory from sheet |
+| `/settings` | Account, linked sheets, Drive folders, companies, column import |
+
+Domain vocabulary for agents: `CONTEXT.md`. Technical map: `docs/ARCHITECTURE.md`.
 
 ## Open decisions
 

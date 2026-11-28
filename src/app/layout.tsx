@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Sarabun } from "next/font/google";
 import { Shell } from "@/components/shell";
 import { ServiceWorkerRegister } from "@/components/sw-register";
-import { brand, brandUrl } from "@/config/brand";
+import { brand, brandUrl, pwa } from "@/config/brand";
 import "./globals.css";
 
 const sarabun = Sarabun({
@@ -63,7 +63,9 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#ffffff",
+  themeColor: pwa.themeColor,
+  colorScheme: "light",
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

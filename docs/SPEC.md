@@ -2,6 +2,8 @@
 
 English body is the implementation contract. Thai footnotes (`[^g*]`) are mandatory overrides from product grilling.
 
+**Agents:** domain terms in [`CONTEXT.md`](../CONTEXT.md); shipped routes, stores, and module index in [`ARCHITECTURE.md`](ARCHITECTURE.md). Scaffold renames: [`ROUTE_MAP.md`](ROUTE_MAP.md).
+
 **UI copy:** Thai only.
 
 ---

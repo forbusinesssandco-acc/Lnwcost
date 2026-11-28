@@ -72,6 +72,12 @@
   font-weight: 400;
 }
 
+html {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html,
 body {
   background-color: #ffffff;
@@ -79,6 +85,7 @@ body {
 }
 
 body {
+  overflow-x: clip;
   color: var(--ink);
   font-family: var(--font-sarabun), sans-serif;
   font-weight: 400;

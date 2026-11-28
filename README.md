@@ -1,23 +1,66 @@
 # Lnwcost
 
-PWA สำหรับบันทึกบิล/ใบเสนอราคา เทียบ **ราคาต่อหน่วย** และบันทึกลง Google Sheet
+<p align="center">
+  <img src="public/og.png" alt="ภาพประกอบ Lnwcost — เทียบราคาต่อหน่วยจากบิลและใบเสนอราคา" width="720">
+</p>
 
-- สเปครวม (Prompt + grill): [`docs/SPEC.md`](docs/SPEC.md)
-- แผนที่ path เทียบ scaffold เดิม: [`docs/ROUTE_MAP.md`](docs/ROUTE_MAP.md)
+<p align="center">
+  <img src="public/icons/icon-192.png" alt="ไอคอน Lnwcost" width="96" height="96">
+</p>
 
-## Requirements
+**Lnwcost** เป็นแอปเว็บ (PWA) สำหรับงานจัดซื้อ: ถ่ายรูปหรืออัปโหลดบิล / ใบเสนอราคา เทียบ **ราคาต่อหน่วย** แล้วบันทึกลง **Google Sheet** ของทีมคุณ
 
-- Node.js 22+
+ใช้ได้ทั้งคอมและมือถือ หน้าจอปรับตามขนาดเครื่อง (Responsive) และติดตั้งลงหน้าจอโฮมได้เหมือนแอป
+
+## ทำอะไรได้บ้าง
+
+- นำเข้าเอกสาร (PDF, รูป, ไฟล์ออฟฟิศ) แล้วดึงรายการสินค้าไปตรวจทาน
+- เทียบราคาต่อหน่วยแบบเร็ว รองรับ VAT แบบที่ใช้กันในไทย
+- ซิงก์ข้อมูลกับ Google Sheet และ Google Drive
+- ทำงานต่อได้แม้สัญญาณไม่เสถียร มีคิวเก็บในเครื่องก่อนผูกบัญชี
+
+## ติดตั้งเป็นแอป (PWA)
+
+| อุปกรณ์ | วิธี |
+|--------|------|
+| **iPhone / iPad (Safari)** | แชร์ → **เพิ่มไปที่หน้าจอโฮม** |
+| **Android (Chrome)** | เมนู → **ติดตั้งแอป** หรือ **เพิ่มไปยังหน้าจอหลัก** |
+| **Windows / Mac (Chrome, Edge)** | ไอคอนติดตั้งในแถบที่อยู่ หรือเมนู **ติดตั้ง Lnwcost** |
+
+หลังติดตั้ง แอปเปิดแบบเต็มจอ (ไม่มีแถบ URL) เหมาะกับงานประจำวัน
+
+> การลงทะเบียน Service Worker ทำงานเมื่อรัน **production** (`npm run build` แล้ว `npm start`) หรือบนเว็บที่ deploy แล้ว โหมด `npm run dev` ยังเปิดในเบราว์เซอร์ตามปกติ
+
+## หน้าจอหลักในแอป
+
+<p align="center">
+  <img src="public/icons/icon-512.png" alt="ตัวอย่างสไตล์ UI แบบ glass — ไอคอนแอป" width="160">
+</p>
+
+| หน้า | งาน |
+|------|-----|
+| `/` | นำเข้าเอกสาร เทียบราคาเร็ว เริ่ม PO / ใบเสนอราคา |
+| `/review` | แก้บรรทัดและ VAT ก่อนซิงก์ชีต |
+| `/history` | ดูประวัติราคาต่อหน่วยจากชีต |
+| `/settings` | บริษัทของเรา ความยินยอม OCR ลิงก์ชีต |
+
+บนมือถือมีแถบนำทางด้านล่าง บนคอมมีแถบด้านข้าง — ปุ่มและพื้นที่กดออกแบบให้แตะง่าย (ขนาดสัมผัสอย่างน้อย 44×44 px)
+
+## เริ่มใช้งานสำหรับนักพัฒนา
+
+### สิ่งที่ต้องมี
+
+- Node.js 22 ขึ้นไป
 - npm
 
-## Setup
+### ติดตั้ง
 
 ```bash
 npm ci
-cp .env.example .env.local   # แล้วใส่ค่าที่จำเป็น
+cp .env.example .env.local   # ใส่ Google OAuth และ SESSION_SECRET ตามต้องการ
 ```
 
-## Develop
+### รันบนเครื่อง
 
 ```bash
 npm run dev
@@ -25,7 +68,14 @@ npm run dev
 
 เปิด [http://localhost:3000](http://localhost:3000)
 
-## Quality checks
+### Build แบบ production (รวม PWA)
+
+```bash
+npm run build
+npm start
+```
+
+### ตรวจคุณภาพ
 
 ```bash
 npm run lint
@@ -34,19 +84,32 @@ npm run impeccable:detect
 npm run impeccable:detect:live   # ต้องรัน dev server ก่อน
 ```
 
+## เทคโนโลยีที่ใช้
+
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 — deploy บน Vercel
+
+- **PWA:** `src/app/manifest.ts`, `public/sw.js`, `ServiceWorkerRegister` ในเลย์เอาต์หลัก
+- **Responsive:** เลย์เอาต์ `Shell` (แถบข้างบนเดสก์ท็อป / แถบล่างบนมือถือ), design tokens ใน `design-system/lnwcost/`
+- **ฟอนต์:** Sarabun (ไทย) + Inter (ตัวเลข)
+
+## เอกสารเพิ่มเติม (ทีมพัฒนา / AI)
+
+| เอกสาร | เนื้อหา |
+|--------|---------|
+| [`docs/SPEC.md`](docs/SPEC.md) | สเปกผลิตภัณฑ์ |
+| [`CONTEXT.md`](CONTEXT.md) | คำศัพท์โดเมน |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | สถาปัตยกรรม |
+| [`PRODUCT.md`](PRODUCT.md) / [`DESIGN.md`](DESIGN.md) | ผลิตภัณฑ์และดีไซน์ (Impeccable) |
+
 ## Design workflow (Impeccable)
 
 - Context: `.\.cursor\skills\impeccable\scripts\impeccable.cmd context`
-- เอกสาร: `PRODUCT.md`, `DESIGN.md`, surface briefs ใน `.impeccable/surfaces/`
-- ในแชท Cursor: `/impeccable critique <หน้า>`, `/audit`, `/polish` หรือ shortcut ที่ pin แล้ว: `/audit`, `/critique`
+- ใน Cursor: `/audit`, `/critique`, `/impeccable polish`
 
-## Build
+---
 
-```bash
-npm run build
-npm start
-```
+<p align="center">
+  <img src="public/brand/4es-logo.png" alt="โลโก้ Engineering Solution" width="120">
+</p>
 
-## Stack
-
-Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4
+<p align="center"><sub>Pilot สำหรับทีมจัดซื้อที่ต้องการเทียบราคาต่อหน่วยให้เร็วและตรวจสอบย้อนหลังได้จากชีต</sub></p>

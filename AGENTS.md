@@ -8,6 +8,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Project context (read on domain / architecture / new feature work)
+
+- **Domain glossary:** `CONTEXT.md` — canonical terms (supplier vs company, captured quote vs issued PQT, sheet as source of truth). Use before naming UI, APIs, or sheet columns.
+- **Architecture map:** `docs/ARCHITECTURE.md` — routes, client stores, API groups, invariants, module index.
+- **Product contract:** `PRODUCT.md` (agents + Impeccable) + `docs/SPEC.md` (implementation; `[^g*]` grill footnotes override main text).
+- **Scaffold renames:** `docs/ROUTE_MAP.md`.
+- **Pilot:** 4 Engineering Solution flows; all features free during pilot (`docs/SPEC.md` `[^g21]`–`[^g22]`).
+
 ## UI/UX (Impeccable + ui-ux-pro-max)
 
 - **Impeccable (mandatory for frontend):** skill at `.cursor/skills/impeccable` (also `.agents/skills/impeccable`). Rule: `.cursor/rules/impeccable.mdc`. Context: `PRODUCT.md`, `DESIGN.md`, `.impeccable/surfaces/*` (one brief per route). Hooks: `.cursor/hooks.json`. Config: `.impeccable/config.json` (`buildPath: code`, design-system detector on). Live: `.impeccable/live/config.json`. Session: `.\.cursor\skills\impeccable\scripts\impeccable.cmd context --target <page>`. Pinned shortcuts: `/audit`, `/critique`. CI runs `npm test` + `npx impeccable detect src/`.

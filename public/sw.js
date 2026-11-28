@@ -1,11 +1,20 @@
-const CACHE = "lnwcost-shell-v3";
-const SHELL = ["/", "/settings", "/privacy", "/terms"];
+const CACHE = "lnwcost-shell-v4";
+const SHELL = ["/", "/review", "/history", "/settings", "/privacy", "/terms"];
+const PRECACHE = [
+  ...SHELL,
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
+  "/icons/apple-touch-icon.png",
+  "/og.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      .then((cache) => cache.addAll(PRECACHE))
       .then(() => self.skipWaiting()),
   );
 });
