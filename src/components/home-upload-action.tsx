@@ -38,6 +38,7 @@ export function HomeUploadAction({
       percent: 0,
       fileName: files[0]!.name,
       status: "processing",
+      step: "เตรียมไฟล์",
     });
     try {
       const batch = await ingestCaptureFiles(

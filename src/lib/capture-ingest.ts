@@ -39,10 +39,14 @@ export async function ingestCaptureFile(
   file: File,
   source: SourceKind,
   ctx: IngestContext,
+  onStep?: (step: string) => void,
 ): Promise<IngestResult> {
+  const step = (label: string) => onStep?.(label);
+  step("เตรียมไฟล์");
   let blob: Blob = file;
   let mime = file.type || "application/octet-stream";
   if (mime.startsWith("image/") || source === "camera" || source === "image") {
+    step("ย่อขนาดรูป");
     try {
       const compressed = await compressImage(file);
       blob = compressed.blob;
@@ -62,6 +66,7 @@ export async function ingestCaptureFile(
   const image = mime.startsWith("image/") || source === "camera" || source === "image";
   let readImage = false;
   if (image && ctx.online && typeof window !== "undefined") {
+    step("อ่านข้อความ (PaddleOCR)");
     try {
       const response = await fetch("/api/ocr/paddle", {
         method: "POST",
@@ -78,6 +83,7 @@ export async function ingestCaptureFile(
     }
   }
   if (image && !readImage && ctx.online && typeof window !== "undefined") {
+    step("อ่านข้อความ (Vision)");
     try {
       const response = await fetch("/api/ocr/vision", {
         method: "POST",
@@ -94,6 +100,7 @@ export async function ingestCaptureFile(
     }
   }
   if (image && !readImage && typeof window !== "undefined") {
+    step("อ่านข้อความในเครื่อง");
     try {
       readImage = applyOcrText(draft, await recognizeImageLocally(blob));
     } catch {
@@ -104,10 +111,12 @@ export async function ingestCaptureFile(
     if (image && !readImage && !draft.note) draft.note = "อ่านใบเสร็จไม่ได้ กรอกเองได้";
   } else if (isAnydocFileName(file.name)) {
     if (!ctx.online && (source === "xlsx" || source === "csv")) {
+      step("อ่านตารางในไฟล์");
       const parsed = parseTabular(await tableRows(bytes));
       draft.lines = parsed.lines;
       draft.note = parsed.warnings.join(" ");
     } else {
+      step("แปลงเอกสาร");
       drafts = await fillDraftFromAnydoc(draft, bytes, file.name, ctx.online);
     }
   } else if (!ctx.consent.ocr) {
@@ -115,6 +124,7 @@ export async function ingestCaptureFile(
   } else if (!ctx.online) {
     draft.note = "ออฟไลน์ จะอ่านรูปเมื่อเชื่อมต่อ";
   } else {
+    step("อ่านด้วย AI");
     const response = await fetch("/api/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -147,6 +157,7 @@ export async function ingestCaptureFile(
     }
   }
 
+  step("บันทึกลงคิว");
   const ids: string[] = [];
   const bundled = drafts.length > 1;
   for (let index = 0; index < drafts.length; index++) {
@@ -224,6 +235,8 @@ export type CaptureBatchProgress = {
   percent: number;
   fileName: string;
   status: "processing" | "done" | "error";
+  /** ขั้นตอนปัจจุบันของไฟล์นี้ */
+  step?: string;
 };
 
 export async function ingestCaptureFiles(
@@ -237,14 +250,19 @@ export async function ingestCaptureFiles(
   const total = files.length;
   for (let index = 0; index < files.length; index++) {
     const file = files[index]!;
-    onProgress?.({
-      index,
-      total,
-      percent: total > 0 ? Math.round((index / total) * 100) : 0,
-      fileName: file.name,
-      status: "processing",
-    });
-    const result = await ingestCaptureFile(file, sourceFromFileName(file.name), ctx);
+    const fileBasePercent = total > 0 ? (index / total) * 100 : 0;
+    const reportStep = (step: string) => {
+      onProgress?.({
+        index,
+        total,
+        percent: Math.round(fileBasePercent),
+        fileName: file.name,
+        status: "processing",
+        step,
+      });
+    };
+    reportStep("เตรียมไฟล์");
+    const result = await ingestCaptureFile(file, sourceFromFileName(file.name), ctx, reportStep);
     if (result.ok) {
       ids.push(...result.ids);
       if (result.duplicate) duplicates.push(file.name);
@@ -255,6 +273,7 @@ export async function ingestCaptureFiles(
       percent: total > 0 ? Math.round(((index + 1) / total) * 100) : 100,
       fileName: file.name,
       status: result.ok ? "done" : "error",
+      step: result.ok ? "เสร็จแล้ว" : "ไม่สำเร็จ",
     });
   }
   return { ids, errors, duplicates };

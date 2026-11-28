@@ -306,12 +306,19 @@ export function ColumnImportDialog({
     setImportProgress(update);
   }
 
-  function setMergeProgress(index: number, total: number, fileName: string, status: "processing" | "done", slicePercent: number) {
+  function setMergeProgress(
+    index: number,
+    total: number,
+    fileName: string,
+    status: "processing" | "done",
+    slicePercent: number,
+    step: string,
+  ) {
     const percent =
       status === "processing"
         ? Math.min(99, Math.round(slicePercent))
         : Math.min(100, Math.round(slicePercent));
-    publishImportProgress({ index, total, percent, fileName, status });
+    publishImportProgress({ index, total, percent, fileName, status, step });
   }
 
   function startImportCreep(cap: number) {
@@ -396,7 +403,7 @@ export function ColumnImportDialog({
       let progressTotal = kind === "sheet" ? 1 : files.length;
 
       if (kind === "sheet") {
-        setMergeProgress(0, 1, "ชีตต้นทาง", "processing", 2);
+        setMergeProgress(0, 1, "ชีตต้นทาง", "processing", 2, "อ่านชีตต้นทาง");
         const data = await withImportCreep(94, () => postImport(buildImportForm(null)));
         if (!data.ok || !data.spreadsheetId) {
           setError(data.error ?? data.blocked?.[0] ?? "นำเข้าไม่สำเร็จ");
@@ -407,7 +414,7 @@ export function ColumnImportDialog({
         sheetTitle = data.title ?? sheetTitle;
         written = data.written ?? 0;
         skipped = data.skipped ?? 0;
-        setMergeProgress(0, 1, "ชีตต้นทาง", "done", 96);
+        setMergeProgress(0, 1, "ชีตต้นทาง", "done", 96, "บันทึกลงชีตแล้ว");
         if (data.duplicate) {
           await finishImportProgress("ชีตต้นทาง", 0, 1);
           setDuplicateOpen(true);
@@ -423,7 +430,7 @@ export function ColumnImportDialog({
           const sliceStart = (index / total) * 82;
           const sliceEnd = ((index + 1) / total) * 82;
           const creepCap = Math.max(sliceStart + 6, sliceEnd - 3);
-          setMergeProgress(index, total, file.name, "processing", Math.max(2, sliceStart + 1));
+          setMergeProgress(index, total, file.name, "processing", Math.max(2, sliceStart + 1), "วิเคราะห์ไฟล์และบันทึกชีต");
           const data = await withImportCreep(creepCap, () => postImport(buildImportForm(file, spreadsheetId || undefined)));
           if (!data.ok || !data.spreadsheetId) {
             setError(data.error ?? data.blocked?.[0] ?? "นำเข้าไม่สำเร็จ");
@@ -436,7 +443,7 @@ export function ColumnImportDialog({
           written += data.written ?? 0;
           skipped += data.skipped ?? 0;
           for (const name of data.savedNames ?? []) savedNames.add(name);
-          setMergeProgress(index, total, file.name, "done", sliceEnd);
+          setMergeProgress(index, total, file.name, "done", sliceEnd, "บันทึกชีตแล้ว");
         }
         if (written === 0 && skipped > 0) {
           await finishImportProgress(progressFileName, progressIndex, progressTotal);
@@ -453,13 +460,13 @@ export function ColumnImportDialog({
         progressTotal = Math.max(driveQueue.length, 1);
         const sliceStart = 84 + (index / Math.max(driveQueue.length, 1)) * 10;
         const sliceEnd = 84 + ((index + 1) / Math.max(driveQueue.length, 1)) * 14;
-        setMergeProgress(index, progressTotal, file.name, "processing", sliceStart);
+        setMergeProgress(index, progressTotal, file.name, "processing", sliceStart, "อัปโหลดลง Drive");
         await withImportCreep(Math.min(98, sliceEnd - 1), async () => {
           const upload = new FormData();
           upload.set("file", file);
           await fetch("/api/drive/upload", { method: "POST", body: upload });
         });
-        setMergeProgress(index, progressTotal, file.name, "done", Math.min(99, sliceEnd));
+        setMergeProgress(index, progressTotal, file.name, "done", Math.min(99, sliceEnd), "เก็บไฟล์ใน Drive แล้ว");
       }
 
       await finishImportProgress(progressFileName, progressIndex, progressTotal);

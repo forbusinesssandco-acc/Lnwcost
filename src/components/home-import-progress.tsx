@@ -58,13 +58,16 @@ export function HomeImportProgress({
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={progressLabel}
+        aria-label={progress.step ? `${progressLabel}: ${progress.step}` : progressLabel}
       >
         <div
           className="h-full rounded-full bg-emerald/80 transition-[width] duration-150 ease-out"
           style={{ width: `${percent}%` }}
         />
       </div>
+      {progress.step ? (
+        <p className="text-xs text-ink">{progress.step}</p>
+      ) : null}
       <p className="text-xs text-muted">
         ไฟล์ {Math.min(progress.index + (progress.status === "processing" ? 1 : 0), progress.total)} จาก {progress.total}
       </p>
