@@ -2,7 +2,7 @@
 
 English body is the implementation contract. Thai footnotes (`[^g*]`) are mandatory overrides from product grilling.
 
-**UI copy:** Thai only. **Pilot tenant:** optional env (`NEXT_PUBLIC_PILOT_*`) — see `src/config/pilot.ts`.
+**UI copy:** Thai only.
 
 ---
 
@@ -115,7 +115,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 See `docs/ROUTE_MAP.md` for paths that differ from the original scaffold names (e.g. `api/sheets/export` vs `api/excel/export`).
 
-Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, hooks `useOfflineQueue`, `useGoogleSheets`.
+Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, hook `useGoogleSheets` (queue state via `useApp` / `app-state.tsx`).
 
 ---
 

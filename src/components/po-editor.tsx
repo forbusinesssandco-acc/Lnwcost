@@ -15,7 +15,7 @@ import { Button, Field, PageHeader, QtyStepper, SectionHead, TextInput, ThaiDate
 import { matchesCompany } from "@/lib/companies/own-party";
 import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
-import type { PoCatalogSupplier } from "@/lib/sheets/google";
+import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { poTotals } from "@/lib/po/money";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import {
@@ -824,7 +824,7 @@ function PoForm({
     });
   }
 
-  function addCatalogItem(item: CatalogItem) {
+  function addCatalogItem(item: PoCatalogItem) {
     appendOrMergeLine(
       newPoLine({
         description: item.name,

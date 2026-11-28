@@ -8,34 +8,6 @@
       "skillPath": "skills/convert-documents-to-markdown/SKILL.md",
       "computedHash": "8551a13cf56aa82e2d584a93c229ce6dbf4c3fd4e7373b20651f44e6d551e784"
     },
-    "figma-designer": {
-      "source": "elayadesign/ai-design-skills",
-      "commit": "456d9e0d3e2d84c748bb143c6ca3d90c45e16213",
-      "sourceType": "github",
-      "skillPath": "skills/figma-designer/SKILL.md",
-      "computedHash": "7dd0425720ec529650af8fc6840eb7c02ae1721dd895dcfbc68b4c741658f607"
-    },
-    "figma-generate-design": {
-      "source": "figma/mcp-server-guide",
-      "commit": "5e4790847aedd4312fff65a11f7695c9c9382be0",
-      "sourceType": "github",
-      "skillPath": "skills/figma-generate-design/SKILL.md",
-      "computedHash": "1a1b974400f37bb497d1c5cf4f8715e1ff5fc85e4b575f94bc00910605570885"
-    },
-    "figma-generate-library": {
-      "source": "figma/mcp-server-guide",
-      "commit": "5e4790847aedd4312fff65a11f7695c9c9382be0",
-      "sourceType": "github",
-      "skillPath": "skills/figma-generate-library/SKILL.md",
-      "computedHash": "531b2ad5eca0d44372422afb41a05532aae96522f5007050e93b5f4607f0dc4f"
-    },
-    "figma-use": {
-      "source": "figma/mcp-server-guide",
-      "commit": "5e4790847aedd4312fff65a11f7695c9c9382be0",
-      "sourceType": "github",
-      "skillPath": "skills/figma-use/SKILL.md",
-      "computedHash": "5d8aa9419d532110b9ca14e7425eed6c2f2046ed027fdd844a555fb666c636ff"
-    },
     "humanizer": {
       "source": "blader/humanizer",
       "commit": "a32f24407364c74c812b43c15926d638bee1e072",
@@ -50,19 +22,47 @@
       "skillPath": ".agents/skills/impeccable/SKILL.md",
       "computedHash": "08bd5bf141cb507f46bd8347890cd985865606f15adf88295ed3a73bc9ad5d96"
     },
-    "landing-page-design": {
-      "source": "elayadesign/ai-design-skills",
-      "commit": "456d9e0d3e2d84c748bb143c6ca3d90c45e16213",
+    "ponytail": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
       "sourceType": "github",
-      "skillPath": "skills/landing-page-design/SKILL.md",
-      "computedHash": "98fa8463d5fc56f969d52f24512366d66655271080cb67b43ca0790d8e951bc6"
+      "skillPath": "skills/ponytail/SKILL.md",
+      "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b"
     },
-    "redesign-existing-projects": {
-      "source": "elayadesign/redesign-skill",
-      "commit": "7df13f6a289f4a7f91c5fe3efd70f51fd584ec28",
+    "ponytail-audit": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
       "sourceType": "github",
-      "skillPath": "skills/redesign-existing-projects/SKILL.md",
-      "computedHash": "e12c02d9d956bca6bd26762aea2c01e16004dc37c00edb81b97bea6ed3617287"
+      "skillPath": "skills/ponytail-audit/SKILL.md",
+      "computedHash": "20dca08a5d047285c61702d496317eb84f501bbd573a45f3c8f93fdb3cecde4c"
+    },
+    "ponytail-debt": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-debt/SKILL.md",
+      "computedHash": "6bcafbbd5d7ab3c09fbe1b040c2c8f3d0aae3c7e6e24339be253af354ab5cacd"
+    },
+    "ponytail-gain": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-gain/SKILL.md",
+      "computedHash": "8dc7d5a5314e0720ff2e2b740486314b4607765181ede820f6b7e86a3d5fd814"
+    },
+    "ponytail-help": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-help/SKILL.md",
+      "computedHash": "decfe28950443ddc04cf06badab1ebe325d149bc7dccdd3ce43ff8be27d92103"
+    },
+    "ponytail-review": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-review/SKILL.md",
+      "computedHash": "fe7b781db99ce79d931cdc798b3fbccd84b82538de4a3fc5f6d9d466946d1458"
     },
     "stageshow": {
       "source": "benjitaylor/skills",

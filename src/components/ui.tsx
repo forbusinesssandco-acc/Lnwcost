@@ -14,8 +14,6 @@ import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 export const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald";
 
-export { GlassSelect, type GlassSelectOption } from "@/components/glass-select";
-
 /** Shared compact glass chip for EditableGroupNameInput (home import + quick compare). */
 export function editableGroupNameFieldClass(editing: boolean) {
   return `glass-chip rounded-xl text-sm outline-none ${
@@ -719,17 +717,13 @@ export const BentoTile = forwardRef<
 export function PageHeader({
   title,
   hint,
-  lead,
   icon,
 }: {
   title: string;
-  /** One short line under the title (preferred over `lead`) */
   hint?: string;
-  /** @deprecated use `hint` — kept for gradual migration */
-  lead?: string;
   icon?: LucideIcon;
 }) {
-  const caption = hint ?? lead;
+  const caption = hint;
   return (
     <header className={`flex gap-3 ${caption ? "items-start" : "items-center"}`}>
       {icon ? (

@@ -14,9 +14,6 @@ export type PurchaseApplyResult =
   | { ok: true; purchaseId: string; unchanged: true; scope: string; lineCount: number }
   | { ok: false; status: 404 | 422; error: string };
 
-/** @deprecated Use PurchaseApplyResult */
-export type WholeDocPurchaseResult = PurchaseApplyResult;
-
 function rowObject(headers: string[], row: string[]): Record<string, string> {
   return Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""]));
 }

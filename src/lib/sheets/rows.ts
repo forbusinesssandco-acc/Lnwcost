@@ -166,7 +166,12 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
   return { quote, lines, supplier, history, payments };
 }
 
-export function buildCompanySyncRow(company: CompanyRecord, now: string): Record<string, string> {
+type CompanySyncInput = Pick<
+  CompanyRecord,
+  "id" | "legalName" | "branch" | "address" | "phone" | "taxId" | "email" | "buyerName" | "createdAt"
+>;
+
+export function buildCompanySyncRow(company: CompanySyncInput, now: string): Record<string, string> {
   const noteParts = [
     company.branch.trim(),
     company.buyerName.trim() ? `ผู้ติดต่อ: ${company.buyerName.trim()}` : "",
@@ -184,7 +189,7 @@ export function buildCompanySyncRow(company: CompanyRecord, now: string): Record
   });
 }
 
-export function buildCompanySyncRows(companies: CompanyRecord[], now = new Date().toISOString()): Record<string, string>[] {
+export function buildCompanySyncRows(companies: CompanySyncInput[], now = new Date().toISOString()): Record<string, string>[] {
   return companies.map((company) => buildCompanySyncRow(company, now));
 }
 

@@ -55,7 +55,9 @@ async function uploadBytesToFolder(
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; id?: string; url?: string }> {
   const body = new FormData();
-  body.set("file", new Blob([bytes], { type: "application/pdf" }), fileName);
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  body.set("file", new Blob([copy], { type: "application/pdf" }), fileName);
   body.set("folderId", folderId);
   const response = await fetch("/api/drive/upload", { method: "POST", body, signal });
   const data = (await response.json().catch(() => ({}))) as { id?: string; url?: string };

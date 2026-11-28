@@ -41,6 +41,5 @@ Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; la
 
 ## Open decisions
 
-- Pilot tenant: `NEXT_PUBLIC_PILOT_*` (default example: 4 Engineering Solution). Full contract: `docs/SPEC.md`.
 - Post-pilot paid feature list and payment provider (during pilot all features free per grill).
 - AI vendor env (`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`) when OCR/match AI is enabled in production.

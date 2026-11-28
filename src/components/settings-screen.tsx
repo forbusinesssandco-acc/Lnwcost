@@ -225,7 +225,6 @@ export function SettingsScreen() {
       setLinkedSheets(next);
       if (app.spreadsheetId === sheet.id) {
         app.setSpreadsheetId(next[0]?.id ?? "");
-        setOwner("");
       }
       setRemoveTarget(null);
     } finally {
