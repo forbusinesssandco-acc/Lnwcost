@@ -2,6 +2,7 @@ export const TAB_NAMES = {
   quotes: "quotes_and_bills",
   lines: "line_items",
   suppliers: "suppliers",
+  companies: "companies",
   history: "price_history",
   banks: "bank_accounts",
   purchases: "purchases",
@@ -92,6 +93,19 @@ export const SUPPLIER_HEADERS = [
   "website",
 ] as const;
 
+/** คอลัมน์เทียบเท่า suppliers — บริษัทผู้ใช้จากการตั้งค่า */
+export const COMPANY_HEADERS = [
+  "company_id",
+  "company_name",
+  "tax_id",
+  "note",
+  "created_at",
+  "address",
+  "phone",
+  "email",
+  "website",
+] as const;
+
 export const BANK_HEADERS = [
   "doc_id",
   "account_row_id",
@@ -159,6 +173,7 @@ export const REQUIRED_TABS = [
   { title: TAB_NAMES.quotes, headers: QUOTE_HEADERS },
   { title: TAB_NAMES.lines, headers: LINE_HEADERS },
   { title: TAB_NAMES.suppliers, headers: SUPPLIER_HEADERS },
+  { title: TAB_NAMES.companies, headers: COMPANY_HEADERS },
   { title: TAB_NAMES.history, headers: HISTORY_HEADERS },
   { title: TAB_NAMES.banks, headers: BANK_HEADERS },
   { title: TAB_NAMES.purchases, headers: PURCHASE_HEADERS },

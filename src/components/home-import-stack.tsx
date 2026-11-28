@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
+import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
   BentoTile,
@@ -52,6 +53,7 @@ import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
 import { ensureCompanies } from "@/lib/companies/store";
+import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import type { PoLaunch } from "@/lib/po/types";
 import { defaultCompany } from "@/lib/purchase/documents";
 
@@ -111,6 +113,7 @@ type QuoteView = {
   sellerAddress: string;
   sellerTaxId: string;
   sellerPhone: string;
+  sellerEmail: string;
   sellerContact: string;
   billDiscount: string;
   docNumber: string;
@@ -249,6 +252,7 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
     sellerAddress: party.address,
     sellerTaxId: party.taxId,
     sellerPhone: party.phone,
+    sellerEmail: detached.sellerEmail?.trim() || detached.customerEmail?.trim() || "",
     sellerContact: party.contact,
     billDiscount: item.draft.billDiscount?.trim() || "0",
     docNumber: item.draft.docNumber.trim(),
@@ -671,84 +675,6 @@ function ImportStackSheetUnsyncButton({
   );
 }
 
-function ImportStackSheetSyncButton({
-  syncing,
-  sheetSaved,
-  syncPercent,
-  onClick,
-}: {
-  syncing: boolean;
-  sheetSaved: boolean;
-  syncPercent: number | null;
-  onClick: () => void;
-}) {
-  const reduceMotion = useReducedMotion();
-  const hint =
-    syncing && syncPercent != null
-      ? `กำลังบันทึก… ${syncPercent}%`
-      : syncing
-        ? "กำลังบันทึก…"
-        : sheetSaved
-          ? "บันทึกแล้ว"
-          : "บันทึก";
-  const ariaLabel =
-    syncing && syncPercent != null ? `กำลังบันทึก ${syncPercent} เปอร์เซ็นต์` : hint;
-  const showWaves = syncing && !reduceMotion;
-  const iconTone = syncing
-    ? "text-[var(--emerald-ink-sync)]"
-    : sheetSaved
-      ? "text-[var(--ok)]"
-      : "text-ink";
-  const percentTone = syncing ? "text-[var(--emerald-ink-sync)]" : "text-[var(--emerald-ink)]";
-
-  return (
-    <GlassHintIconButton
-      hint={hint}
-      ariaLabel={ariaLabel}
-      disabled={syncing || sheetSaved}
-      aria-busy={syncing}
-      aria-valuenow={syncing && syncPercent != null ? syncPercent : undefined}
-      aria-valuemin={syncing ? 0 : undefined}
-      aria-valuemax={syncing ? 100 : undefined}
-      className={`import-stack-sheet-sync-btn ${showWaves || sheetSaved || syncing ? "overflow-visible" : ""}${
-        sheetSaved ? " glass-btn-sync-done" : ""
-      }`}
-      onClick={onClick}
-    >
-      <span className="relative flex size-[1.125rem] items-center justify-center">
-        {showWaves ? (
-          <>
-            <span className="sheet-sync-wave" aria-hidden />
-            <span className="sheet-sync-wave sheet-sync-wave--delay" aria-hidden />
-          </>
-        ) : null}
-        <motion.span
-          className={`relative z-[1] inline-flex${syncing && syncPercent != null ? " invisible" : ""}`}
-          animate={
-            reduceMotion || (syncing && syncPercent != null)
-              ? false
-              : { scale: sheetSaved ? 1.14 : syncing ? 1.06 : 1 }
-          }
-          transition={lnwSpringLayout}
-        >
-          <LucideGlyph
-            icon={sheetSaved ? UiIcons.syncSaved : UiIcons.sync}
-            size={17}
-            className={iconTone}
-          />
-        </motion.span>
-        {syncing && syncPercent != null ? (
-          <span
-            className={`num pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[11px] leading-none tracking-tight tabular-nums ${percentTone}`}
-          >
-            {syncPercent}%
-          </span>
-        ) : null}
-      </span>
-    </GlassHintIconButton>
-  );
-}
-
 export function HomeImportStack({
   queueIds,
   groupName,
@@ -782,6 +708,10 @@ export function HomeImportStack({
   const [unsyncing, setUnsyncing] = useState(false);
   /** Queue ids ที่กำลังยกเลิก — หนึ่งใบ = แสดง % บน thumbnail */
   const [unsyncTargetIds, setUnsyncTargetIds] = useState<string[] | null>(null);
+  /** หนึ่ง queue id = แสดง % บนปุ่มเมฆของ thumbnail นั้น */
+  const [syncTargetIds, setSyncTargetIds] = useState<string[] | null>(null);
+  const syncScopeRef = useRef<string[] | null>(null);
+  const [saveConfirmQueueIds, setSaveConfirmQueueIds] = useState<string[] | null>(null);
   const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
   const [sameFileOpen, setSameFileOpen] = useState(false);
@@ -1121,6 +1051,7 @@ export function HomeImportStack({
       sellerAddress: quote.sellerAddress,
       sellerTaxId: quote.sellerTaxId,
       sellerPhone: quote.sellerPhone,
+      sellerEmail: quote.sellerEmail,
       sellerContact: contactPersonOnly(quote.sellerContact),
       driveFileId: quote.driveFileId,
       sourceDocId: quote.docId,
@@ -1165,6 +1096,11 @@ export function HomeImportStack({
     }
     setGroupPurchaseOpen(false);
     void openPo(quote, available, qtyMap);
+  }
+
+  function openSaveConfirm(queueIdsScope: string[] | null) {
+    setSaveConfirmQueueIds(queueIdsScope);
+    setConfirmSave(true);
   }
 
   async function requestSheetSync() {
@@ -1215,13 +1151,18 @@ export function HomeImportStack({
       const createdTitle = data.title?.trim() || title;
       rememberSheet(app.accountId, { id: data.spreadsheetId, title: createdTitle });
       app.setSpreadsheetId(data.spreadsheetId);
-      await saveToSheet(data.spreadsheetId);
+      await saveToSheet(data.spreadsheetId, undefined, syncScopeRef.current);
+      syncScopeRef.current = null;
     } finally {
       if (!savingRef.current) setSyncing(false);
     }
   }
 
-  async function saveToSheet(spreadsheetId: string, folderId?: string) {
+  async function saveToSheet(
+    spreadsheetId: string,
+    folderId?: string,
+    onlyQueueIds: string[] | null = null,
+  ) {
     if (savingRef.current || sheetSaved || !spreadsheetId) return;
     if (!app.online) {
       showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
@@ -1233,6 +1174,7 @@ export function HomeImportStack({
     }
     setSyncing(true);
     savingRef.current = true;
+    setSyncTargetIds(onlyQueueIds?.length === 1 ? onlyQueueIds : null);
     syncSmooth.start();
     setSyncNotice(null);
     let ok = 0;
@@ -1242,7 +1184,8 @@ export function HomeImportStack({
     let processed = 0;
     try {
       const pending: QueueRecord[] = [];
-      for (const id of queueIds) {
+      const idsToSave = onlyQueueIds ?? queueIds;
+      for (const id of idsToSave) {
         const item = await getQueueItem(id);
         if (!item) continue;
         if (onSheetByQueueId.get(id) === true) continue;
@@ -1258,6 +1201,7 @@ export function HomeImportStack({
         return;
       }
       const companies = await ensureCompanies();
+      await pushCompaniesToSheet(spreadsheetId, companies);
       const skipped: string[] = [];
       let driveFailed = 0;
       let driveSaved = 0;
@@ -1357,6 +1301,7 @@ export function HomeImportStack({
     } finally {
       savingRef.current = false;
       setSyncing(false);
+      setSyncTargetIds(null);
       syncSmooth.clear();
     }
   }
@@ -1521,8 +1466,8 @@ export function HomeImportStack({
         <ImportStackSheetSyncButton
           syncing={syncing}
           sheetSaved={sheetSaved}
-          syncPercent={syncSmooth.display}
-          onClick={() => setConfirmSave(true)}
+          syncPercent={syncing && syncTargetIds == null ? syncSmooth.display : null}
+          onClick={() => openSaveConfirm(null)}
         />
       ) : null}
       {source === "upload" && (sheetSaved || unsyncing) ? (
@@ -1689,6 +1634,16 @@ export function HomeImportStack({
                       unsyncing && unsyncTargetIds?.includes(quote.id) ? unsyncSmooth.display : null
                     }
                     onRemove={source === "upload" ? () => void removeQuote(quote.id) : undefined}
+                    onSync={source === "upload" ? () => openSaveConfirm([quote.id]) : undefined}
+                    syncing={
+                      source === "upload" && syncing && syncTargetIds?.includes(quote.id) === true
+                    }
+                    syncPercent={
+                      source === "upload" && syncing && syncTargetIds?.includes(quote.id)
+                        ? syncSmooth.display
+                        : null
+                    }
+                    syncDisabled={source === "upload" && syncing}
                     purchase={{
                       state: quotePurchaseState(quote),
                       disabled: syncing,
@@ -1956,7 +1911,9 @@ export function HomeImportStack({
               const folderId = pickedFolderId;
               setPickSheets(null);
               app.setSpreadsheetId(sheetId);
-              void saveToSheet(sheetId, folderId || undefined);
+              const scope = syncScopeRef.current;
+              syncScopeRef.current = null;
+              void saveToSheet(sheetId, folderId || undefined, scope);
             }}
           >
             บันทึก
@@ -1980,13 +1937,19 @@ export function HomeImportStack({
 
     <ConfirmDialog
       open={confirmSave}
-      onDismiss={() => setConfirmSave(false)}
-      title="บันทึกชุดนี้?"
+      onDismiss={() => {
+        setConfirmSave(false);
+        setSaveConfirmQueueIds(null);
+      }}
+      title={saveConfirmQueueIds?.length === 1 ? "บันทึกใบนี้?" : "บันทึกชุดนี้?"}
       description="ข้อมูลลง Google Sheet ไฟล์ต้นฉบับลงโฟลเดอร์ Lnwcost ใน Drive ไฟล์เกิน 4 MB บันทึกไม่ได้"
       confirmLabel="บันทึก"
       tone="neutral"
       onConfirm={() => {
+        const scope = saveConfirmQueueIds;
         setConfirmSave(false);
+        setSaveConfirmQueueIds(null);
+        syncScopeRef.current = scope;
         void requestSheetSync();
       }}
     />

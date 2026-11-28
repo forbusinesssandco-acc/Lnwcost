@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
+import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { focusRing, glassHintTooltipClass, GlassHintIconButton } from "@/components/ui";
 
 const ZOOM_MIN = 0.5;
@@ -226,7 +227,11 @@ export function ImportQuoteDocumentPreview({
   cacheKey,
   onRemove,
   onUnsync,
+  onSync,
   sheetSynced = false,
+  syncing = false,
+  syncPercent = null,
+  syncDisabled = false,
   unsyncing = false,
   unsyncPercent = null,
   purchase,
@@ -239,10 +244,16 @@ export function ImportQuoteDocumentPreview({
   cacheKey?: string;
   /** ลบเอกสารนี้จากกลุ่ม (ปุ่มถังขยะมุมขวาบน) */
   onRemove?: () => void;
+  /** บันทึกเฉพาะใบนี้ลง Google Sheet / Drive */
+  onSync?: () => void;
   /** นำเอกสารนี้ออกจาก Google Sheet */
   onUnsync?: () => void;
   /** บันทึกลง Google Sheet แล้ว */
   sheetSynced?: boolean;
+  syncing?: boolean;
+  syncPercent?: number | null;
+  /** ปิดปุ่มเมฆชั่วคราว (เช่น กำลังบันทึกทั้งกลุ่ม) */
+  syncDisabled?: boolean;
   unsyncing?: boolean;
   unsyncPercent?: number | null;
   /** สร้างใบ PO — ไอคอนรถเข็นมุมบน thumbnail (ก่อนเมฆบันทึกชีต) */
@@ -315,7 +326,7 @@ export function ImportQuoteDocumentPreview({
   const purchaseLocked =
     purchase?.state === "full" && process.env.NODE_ENV !== "development";
 
-  const thumbChrome = sheetSynced || purchase || (onRemove && url) ? (
+  const thumbChrome = sheetSynced || onSync || purchase || (onRemove && url) ? (
     <div className="relative z-10 mb-1 flex h-8 items-center justify-end gap-0.5 overflow-visible">
       {purchase ? (
         <span className="group/glass-hint relative inline-flex">
@@ -341,15 +352,15 @@ export function ImportQuoteDocumentPreview({
           </span>
         </span>
       ) : null}
-      {sheetSynced ? (
-        <span className="group/glass-hint relative inline-flex">
-          <span className="flex size-8 items-center justify-center" aria-label="บันทึกลงชีตแล้ว">
-            <LucideGlyph icon={UiIcons.syncSaved} size={14} className="text-[var(--ok)]" />
-          </span>
-          <span role="tooltip" className={glassHintTooltipClass}>
-            บันทึกลงชีตแล้ว
-          </span>
-        </span>
+      {onSync || sheetSynced ? (
+        <ImportStackSheetSyncButton
+          variant="thumb"
+          syncing={syncing}
+          sheetSaved={sheetSynced}
+          syncPercent={syncPercent}
+          disabled={syncDisabled}
+          onClick={() => onSync?.()}
+        />
       ) : null}
       {sheetSynced && onUnsync ? (
         <span className="group/glass-hint relative inline-flex size-8 shrink-0 overflow-visible">

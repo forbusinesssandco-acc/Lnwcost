@@ -26,6 +26,7 @@ export function poDocumentInput(
     sellerAddress: string;
     sellerTaxId: string;
     sellerPhone: string;
+    sellerEmail?: string;
     sellerContact: string;
     logo: Uint8Array | null;
     signature?: Uint8Array | null;
@@ -33,6 +34,7 @@ export function poDocumentInput(
     paymentTerms?: string;
     deliveryDate?: string;
     buyerName?: string;
+    remarks?: string;
   },
 ): PoDocumentInput {
   const buyerName = options.buyerName?.trim() || company.buyerName.trim();
@@ -56,9 +58,11 @@ export function poDocumentInput(
     sellerAddress: options.sellerAddress,
     sellerTaxId: options.sellerTaxId,
     sellerPhone: options.sellerPhone,
+    sellerEmail: options.sellerEmail?.trim() ?? "",
     sellerContact: options.sellerContact,
     lines: options.lines,
     billDiscount: options.billDiscount,
     includeVat: options.includeVat,
+    remarks: options.remarks,
   };
 }

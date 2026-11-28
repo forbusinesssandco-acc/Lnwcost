@@ -34,10 +34,13 @@ export type PoDocumentInput = {
   sellerAddress: string;
   sellerTaxId: string;
   sellerPhone: string;
+  sellerEmail: string;
   sellerContact: string;
   lines: PoLineInput[];
   billDiscount: string;
   includeVat: boolean;
+  /** ข้อความใต้ยอดรวมใน PDF (หมายเหตุ) */
+  remarks?: string;
 };
 
 export type PoLaunchLine = PoLineInput & { id: string };
@@ -48,10 +51,13 @@ export type PoLaunch = {
   docDate: string;
   includeVat: boolean;
   billDiscount: string;
+  /** ค่าตั้งต้นช่องหมายเหตุในเอกสาร */
+  remarks?: string;
   sellerName: string;
   sellerAddress: string;
   sellerTaxId: string;
   sellerPhone: string;
+  sellerEmail: string;
   sellerContact: string;
   /** ชื่อผู้สั่งซื้อเมื่อเปิดจากใบ PO (ค่าตั้งต้นจากตั้งค่าบริษัท) */
   buyerName?: string;

@@ -198,17 +198,26 @@ function setSpreadsheetIdForSession(sheet: string) {
 let queueState: QueueState = { key: "", items: [], localCount: 0 };
 const queueListeners = new Set<Listener>();
 
+let refreshChain: Promise<void> = Promise.resolve();
+
 async function refreshQueue(accountId: string, signedIn: boolean) {
-  const [own, local] = await Promise.all([
-    listQueue(accountId),
-    signedIn ? listQueue("__local__") : Promise.resolve([] as QueueRecord[]),
-  ]);
-  queueState = {
-    key: accountId,
-    items: own.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
-    localCount: local.length,
-  };
-  emit(queueListeners);
+  const run = refreshChain.then(async () => {
+    const [own, local] = await Promise.all([
+      listQueue(accountId),
+      signedIn ? listQueue("__local__") : Promise.resolve([] as QueueRecord[]),
+    ]);
+    queueState = {
+      key: accountId,
+      items: own.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
+      localCount: local.length,
+    };
+    emit(queueListeners);
+  });
+  refreshChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
 function subscribeQueue(listener: Listener) {

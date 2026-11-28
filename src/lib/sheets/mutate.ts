@@ -99,6 +99,26 @@ export function applyDocument(
   return { ok: true };
 }
 
+export function applyCompanies(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
+  const companies = grids[TAB_NAMES.companies] ?? { headers: [], rows: [] };
+  grids[TAB_NAMES.companies] = companies;
+  if (companies.headers.length === 0) return;
+  const existingRows = companies.rows.map((row) => rowObject(companies.headers, row));
+  for (const record of records) {
+    const key = record.company_id?.trim() ?? "";
+    if (!key) continue;
+    const previous = existingRows.find((row) => (row.company_id ?? "").trim() === key);
+    const merged = { ...record };
+    if (previous) {
+      for (const field of ["tax_id", "address", "phone", "email", "website", "note", "company_name"] as const) {
+        if (!merged[field]?.trim() && previous[field]?.trim()) merged[field] = previous[field] ?? "";
+      }
+      if (!merged.created_at?.trim() && previous.created_at?.trim()) merged.created_at = previous.created_at;
+    }
+    upsert(companies, [merged], (row) => row.company_id ?? "");
+  }
+}
+
 /** Rewrite the data block, then drop leftover rows at the bottom. One write plus one delete per tab. */
 export function planTabFlush(tab: string, before: string[][], after: string[][]): TabFlush | null {
   if (sameRows(before, after)) return null;

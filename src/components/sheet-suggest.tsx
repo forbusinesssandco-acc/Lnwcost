@@ -1,0 +1,213 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { TextInput } from "@/components/ui";
+
+export const sheetSuggestAreaClass =
+  "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
+
+export function SheetSuggest<T extends { name: string }>({
+  value,
+  options,
+  groups,
+  disabled,
+  onChange,
+  onPick,
+  multiline = false,
+  rows = 1,
+  optionKey,
+  optionDetail,
+  inputId,
+  inputName,
+  autoComplete = "off",
+  role = "combobox",
+  comboboxCaret = false,
+}: {
+  value: string;
+  options: T[];
+  groups?: { label: string; options: T[] }[];
+  disabled?: boolean;
+  onChange: (value: string) => void;
+  onPick: (option: T) => void;
+  multiline?: boolean;
+  rows?: number;
+  optionKey?: (option: T) => string;
+  optionDetail?: (option: T) => string;
+  inputId?: string;
+  inputName?: string;
+  autoComplete?: string;
+  role?: "combobox" | "search";
+  comboboxCaret?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [portalReady, setPortalReady] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ top: number; left: number; width: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
+  const query = value.trim().toLowerCase();
+  const matches = (item: T) => query.length === 0 || item.name.toLowerCase().includes(query);
+  const sections = groups
+    ? groups
+        .map((group) => ({ label: group.label, options: group.options.filter(matches).slice(0, 8) }))
+        .filter((group) => group.options.length > 0)
+    : open
+      ? [{ label: "", options: options.filter(matches).slice(0, 12) }]
+      : [];
+  const shown = open ? sections : [];
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+
+  const alignMenu = useCallback(() => {
+    const anchor = rootRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const gap = 4;
+    const count = shownRef.current.reduce((total, group) => total + group.options.length, 0) || 1;
+    const height = menuRef.current?.offsetHeight || Math.min(288, 16 + count * 44);
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openAbove = height > spaceBelow && spaceAbove >= height;
+    const top = openAbove ? Math.max(8, rect.top - height - gap) : rect.bottom + gap;
+    const next = {
+      top: Math.round(top),
+      left: Math.round(rect.left),
+      width: Math.round(rect.width),
+    };
+    setMenuAt((prev) => {
+      if (prev && prev.top === next.top && prev.left === next.left && prev.width === next.width) return prev;
+      return next;
+    });
+  }, []);
+
+  function reveal() {
+    if (!disabled) {
+      setOpen(true);
+      requestAnimationFrame(() => alignMenu());
+    }
+  }
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuAt(null);
+      return;
+    }
+    alignMenu();
+    const frame = requestAnimationFrame(() => alignMenu());
+    return () => cancelAnimationFrame(frame);
+  }, [alignMenu, open, value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onRelayout = () => alignMenu();
+    window.addEventListener("resize", onRelayout);
+    window.addEventListener("scroll", onRelayout, true);
+    return () => {
+      window.removeEventListener("resize", onRelayout);
+      window.removeEventListener("scroll", onRelayout, true);
+    };
+  }, [alignMenu, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [open]);
+
+  const listbox =
+    shown.some((group) => group.options.length > 0) ? (
+      <ul
+        ref={menuRef}
+        id={inputId ? `${inputId}-listbox` : undefined}
+        role="listbox"
+        className="max-h-72 w-full overflow-auto rounded-2xl border border-[var(--line)] bg-white p-1.5 shadow-lg"
+      >
+        {shown.map((group) => (
+          <li key={group.label || "all"} className="mb-1 last:mb-0">
+            {group.label ? <p className="px-2 py-1 text-xs text-muted">{group.label}</p> : null}
+            <ul className="space-y-0.5">
+              {group.options.map((item) => (
+                <li key={optionKey ? optionKey(item) : item.name}>
+                  <button
+                    type="button"
+                    role="option"
+                    className="flex min-h-11 w-full flex-col items-start justify-center rounded-xl px-3 py-1.5 text-left hover:bg-[var(--tone-positive-bg)]"
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      onPick(item);
+                      setOpen(false);
+                    }}
+                  >
+                    <span className="text-sm text-ink">{item.name}</span>
+                    {optionDetail ? <span className="text-xs text-muted">{optionDetail(item)}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    ) : null;
+
+  return (
+    <div ref={rootRef} className="relative w-full">
+      {multiline ? (
+        <textarea
+          className={sheetSuggestAreaClass}
+          rows={rows}
+          value={value}
+          disabled={disabled}
+          onFocus={reveal}
+          onClick={reveal}
+          onChange={(event) => {
+            onChange(event.target.value);
+            if (!disabled) {
+              setOpen(true);
+              requestAnimationFrame(() => alignMenu());
+            }
+          }}
+        />
+      ) : (
+        <TextInput
+          id={inputId}
+          name={inputName}
+          className={comboboxCaret ? "glass-combobox-field" : undefined}
+          role={role}
+          autoComplete={autoComplete}
+          aria-expanded={open}
+          aria-controls={inputId ? `${inputId}-listbox` : undefined}
+          aria-autocomplete="list"
+          value={value}
+          disabled={disabled}
+          onFocus={reveal}
+          onClick={reveal}
+          onChange={(event) => {
+            onChange(event.target.value);
+            if (!disabled) {
+              setOpen(true);
+              requestAnimationFrame(() => alignMenu());
+            }
+          }}
+        />
+      )}
+      {portalReady && open && menuAt && listbox
+        ? createPortal(
+            <div className="fixed z-[140]" style={{ top: menuAt.top, left: menuAt.left, width: menuAt.width }}>
+              {listbox}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}

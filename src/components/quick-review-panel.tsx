@@ -5,7 +5,11 @@ import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
 import { ChevronEnd, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SheetSuggest } from "@/components/sheet-suggest";
 import { Button, Field, IconActionButton, TextInput, ThaiDateInput } from "@/components/ui";
+import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
+import { formatThaiPhone } from "@/lib/format/thai-phone";
+import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { draftToPricing, newLine, readLine, assignDocumentFacts } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
@@ -25,6 +29,7 @@ export function QuickReviewPanel({
   onSynced?: () => void;
 }) {
   const app = useApp();
+  const { suppliers } = useSheetCatalog(app.signedIn, app.spreadsheetId);
   const [draft, setDraft] = useState<DraftDocument | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -131,8 +136,25 @@ export function QuickReviewPanel({
           เป็นใบเสนอราคา
         </label>
       </div>
-      <Field label="ซัพพลายเออร์">
-        <TextInput value={draft.supplierName} onChange={(event) => setDraft({ ...draft, supplierName: event.target.value })} />
+      <Field label="ซัพพลายเออร์" htmlFor={`review-supplier-${queueId}`}>
+        <SheetSuggest
+          inputId={`review-supplier-${queueId}`}
+          inputName="vendor_organization"
+          autoComplete="organization"
+          value={draft.supplierName}
+          options={suppliers}
+          onChange={(supplierName) => setDraft({ ...draft, supplierName })}
+          onPick={(party) => {
+            setDraft({
+              ...draft,
+              supplierName: party.name,
+              sellerAddress: party.address || draft.sellerAddress,
+              sellerTaxId: party.taxId || draft.sellerTaxId,
+              sellerPhone: party.phone ? formatThaiPhone(party.phone) : draft.sellerPhone,
+              salesperson: party.contact ? contactPersonOnly(party.contact) : draft.salesperson,
+            });
+          }}
+        />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="เลขที่เอกสาร">

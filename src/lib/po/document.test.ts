@@ -86,7 +86,7 @@ describe("buildPurchaseOrderPdf", () => {
           address: "856/17 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10519",
           phone: "0859069879",
           taxId: "0105569018211",
-          email: "",
+          email: "info@4es.co.th",
           buyerName: "",
         },
         logoPng: null,
@@ -99,6 +99,7 @@ describe("buildPurchaseOrderPdf", () => {
         sellerAddress: "23/2 ม.5 ต.บางพระ อ.เมือง จ.ฉะเชิงเทรา 24000",
         sellerTaxId: "0243556001142",
         sellerPhone: "038-086860",
+        sellerEmail: "vendor@example.com",
         sellerContact: "คุณไอยารัช",
         lines: [
           { description: "Shaft 25*220 SS400", quantity: "2", unit: "", unitPrice: "1300", discount: "0" },
@@ -106,6 +107,7 @@ describe("buildPurchaseOrderPdf", () => {
         ],
         billDiscount: "0",
         includeVat: true,
+        remarks: "กำหนดยืนราคา 7 วัน",
       },
       font,
     );
@@ -135,6 +137,7 @@ describe("buildPurchaseOrderPdf", () => {
         sellerAddress: "",
         sellerTaxId: "",
         sellerPhone: "",
+        sellerEmail: "",
         sellerContact: "",
         lines: [
           { description: "15 นิ้ว Touch", quantity: "1", unit: "นิ้ว", unitPrice: "100", discount: "0" },

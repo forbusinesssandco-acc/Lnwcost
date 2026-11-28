@@ -22,17 +22,17 @@ export function HomeUploadAction({
   onComplete,
 }: {
   onError?: (message: string) => void;
-  onProgress?: (progress: CaptureBatchProgress | null) => void;
+  onProgress?: (jobId: string, progress: CaptureBatchProgress | null) => void;
   onComplete?: (ids: string[]) => void;
 }) {
   const app = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const jobSeq = useRef(0);
 
   async function onPick(files: File[]) {
     if (files.length === 0) return;
-    setBusy(true);
-    onProgress?.({
+    const jobId = `upload-${++jobSeq.current}`;
+    onProgress?.(jobId, {
       index: 0,
       total: files.length,
       percent: 0,
@@ -48,7 +48,7 @@ export function HomeUploadAction({
           online: app.online,
           consent: app.consent,
         },
-        (progress) => onProgress?.(progress),
+        (progress) => onProgress?.(jobId, progress),
       );
       if (batch.ids.length === 0) {
         const notice = captureBatchMessage(batch);
@@ -59,9 +59,7 @@ export function HomeUploadAction({
       await app.refreshQueue();
       onComplete?.(batch.ids);
     } finally {
-      onProgress?.(null);
-      setBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
+      onProgress?.(jobId, null);
     }
   }
 
@@ -75,14 +73,14 @@ export function HomeUploadAction({
         accept={`image/*,${ANYDOC_ACCEPT}`}
         onChange={(event) => {
           const files = selectedFiles(event.target.files);
+          event.target.value = "";
           if (files.length > 0) void onPick(files);
         }}
       />
       <IconActionButton
-        disabled={busy}
         icon={UiIcons.recordBill}
         iconClassName="text-emerald"
-        label={busy ? "กำลังประมวลผล…" : "อัปโหลด"}
+        label="อัปโหลด"
         className="home-bento-action-btn"
         onClick={() => fileRef.current?.click()}
       />

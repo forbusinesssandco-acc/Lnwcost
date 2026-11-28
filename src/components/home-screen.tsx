@@ -45,7 +45,7 @@ export function HomeScreen() {
   const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
   const quickCompare = useQuickCompareOpenState();
   const [uploadMessage, setUploadMessage] = useState("");
-  const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
+  const [importJobs, setImportJobs] = useState<{ id: string; progress: CaptureBatchProgress }[]>([]);
   const [importStacks, setImportStacks] = useState<HomeImportStackRecord[]>([]);
   const [importQueueReady, setImportQueueReady] = useState(false);
   const closeQuickCompareRef = useRef<() => void>(() => quickCompare.setOpen(false));
@@ -127,7 +127,13 @@ export function HomeScreen() {
       >
         <HomeUploadAction
           onError={setUploadMessage}
-          onProgress={setImportProgress}
+          onProgress={(jobId, progress) => {
+            setImportJobs((current) => {
+              if (!progress) return current.filter((job) => job.id !== jobId);
+              const rest = current.filter((job) => job.id !== jobId);
+              return [...rest, { id: jobId, progress }];
+            });
+          }}
           onComplete={(ids) => {
             if (ids.length === 0) return;
             setImportStacks((current) => [createImportStack(ids), ...current]);
@@ -175,11 +181,11 @@ export function HomeScreen() {
         />
       </BentoTile>
 
-      {importProgress ? (
-        <BentoTile span="bento-span-6">
-          <HomeImportProgress progress={importProgress} />
+      {importJobs.map((job) => (
+        <BentoTile key={job.id} span="bento-span-6">
+          <HomeImportProgress progress={job.progress} />
         </BentoTile>
-      ) : null}
+      ))}
 
       {uploadMessage ? (
         <BentoTile span="bento-span-6">

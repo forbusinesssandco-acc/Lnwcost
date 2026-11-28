@@ -281,13 +281,16 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       text(page, line, textX, cursor, 12);
       cursor -= 15;
     }
+    const companyEmail = input.company.email.trim();
     const meta = [
       input.company.address,
-      [input.company.phone ? `โทร ${input.company.phone}` : "", input.company.email].filter(Boolean).join("  "),
+      [input.company.phone ? `โทร ${input.company.phone}` : "", companyEmail ? `อีเมล ${companyEmail}` : ""]
+        .filter(Boolean)
+        .join("  "),
       [input.company.taxId ? `เลขประจำตัวผู้เสียภาษี ${input.company.taxId}` : "", input.company.branch]
         .filter(Boolean)
         .join("  "),
-    ].filter(Boolean);
+    ].filter((block) => block.trim());
     for (const block of meta) {
       for (const line of wrapInk(block, 8, CONTENT_W - (logo ? 100 : 0) - rightW)) {
         text(page, line, textX, cursor, 8, MUTED);
@@ -316,12 +319,14 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
           ["ที่อยู่", input.sellerAddress],
           ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
           ["โทร", input.sellerPhone],
+          ["อีเมล", input.sellerEmail],
         ]
       : [
           ["ผู้ขาย", input.sellerName],
           ["ที่อยู่", input.sellerAddress],
           ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
           ["โทร", input.sellerPhone],
+          ["อีเมล", input.sellerEmail],
         ];
     const rightFields: [string, string][] = salesQuote
       ? [
@@ -329,12 +334,14 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
           ["วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
           ["เงื่อนไขการชำระ", input.paymentTerms],
           ["ผู้เสนอราคา", input.company.buyerName],
+          ["อีเมล", input.company.email],
         ]
       : [
           ["ผู้ติดต่อ", input.sellerContact],
           ["วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
           ["เงื่อนไขการชำระ", input.paymentTerms],
           ["ผู้สั่งซื้อ", input.company.buyerName],
+          ["อีเมล", input.company.email],
         ];
     const colW = (CONTENT_W - 16) / 2;
     const labelSize = 8.5;
@@ -445,7 +452,11 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     y -= 3;
   });
 
-  const footerBlock = input.includeVat ? 118 : 104;
+  const remarkText = input.remarks?.trim() ?? "";
+  const remarkWrapW = Math.max(80, PAGE_W - M - 168 - 10);
+  const remarkLineCount = remarkText ? wrapInk(remarkText, 8.5, remarkWrapW).length : 0;
+  const remarkExtra = remarkText ? 22 + remarkLineCount * 11 : 0;
+  const footerBlock = (input.includeVat ? 118 : 104) + remarkExtra;
   if (y - footerBlock < 108) newPage(false, { withTableHeader: false });
 
   const totalRows: [string, string][] = [["รวมเงิน", moneyLabel(totals.subtotal)]];
@@ -470,6 +481,17 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     totalY -= strong ? 16 : 13;
   }
   y = totalY - 6;
+
+  if (remarkText) {
+    let remarkBaseline = totalY - 8;
+    text(page, "หมายเหตุ", M, remarkBaseline, 8.5, INK);
+    remarkBaseline -= 12;
+    for (const line of wrapInk(remarkText, 8.5, remarkWrapW)) {
+      text(page, line, M, remarkBaseline, 8.5, MUTED);
+      remarkBaseline -= 11;
+    }
+    y = Math.min(y, remarkBaseline - 8);
+  }
 
   y -= 18;
   if (y < 96) {

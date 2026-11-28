@@ -1,7 +1,15 @@
 import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { conflictSheetTitles, planSheetHeal } from "@/lib/sheets/heal";
-import { applyDocument, cloneGrids, planOwnedRemoval, planTabFlush, type TabGrid } from "@/lib/sheets/mutate";
+import {
+  applyCompanies,
+  applyDocument,
+  cloneGrids,
+  planOwnedRemoval,
+  planTabFlush,
+  sameRows,
+  type TabGrid,
+} from "@/lib/sheets/mutate";
 import {
   applyPurchase,
   revertPurchase,
@@ -509,10 +517,13 @@ export interface DocumentWriteResult {
 const SYNC_TABS = [
   TAB_NAMES.quotes,
   TAB_NAMES.suppliers,
+  TAB_NAMES.companies,
   TAB_NAMES.lines,
   TAB_NAMES.history,
   TAB_NAMES.banks,
 ] as const;
+
+const COMPANY_SYNC_TABS = [TAB_NAMES.companies] as const;
 
 const PURCHASE_TABS = [TAB_NAMES.purchases, TAB_NAMES.purchaseLines] as const;
 
@@ -564,6 +575,27 @@ function matchesSavedQuote(grids: Record<string, TabGrid>, records: SyncRecords)
     const docBanks = banks.filter((row) => row.doc_id === quote.doc_id);
     return quoteBusinessKey(quote, docLines, docBanks) === key;
   });
+}
+
+export async function syncCompanyRecords(
+  token: string,
+  spreadsheetId: string,
+  companyRows: Record<string, string>[],
+): Promise<{ ok: boolean; status?: number }> {
+  if (companyRows.length === 0) return { ok: true };
+  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const before = cloneGrids(prepared.grids);
+  applyCompanies(prepared.grids, companyRows);
+  if (sameGrids(before, prepared.grids)) return { ok: true };
+  await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, COMPANY_SYNC_TABS);
+  return { ok: true };
+}
+
+function sameGrids(left: Record<string, TabGrid>, right: Record<string, TabGrid>): boolean {
+  for (const tab of COMPANY_SYNC_TABS) {
+    if (!sameRows(left[tab]?.rows ?? [], right[tab]?.rows ?? [])) return false;
+  }
+  return true;
 }
 
 export async function syncRecords(
@@ -873,6 +905,7 @@ export type PoCatalogSupplier = {
   address: string;
   taxId: string;
   phone: string;
+  email: string;
   contact: string;
 };
 
@@ -890,6 +923,7 @@ export type PoCatalogCustomer = {
   address: string;
   taxId: string;
   phone: string;
+  email: string;
   contact: string;
 };
 
@@ -898,8 +932,14 @@ export async function readPoCatalog(
   token: string,
   spreadsheetId: string,
 ): Promise<{ suppliers: PoCatalogSupplier[]; items: PoCatalogItem[]; customers: PoCatalogCustomer[] }> {
-  const values = await batchRead(token, spreadsheetId, [TAB_NAMES.suppliers, TAB_NAMES.quotes, TAB_NAMES.lines]);
+  const values = await batchRead(token, spreadsheetId, [
+    TAB_NAMES.suppliers,
+    TAB_NAMES.companies,
+    TAB_NAMES.quotes,
+    TAB_NAMES.lines,
+  ]);
   const suppliers = tableRows(values.get(TAB_NAMES.suppliers) ?? []);
+  const companyRows = tableRows(values.get(TAB_NAMES.companies) ?? []);
   const quotes = tableRows(values.get(TAB_NAMES.quotes) ?? []);
   const lines = tableRows(values.get(TAB_NAMES.lines) ?? []);
   const byName = new Map<string, PoCatalogSupplier>();
@@ -912,18 +952,20 @@ export async function readPoCatalog(
       address: (row.address ?? "").trim(),
       taxId: (row.tax_id ?? "").trim(),
       phone: (row.phone ?? "").trim(),
+      email: (row.email ?? "").trim(),
       contact: "",
     });
   }
   for (const row of quotes) {
     const name = (row.supplier_name ?? "").trim();
     if (!name) continue;
-    const current = byName.get(name) ?? { id: row.supplier_id ?? "", name, address: "", taxId: "", phone: "", contact: "" };
+    const current = byName.get(name) ?? { id: row.supplier_id ?? "", name, address: "", taxId: "", phone: "", email: "", contact: "" };
     byName.set(name, {
       ...current,
       address: current.address || (row.seller_address ?? "").trim(),
       taxId: current.taxId || (row.seller_tax_id ?? "").trim(),
       phone: current.phone || (row.seller_phone ?? "").trim() || (row.seller_mobile ?? "").trim(),
+      email: current.email || (row.seller_email ?? "").trim(),
       contact: current.contact || (row.salesperson ?? "").trim(),
     });
   }
@@ -945,15 +987,29 @@ export async function readPoCatalog(
     docSupplier.set(docId, { id: (row.supplier_id ?? "").trim(), name: (row.supplier_name ?? "").trim() });
   }
   const byCustomer = new Map<string, PoCatalogCustomer>();
+  for (const row of companyRows) {
+    const name = (row.company_name ?? "").trim();
+    if (!name) continue;
+    byCustomer.set(name, {
+      id: (row.company_id ?? "").trim() || name,
+      name,
+      address: (row.address ?? "").trim(),
+      taxId: (row.tax_id ?? "").trim(),
+      phone: (row.phone ?? "").trim(),
+      email: (row.email ?? "").trim(),
+      contact: "",
+    });
+  }
   for (const row of quotes) {
     const name = (row.customer_name ?? "").trim();
     if (!name) continue;
-    const current = byCustomer.get(name) ?? { id: name, name, address: "", taxId: "", phone: "", contact: "" };
+    const current = byCustomer.get(name) ?? { id: name, name, address: "", taxId: "", phone: "", email: "", contact: "" };
     byCustomer.set(name, {
       ...current,
       address: current.address || (row.customer_address ?? "").trim(),
       taxId: current.taxId || (row.customer_tax_id ?? "").trim(),
       phone: current.phone || (row.customer_phone ?? "").trim(),
+      email: current.email || (row.customer_email ?? "").trim(),
       contact: current.contact || (row.salesperson ?? "").trim(),
     });
   }

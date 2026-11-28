@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { useApp } from "@/components/app-state";
+import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import { Building2, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -193,6 +195,7 @@ function CompanyImageUpload({
 }
 
 export function CompanySettings() {
+  const app = useApp();
   const formTitleId = useId();
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [draft, setDraft] = useState<CompanyRecord | null>(null);
@@ -251,6 +254,9 @@ export function CompanySettings() {
       };
       if (companies.length === 0) next.isDefault = true;
       await saveCompany(next);
+      if (app.signedIn && app.spreadsheetId) {
+        void pushCompaniesToSheet(app.spreadsheetId, [next]);
+      }
       const rows = await ensureCompanies();
       setCompanies(rows);
       setDraft(null);
@@ -385,8 +391,16 @@ export function CompanySettings() {
               <Field label="เลขประจำตัวผู้เสียภาษี">
                 <TextInput value={draft.taxId} onChange={(event) => patch({ taxId: event.target.value })} inputMode="numeric" />
               </Field>
-              <Field label="อีเมล">
-                <TextInput type="email" value={draft.email} onChange={(event) => patch({ email: event.target.value })} />
+              <Field label="อีเมลบริษัท" htmlFor="company-email">
+                <TextInput
+                  id="company-email"
+                  name="organization_email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  value={draft.email}
+                  onChange={(event) => patch({ email: event.target.value.replace(/[\r\n]+/g, " ").trimStart() })}
+                />
               </Field>
               <Field label="เงื่อนไขชำระเริ่มต้น">
                 <TextInput
@@ -395,6 +409,7 @@ export function CompanySettings() {
                 />
               </Field>
             </div>
+            <p className="text-xs text-muted">อีเมลบริษัทแสดงบนหัวใบสั่งซื้อและใบเสนอราคา</p>
             <CompanyImageUpload
               fieldLabel="โลโก้"
               clearTitle="ลบโลโก้?"
@@ -427,7 +442,12 @@ export function CompanySettings() {
                     onClick={() => {
                       const next = { ...draft, isDefault: true, updatedAt: new Date().toISOString() };
                       setDraft(next);
-                      void saveCompany(next).then(() => ensureCompanies().then(setCompanies));
+                      void saveCompany(next).then(async () => {
+                        if (app.signedIn && app.spreadsheetId) {
+                          await pushCompaniesToSheet(app.spreadsheetId, [next]);
+                        }
+                        setCompanies(await ensureCompanies());
+                      });
                     }}
                   >
                     ตั้งเป็นค่าเริ่มต้น

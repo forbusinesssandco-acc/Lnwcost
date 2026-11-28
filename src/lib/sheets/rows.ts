@@ -1,10 +1,12 @@
 import {
   BANK_HEADERS,
+  COMPANY_HEADERS,
   HISTORY_HEADERS,
   LINE_HEADERS,
   QUOTE_HEADERS,
   SUPPLIER_HEADERS,
 } from "@/constants/sheets";
+import type { CompanyRecord } from "@/lib/companies/store";
 import { formatDisplayDate } from "@/lib/dates";
 import type { PricingResult } from "@/lib/pricing-engine";
 import type { DraftDocument } from "@/types/procurement";
@@ -162,4 +164,26 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     );
 
   return { quote, lines, supplier, history, payments };
+}
+
+export function buildCompanySyncRow(company: CompanyRecord, now: string): Record<string, string> {
+  const noteParts = [
+    company.branch.trim(),
+    company.buyerName.trim() ? `ผู้ติดต่อ: ${company.buyerName.trim()}` : "",
+  ].filter(Boolean);
+  return filled(COMPANY_HEADERS, {
+    company_id: company.id,
+    company_name: company.legalName.trim(),
+    tax_id: company.taxId.trim(),
+    note: noteParts.join(" · "),
+    created_at: company.createdAt || now,
+    address: company.address.trim(),
+    phone: company.phone.trim(),
+    email: company.email.trim(),
+    website: "",
+  });
+}
+
+export function buildCompanySyncRows(companies: CompanyRecord[], now = new Date().toISOString()): Record<string, string>[] {
+  return companies.map((company) => buildCompanySyncRow(company, now));
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BANK_HEADERS,
+  COMPANY_HEADERS,
   HISTORY_HEADERS,
   LINE_HEADERS,
   PURCHASE_HEADERS,
@@ -17,6 +18,7 @@ describe("sheet schema", () => {
       quotes: "quotes_and_bills",
       lines: "line_items",
       suppliers: "suppliers",
+      companies: "companies",
       history: "price_history",
       banks: "bank_accounts",
       purchases: "purchases",
@@ -81,6 +83,7 @@ describe("planSheetHeal", () => {
     expect(plan.createTabs).toEqual([
       "line_items",
       "suppliers",
+      "companies",
       "price_history",
       "bank_accounts",
       "purchases",
@@ -98,6 +101,7 @@ describe("planSheetHeal", () => {
       { title: "quotes_and_bills", headers: [...QUOTE_HEADERS, "custom_note"] },
       { title: "line_items", headers: [...LINE_HEADERS] },
       { title: "suppliers", headers: [...SUPPLIER_HEADERS] },
+      { title: "companies", headers: [...COMPANY_HEADERS] },
       { title: "price_history", headers: [...HISTORY_HEADERS] },
       { title: "bank_accounts", headers: [...BANK_HEADERS] },
       { title: "purchases", headers: [...PURCHASE_HEADERS] },
