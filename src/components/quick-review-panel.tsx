@@ -5,6 +5,8 @@ import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
 import { ChevronEnd, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PageFeedback } from "@/components/page-feedback";
+import { inferNoticeKind } from "@/lib/notice-kind";
 import { SheetSuggest } from "@/components/sheet-suggest";
 import { Button, Field, IconActionButton, TextInput, ThaiDateInput } from "@/components/ui";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
@@ -62,6 +64,45 @@ export function QuickReviewPanel({
           }
         : current,
     );
+  }
+
+  async function saveSupplierToSheet() {
+    if (!draft) return;
+    if (!draft.supplierName.trim()) {
+      setMessage("ใส่ชื่อซัพพลายเออร์ก่อนบันทึก");
+      return;
+    }
+    if (!app.online || !app.signedIn || !app.spreadsheetId) {
+      setMessage("ล็อกอินและเชื่อมชีตก่อนบันทึกซัพพลายเออร์");
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await fetch("/api/sheets/suppliers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          spreadsheetId: app.spreadsheetId,
+          supplier: {
+            supplierName: draft.supplierName,
+            sellerTaxId: draft.sellerTaxId,
+            sellerAddress: draft.sellerAddress,
+            sellerPhone: draft.sellerPhone,
+            sellerMobile: draft.sellerMobile,
+            sellerEmail: draft.sellerEmail,
+            sellerWebsite: draft.sellerWebsite,
+          },
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string; unchanged?: boolean };
+      if (!response.ok) {
+        setMessage(data.error ?? "บันทึกซัพพลายเออร์ไม่สำเร็จ");
+        return;
+      }
+      setMessage(data.unchanged ? "ข้อมูลซัพพลายเออร์เหมือนในชีตแล้ว" : "บันทึกซัพพลายเออร์ลงแท็บ suppliers แล้ว (ยังไม่บันทึกใบ)");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function save(syncNow: boolean) {
@@ -237,6 +278,15 @@ export function QuickReviewPanel({
             <TextInput value={draft.customerEmail ?? ""} onChange={(event) => setDraft({ ...draft, customerEmail: event.target.value })} />
           </Field>
         </div>
+        <p className="pt-2 text-xs text-muted">บันทึกเฉพาะแท็บซัพพลายเออร์ ไม่สร้างแถวในใบนำเข้า (quotes_and_bills)</p>
+        <Button
+          variant="quiet"
+          className="w-full sm:w-auto"
+          disabled={saving || !draft.supplierName.trim()}
+          onClick={() => void saveSupplierToSheet()}
+        >
+          {draft.supplierName.trim() ? "บันทึกซัพพลายเออร์" : "ใส่ชื่อซัพพลายเออร์ก่อน"}
+        </Button>
       </details>
       <details className="group/fold rounded-2xl">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm">
@@ -399,7 +449,9 @@ export function QuickReviewPanel({
           {warning}
         </p>
       ))}
-      {message ? <p className="text-sm">{message}</p> : null}
+      {message && inferNoticeKind(message) !== "success" ? (
+        <PageFeedback message={message} onDismiss={() => setMessage("")} />
+      ) : null}
       {layout === "inline" ? (
         <>
           <Button variant="quiet" disabled={saving} onClick={() => void save(false)}>
@@ -410,7 +462,7 @@ export function QuickReviewPanel({
             disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
             onClick={() => void save(true)}
           >
-            {pricing.canSync && draft.supplierName.trim() ? "บันทึกขึ้นชีต" : "ยังบันทึกไม่ได้"}
+            {pricing.canSync && draft.supplierName.trim() ? "บันทึกใบขึ้นชีต" : "ยังบันทึกใบไม่ได้"}
           </Button>
         </>
       ) : (
@@ -465,13 +517,16 @@ export function QuickReviewPanel({
                 className="min-w-[5.5rem]"
                 disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
                 icon={UiIcons.syncSheet}
-                label={pricing.canSync && draft.supplierName.trim() ? "บันทึกชีต" : "ยังบันทึกไม่ได้"}
+                label={pricing.canSync && draft.supplierName.trim() ? "บันทึกใบ" : "ยังบันทึกใบไม่ได้"}
                 onClick={() => void save(true)}
               />
             </div>
           </div>
         </div>
         {deleteConfirmDialogs}
+        {message && inferNoticeKind(message) === "success" ? (
+          <PageFeedback message={message} onDismiss={() => setMessage("")} />
+        ) : null}
       </>
     );
   }
@@ -480,6 +535,9 @@ export function QuickReviewPanel({
     <>
       {form}
       {deleteConfirmDialogs}
+      {message && inferNoticeKind(message) === "success" ? (
+        <PageFeedback message={message} onDismiss={() => setMessage("")} />
+      ) : null}
     </>
   );
 }

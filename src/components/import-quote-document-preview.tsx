@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CloudOff, Minus, Plus, RotateCcw, ShoppingCart, Trash2, X, ZoomIn } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
@@ -228,6 +229,8 @@ export function ImportQuoteDocumentPreview({
   onRemove,
   onUnsync,
   onSync,
+  sheetLabel = "ยังไม่เลือกชีต",
+  folderLabel = "Lnwcost",
   sheetSynced = false,
   syncing = false,
   syncPercent = null,
@@ -246,6 +249,8 @@ export function ImportQuoteDocumentPreview({
   onRemove?: () => void;
   /** บันทึกเฉพาะใบนี้ลง Google Sheet / Drive */
   onSync?: () => void;
+  sheetLabel?: string;
+  folderLabel?: string;
   /** นำเอกสารนี้ออกจาก Google Sheet */
   onUnsync?: () => void;
   /** บันทึกลง Google Sheet แล้ว */
@@ -387,8 +392,8 @@ export function ImportQuoteDocumentPreview({
               className={`text-[var(--color-destructive)]${unsyncing && unsyncPercent != null ? " invisible" : ""}`}
             />
             {unsyncing && unsyncPercent != null ? (
-              <span className="num pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[10px] leading-none tracking-tight text-[var(--color-destructive)] tabular-nums">
-                {unsyncPercent}%
+              <span className="num op-progress-pct--destructive pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[10px] leading-none tracking-tight tabular-nums">
+                {Math.round(unsyncPercent)}%
               </span>
             ) : null}
           </button>
@@ -477,7 +482,16 @@ export function ImportQuoteDocumentPreview({
         open={confirmUnsync}
         onDismiss={() => setConfirmUnsync(false)}
         title="ยกเลิกการบันทึกใบนี้?"
-        description="แถวใบเสนอราคา purchases และ purchase_lines หายจากชีต ไฟล์ใน Drive หาย ไฟล์ในหน้านี้ยังอยู่"
+        description={
+          <SyncTargetSummary sheetName={sheetLabel} folderName={folderLabel}>
+            <p className="text-sm text-muted">
+              แถว purchases และ purchase_lines หายจากชีต ไฟล์ในโฟลเดอร์นี้หาย ไฟล์ในหน้านี้ยังอยู่
+            </p>
+          </SyncTargetSummary>
+        }
+        descriptionClassName="w-full max-w-none"
+        wide
+        intent="unsync"
         confirmLabel="ยกเลิกบันทึก"
         onConfirm={() => {
           setConfirmUnsync(false);

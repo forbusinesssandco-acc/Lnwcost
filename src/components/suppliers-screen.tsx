@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { UiIcons } from "@/components/icons";
-import { Card, EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
+import { StatusNoticeBanner } from "@/components/status-notice-banner";
+import { EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
+import { inferNoticeKind } from "@/lib/notice-kind";
 
 interface SupplierRow {
   supplierId: string;
@@ -56,12 +58,8 @@ export function SuppliersScreen() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="ซัพพลายเออร์" hint="แท็บ suppliers" icon={UiIcons.suppliers} />
-      {message ? (
-        <Card className="status-chip-warn border">
-          <p className="text-sm">{message}</p>
-        </Card>
-      ) : null}
+      <PageHeader title="ซัพพลายเออร์" hint="แท็บ suppliers ในชีต" icon={UiIcons.suppliers} />
+      {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
       {rows.length === 0 ? (
         <EmptyState title="ยังไม่มีรายชื่อ" description="อัปโหลดแล้วบันทึก" icon={UiIcons.recordBill} />
       ) : (

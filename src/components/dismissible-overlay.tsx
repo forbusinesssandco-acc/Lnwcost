@@ -61,6 +61,7 @@ export function DismissibleOverlay({
       {open ? (
         <motion.div
           key="lnw-overlay"
+          data-lnw-overlay=""
           className={`fixed inset-0 ${zIndexClass} flex p-2 sm:p-4 ${alignClass}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

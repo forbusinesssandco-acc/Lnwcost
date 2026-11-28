@@ -18,7 +18,7 @@ import {
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { PoEditor, QuoteEditor } from "@/components/po-editor";
 import { UiIcons } from "@/components/icons";
-import { BentoTile, Card, IconActionButton } from "@/components/ui";
+import { BentoTile, Card, EmptyState, IconActionButton, PageHeader, SectionHead } from "@/components/ui";
 import { blankPoLaunch, blankQuoteLaunch } from "@/lib/po/blank";
 import { ensureCompanies } from "@/lib/companies/store";
 import type { PoLaunch } from "@/lib/po/types";
@@ -118,67 +118,80 @@ export function HomeScreen() {
     [app, quickCompareEditStackId],
   );
 
+  const stackCount = importStacks.length;
+  const showEmptyStacks =
+    importQueueReady && stackCount === 0 && importJobs.length === 0 && !uploadMessage;
+
   return (
     <div className="bento-home pb-6 md:pb-8">
-      <BentoTile
-        plain
-        span="bento-span-6"
-        className="home-bento-actions grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
-      >
-        <HomeUploadAction
-          onError={setUploadMessage}
-          onProgress={(jobId, progress) => {
-            setImportJobs((current) => {
-              if (!progress) return current.filter((job) => job.id !== jobId);
-              const rest = current.filter((job) => job.id !== jobId);
-              return [...rest, { id: jobId, progress }];
-            });
-          }}
-          onComplete={(ids) => {
-            if (ids.length === 0) return;
-            setImportStacks((current) => [createImportStack(ids), ...current]);
-          }}
-        />
-        <QuickCompareOpenIcon
-          open={quickCompare.open}
-          onOpenChange={(next) => {
-            if (next) {
-              setQuickCompareEditStackId(null);
-              quickCompareEditQueueIdsRef.current = [];
-              resetQuickCompareVatToggleInSession();
-            }
-            quickCompare.setOpen(next);
-          }}
-        />
-        <HomeCameraAction onError={setUploadMessage} />
-        <IconActionButton
-          icon={UiIcons.filePdf}
-          label="ใบสั่งซื้อ"
-          className="home-bento-action-btn"
-          onClick={() => {
-            void ensureCompanies().then((rows) => {
-              if (rows.length === 0) {
-                router.push("/settings?company=required");
-                return;
+      <BentoTile plain span="bento-span-6">
+        <PageHeader title="หน้าหลัก" icon={UiIcons.recordBill} />
+      </BentoTile>
+
+      <BentoTile span="bento-span-6" className="home-workspace-panel">
+        <SectionHead icon={UiIcons.uploadFile} title="เริ่มจากเอกสาร" />
+        <div className="home-primary-actions">
+          <HomeUploadAction
+            onError={setUploadMessage}
+            onProgress={(jobId, progress) => {
+              setImportJobs((current) => {
+                if (!progress) return current.filter((job) => job.id !== jobId);
+                const rest = current.filter((job) => job.id !== jobId);
+                return [...rest, { id: jobId, progress }];
+              });
+            }}
+            onComplete={(ids) => {
+              if (ids.length === 0) return;
+              setImportStacks((current) => [createImportStack(ids), ...current]);
+            }}
+          />
+          <QuickCompareOpenIcon
+            open={quickCompare.open}
+            onOpenChange={(next) => {
+              if (next) {
+                setQuickCompareEditStackId(null);
+                quickCompareEditQueueIdsRef.current = [];
+                resetQuickCompareVatToggleInSession();
               }
-              setPoLaunch(blankPoLaunch());
-            });
-          }}
-        />
-        <IconActionButton
-          icon={UiIcons.fileQuote}
-          label="ใบเสนอราคา"
-          className="home-bento-action-btn"
-          onClick={() => {
-            void ensureCompanies().then((rows) => {
-              if (rows.length === 0) {
-                router.push("/settings?company=required");
-                return;
-              }
-              setQuoteLaunch(blankQuoteLaunch());
-            });
-          }}
-        />
+              quickCompare.setOpen(next);
+            }}
+          />
+          <HomeCameraAction onError={setUploadMessage} />
+        </div>
+        <hr className="home-section-rule" />
+        <SectionHead icon={UiIcons.filePdf} title="สร้างเอกสารเปล่า" />
+        <div className="home-secondary-actions">
+          <IconActionButton
+            icon={UiIcons.filePdf}
+            iconClassName="text-emerald"
+            label="ใบสั่งซื้อ"
+            className="home-bento-action-btn"
+            onClick={() => {
+              void ensureCompanies().then((rows) => {
+                if (rows.length === 0) {
+                  router.push("/settings?company=required");
+                  return;
+                }
+                setPoLaunch(blankPoLaunch());
+              });
+            }}
+          />
+          <IconActionButton
+            icon={UiIcons.fileQuote}
+            iconClassName="text-amber"
+            label="ใบเสนอราคา"
+            className="home-bento-action-btn"
+            onClick={() => {
+              void ensureCompanies().then((rows) => {
+                if (rows.length === 0) {
+                  router.push("/settings?company=required");
+                  return;
+                }
+                setQuoteLaunch(blankQuoteLaunch());
+              });
+            }}
+          />
+        </div>
       </BentoTile>
 
       {importJobs.map((job) => (
@@ -192,6 +205,22 @@ export function HomeScreen() {
           <Card className="status-chip-warn border">
             <p className="text-sm">{uploadMessage}</p>
           </Card>
+        </BentoTile>
+      ) : null}
+
+      {importQueueReady ? (
+        <BentoTile plain span="bento-span-6" className="home-stacks-head">
+          <SectionHead icon={UiIcons.emptyList} title="กลุ่มที่รอบันทึก" />
+        </BentoTile>
+      ) : null}
+
+      {showEmptyStacks ? (
+        <BentoTile span="bento-span-6">
+          <EmptyState
+            title="ยังไม่มีกลุ่มนำเข้า"
+            description="อัปโหลดไฟล์หรือถ่ายรูปใบเสนอราคา ระบบจะจัดเป็นกลุ่มให้บันทึกลงชีต"
+            icon={UiIcons.uploadFile}
+          />
         </BentoTile>
       ) : null}
 

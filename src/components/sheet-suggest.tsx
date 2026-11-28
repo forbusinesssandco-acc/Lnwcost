@@ -141,7 +141,9 @@ export function SheetSuggest<T extends { name: string }>({
                   <button
                     type="button"
                     role="option"
-                    className="flex min-h-11 w-full flex-col items-start justify-center rounded-xl px-3 py-1.5 text-left hover:bg-[var(--tone-positive-bg)]"
+                    className={`flex min-h-11 w-full flex-col items-start justify-center rounded-xl px-3 py-1.5 text-left text-sm hover:bg-[var(--tone-positive-bg)] ${
+                      item.name.trim() === value.trim() ? "bg-[var(--tone-positive-bg)]" : ""
+                    }`}
                     onMouseDown={(event) => {
                       event.preventDefault();
                       onPick(item);

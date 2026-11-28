@@ -30,7 +30,7 @@ describe("sheet schema", () => {
       purchases: "purchases",
       purchaseLines: "purchase_lines",
     });
-    expect(QUOTE_HEADERS.slice(0, 20)).toEqual([
+    expect(QUOTE_HEADERS.slice(0, 12)).toEqual([
       "doc_id",
       "created_by",
       "supplier_id",
@@ -39,18 +39,10 @@ describe("sheet schema", () => {
       "doc_number",
       "doc_date",
       "currency",
+      "reference_no",
+      "validity_text",
+      "due_date",
       "vat_mode",
-      "bill_discount",
-      "subtotal_pre_vat",
-      "vat_amount",
-      "stated_total",
-      "calculated_total",
-      "totals_match",
-      "source",
-      "content_hash",
-      "note",
-      "created_at",
-      "updated_at",
     ]);
     expect(QUOTE_HEADERS).toContain("seller_tax_id");
     expect(QUOTE_HEADERS).toContain("received_at");
@@ -87,14 +79,14 @@ describe("planSheetHeal", () => {
     ]);
 
     expect(plan.createTabs).toEqual([
-      "line_items",
+      "companies",
       "suppliers",
       "customers",
-      "companies",
-      "sales_documents",
-      "sales_document_lines",
+      "line_items",
       "price_history",
       "bank_accounts",
+      "sales_documents",
+      "sales_document_lines",
       "purchases",
       "purchase_lines",
     ]);

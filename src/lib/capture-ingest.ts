@@ -237,6 +237,8 @@ export type CaptureBatchProgress = {
   status: "processing" | "done" | "error";
   /** ขั้นตอนปัจจุบันของไฟล์นี้ */
   step?: string;
+  /** จำกัดเป้าช้าๆ ระหว่างรอ API — แถบจะคืบหน้าเองโดยไม่กระโดดเลข */
+  creepCap?: number;
 };
 
 export async function ingestCaptureFiles(

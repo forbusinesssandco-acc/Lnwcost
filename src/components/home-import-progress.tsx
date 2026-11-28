@@ -25,24 +25,25 @@ export function HomeImportProgress({
 
   useEffect(() => {
     if (progress.status !== "processing") {
-      smooth.aim(progress.percent);
+      smooth.aim(progress.percent, null);
       return;
     }
     const start = progress.total > 0 ? (progress.index / progress.total) * 100 : 0;
     const end = progress.total > 0 ? ((progress.index + 1) / progress.total) * 100 : 100;
-    const ceiling = Math.min(99, Math.max(start + 1, end - 1));
-    let next = Math.max(progress.percent, start + 1);
-    smooth.aim(next);
-    const timer = window.setInterval(() => {
-      const gap = ceiling - next;
-      if (gap <= 0.5) return;
-      next = Math.min(ceiling, next + Math.max(0.6, gap * 0.07));
-      smooth.aim(Math.round(next));
-    }, 400);
-    return () => window.clearInterval(timer);
-  }, [progress.index, progress.percent, progress.status, progress.total, smooth.aim]);
+    const defaultCeiling = Math.min(99, Math.max(start + 1, end - 1));
+    const creepCap = progress.creepCap ?? defaultCeiling;
+    smooth.aim(Math.max(progress.percent, start + 0.5), creepCap);
+  }, [
+    progress.creepCap,
+    progress.index,
+    progress.percent,
+    progress.status,
+    progress.total,
+    smooth.aim,
+  ]);
 
   const percent = smooth.display ?? progress.percent;
+  const percentShown = Math.round(percent);
 
   const body = (
     <>
@@ -50,18 +51,18 @@ export function HomeImportProgress({
         <p className="truncate text-muted">
           {lead}: {progress.fileName}
         </p>
-        <p className="num shrink-0">{percent}%</p>
+        <p className="num op-progress-pct shrink-0">{percentShown}%</p>
       </div>
       <div
         className="glass-chip h-3 overflow-hidden rounded-full"
         role="progressbar"
-        aria-valuenow={percent}
+        aria-valuenow={percentShown}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={progress.step ? `${progressLabel}: ${progress.step}` : progressLabel}
       >
         <div
-          className="h-full rounded-full bg-emerald/80 transition-[width] duration-150 ease-out"
+          className="op-progress-bar-fill h-full rounded-full"
           style={{ width: `${percent}%` }}
         />
       </div>

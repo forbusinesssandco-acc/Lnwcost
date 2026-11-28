@@ -36,12 +36,8 @@ export function ImportStackSheetSyncButton({
   const ariaLabel =
     syncing && syncPercent != null ? `กำลังบันทึก ${syncPercent} เปอร์เซ็นต์` : hint;
   const showWaves = syncing && !reduceMotion;
-  const iconTone = syncing
-    ? "text-[var(--emerald-ink-sync)]"
-    : sheetSaved
-      ? "text-[var(--ok)]"
-      : "text-ink";
-  const percentTone = syncing ? "text-[var(--emerald-ink-sync)]" : "text-[var(--emerald-ink)]";
+  const iconTone = syncing ? "text-[var(--ok)]" : sheetSaved ? "text-[var(--ok)]" : "text-ink";
+  const percentTone = syncing ? "op-progress-pct" : "text-[var(--emerald-ink)]";
 
   return (
     <GlassHintIconButton
@@ -85,7 +81,7 @@ export function ImportStackSheetSyncButton({
           <span
             className={`num pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 leading-none tracking-tight tabular-nums ${percentClass} ${percentTone}`}
           >
-            {syncPercent}%
+            {Math.round(syncPercent)}%
           </span>
         ) : null}
       </span>

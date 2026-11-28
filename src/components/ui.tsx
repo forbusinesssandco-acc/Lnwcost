@@ -14,6 +14,8 @@ import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 export const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald";
 
+export { GlassSelect, type GlassSelectOption } from "@/components/glass-select";
+
 /** Shared compact glass chip for EditableGroupNameInput (home import + quick compare). */
 export function editableGroupNameFieldClass(editing: boolean) {
   return `glass-chip rounded-xl text-sm outline-none ${
@@ -696,21 +698,23 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 }
 
 /** Single glass surface for bento cells — avoid nesting Card inside Card */
-export function BentoTile({
-  children,
-  className = "",
-  span = "bento-span-6",
-  plain = false,
-}: {
-  children: ReactNode;
-  className?: string;
-  span?: "bento-span-6" | "bento-span-4" | "bento-span-3" | "bento-span-2";
-  /** No glass fill, border, or shadow — e.g. icon rail on home */
-  plain?: boolean;
-}) {
+export const BentoTile = forwardRef<
+  HTMLElement,
+  {
+    children: ReactNode;
+    className?: string;
+    span?: "bento-span-6" | "bento-span-4" | "bento-span-3" | "bento-span-2";
+    /** No glass fill, border, or shadow — e.g. icon rail on home */
+    plain?: boolean;
+  }
+>(function BentoTile({ children, className = "", span = "bento-span-6", plain = false }, ref) {
   const surface = plain ? "bento-tile" : "glass-card bento-tile rounded-3xl p-4";
-  return <section className={`${surface} ${span} ${className}`}>{children}</section>;
-}
+  return (
+    <section ref={ref} className={`${surface} ${span} ${className}`}>
+      {children}
+    </section>
+  );
+});
 
 export function PageHeader({
   title,

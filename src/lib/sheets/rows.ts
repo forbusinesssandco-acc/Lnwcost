@@ -187,3 +187,30 @@ export function buildCompanySyncRow(company: CompanyRecord, now: string): Record
 export function buildCompanySyncRows(companies: CompanyRecord[], now = new Date().toISOString()): Record<string, string>[] {
   return companies.map((company) => buildCompanySyncRow(company, now));
 }
+
+export interface SupplierSyncInput {
+  supplierName: string;
+  sellerTaxId?: string;
+  sellerAddress?: string;
+  sellerPhone?: string;
+  sellerMobile?: string;
+  sellerEmail?: string;
+  sellerWebsite?: string;
+}
+
+export function buildSupplierSyncRow(
+  input: SupplierSyncInput,
+  meta: { supplierId: string; now: string },
+): Record<string, string> {
+  return filled(SUPPLIER_HEADERS, {
+    supplier_id: meta.supplierId,
+    supplier_name: input.supplierName.trim(),
+    tax_id: text(input.sellerTaxId),
+    note: "",
+    created_at: meta.now,
+    address: text(input.sellerAddress),
+    phone: [text(input.sellerPhone), text(input.sellerMobile)].filter(Boolean).join(" / "),
+    email: text(input.sellerEmail),
+    website: text(input.sellerWebsite),
+  });
+}

@@ -1,3 +1,5 @@
+import { headerRowsForSchema, sheetDataRowOffset, thaiLabelsForHeaders } from "@/lib/sheets/sheet-header-rows";
+import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { conflictSheetTitles, planSheetHeal } from "@/lib/sheets/heal";
@@ -5,6 +7,7 @@ import {
   applyCompanies,
   applyDocument,
   applyIssuedSalesDoc,
+  applySupplierRecords,
   cloneGrids,
   planOwnedRemoval,
   planTabFlush,
@@ -18,6 +21,11 @@ import {
   listPurchasedLineKeys,
   listWholeDocPurchasedSourceIds,
 } from "@/lib/sheets/purchase";
+import { matchesCompany } from "@/lib/companies/own-party";
+import {
+  companyIdentitiesFromRows,
+  filterOwnCompaniesFromVendors,
+} from "@/lib/parties/catalog-vendors";
 import { quoteBusinessKey } from "@/lib/quote-data-key";
 import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
@@ -259,7 +267,8 @@ async function batchRead(token: string, spreadsheetId: string, titles: string[])
 function toGrid(values: string[][], fallback: readonly string[]): TabGrid {
   const header = values[0];
   const headers = header && header.length > 0 ? header : [...fallback];
-  const rows = values.length > 0 ? values.slice(1) : [];
+  const offset = values.length > 0 ? sheetDataRowOffset(values) : 1;
+  const rows = values.length > offset ? values.slice(offset) : [];
   return { headers: [...headers], rows: rows.map((row) => [...row]) };
 }
 
@@ -335,17 +344,27 @@ async function prepareWorkbookUnlocked(token: string, spreadsheetId: string): Pr
   const writes: { range: string; values: string[][] }[] = [];
   for (const title of plan.createTabs) {
     const headers = REQUIRED_TABS.find((tab) => tab.title === title)?.headers ?? [];
-    writes.push({ range: `${quotedSheet(title)}!A1`, values: [[...headers]] });
-    values.set(title, [[...headers]]);
+    const headerBlock = headerRowsForSchema(headers);
+    writes.push({ range: `${quotedSheet(title)}!A1`, values: headerBlock });
+    values.set(title, headerBlock);
   }
   for (const append of plan.appendHeaders) {
     const existing = snapshots.find((sheet) => sheet.title === append.tab)?.headers.length ?? 0;
     writes.push({ range: `${quotedSheet(append.tab)}!${columnLetter(existing)}1`, values: [append.headers] });
     const rows = values.get(append.tab) ?? [];
     const header = [...(rows[0] ?? []), ...append.headers];
-    if (rows.length === 0) values.set(append.tab, [header]);
-    else {
+    if (rows.length === 0) {
+      values.set(append.tab, [header]);
+    } else {
       rows[0] = header;
+      const offset = sheetDataRowOffset(rows);
+      if (offset === 2 && rows[1]) {
+        rows[1] = [...rows[1], ...thaiLabelsForHeaders(append.headers)];
+        writes.push({
+          range: `${quotedSheet(append.tab)}!${columnLetter(rows[1].length - append.headers.length)}2`,
+          values: [thaiLabelsForHeaders(append.headers)],
+        });
+      }
       values.set(append.tab, rows);
     }
   }
@@ -378,8 +397,9 @@ function rowObject(headers: string[], row: string[]): Record<string, string> {
 function tableRows(values: string[][]): Record<string, string>[] {
   if (values.length === 0) return [];
   const headers = values[0] ?? [];
+  const offset = sheetDataRowOffset(values);
   return values
-    .slice(1)
+    .slice(offset)
     .filter((row) => row.some((cell) => cell.trim() !== ""))
     .map((row) => rowObject(headers, row));
 }
@@ -493,17 +513,18 @@ export async function healSpreadsheet(token: string, spreadsheetId: string): Pro
 }
 
 export async function createSpreadsheet(token: string, title: string): Promise<{ spreadsheetId: string; title: string }> {
+  const tabs = requiredTabsInDisplayOrder();
   const created = await googleFetch<{ spreadsheetId?: string; properties?: { title?: string } }>(token, SHEETS, {
     method: "POST",
     body: JSON.stringify({
       properties: { title },
-      sheets: REQUIRED_TABS.map((tab) => ({ properties: { title: tab.title } })),
+      sheets: tabs.map((tab) => ({ properties: { title: tab.title } })),
     }),
   });
   if (!created.spreadsheetId) throw new SheetsError(502);
-  const writes = REQUIRED_TABS.map((tab) => ({
+  const writes = tabs.map((tab) => ({
     range: `${quotedSheet(tab.title)}!A1`,
-    values: [[...tab.headers]],
+    values: headerRowsForSchema(tab.headers),
   }));
   await writeRanges(token, created.spreadsheetId, writes);
   return { spreadsheetId: created.spreadsheetId, title: created.properties?.title ?? title };
@@ -526,6 +547,7 @@ const SYNC_TABS = [
 ] as const;
 
 const COMPANY_SYNC_TABS = [TAB_NAMES.companies] as const;
+const SUPPLIER_SYNC_TABS = [TAB_NAMES.suppliers] as const;
 
 const ISSUED_SALES_SYNC_TABS = [
   TAB_NAMES.salesDocs,
@@ -613,13 +635,31 @@ export async function syncCompanyRecords(
   const prepared = await prepareWorkbook(token, spreadsheetId);
   const before = cloneGrids(prepared.grids);
   applyCompanies(prepared.grids, companyRows);
-  if (sameGrids(before, prepared.grids)) return { ok: true };
+  if (sameSupplierOrCompanyGrids(before, prepared.grids, COMPANY_SYNC_TABS)) return { ok: true };
   await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, COMPANY_SYNC_TABS);
   return { ok: true };
 }
 
-function sameGrids(left: Record<string, TabGrid>, right: Record<string, TabGrid>): boolean {
-  for (const tab of COMPANY_SYNC_TABS) {
+export async function syncSupplierRecords(
+  token: string,
+  spreadsheetId: string,
+  supplierRows: Record<string, string>[],
+): Promise<{ ok: boolean; status?: number; unchanged?: boolean }> {
+  if (supplierRows.length === 0) return { ok: true };
+  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const before = cloneGrids(prepared.grids);
+  applySupplierRecords(prepared.grids, supplierRows);
+  if (sameSupplierOrCompanyGrids(before, prepared.grids, SUPPLIER_SYNC_TABS)) return { ok: true, unchanged: true };
+  await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, SUPPLIER_SYNC_TABS);
+  return { ok: true };
+}
+
+function sameSupplierOrCompanyGrids(
+  left: Record<string, TabGrid>,
+  right: Record<string, TabGrid>,
+  tabs: readonly string[],
+): boolean {
+  for (const tab of tabs) {
     if (!sameRows(left[tab]?.rows ?? [], right[tab]?.rows ?? [])) return false;
   }
   return true;
@@ -973,10 +1013,13 @@ export async function readPoCatalog(
   const companyRows = tableRows(values.get(TAB_NAMES.companies) ?? []);
   const quotes = tableRows(values.get(TAB_NAMES.quotes) ?? []);
   const lines = tableRows(values.get(TAB_NAMES.lines) ?? []);
+  const ownCompanies = companyIdentitiesFromRows(companyRows);
+  const isBuyerCompany = (name: string, taxId = "") =>
+    ownCompanies.length > 0 && matchesCompany(name, taxId, ownCompanies);
   const byName = new Map<string, PoCatalogSupplier>();
   for (const row of suppliers) {
     const name = (row.supplier_name ?? "").trim();
-    if (!name) continue;
+    if (!name || isBuyerCompany(name, row.tax_id ?? "")) continue;
     byName.set(name, {
       id: row.supplier_id ?? "",
       name,
@@ -989,7 +1032,7 @@ export async function readPoCatalog(
   }
   for (const row of quotes) {
     const name = (row.supplier_name ?? "").trim();
-    if (!name) continue;
+    if (!name || isBuyerCompany(name, row.seller_tax_id ?? "")) continue;
     const current = byName.get(name) ?? { id: row.supplier_id ?? "", name, address: "", taxId: "", phone: "", email: "", contact: "" };
     byName.set(name, {
       ...current,
@@ -1003,7 +1046,7 @@ export async function readPoCatalog(
   for (const row of salesDocs) {
     if ((row.counterparty_role ?? "").trim() !== "vendor") continue;
     const name = (row.counterparty_name ?? "").trim();
-    if (!name) continue;
+    if (!name || isBuyerCompany(name, row.counterparty_tax_id ?? "")) continue;
     const current = byName.get(name) ?? {
       id: row.counterparty_id ?? "",
       name,
@@ -1120,7 +1163,9 @@ export async function readPoCatalog(
     });
   }
   return {
-    suppliers: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
+    suppliers: filterOwnCompaniesFromVendors([...byName.values()], ownCompanies).sort((a, b) =>
+      a.name.localeCompare(b.name, "th"),
+    ),
     items: [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
     customers: [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
   };

@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { X } from "lucide-react";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { GlassSelect } from "@/components/glass-select";
 import { Button, Field, TextInput, focusRing } from "@/components/ui";
 import {
   ALL_MAPPABLE_FIELDS,
@@ -19,7 +20,10 @@ import { HomeImportProgress } from "@/components/home-import-progress";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { IMPORT_FILE_MAX } from "@/lib/import/limits";
+import { SyncTargetSummary } from "@/components/sync-target-summary";
+import { driveFolderTitle, linkedSheetTitle } from "@/lib/sync-target-labels";
 import type { LinkedSheet } from "@/lib/linked-sheets";
+import { headerLabelTh, IMPORT_SECTION_LABEL_TH } from "@/constants/sheet-labels";
 import { isAiConsentOn, type AiConsent } from "@/types/procurement";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 
@@ -37,29 +41,8 @@ type PreviewResponse = {
   error?: string;
 };
 
-const SECTION_LABEL: Record<MapSection, string> = {
-  suppliers: "ร้านผู้ขาย",
-  quotes_and_bills: "หัวใบ",
-  line_items: "รายการสินค้า",
-  bank_accounts: "บัญชีธนาคาร",
-};
-
-const FIELD_LABEL: Record<string, string> = {
-  supplier_name: "ชื่อซัพพลายเออร์",
-  doc_number: "เลขที่ใบ",
-  doc_date: "วันที่เอกสาร",
-  item_name: "ชื่อสินค้า",
-  original_qty: "จำนวน",
-  original_unit: "หน่วย",
-  line_amount: "จำนวนเงิน",
-  printed_unit_price: "ราคาต่อหน่วย",
-  bank_name: "ธนาคาร",
-  account_number: "เลขบัญชี",
-  account_name: "ชื่อบัญชี",
-};
-
 function fieldLabel(field: string): string {
-  return FIELD_LABEL[field] ?? field;
+  return headerLabelTh(field);
 }
 
 function acceptForKind(kind: SourceKind): string {
@@ -107,7 +90,6 @@ export function ColumnImportDialog({
   const titleId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const importPercentRef = useRef(0);
-  const importCreepRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [step, setStep] = useState<Step>("source");
   const [kind, setKind] = useState<SourceKind>("sheet");
   const [sheetInput, setSheetInput] = useState("");
@@ -132,7 +114,7 @@ export function ColumnImportDialog({
       importSmooth.clear();
       return;
     }
-    importSmooth.aim(importProgress.percent);
+    importSmooth.aim(importProgress.percent, importProgress.creepCap ?? null);
   }, [importProgress, importSmooth.aim, importSmooth.clear]);
 
   useEffect(() => {
@@ -154,17 +136,7 @@ export function ColumnImportDialog({
     setDuplicateOpen(false);
     setImportProgress(null);
     importPercentRef.current = 0;
-    if (importCreepRef.current) {
-      clearInterval(importCreepRef.current);
-      importCreepRef.current = null;
-    }
   }, [open, activeSpreadsheetId, linkedSheets]);
-
-  useEffect(() => {
-    return () => {
-      if (importCreepRef.current) clearInterval(importCreepRef.current);
-    };
-  }, []);
 
   const currentPairs = groupPairs[groupIndex] ?? [];
   const unsurePairs = currentPairs.filter((pair) => pair.confidence !== "sure" && pair.sourceHeader.trim());
@@ -204,7 +176,7 @@ export function ColumnImportDialog({
     const used = new Set(currentPairs.map((pair) => pair.field).filter(Boolean));
     return ALL_MAPPABLE_FIELDS.map((field) => ({
       field,
-      label: `${SECTION_LABEL[sectionOfField(field) ?? "quotes_and_bills"]} · ${fieldLabel(field)}`,
+      label: `${IMPORT_SECTION_LABEL_TH[sectionOfField(field) ?? "quotes_and_bills"]} · ${fieldLabel(field)}`,
       disabled: used.has(field),
     }));
   }, [currentPairs]);
@@ -294,13 +266,6 @@ export function ColumnImportDialog({
     return form;
   }
 
-  function stopImportCreep() {
-    if (importCreepRef.current) {
-      clearInterval(importCreepRef.current);
-      importCreepRef.current = null;
-    }
-  }
-
   function publishImportProgress(update: CaptureBatchProgress) {
     importPercentRef.current = update.percent;
     setImportProgress(update);
@@ -321,63 +286,28 @@ export function ColumnImportDialog({
     publishImportProgress({ index, total, percent, fileName, status, step });
   }
 
-  function startImportCreep(cap: number) {
-    stopImportCreep();
-    importCreepRef.current = setInterval(() => {
-      if (importPercentRef.current >= cap) return;
-      const next = Math.min(cap, importPercentRef.current + 1);
-      setImportProgress((prev) => {
-        if (!prev) return prev;
-        importPercentRef.current = next;
-        return { ...prev, percent: next };
-      });
-    }, 160);
-  }
-
   async function withImportCreep<T>(cap: number, work: () => Promise<T>): Promise<T> {
-    startImportCreep(cap);
+    setImportProgress((prev) => (prev ? { ...prev, creepCap: cap } : prev));
     try {
       return await work();
     } finally {
-      stopImportCreep();
-    }
-  }
-
-  async function animateImportPercentTo(target: number, durationMs = 520) {
-    const start = importPercentRef.current;
-    if (start >= target) {
-      setImportProgress((prev) => {
-        if (!prev) return prev;
-        importPercentRef.current = target;
-        return { ...prev, percent: target, status: target >= 100 ? "done" : prev.status };
-      });
-      return;
-    }
-    const steps = Math.max(6, Math.ceil((target - start) / 4));
-    const stepMs = durationMs / steps;
-    for (let step = 1; step <= steps; step += 1) {
-      const percent = Math.round(start + ((target - start) * step) / steps);
-      setImportProgress((prev) => {
-        if (!prev) return prev;
-        importPercentRef.current = percent;
-        return { ...prev, percent, status: percent >= 100 ? "done" : prev.status };
-      });
-      await importDelay(stepMs);
+      setImportProgress((prev) => (prev ? { ...prev, creepCap: undefined } : prev));
     }
   }
 
   async function finishImportProgress(fileName: string, index: number, total: number) {
     setImportProgress((prev) =>
-      prev ? { ...prev, fileName, index, total, status: "processing" } : prev,
+      prev
+        ? { ...prev, fileName, index, total, status: "processing", percent: 100, creepCap: undefined }
+        : prev,
     );
-    await animateImportPercentTo(100);
-    await importDelay(420);
+    importPercentRef.current = 100;
+    await importDelay(640);
     setImportProgress(null);
     importPercentRef.current = 0;
   }
 
   function clearImportProgress() {
-    stopImportCreep();
     setImportProgress(null);
     importPercentRef.current = 0;
   }
@@ -434,8 +364,7 @@ export function ColumnImportDialog({
           const data = await withImportCreep(creepCap, () => postImport(buildImportForm(file, spreadsheetId || undefined)));
           if (!data.ok || !data.spreadsheetId) {
             setError(data.error ?? data.blocked?.[0] ?? "นำเข้าไม่สำเร็จ");
-            setImportProgress((prev) => (prev ? { ...prev, status: "error" } : prev));
-            stopImportCreep();
+            setImportProgress((prev) => (prev ? { ...prev, status: "error", creepCap: undefined } : prev));
             return;
           }
           spreadsheetId = data.spreadsheetId;
@@ -653,17 +582,11 @@ export function ColumnImportDialog({
               </Field>
             ) : (
               <Field label="ชีตที่จะรวมข้อมูล">
-                <select
-                  className={`min-h-11 w-full rounded-2xl border border-[var(--line)] bg-white px-3 text-sm text-ink ${focusRing}`}
+                <GlassSelect
                   value={destSpreadsheetId}
-                  onChange={(event) => setDestSpreadsheetId(event.target.value)}
-                >
-                  {linkedSheets.map((sheet) => (
-                    <option key={sheet.id} value={sheet.id}>
-                      {sheet.title}
-                    </option>
-                  ))}
-                </select>
+                  options={linkedSheets.map((sheet) => ({ value: sheet.id, label: sheet.title }))}
+                  onChange={setDestSpreadsheetId}
+                />
               </Field>
             )}
           </div>
@@ -687,22 +610,18 @@ export function ColumnImportDialog({
                     {pair.sourceHeader || "(ว่าง)"}
                   </span>
                   <span className="text-xs text-muted">→</span>
-                  <select
-                    className={`min-h-11 w-full rounded-2xl border border-[var(--line)] bg-white px-2 text-sm ${focusRing}`}
+                  <GlassSelect
                     value={pair.field ?? ""}
-                    onChange={(event) => setPairField(pair.sourceIndex, event.target.value)}
-                  >
-                    <option value="">ไม่ใช้</option>
-                    {fieldOptions.map((option) => (
-                      <option
-                        key={option.field}
-                        value={option.field}
-                        disabled={option.disabled && option.field !== pair.field}
-                      >
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "ไม่ใช้" },
+                      ...fieldOptions.map((option) => ({
+                        value: option.field,
+                        label: option.label,
+                        disabled: option.disabled && option.field !== pair.field,
+                      })),
+                    ]}
+                    onChange={(next) => setPairField(pair.sourceIndex, next)}
+                  />
                 </li>
               ))}
             </ul>
@@ -748,17 +667,11 @@ export function ColumnImportDialog({
               </Field>
             ) : (
               <Field label="ชีตปลายทาง">
-                <select
-                  className={`min-h-11 w-full rounded-2xl border border-[var(--line)] bg-white px-3 text-sm ${focusRing}`}
+                <GlassSelect
                   value={destSpreadsheetId}
-                  onChange={(event) => setDestSpreadsheetId(event.target.value)}
-                >
-                  {linkedSheets.map((sheet) => (
-                    <option key={sheet.id} value={sheet.id}>
-                      {sheet.title}
-                    </option>
-                  ))}
-                </select>
+                  options={linkedSheets.map((sheet) => ({ value: sheet.id, label: sheet.title }))}
+                  onChange={setDestSpreadsheetId}
+                />
               </Field>
             )}
           </div>
@@ -812,7 +725,7 @@ export function ColumnImportDialog({
               >
                 {pending
                   ? importProgress
-                    ? `${importProgressLead} ${importSmooth.display ?? importProgress.percent}%`
+                    ? `${importProgressLead} ${Math.round(importSmooth.display ?? importProgress.percent)}%`
                     : "กำลังอ่านข้อมูล…"
                   : "นำเข้า"}
               </Button>
@@ -825,9 +738,19 @@ export function ColumnImportDialog({
       open={duplicateOpen}
       onDismiss={() => setDuplicateOpen(false)}
       title="ข้อมูลเดิม"
-      description="ข้อมูลเหมือนที่มีในชีตแล้ว จึงไม่บันทึกลง Sheet และ Drive"
+      description={
+        <SyncTargetSummary
+          sheetName={linkedSheetTitle(linkedSheets, destSpreadsheetId)}
+          folderName={driveFolderTitle([])}
+        >
+          <p className="text-sm text-muted">ข้อมูลเหมือนที่มีในชีตแล้ว จึงไม่บันทึกซ้ำ</p>
+        </SyncTargetSummary>
+      }
+      descriptionClassName="w-full max-w-none"
+      wide
       confirmLabel="รับทราบ"
       tone="notice"
+      noticeKind="warn"
     />
     <ConfirmDialog
       open={fileRemoveKey != null}

@@ -3,21 +3,21 @@ name: Lnwcost
 description: Pastel glass procurement PWA for Thai unit-price comparison
 colors:
   canvas: "#ffffff"
-  glass-shadow: "rgba(58, 82, 120, 0.06–0.12)"
-  ink: "#3f4d5e"
-  muted-foreground: "#5c6778"
-  emerald: "#5c7c99"
-  emerald-ink: "#3e5870"
-  olive: "#73865a"
-  amber: "#c49a4a"
-  amber-ink: "#7a6230"
+  glass-shadow: "rgba(0, 48, 112, 0.08–0.14)"
+  ink: "#16324a"
+  muted-foreground: "#4a6074"
+  emerald: "#0058a8"
+  emerald-ink: "#003070"
+  olive: "#1a6bb5"
+  amber: "#f06800"
+  amber-ink: "#9a3c00"
   ok: "#2f8f62"
   muted-foreground: "#5c6778"
   line: "rgba(146, 165, 190, 0.34)"
-  pastel-mint: "#eef2e4"
-  pastel-mint-soft: "#f4f6ee"
-  pastel-peach: "#fbf6ea"
-  pastel-lilac: "#eef2f6"
+  pastel-mint: "#d5e6f5"
+  pastel-mint-soft: "#e8f1f8"
+  pastel-peach: "#fde6d4"
+  pastel-lilac: "#d6e4f2"
   glass-fill: "rgba(255, 255, 255, 0.62)"
   glass-fill-strong: "rgba(255, 255, 255, 0.74)"
   glass-fill-subtle: "rgba(255, 255, 255, 0.48)"
@@ -114,7 +114,7 @@ components:
 
 **Creative North Star: "Pastel Glassmorphism"**
 
-Lnwcost is an **Operate-mode** productivity PWA: buyers scan numbers, compare unit prices, and move documents through a queue. The visual system follows **[TypeUI Glassmorphism](https://www.typeui.sh/design-skills/glassmorphism)** — layered translucent surfaces, `backdrop-filter` blur tiers, and edge-light borders — while keeping the **slate / olive / amber** brand on a white canvas.
+Lnwcost is an **Operate-mode** productivity PWA: buyers scan numbers, compare unit prices, and move documents through a queue. The visual system follows **[TypeUI Glassmorphism](https://www.typeui.sh/design-skills/glassmorphism)** — layered translucent surfaces, `backdrop-filter` blur tiers, and edge-light borders — while keeping the **logo blue / orange** brand on a white canvas.
 
 The page base is flat white (`#ffffff`), with no ambient color wash. Chrome (nav, header, cards) uses frosted glass at light / medium / heavy blur. Status is communicated with **colored dots and ticket ticks**, not filled CTA blocks.
 

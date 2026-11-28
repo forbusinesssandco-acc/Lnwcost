@@ -162,6 +162,28 @@ export function applyIssuedSalesDoc(
   return { ok: true };
 }
 
+const SUPPLIER_MERGE_FIELDS = ["tax_id", "address", "phone", "email", "website", "note", "supplier_name"] as const;
+
+export function applySupplierRecords(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
+  const suppliers = grids[TAB_NAMES.suppliers] ?? { headers: [], rows: [] };
+  grids[TAB_NAMES.suppliers] = suppliers;
+  if (suppliers.headers.length === 0) return;
+  const existingRows = suppliers.rows.map((row) => rowObject(suppliers.headers, row));
+  for (const record of records) {
+    const key = record.supplier_id?.trim() ?? "";
+    if (!key || !record.supplier_name?.trim()) continue;
+    const previous = existingRows.find((row) => (row.supplier_id ?? "").trim() === key);
+    const merged = { ...record };
+    if (previous) {
+      for (const field of SUPPLIER_MERGE_FIELDS) {
+        if (!merged[field]?.trim() && previous[field]?.trim()) merged[field] = previous[field] ?? "";
+      }
+      if (!merged.created_at?.trim() && previous.created_at?.trim()) merged.created_at = previous.created_at;
+    }
+    upsert(suppliers, [merged], (row) => row.supplier_id ?? "");
+  }
+}
+
 export function applyCompanies(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
   const companies = grids[TAB_NAMES.companies] ?? { headers: [], rows: [] };
   grids[TAB_NAMES.companies] = companies;

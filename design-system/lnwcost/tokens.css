@@ -1,22 +1,22 @@
 /* Lnwcost — pastel glassmorphism (TypeUI-aligned) */
 
 :root {
-  --color-primary: #5c7c99;
-  --color-on-primary: #3e5870;
-  --color-secondary: #73865a;
-  --color-on-secondary: #4e5c38;
-  --color-accent: #c49a4a;
-  --color-on-accent: #7a6230;
+  --color-primary: #0058a8;
+  --color-on-primary: #003070;
+  --color-secondary: #1a6bb5;
+  --color-on-secondary: #003070;
+  --color-accent: #f06800;
+  --color-on-accent: #9a3c00;
   --color-background: #ffffff;
-  --color-foreground: #3f4d5e;
+  --color-foreground: #16324a;
   --color-card: rgba(255, 255, 255, 0.74);
-  --color-card-foreground: #3f4d5e;
-  --color-muted: #e3e8f0;
-  --color-muted-foreground: #5c6778;
+  --color-card-foreground: #16324a;
+  --color-muted: #e4eef6;
+  --color-muted-foreground: #4a6074;
   --color-border: rgba(255, 255, 255, 0.38);
   --color-destructive: #d48484;
   --color-on-destructive: #6b3333;
-  --color-ring: #5c7c99;
+  --color-ring: #0058a8;
   --font-heading: var(--font-sarabun), sans-serif;
   --font-body: var(--font-sarabun), sans-serif;
   --font-numeric: var(--font-inter), sans-serif;
@@ -35,7 +35,7 @@
   --content-margin-end: 1.25rem;
   /* top-4 header inset + account chip (touch-min) + gap before first tile */
   --shell-account-clearance: calc(var(--shell-rail-inset) + var(--touch-min) + var(--space-md));
-  --pastel-mint: #e4ecd6;
-  --pastel-peach: #f8f1de;
-  --pastel-lilac: #e4eaf1;
+  --pastel-mint: #d5e6f5;
+  --pastel-peach: #fde6d4;
+  --pastel-lilac: #d6e4f2;
 }

@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { UiIcons } from "@/components/icons";
-import { Card, EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
+import { StatusNoticeBanner } from "@/components/status-notice-banner";
+import { EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
+import { inferNoticeKind } from "@/lib/notice-kind";
 import { formatDisplayDate } from "@/lib/dates";
 import { formatBaht } from "@/utils/format";
 
@@ -63,11 +65,7 @@ export function HistoryScreen() {
         hint={title ? title : "บิลที่บันทึกแล้ว"}
         icon={UiIcons.history}
       />
-      {message ? (
-        <Card className="status-chip-warn border">
-          <p className="text-sm">{message}</p>
-        </Card>
-      ) : null}
+      {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
       {quotes.length === 0 ? (
         <EmptyState title="ยังไม่มีบิล" description="อัปโหลดแล้วบันทึก" icon={UiIcons.recordBill} />
       ) : (

@@ -21,6 +21,10 @@ Connect Google, toggle features, read legal links.
 
 Account state obvious; forms use `Field` + `TextInput`; destructive actions separated.
 
+## Layout strategy
+
+Operate bento: `PageHeader` (with hint) + `StatusChip` strip + sheet workspace tile + `CompanySettings` (`bare`: `SectionHead` บริษัท, list, overlay form with ข้อมูลบริษัท / ติดต่อ / รูปบนเอกสาร — no section hints, footer in scroll). Messages as plain glass chip. Legal footer fixed.
+
 ## Components
 
-`SettingsScreen`, `Field`, `TextInput`, `GlassTextLink`, `Button`.
+`SettingsScreen`, `CompanySettings`, `Field`, `TextInput`, `GlassTextLink`, `Button`, `SectionHead`.

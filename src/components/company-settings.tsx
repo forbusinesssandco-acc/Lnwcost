@@ -7,7 +7,9 @@ import { Building2, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
-import { BentoTile, Button, Field, TextInput, focusRing } from "@/components/ui";
+import { PageFeedback } from "@/components/page-feedback";
+import { inferNoticeKind } from "@/lib/notice-kind";
+import { BentoTile, Button, Field, PageHeader, SectionHead, TextInput, focusRing } from "@/components/ui";
 import {
   deleteCompany,
   emptyCompany,
@@ -19,10 +21,13 @@ import {
 const fieldClass =
   "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
 
+const companyAssetPreviewFrame =
+  "company-form-asset-preview flex h-24 w-full items-center justify-center rounded-2xl border border-[var(--line)] bg-white/60 p-2";
+
 function CompanyMark({
   logo,
   preview = false,
-  previewClass = "h-20 w-auto max-w-[11rem]",
+  previewClass = "max-h-full max-w-full object-contain",
 }: {
   logo?: Blob;
   preview?: boolean;
@@ -40,18 +45,19 @@ function CompanyMark({
   }, [logo]);
   const box = preview ? previewClass : "size-11";
   const icon = preview ? 24 : 22;
-  if (!url) {
-    return (
-      <span className={`inline-flex ${box} shrink-0 items-center justify-center text-muted`} aria-hidden>
-        <LucideGlyph icon={Building2} size={icon} />
-      </span>
-    );
-  }
-  return (
+  const mark = !url ? (
+    <span className="inline-flex size-11 shrink-0 items-center justify-center text-muted" aria-hidden>
+      <LucideGlyph icon={Building2} size={icon} />
+    </span>
+  ) : (
     // Local blob preview. next/image does not load object URLs.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt="" className={`${box} max-h-full max-w-full shrink-0 object-contain`} />
+    <img src={url} alt="" className={preview ? previewClass : `${box} max-h-full max-w-full shrink-0 object-contain`} />
   );
+  if (preview) {
+    return <div className={companyAssetPreviewFrame}>{mark}</div>;
+  }
+  return mark;
 }
 
 async function toPng(file: File): Promise<Blob | null> {
@@ -78,7 +84,7 @@ function CompanyImageUpload({
   fieldLabel,
   clearTitle,
   hint,
-  previewClass = "h-20 w-auto max-w-[11rem]",
+  previewClass = "max-h-full max-w-full object-contain",
   image,
   disabled,
   onPick,
@@ -131,12 +137,12 @@ function CompanyImageUpload({
 
   if (image) {
     return (
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
+        <span className="text-sm text-ink">{fieldLabel}</span>
         {hint ? <p className="text-xs text-muted">{hint}</p> : null}
-        <div className="flex flex-wrap items-end gap-3">
         {fileInput}
         <CompanyMark logo={image} preview previewClass={previewClass} />
-        <div className="flex translate-y-3 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="quiet"
@@ -168,7 +174,6 @@ function CompanyImageUpload({
             onClear();
           }}
         />
-        </div>
       </div>
     );
   }
@@ -180,6 +185,9 @@ function CompanyImageUpload({
       </span>
       {hint ? <span className="mb-1.5 block text-xs text-muted">{hint}</span> : null}
       {fileInput}
+      <div className={companyAssetPreviewFrame} aria-hidden>
+        <LucideGlyph icon={UiIcons.image} size={24} className="text-muted" />
+      </div>
       <Button
         type="button"
         variant="quiet"
@@ -194,9 +202,8 @@ function CompanyImageUpload({
   );
 }
 
-export function CompanySettings() {
+export function CompanySettings({ bare = false }: { bare?: boolean }) {
   const app = useApp();
-  const formTitleId = useId();
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [draft, setDraft] = useState<CompanyRecord | null>(null);
   const [fresh, setFresh] = useState(false);
@@ -278,10 +285,10 @@ export function CompanySettings() {
     setNote("ลบบริษัทแล้ว");
   }
 
-  return (
-    <BentoTile span="bento-span-6" className="space-y-4 overflow-visible">
+  const body = (
+    <>
+      <SectionHead icon={Building2} title="บริษัท" />
       <div className="flex flex-col gap-3">
-        <h2 className="font-normal">บริษัท</h2>
         <button
           type="button"
           className={`settings-add-company settings-company-row spring flex min-h-12 w-full max-w-[20rem] items-center gap-2.5 rounded-2xl px-4 text-sm text-ink touch-manipulation sm:w-auto ${focusRing}`}
@@ -315,7 +322,7 @@ export function CompanySettings() {
                 <CompanyMark logo={company.logo} />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-sm text-ink">{company.legalName}</span>
+                    <span className="text-sm text-balance text-ink break-words">{company.legalName}</span>
                     {company.isDefault ? (
                       <span className="shrink-0 rounded-full bg-[var(--tone-positive-bg)] px-2 py-0.5 text-[0.6875rem] leading-none text-[var(--ok)]">
                         ค่าเริ่มต้น
@@ -331,7 +338,9 @@ export function CompanySettings() {
           </li>
         ))}
       </ul>
-      {note && !draft ? <p className="text-sm text-muted">{note}</p> : null}
+      {note && !draft && inferNoticeKind(note) !== "success" ? (
+        <PageFeedback message={note} onDismiss={() => setNote("")} className="max-w-xl" />
+      ) : null}
 
       <DismissibleOverlay
         open={draft != null}
@@ -341,152 +350,178 @@ export function CompanySettings() {
             setNote("");
           }
         }}
-        contentClassName="mx-auto w-full max-w-[min(34rem,calc(100%-0.5rem))]"
+        contentClassName="mx-auto w-full max-w-[min(44rem,calc(100%-0.5rem))]"
       >
         {draft ? (
           <form
             role="dialog"
             aria-modal="true"
-            aria-labelledby={formTitleId}
-            className="glass-card max-h-[calc(100vh-1.5rem)] space-y-2 overflow-y-auto rounded-3xl p-4"
+            aria-label={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"}
+            className="company-form-shell glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5"
             onSubmit={(event) => {
               event.preventDefault();
               void persist();
             }}
           >
-            <h2 id={formTitleId} className="font-normal">
-              {fresh ? "บริษัทใหม่" : "แก้บริษัท"}
-            </h2>
-            <label className="block">
-              <span className="mb-1.5 flex flex-wrap items-center gap-2 text-sm text-ink">
-                ชื่อบริษัท
-                {draft.isDefault && !fresh ? (
-                  <span className="rounded-full bg-[var(--tone-positive-bg)] px-2 py-0.5 text-[0.6875rem] leading-none text-[var(--ok)]">
-                    ค่าเริ่มต้น
-                  </span>
-                ) : null}
-              </span>
-              <TextInput value={draft.legalName} onChange={(event) => patch({ legalName: event.target.value })} required />
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="สาขา">
-                <TextInput value={draft.branch} onChange={(event) => patch({ branch: event.target.value })} />
-              </Field>
-              <Field label="ชื่อผู้สั่งซื้อ">
-                <TextInput value={draft.buyerName} onChange={(event) => patch({ buyerName: event.target.value })} />
-              </Field>
-            </div>
-            <Field label="ที่อยู่">
-              <textarea
-                className={fieldClass}
-                rows={2}
-                value={draft.address}
-                onChange={(event) => patch({ address: event.target.value })}
+            <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3">
+              <PageHeader
+                title={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"}
+                icon={Building2}
               />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="โทร">
-                <TextInput value={draft.phone} onChange={(event) => patch({ phone: event.target.value })} inputMode="tel" />
-              </Field>
-              <Field label="เลขประจำตัวผู้เสียภาษี">
-                <TextInput value={draft.taxId} onChange={(event) => patch({ taxId: event.target.value })} inputMode="numeric" />
-              </Field>
-              <Field label="อีเมลบริษัท" htmlFor="company-email">
-                <TextInput
-                  id="company-email"
-                  name="organization_email"
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  value={draft.email}
-                  onChange={(event) => patch({ email: event.target.value.replace(/[\r\n]+/g, " ").trimStart() })}
-                />
-              </Field>
-              <Field label="เงื่อนไขชำระเริ่มต้น">
-                <TextInput
-                  value={draft.paymentTerms}
-                  onChange={(event) => patch({ paymentTerms: event.target.value })}
-                />
-              </Field>
-            </div>
-            <p className="text-xs text-muted">อีเมลบริษัทแสดงบนหัวใบสั่งซื้อและใบเสนอราคา</p>
-            <CompanyImageUpload
-              fieldLabel="โลโก้"
-              clearTitle="ลบโลโก้?"
-              image={draft.logo}
-              disabled={saving}
-              onPick={(logo) => patch({ logo })}
-              onClear={() => patch({ logo: undefined })}
-              onError={setLogoAlert}
-            />
-            <CompanyImageUpload
-              fieldLabel="ลายเซ็นผู้สั่งซื้อ"
-              clearTitle="ลบลายเซ็น?"
-              hint="ใช้บนใบสั่งซื้อ ช่องผู้สั่งซื้อ (เหนือเส้น ไม่ทับชื่อ)"
-              previewClass="h-14 w-auto max-w-[14rem]"
-              image={draft.signature}
-              disabled={saving}
-              onPick={(signature) => patch({ signature })}
-              onClear={() => patch({ signature: undefined })}
-              onError={setLogoAlert}
-            />
-            {note && draft ? <p className="text-sm text-muted">{note}</p> : null}
-            <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)]/80 pt-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {!fresh && !draft.isDefault ? (
+              {draft.isDefault ? (
+                <span className="inline-flex min-h-8 items-center rounded-full border border-[var(--line)] bg-[var(--tone-positive-bg)] px-3 text-sm text-ink">
+                  ค่าเริ่มต้น
+                </span>
+              ) : null}
+              {note ? <p className="glass-chip rounded-2xl px-3 py-2 text-sm">{note}</p> : null}
+            </header>
+            <div className="company-form-body po-editor-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
+              <section className="company-form-section space-y-2">
+                <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลบริษัท" />
+                <Field label="ชื่อบริษัท">
+                  <TextInput
+                    value={draft.legalName}
+                    onChange={(event) => patch({ legalName: event.target.value })}
+                    required
+                  />
+                </Field>
+                <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
+                  <Field label="สาขา">
+                    <TextInput value={draft.branch} onChange={(event) => patch({ branch: event.target.value })} />
+                  </Field>
+                  <Field label="ชื่อผู้สั่งซื้อ">
+                    <TextInput value={draft.buyerName} onChange={(event) => patch({ buyerName: event.target.value })} />
+                  </Field>
+                </div>
+                <Field label="ที่อยู่">
+                  <textarea
+                    className={fieldClass}
+                    rows={3}
+                    value={draft.address}
+                    onChange={(event) => patch({ address: event.target.value })}
+                  />
+                </Field>
+              </section>
+              <section className="company-form-section mt-4 space-y-2 border-t border-[var(--line)] pt-4">
+                <SectionHead icon={UiIcons.suppliers} title="ติดต่อ" />
+                <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
+                  <Field label="โทรศัพท์">
+                    <TextInput
+                      value={draft.phone}
+                      onChange={(event) => patch({ phone: event.target.value })}
+                      inputMode="tel"
+                    />
+                  </Field>
+                  <Field label="เลขประจำตัวผู้เสียภาษี">
+                    <TextInput
+                      value={draft.taxId}
+                      onChange={(event) => patch({ taxId: event.target.value })}
+                      inputMode="numeric"
+                    />
+                  </Field>
+                  <Field label="อีเมล" htmlFor="company-email">
+                    <TextInput
+                      id="company-email"
+                      name="organization_email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={draft.email}
+                      onChange={(event) => patch({ email: event.target.value.replace(/[\r\n]+/g, " ").trimStart() })}
+                    />
+                  </Field>
+                  <Field label="เงื่อนไขชำระเริ่มต้น">
+                    <TextInput
+                      value={draft.paymentTerms}
+                      onChange={(event) => patch({ paymentTerms: event.target.value })}
+                    />
+                  </Field>
+                </div>
+              </section>
+              <section className="company-form-section mt-4 space-y-3 border-t border-[var(--line)] pt-4">
+                <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" />
+                <div className="company-form-assets grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
+                  <CompanyImageUpload
+                    fieldLabel="โลโก้"
+                    clearTitle="ลบโลโก้?"
+                    image={draft.logo}
+                    disabled={saving}
+                    onPick={(logo) => patch({ logo })}
+                    onClear={() => patch({ logo: undefined })}
+                    onError={setLogoAlert}
+                  />
+                  <CompanyImageUpload
+                    fieldLabel="ลายเซ็น"
+                    clearTitle="ลบลายเซ็น?"
+                    image={draft.signature}
+                    disabled={saving}
+                    onPick={(signature) => patch({ signature })}
+                    onClear={() => patch({ signature: undefined })}
+                    onError={setLogoAlert}
+                  />
+                </div>
+              </section>
+              <footer className="company-form-footer mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
+                <div className="flex flex-wrap gap-2">
+                  {!fresh && !draft.isDefault ? (
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      className="min-h-10 rounded-2xl px-3 text-sm"
+                      disabled={saving}
+                      onClick={() => {
+                        const next = { ...draft, isDefault: true, updatedAt: new Date().toISOString() };
+                        setDraft(next);
+                        void saveCompany(next).then(async () => {
+                          if (app.signedIn && app.spreadsheetId) {
+                            await pushCompaniesToSheet(app.spreadsheetId, [next]);
+                          }
+                          setCompanies(await ensureCompanies());
+                        });
+                      }}
+                    >
+                      ตั้งเป็นค่าเริ่มต้น
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="ms-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+                  {!fresh ? (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      className="min-h-10 rounded-2xl px-3 text-sm"
+                      disabled={saving}
+                      onClick={() => setRemoveId(draft.id)}
+                    >
+                      <LucideGlyph icon={Trash2} size={16} />
+                      ลบ
+                    </Button>
+                  ) : null}
+                  <Button type="submit" variant="primary" className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm">
+                    {saving ? "กำลังบันทึก…" : "บันทึก"}
+                  </Button>
                   <Button
                     type="button"
-                    variant="quiet"
-                    className="min-h-11"
+                    variant="cancel"
+                    className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm"
                     disabled={saving}
                     onClick={() => {
-                      const next = { ...draft, isDefault: true, updatedAt: new Date().toISOString() };
-                      setDraft(next);
-                      void saveCompany(next).then(async () => {
-                        if (app.signedIn && app.spreadsheetId) {
-                          await pushCompaniesToSheet(app.spreadsheetId, [next]);
-                        }
-                        setCompanies(await ensureCompanies());
-                      });
+                      setDraft(null);
+                      setNote("");
                     }}
                   >
-                    ตั้งเป็นค่าเริ่มต้น
+                    ปิด
                   </Button>
-                ) : null}
-                {!fresh ? (
-                  <Button
-                    type="button"
-                    variant="danger"
-                    className="min-h-11"
-                    disabled={saving}
-                    onClick={() => setRemoveId(draft.id)}
-                  >
-                    <LucideGlyph icon={Trash2} size={16} />
-                    ลบบริษัท
-                  </Button>
-                ) : null}
-              </div>
-              <div className="ml-auto flex flex-wrap justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="cancel"
-                  className="min-h-11"
-                  disabled={saving}
-                  onClick={() => {
-                    setDraft(null);
-                    setNote("");
-                  }}
-                >
-                  ปิด
-                </Button>
-                <Button type="submit" variant="primary" className="min-h-11" disabled={saving}>
-                  {saving ? "กำลังบันทึก…" : "บันทึก"}
-                </Button>
-              </div>
-            </footer>
+                </div>
+              </footer>
+            </div>
           </form>
         ) : null}
       </DismissibleOverlay>
+
+      {note && !draft && inferNoticeKind(note) === "success" ? (
+        <PageFeedback message={note} onDismiss={() => setNote("")} />
+      ) : null}
 
       <ConfirmDialog
         open={logoAlert != null}
@@ -494,6 +529,7 @@ export function CompanySettings() {
         title={logoAlert ?? "อัปโหลดโลโก้ไม่ได้"}
         confirmLabel="ตกลง"
         tone="notice"
+        noticeKind="error"
       />
       <ConfirmDialog
         open={removeId != null}
@@ -503,6 +539,21 @@ export function CompanySettings() {
         confirmLabel="ลบ"
         onConfirm={() => void remove()}
       />
+    </>
+  );
+
+  if (bare) {
+    return (
+      <BentoTile span="bento-span-6" className="settings-company-panel home-workspace-panel overflow-visible">
+        {body}
+      </BentoTile>
+    );
+  }
+
+  return (
+    <BentoTile span="bento-span-6" className="space-y-4 overflow-visible">
+      <h2 className="font-normal">บริษัท</h2>
+      {body}
     </BentoTile>
   );
 }

@@ -23,7 +23,7 @@ A document group sits on the home stack and can be saved to the chosen Google Sh
 
 ## Layout strategy
 
-**Operate bento** on `/`: three actions (upload, quick compare, camera) and one import stack per group. Quick compare opens in an overlay. JSON-LD stays in `page.tsx`. Old `/capture`, `/compare`, and `/queue` redirect to `/`.
+**Operate bento** on `/`: `PageHeader` + workspace tile (primary row: upload, quick compare, camera; secondary row: blank PO/quote) + stacks section head + one import stack per group (empty state when none). Quick compare opens in an overlay. JSON-LD stays in `page.tsx`. Old `/capture`, `/compare`, and `/queue` redirect to `/`.
 
 ## Components (incumbent)
 

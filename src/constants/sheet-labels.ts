@@ -1,0 +1,193 @@
+import {
+  BANK_HEADERS,
+  COMPANY_HEADERS,
+  CUSTOMER_HEADERS,
+  HISTORY_HEADERS,
+  LINE_HEADERS,
+  PURCHASE_HEADERS,
+  PURCHASE_LINE_HEADERS,
+  QUOTE_HEADERS,
+  REQUIRED_TABS,
+  SALES_DOC_HEADERS,
+  SALES_DOC_LINE_HEADERS,
+  SUPPLIER_HEADERS,
+  TAB_NAMES,
+} from "@/constants/sheets";
+
+/** ชื่อแท็บใน Google Sheets คงที่ (snake_case) — อย่าเปลี่ยนโดยไม่มี migration */
+export const SHEET_TAB_TITLE = { ...TAB_NAMES } as const;
+
+/** คำอธิบายแท็บในภาษาไทย (แอป / เอกสาร) */
+export const TAB_LABEL_TH: Record<string, string> = {
+  [TAB_NAMES.companies]: "บริษัทของเรา",
+  [TAB_NAMES.suppliers]: "ซัพพลายเออร์",
+  [TAB_NAMES.customers]: "ลูกค้า",
+  [TAB_NAMES.quotes]: "ใบเสนอราคาและบิล (นำเข้า)",
+  [TAB_NAMES.lines]: "รายการในบิล",
+  [TAB_NAMES.history]: "ประวัติราคา",
+  [TAB_NAMES.banks]: "บัญชีธนาคาร",
+  [TAB_NAMES.salesDocs]: "ใบที่ออกจากแอป (PO / PQT)",
+  [TAB_NAMES.salesDocLines]: "รายการในใบที่ออก",
+  [TAB_NAMES.purchases]: "การซื้อ / สั่งซื้อ",
+  [TAB_NAMES.purchaseLines]: "รายการในการซื้อ",
+};
+
+/** กลุ่มตอนนำเข้าคอลัมน์ */
+export type ImportSectionKey = "suppliers" | "quotes_and_bills" | "line_items" | "bank_accounts";
+
+export const IMPORT_SECTION_LABEL_TH: Record<ImportSectionKey, string> = {
+  suppliers: TAB_LABEL_TH[TAB_NAMES.suppliers] ?? "ซัพพลายเออร์",
+  quotes_and_bills: "หัวใบ (นำเข้า)",
+  line_items: TAB_LABEL_TH[TAB_NAMES.lines] ?? "รายการในบิล",
+  bank_accounts: TAB_LABEL_TH[TAB_NAMES.banks] ?? "บัญชีธนาคาร",
+};
+
+const HEADER_LABEL_TH: Record<string, string> = {
+  // รหัส / เมตา
+  doc_id: "รหัสเอกสาร (ระบบ)",
+  created_by: "ผู้บันทึก (Google)",
+  created_at: "สร้างเมื่อ",
+  updated_at: "แก้ไขล่าสุด",
+  content_hash: "แฮชไฟล์ (ระบบ)",
+  source: "แหล่งที่มา",
+  // หัวใบนำเข้า
+  supplier_id: "รหัสซัพพลายเออร์ (ระบบ)",
+  supplier_name: "ชื่อซัพพลายเออร์",
+  doc_type: "ประเภท (quote/bill)",
+  doc_number: "เลขที่ใบ",
+  doc_date: "วันที่เอกสาร",
+  currency: "สกุลเงิน",
+  vat_mode: "วิธีคิดภาษี",
+  bill_discount: "ส่วนลดท้ายบิล",
+  subtotal_pre_vat: "รวมก่อนภาษี (คำนวณ)",
+  vat_amount: "ภาษีมูลค่าเพิ่ม",
+  stated_total: "ยอดตามเอกสาร",
+  calculated_total: "ยอดคำนวณ",
+  totals_match: "ยอดตรงกัน",
+  note: "หมายเหตุ",
+  seller_address: "ที่อยู่ผู้ขาย (ตามใบ)",
+  seller_tax_id: "เลขภาษีผู้ขาย (ตามใบ)",
+  seller_phone: "โทรผู้ขาย",
+  seller_mobile: "มือถือผู้ขาย",
+  seller_email: "อีเมลผู้ขาย",
+  seller_website: "เว็บไซต์ผู้ขาย",
+  salesperson: "พนักงานขาย",
+  customer_name: "ชื่อลูกค้า",
+  customer_address: "ที่อยู่ลูกค้า",
+  customer_tax_id: "เลขภาษีลูกค้า",
+  customer_phone: "โทรลูกค้า",
+  customer_email: "อีเมลลูกค้า",
+  reference_no: "อ้างอิง",
+  validity_text: "ข้อความยืนราคา",
+  due_date: "ครบกำหนด",
+  wht_amount: "หัก ณ ที่จ่าย",
+  payment_amount: "ยอดชำระ",
+  prepared_by: "จัดทำโดย",
+  prepared_at: "จัดทำเมื่อ",
+  approved_by: "อนุมัติโดย",
+  approved_at: "อนุมัติเมื่อ",
+  received_by: "รับโดย",
+  received_at: "รับเมื่อ",
+  // รายการบิล
+  item_row_id: "รหัสแถว (ระบบ)",
+  line_no: "ลำดับ",
+  item_name: "ชื่อสินค้า",
+  original_qty: "จำนวน",
+  original_unit: "หน่วย",
+  free_qty: "ของแถม",
+  effective_qty: "จำนวนใช้คิดราคา",
+  standard_qty: "จำนวนมาตรฐาน",
+  standard_unit: "หน่วยมาตรฐาน",
+  line_amount: "มูลค่ารายการ",
+  discount_share: "ส่วนลดแบ่ง",
+  amount_pre_vat: "ยอดก่อนภาษี",
+  effective_unit_price: "ราคาต่อหน่วย (คำนวณ)",
+  is_free_gift: "ของแถมทั้งบรรทัด",
+  match_key: "คีย์จับคู่ราคา (ระบบ)",
+  sku: "รหัสสินค้า",
+  spec: "สเปก",
+  printed_unit_price: "ราคาต่อหน่วย (บนบิล)",
+  line_discount: "ส่วนลดรายการ",
+  vat_rate: "อัตราภาษี",
+  // คู่ค้า / บริษัท
+  company_id: "รหัสบริษัท (ระบบ)",
+  company_name: "ชื่อบริษัท",
+  customer_id: "รหัสลูกค้า (ระบบ)",
+  tax_id: "เลขประจำตัวผู้เสียภาษี",
+  address: "ที่อยู่",
+  phone: "โทร",
+  email: "อีเมล",
+  website: "เว็บไซต์",
+  // ใบออกจากแอป
+  sales_doc_id: "รหัสใบ (ระบบ)",
+  doc_kind: "ชนิดใบ (po/pqt)",
+  counterparty_id: "รหัสคู่ค้า (ระบบ)",
+  counterparty_name: "ชื่อคู่ค้า",
+  counterparty_role: "บทบาทคู่ค้า",
+  counterparty_address: "ที่อยู่คู่ค้า",
+  counterparty_tax_id: "เลขภาษีคู่ค้า",
+  counterparty_phone: "โทรคู่ค้า",
+  counterparty_email: "อีเมลคู่ค้า",
+  counterparty_contact: "ผู้ติดต่อคู่ค้า",
+  total: "ยอดรวม",
+  remarks: "หมายเหตุใบ",
+  payment_terms: "เงื่อนไขชำระ",
+  issuer_contact: "ผู้ติดต่อผู้ออก",
+  drive_url: "ลิงก์ Drive",
+  line_id: "รหัสแถวใบ",
+  unit_price: "ราคาต่อหน่วย",
+  // ประวัติราคา
+  history_id: "รหัสประวัติ (ระบบ)",
+  recorded_at: "บันทึกเมื่อ",
+  // ธนาคาร
+  account_row_id: "รหัสบัญชีแถว (ระบบ)",
+  bank_name: "ธนาคาร",
+  account_type: "ประเภทบัญชี",
+  account_number: "เลขบัญชี",
+  account_name: "ชื่อบัญชี",
+  // การซื้อ
+  purchase_id: "รหัสการซื้อ (ระบบ)",
+  purchased_at: "ซื้อเมื่อ",
+  source_doc_id: "อ้างอิงเอกสารนำเข้า",
+  source_doc_number: "เลขที่ใบต้นทาง",
+  source_item_row_id: "แถวรายการต้นทาง",
+  scope: "ขอบเขตซื้อ",
+  po_number: "เลข PO",
+  folder_url: "โฟลเดอร์ Drive",
+};
+
+export function headerLabelTh(header: string): string {
+  return HEADER_LABEL_TH[header] ?? header.replaceAll("_", " ");
+}
+
+export function tabLabelTh(tabTitle: string): string {
+  return TAB_LABEL_TH[tabTitle] ?? tabTitle;
+}
+
+/** ทุกหัวคอลัมน์ใน schema ต้องมีคำอธิบายไทย */
+export const ALL_SCHEMA_HEADERS: readonly string[] = [
+  ...COMPANY_HEADERS,
+  ...SUPPLIER_HEADERS,
+  ...CUSTOMER_HEADERS,
+  ...QUOTE_HEADERS,
+  ...LINE_HEADERS,
+  ...HISTORY_HEADERS,
+  ...BANK_HEADERS,
+  ...SALES_DOC_HEADERS,
+  ...SALES_DOC_LINE_HEADERS,
+  ...PURCHASE_HEADERS,
+  ...PURCHASE_LINE_HEADERS,
+];
+
+export function headersMissingThaiLabel(): string[] {
+  const missing: string[] = [];
+  for (const header of ALL_SCHEMA_HEADERS) {
+    if (!HEADER_LABEL_TH[header]) missing.push(header);
+  }
+  return [...new Set(missing)];
+}
+
+/** ลำดับแท็บตาม `REQUIRED_TABS` (คู่ค้า → นำเข้า → ใบออก → การซื้อ) */
+export function requiredTabsInDisplayOrder(): typeof REQUIRED_TABS {
+  return [...REQUIRED_TABS];
+}

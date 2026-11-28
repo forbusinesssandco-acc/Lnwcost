@@ -6,9 +6,14 @@ import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
-import { LucideGlyph } from "@/components/icons";
+import { PageFeedback } from "@/components/page-feedback";
+import { inferNoticeKind } from "@/lib/notice-kind";
+import { LucideGlyph, UiIcons } from "@/components/icons";
+import { GlassSelect } from "@/components/glass-select";
 import { SheetSuggest, sheetSuggestAreaClass } from "@/components/sheet-suggest";
-import { Button, Field, QtyStepper, TextInput, ThaiDateInput, focusRing } from "@/components/ui";
+import { Button, Field, PageHeader, QtyStepper, SectionHead, TextInput, ThaiDateInput, focusRing } from "@/components/ui";
+import { matchesCompany } from "@/lib/companies/own-party";
+import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogSupplier } from "@/lib/sheets/google";
 import { poTotals } from "@/lib/po/money";
@@ -294,14 +299,18 @@ function PoForm({
   const [busy, setBusy] = useState<"download" | "drive" | "order" | "">("");
   const canPlaceOrder = !salesQuote && Boolean(launch.sourceDocId?.trim());
   const partyOptions = useMemo(() => {
-    if (!salesQuote) return suppliers;
+    const ownCompanies = companies.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
+    if (!salesQuote) {
+      return filterOwnCompaniesFromVendors(suppliers, ownCompanies).sort((a, b) =>
+        a.name.localeCompare(b.name, "th"),
+      );
+    }
     const merged = new Map<string, PoCatalogSupplier>();
-    for (const row of suppliers) merged.set(row.name, row);
     for (const row of customers) {
-      if (!merged.has(row.name)) merged.set(row.name, row);
+      if (!matchesCompany(row.name, row.taxId, ownCompanies)) merged.set(row.name, row);
     }
     return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, "th"));
-  }, [salesQuote, suppliers, customers]);
+  }, [salesQuote, suppliers, customers, companies]);
   const [orderProgressOpen, setOrderProgressOpen] = useState(false);
   const [orderProgressStep, setOrderProgressStep] = useState("");
   const [orderProgressPercent, setOrderProgressPercent] = useState(0);
@@ -857,32 +866,36 @@ function PoForm({
         role="dialog"
         aria-modal="true"
         aria-label={salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ"}
-        className="glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5 lg:px-6"
+        className="po-editor-shell glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5 lg:px-6"
       >
-        <h2 className="shrink-0 font-normal">{salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ"}</h2>
-        <div className="po-editor-scroll mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain lg:overflow-y-hidden">
-        <div className="grid gap-x-5 gap-y-4 pb-4 sm:gap-x-6 sm:pb-6 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,16.5rem)_minmax(0,18rem)_minmax(0,1fr)] lg:items-stretch [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
-          <div className="po-editor-scroll po-editor-meta flex w-full min-w-0 scroll-pb-3 flex-col gap-2 pb-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:scroll-pb-4 lg:pb-4">
+        <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3">
+          <PageHeader
+            title={salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ"}
+            icon={salesQuote ? UiIcons.fileQuote : UiIcons.filePdf}
+          />
+          {note && inferNoticeKind(note) !== "success" ? (
+            <PageFeedback message={note} onDismiss={() => setNote("")} />
+          ) : null}
+        </header>
+        <div className="po-editor-scroll po-editor-body mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+        <div className="po-editor-grid grid gap-x-5 gap-y-4 sm:gap-x-6 lg:min-h-0 lg:items-start [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
+          <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col gap-2">
+            <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
             {companies.length > 1 ? (
               <Field label="บริษัท">
-                <select
-                  className={`${sheetSuggestAreaClass} ${focusRing}`}
+                <GlassSelect
+                  id="po-company"
                   value={companyId}
-                  onChange={(event) => {
-                    const next = companies.find((row) => row.id === event.target.value);
-                    setCompanyId(event.target.value);
+                  options={companies.map((row) => ({ value: row.id, label: row.legalName }))}
+                  onChange={(nextId) => {
+                    const next = companies.find((row) => row.id === nextId);
+                    setCompanyId(nextId);
                     if (next) setPaymentTerms(next.paymentTerms);
                   }}
-                >
-                  {companies.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.legalName}
-                    </option>
-                  ))}
-                </select>
+                />
               </Field>
             ) : (
-              <p className="text-sm text-ink">{company?.legalName}</p>
+              <p className="text-sm text-balance text-ink break-words">{company?.legalName}</p>
             )}
             <div className="grid grid-cols-2 gap-x-2.5 gap-y-2 sm:gap-x-3">
               <Field label="เลขที่เอกสาร">
@@ -904,13 +917,26 @@ function PoForm({
                 <TextInput value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)} />
               </Field>
             </div>
+            <Field label="หมายเหตุ" htmlFor="po-remarks">
+              <textarea
+                id="po-remarks"
+                name="document_remarks"
+                autoComplete="off"
+                className={`${sheetSuggestAreaClass} min-h-0 resize-y leading-relaxed`}
+                rows={Math.min(6, Math.max(2, remarks.split("\n").length))}
+                value={remarks}
+                onChange={(event) => setRemarks(event.target.value)}
+              />
+            </Field>
+            {launch?.driveFileId ? <p className="text-xs text-muted">เก็บคู่กับไฟล์ใบเสนอราคา</p> : null}
           </div>
-          <div className="po-editor-scroll flex w-full min-w-0 scroll-pb-3 flex-col gap-2 pb-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:scroll-pb-4 lg:pb-4">
-            <Field label={salesQuote ? "ลูกค้า" : "ผู้ขาย"} htmlFor="po-seller-name">
+          <div className="po-editor-section flex w-full min-w-0 flex-col gap-2">
+            <SectionHead icon={UiIcons.suppliers} title="คู่ค้า" />
+            <Field label="ชื่อองค์กร" htmlFor="po-seller-name">
               <SheetSuggest
                 inputId="po-seller-name"
                 inputName={salesQuote ? "customer_organization" : "vendor_organization"}
-                autoComplete="organization"
+                autoComplete="off"
                 value={sellerName}
                 options={partyOptions}
                 onChange={setSellerName}
@@ -924,7 +950,7 @@ function PoForm({
                 }}
               />
             </Field>
-            <Field label={salesQuote ? "ที่อยู่ลูกค้า" : "ที่อยู่ผู้ขาย"} htmlFor="po-seller-address">
+            <Field label="ที่อยู่" htmlFor="po-seller-address">
               <textarea
                 id="po-seller-address"
                 name={salesQuote ? "customer_street_address" : "vendor_street_address"}
@@ -936,17 +962,17 @@ function PoForm({
               />
             </Field>
             <div className="grid grid-cols-2 gap-x-2.5 gap-y-2 sm:gap-x-3">
-              <Field label={salesQuote ? "เลขภาษีลูกค้า" : "เลขภาษีผู้ขาย"}>
+              <Field label="เลขประจำตัวผู้เสียภาษี">
                 <TextInput value={sellerTaxId} onChange={(event) => setSellerTaxId(event.target.value)} />
               </Field>
-              <Field label={salesQuote ? "เบอร์โทรลูกค้า" : "เบอร์โทรผู้ขาย"}>
+              <Field label="โทรศัพท์">
                 <TextInput
                   value={sellerPhone}
                   inputMode="tel"
                   onChange={(event) => setSellerPhone(formatThaiPhone(event.target.value))}
                 />
               </Field>
-              <Field label={salesQuote ? "อีเมลลูกค้า" : "อีเมลผู้ขาย"} htmlFor="po-seller-email">
+              <Field label="อีเมล" htmlFor="po-seller-email">
                 <TextInput
                   id="po-seller-email"
                   name={salesQuote ? "customer_email" : "vendor_email"}
@@ -967,22 +993,9 @@ function PoForm({
                 onBlur={() => setSellerContact((value) => contactPersonOnly(value))}
               />
             </Field>
-            <Field label="หมายเหตุ" htmlFor="po-remarks">
-              <textarea
-                id="po-remarks"
-                name="document_remarks"
-                autoComplete="off"
-                className={`${sheetSuggestAreaClass} min-h-0 resize-y leading-relaxed`}
-                rows={Math.min(6, Math.max(2, remarks.split("\n").length))}
-                value={remarks}
-                onChange={(event) => setRemarks(event.target.value)}
-                placeholder={salesQuote ? "เช่น กำหนดยืนราคา 7 วัน" : undefined}
-              />
-            </Field>
-            {launch?.driveFileId ? <p className="text-xs text-muted">เก็บคู่กับไฟล์ใบเสนอราคา</p> : null}
           </div>
-          <div className="flex min-h-0 min-w-0 w-full flex-col gap-2 lg:h-full">
-            <p className="shrink-0 text-sm text-ink">รายการ</p>
+          <div className="po-editor-section po-editor-lines flex min-w-0 w-full flex-col gap-2">
+            <SectionHead icon={UiIcons.chart} title="รายการสินค้า" />
             {!launch?.lockLines ? (
               <Field label="ค้นหาสินค้า">
                 <SheetSuggest
@@ -1001,7 +1014,7 @@ function PoForm({
                 ) : null}
               </Field>
             ) : null}
-            <div className="po-editor-scroll min-h-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
+            <div>
               <ul className="po-editor-line-list [&_input]:!h-[1.125rem] [&_input]:!min-h-0 [&_input]:!text-[0.6875rem] [&_input]:!leading-[1.125rem]">
                 {lines.map((line, index) => (
                   <PoLineEditorRow
@@ -1037,34 +1050,55 @@ function PoForm({
             </div>
           </div>
         </div>
-        </div>
-        <div className="shrink-0 space-y-1.5 pt-2 pb-3 sm:pt-2.5 sm:pb-4">
-          {note ? <p className="text-sm text-ink">{note}</p> : null}
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:gap-2">
-            <Button type="button" variant="quiet" className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1" disabled={!previewUrl || busy !== ""} onClick={() => setPreviewOpen(true)}>
-              แสดงตัวอย่าง
+        <footer className="po-editor-footer mt-4 flex flex-wrap gap-2 border-t border-[var(--line)] pt-3 pb-1 sm:gap-2">
+          <Button
+            type="button"
+            variant="quiet"
+            className="min-h-10 min-w-[calc(50%-0.25rem)] flex-1 rounded-2xl px-2 text-sm sm:min-w-0"
+            disabled={!previewUrl || busy !== ""}
+            onClick={() => setPreviewOpen(true)}
+          >
+            แสดงตัวอย่าง
+          </Button>
+          <Button
+            type="button"
+            variant="quiet"
+            className="min-h-10 min-w-[calc(50%-0.25rem)] flex-1 rounded-2xl px-2 text-sm sm:min-w-0"
+            disabled={busy !== ""}
+            onClick={() => void download()}
+          >
+            {busy === "download" ? "กำลังดาวน์โหลด…" : "ดาวน์โหลด PDF"}
+          </Button>
+          {canPlaceOrder ? (
+            <Button
+              type="button"
+              variant="primary"
+              className="min-h-10 min-w-[calc(50%-0.25rem)] flex-1 rounded-2xl px-2 text-sm sm:min-w-0"
+              disabled={busy !== ""}
+              onClick={() => void placeOrder()}
+            >
+              {busy === "order" ? "กำลังสั่งซื้อ…" : "สั่งซื้อ"}
             </Button>
-            <Button type="button" variant="quiet" className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1" disabled={busy !== ""} onClick={() => void download()}>
-              {busy === "download" ? "กำลังดาวน์โหลด…" : "ดาวน์โหลด PDF"}
-            </Button>
-            {canPlaceOrder ? (
-              <Button
-                type="button"
-                variant="primary"
-                className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1"
-                disabled={busy !== ""}
-                onClick={() => void placeOrder()}
-              >
-                {busy === "order" ? "กำลังสั่งซื้อ…" : "สั่งซื้อ"}
-              </Button>
-            ) : null}
-            <Button type="button" variant="quiet" className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1" disabled={busy !== ""} onClick={() => void beginSaveDrive()}>
-              {busy === "drive" ? "กำลังเก็บ…" : "เก็บใน Drive"}
-            </Button>
-            <Button type="button" variant="cancel" className="min-h-10 rounded-2xl px-3 text-sm sm:flex-1" disabled={busy !== ""} onClick={onClose}>
-              ปิด
-            </Button>
-          </div>
+          ) : null}
+          <Button
+            type="button"
+            variant="quiet"
+            className="min-h-10 min-w-[calc(50%-0.25rem)] flex-1 rounded-2xl px-2 text-sm sm:min-w-0"
+            disabled={busy !== ""}
+            onClick={() => void beginSaveDrive()}
+          >
+            {busy === "drive" ? "กำลังเก็บ…" : "เก็บใน Drive"}
+          </Button>
+          <Button
+            type="button"
+            variant="cancel"
+            className="min-h-10 w-full rounded-2xl px-2 text-sm sm:w-auto sm:min-w-[5.5rem]"
+            disabled={busy !== ""}
+            onClick={onClose}
+          >
+            ปิด
+          </Button>
+        </footer>
         </div>
       </div>
     </DismissibleOverlay>
@@ -1152,6 +1186,9 @@ function PoForm({
       reversing={orderProgressReversing}
       onCancel={orderProgressReversing ? undefined : cancelOrderProgress}
     />
+    {note && inferNoticeKind(note) === "success" ? (
+      <PageFeedback message={note} onDismiss={() => setNote("")} />
+    ) : null}
     <ConfirmDialog
       open={confirmRemoveLineId != null}
       onDismiss={() => setConfirmRemoveLineId(null)}

@@ -1,10 +1,31 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import { AlertTriangle, CircleCheck, CircleX, CloudOff, FileSpreadsheet, Info, Trash2 } from "lucide-react";
+import { AppDialogShell } from "@/components/app-dialog-shell";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { LucideGlyph } from "@/components/icons";
 import { Button } from "@/components/ui";
+import { type NoticeKind } from "@/lib/notice-kind";
 
 type ConfirmTone = "danger" | "neutral" | "notice";
+
+const noticeIcon: Record<NoticeKind, typeof Info> = {
+  success: CircleCheck,
+  info: Info,
+  warn: AlertTriangle,
+  error: CircleX,
+};
+
+const noticeIconTone: Record<NoticeKind, string> = {
+  success: "app-dialog-icon--success",
+  info: "app-dialog-icon--info",
+  warn: "app-dialog-icon--warn",
+  error: "app-dialog-icon--error",
+};
+
+const defaultOverlayWidth = "mx-auto w-full max-w-[min(22rem,calc(100%-0.5rem))]";
+const wideOverlayWidth = "mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]";
 
 export function ConfirmDialog({
   open,
@@ -15,9 +36,12 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   tone = "danger",
+  intent = "default",
+  noticeKind = "info",
   pending = false,
   contentClassName,
   descriptionClassName,
+  wide = false,
 }: {
   open: boolean;
   onDismiss: () => void;
@@ -27,57 +51,84 @@ export function ConfirmDialog({
   confirmLabel: string;
   onConfirm?: () => void;
   tone?: ConfirmTone;
+  intent?: "default" | "save" | "unsync";
+  noticeKind?: NoticeKind;
   pending?: boolean;
   contentClassName?: string;
   descriptionClassName?: string;
+  wide?: boolean;
 }) {
   const titleId = useId();
   const descId = useId();
 
+  const icon =
+    tone === "notice" ? (
+      <LucideGlyph icon={noticeIcon[noticeKind]} size={22} />
+    ) : intent === "save" || tone === "neutral" ? (
+      <LucideGlyph icon={FileSpreadsheet} size={22} className="text-[var(--emerald)]" />
+    ) : intent === "unsync" ? (
+      <LucideGlyph icon={CloudOff} size={22} className="text-[var(--amber)]" />
+    ) : (
+      <LucideGlyph icon={Trash2} size={22} className="text-[var(--color-destructive)]" />
+    );
+
+  const iconToneClass =
+    tone === "notice"
+      ? noticeIconTone[noticeKind]
+      : intent === "save" || tone === "neutral"
+        ? "app-dialog-icon--info"
+        : intent === "unsync"
+          ? "app-dialog-icon--warn"
+          : "app-dialog-icon--danger";
+
+  const actions =
+    tone === "notice" ? (
+      <div className="flex justify-center pt-0.5">
+        <Button
+          type="button"
+          variant="primary"
+          className="min-h-11 min-w-[8.5rem] rounded-2xl px-4"
+          disabled={pending}
+          onClick={() => (onConfirm ? onConfirm() : onDismiss())}
+        >
+          {confirmLabel}
+        </Button>
+      </div>
+    ) : (
+      <div className="grid grid-cols-2 gap-2 pt-0.5">
+        <Button type="button" variant="cancel" className="min-h-11 w-full rounded-2xl" disabled={pending} onClick={onDismiss}>
+          {cancelLabel}
+        </Button>
+        <Button
+          type="button"
+          variant={tone === "neutral" ? "primary" : "danger"}
+          className="min-h-11 w-full rounded-2xl"
+          disabled={pending}
+          onClick={() => (onConfirm ? onConfirm() : onDismiss())}
+        >
+          {confirmLabel}
+        </Button>
+      </div>
+    );
+
   return (
-    <DismissibleOverlay
-      open={open}
-      onDismiss={onDismiss}
-      contentClassName={contentClassName ?? "w-full max-w-[22rem]"}
-    >
+    <DismissibleOverlay open={open} onDismiss={onDismiss} contentClassName={contentClassName ?? (wide ? wideOverlayWidth : defaultOverlayWidth)}>
       <div
         role={tone === "notice" ? "dialog" : "alertdialog"}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
-        className="glass-card flex flex-col gap-5 rounded-[1.75rem] px-5 py-5 text-center"
       >
-        <div className="flex flex-col items-center gap-2.5">
-          <h2
-            id={titleId}
-            className={`text-balance text-lg leading-snug ${
-              tone === "notice" ? "text-[var(--ok)]" : "text-[var(--color-destructive)]"
-            }`}
-          >
-            {title}
-          </h2>
-          {description ? (
-            <div id={descId} className={descriptionClassName ?? "text-pretty text-sm leading-relaxed text-muted"}>
-              {description}
-            </div>
-          ) : null}
-        </div>
-        <div className={tone === "notice" ? "flex justify-center" : "grid grid-cols-2 gap-2"}>
-          {tone === "notice" ? null : (
-            <Button type="button" variant="cancel" className="min-h-11 w-full" disabled={pending} onClick={onDismiss}>
-              {cancelLabel}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant={tone === "notice" ? "confirm" : "danger"}
-            className="min-h-11 w-full"
-            disabled={pending}
-            onClick={() => (onConfirm ? onConfirm() : onDismiss())}
-          >
-            {confirmLabel}
-          </Button>
-        </div>
+        <AppDialogShell
+          title={title}
+          titleId={titleId}
+          description={description}
+          descId={descId}
+          descriptionClassName={descriptionClassName}
+          icon={icon}
+          iconToneClass={iconToneClass}
+          actions={actions}
+        />
       </div>
     </DismissibleOverlay>
   );

@@ -10,6 +10,9 @@ import { ColumnImportDialog } from "@/components/column-import-dialog";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { CompanySettings } from "@/components/company-settings";
 import { SiteLegalFooter } from "@/components/site-legal-footer";
+import { PageFeedback } from "@/components/page-feedback";
+import { SyncTargetSummary } from "@/components/sync-target-summary";
+import { inferNoticeKind } from "@/lib/notice-kind";
 import { suggestedSheetTitle } from "@/lib/sheet-title";
 import { REQUIRED_TABS } from "@/constants/sheets";
 import { forgetSheet, readLinkedSheets, rememberSheet, writeLinkedSheets, type LinkedSheet } from "@/lib/linked-sheets";
@@ -19,6 +22,8 @@ import {
   GlassHintIconButton,
   IconActionButton,
   PageHeader,
+  SectionHead,
+  StatusChip,
   focusRing,
 } from "@/components/ui";
 
@@ -36,7 +41,6 @@ export function SettingsScreen() {
       ? "เข้าสู่ระบบไม่สำเร็จ ตรวจ Google OAuth และ SESSION_SECRET บนเซิร์ฟเวอร์"
       : "",
   );
-  const [owner, setOwner] = useState("");
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [sheetListOpen, setSheetListOpen] = useState(false);
   const [folderListOpen, setFolderListOpen] = useState(false);
@@ -90,7 +94,6 @@ export function SettingsScreen() {
       .then((response) => response.json())
       .then((data: { ownerEmail?: string; title?: string; error?: string }) => {
         if (data.error) setMessage(data.error);
-        setOwner(data.ownerEmail ?? "");
         const title = data.title?.trim();
         if (title && app.spreadsheetId) {
           setLinkedSheets(rememberSheet(app.accountId, { id: app.spreadsheetId, title }));
@@ -339,6 +342,7 @@ export function SettingsScreen() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
+      setMessage(`ส่งออกไฟล์ ${filename} แล้ว`);
     } catch {
       setMessage("ส่งออกไม่สำเร็จ ลองอีกครั้ง");
     } finally {
@@ -346,81 +350,104 @@ export function SettingsScreen() {
     }
   }
 
+  const activeSheetLabel =
+    activeSheet && activeSheet.title !== activeSheet.id ? activeSheet.title : "ยังไม่เลือกชีต";
+
   return (
     <>
       <div className="bento-home bento-settings">
-      <BentoTile plain span="bento-span-6">
-        <PageHeader title="ตั้งค่า" icon={UiIcons.settings} />
-      </BentoTile>
+        <BentoTile plain span="bento-span-6">
+          <PageHeader title="ตั้งค่า" icon={UiIcons.settings} />
+        </BentoTile>
 
-      <BentoTile span="bento-span-6" className="space-y-2">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex shrink-0 text-ink" aria-hidden>
-            <LucideGlyph icon={UiIcons.fileSheet} size={22} />
-          </span>
-          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h2 className="shrink-0 font-normal">ชีตหลัก</h2>
-            {activeSheet && activeSheet.title !== activeSheet.id ? (
-              <span className="min-w-0 max-w-full truncate text-xs text-muted">{activeSheet.title}</span>
-            ) : null}
-            {owner ? (
-              <span className="min-w-0 max-w-full truncate text-xs text-muted">
-                เจ้าของ <span className="num">{owner}</span>
-              </span>
+        <BentoTile span="bento-span-6" className="settings-status-strip">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusChip tone={app.signedIn ? "ok" : "warn"}>
+              {app.signedIn ? (
+                <>
+                  เข้าสู่ระบบแล้ว <span className="num text-muted">{app.email}</span>
+                </>
+              ) : (
+                "ยังไม่ได้เข้าสู่ระบบ — ใช้ปุ่มด้านบนขวา"
+              )}
+            </StatusChip>
+            {!app.configured ? <StatusChip tone="warn">ยังไม่ตั้ง OAuth</StatusChip> : null}
+            {app.signedIn ? (
+              <StatusChip tone={app.spreadsheetId ? "ok" : "neutral"}>
+                ชีตหลัก <span className="max-w-[12rem] truncate">{activeSheetLabel}</span>
+              </StatusChip>
             ) : null}
           </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <IconActionButton
-            emphasis
-            disabled={!app.signedIn}
-            icon={UiIcons.plus}
-            label="สร้างชีต"
-            aria-haspopup="dialog"
-            aria-expanded={createOpen}
-            onClick={openCreateSheet}
-          />
-          <IconActionButton
-            icon={UiIcons.fileSheet}
-            label="เชื่อมต่อข้อมูล"
-            aria-haspopup="dialog"
-            aria-expanded={sheetConnectOpen}
-            onClick={() => setSheetConnectOpen(true)}
-          />
-          <IconActionButton
-            disabled={!app.signedIn}
-            icon={UiIcons.sheetList}
-            label="รายการ Sheet"
-            aria-haspopup="dialog"
-            aria-expanded={sheetListOpen}
-            onClick={() => {
-              setSheetListOpen(true);
-              void refreshSheetsFromDrive();
-            }}
-          />
-          <IconActionButton
-            disabled={!app.signedIn}
-            icon={UiIcons.driveFolder}
-            label="รายการโฟลเดอร์"
-            aria-haspopup="dialog"
-            aria-expanded={folderListOpen}
-            onClick={() => {
-              setFolderListOpen(true);
-              if (!(folderCache.get(app.accountId)?.length || folders.length)) setFolderNote("กำลังอ่านโฟลเดอร์");
-              void loadFolders();
-            }}
-          />
-        </div>
-        {!app.configured ? <p className="text-xs text-amber">ยังไม่ตั้ง OAuth</p> : null}
-      </BentoTile>
-
-      <CompanySettings />
-
-      {message ? (
-        <BentoTile plain span="bento-span-6">
-          <p className="glass-chip rounded-2xl p-4 text-sm">{message}</p>
         </BentoTile>
-      ) : null}
+
+        <BentoTile span="bento-span-6" className="home-workspace-panel settings-sheet-panel">
+          <SectionHead icon={UiIcons.fileSheet} title="Google Sheet" />
+          <div className="home-primary-actions settings-primary-actions">
+            <IconActionButton
+              emphasis
+              disabled={!app.signedIn}
+              icon={UiIcons.plus}
+              iconClassName="text-emerald"
+              label="สร้างชีต"
+              className="home-bento-action-btn"
+              aria-haspopup="dialog"
+              aria-expanded={createOpen}
+              onClick={openCreateSheet}
+            />
+            <IconActionButton
+              icon={UiIcons.fileSheet}
+              iconClassName="text-olive"
+              label="เชื่อมต่อข้อมูล"
+              className="home-bento-action-btn"
+              aria-haspopup="dialog"
+              aria-expanded={sheetConnectOpen}
+              onClick={() => setSheetConnectOpen(true)}
+            />
+          </div>
+          <hr className="home-section-rule" />
+          <SectionHead icon={UiIcons.driveFolder} title="รายการที่เชื่อมแล้ว" />
+          <div className="home-secondary-actions settings-secondary-actions">
+            <IconActionButton
+              disabled={!app.signedIn}
+              icon={UiIcons.sheetList}
+              iconClassName="text-emerald"
+              label="รายการ Sheet"
+              className="home-bento-action-btn"
+              aria-haspopup="dialog"
+              aria-expanded={sheetListOpen}
+              onClick={() => {
+                setSheetListOpen(true);
+                void refreshSheetsFromDrive();
+              }}
+            />
+            <IconActionButton
+              disabled={!app.signedIn}
+              icon={UiIcons.driveFolder}
+              iconClassName="text-amber"
+              label="รายการโฟลเดอร์"
+              className="home-bento-action-btn"
+              aria-haspopup="dialog"
+              aria-expanded={folderListOpen}
+              onClick={() => {
+                setFolderListOpen(true);
+                if (!(folderCache.get(app.accountId)?.length || folders.length)) setFolderNote("กำลังอ่านโฟลเดอร์");
+                void loadFolders();
+              }}
+            />
+          </div>
+        </BentoTile>
+
+        <CompanySettings bare />
+
+        {message && inferNoticeKind(message) !== "success" ? (
+          <BentoTile plain span="bento-span-6">
+            <PageFeedback message={message} onDismiss={() => setMessage("")} />
+          </BentoTile>
+        ) : null}
+
+        <BentoTile span="bento-span-6" className="settings-legal-panel min-w-0">
+          <SiteLegalFooter placement="inline" />
+        </BentoTile>
       </div>
 
       <SheetCreateDialog
@@ -634,8 +661,17 @@ export function SettingsScreen() {
         onDismiss={() => {
           if (!folderRemoving) setFolderRemove(null);
         }}
-        title={`ลบ ${folderRemove?.name.trim() || "โฟลเดอร์นี้"}?`}
-        description="ย้ายโฟลเดอร์นี้ไปถังขยะของ Google Drive"
+        title="ลบโฟลเดอร์นี้?"
+        description={
+          <SyncTargetSummary
+            showSheet={false}
+            folderName={folderRemove?.name.trim() || "โฟลเดอร์นี้"}
+          >
+            <p className="text-sm text-muted">ย้ายโฟลเดอร์ไปถังขยะของ Google Drive</p>
+          </SyncTargetSummary>
+        }
+        descriptionClassName="w-full max-w-none"
+        wide
         confirmLabel="ลบ"
         pending={folderRemoving}
         onConfirm={() => {
@@ -643,13 +679,30 @@ export function SettingsScreen() {
         }}
       />
 
+      {message && inferNoticeKind(message) === "success" ? (
+        <PageFeedback message={message} onDismiss={() => setMessage("")} />
+      ) : null}
+
       <ConfirmDialog
         open={removeTarget != null}
         onDismiss={() => {
           if (!removing) setRemoveTarget(null);
         }}
-        title={`ลบ ${removeTarget && removeTarget.title.trim() && removeTarget.title !== removeTarget.id ? removeTarget.title.trim() : "ชีตนี้"}?`}
-        description="ย้ายชีตนี้ไปถังขยะของ Google Drive"
+        title="ลบชีตนี้?"
+        description={
+          <SyncTargetSummary
+            showFolder={false}
+            sheetName={
+              removeTarget && removeTarget.title.trim() && removeTarget.title !== removeTarget.id
+                ? removeTarget.title.trim()
+                : removeTarget?.id || "ชีตนี้"
+            }
+          >
+            <p className="text-sm text-muted">ย้ายชีตไปถังขยะของ Google Drive</p>
+          </SyncTargetSummary>
+        }
+        descriptionClassName="w-full max-w-none"
+        wide
         confirmLabel="ลบ"
         pending={removing}
         onConfirm={() => {
@@ -657,7 +710,6 @@ export function SettingsScreen() {
         }}
       />
 
-      <SiteLegalFooter />
     </>
   );
 }

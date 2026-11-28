@@ -13,6 +13,7 @@ import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { inferNoticeKind, type NoticeKind } from "@/lib/notice-kind";
 import {
   BentoTile,
   Button,
@@ -40,6 +41,8 @@ import { priceBill } from "@/lib/pricing-engine";
 import { quickCompareArchiveTotal } from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
+import { SyncTargetSummary } from "@/components/sync-target-summary";
+import { driveFolderTitle, linkedSheetTitle } from "@/lib/sync-target-labels";
 import { rememberSheet, sheetsForAccount, type LinkedSheet } from "@/lib/linked-sheets";
 import { suggestedSheetTitle } from "@/lib/sheet-title";
 import { normalizeFlexibleDate, todayIsoDate } from "@/lib/dates";
@@ -636,7 +639,12 @@ function ImportStackSheetUnsyncButton({
 }) {
   const reduceMotion = useReducedMotion();
   const showWaves = unsyncing && !reduceMotion;
-  const hint = unsyncing && unsyncPercent != null ? `กำลังยกเลิก… ${unsyncPercent}%` : unsyncing ? "กำลังยกเลิก…" : "ยกเลิกการบันทึกชุดนี้";
+  const hint =
+    unsyncing && unsyncPercent != null
+      ? `กำลังยกเลิก… ${Math.round(unsyncPercent)}%`
+      : unsyncing
+        ? "กำลังยกเลิก…"
+        : "ยกเลิกการบันทึกชุดนี้";
   const ariaLabel = unsyncing && unsyncPercent != null ? `กำลังยกเลิก ${unsyncPercent} เปอร์เซ็นต์` : "ยกเลิกการบันทึกชุดนี้";
 
   return (
@@ -666,8 +674,8 @@ function ImportStackSheetUnsyncButton({
           <LucideGlyph icon={CloudOff} size={17} className="text-[var(--color-destructive)]" />
         </motion.span>
         {unsyncing && unsyncPercent != null ? (
-          <span className="num pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[11px] leading-none tracking-tight text-[var(--color-destructive)] tabular-nums">
-            {unsyncPercent}%
+          <span className="num op-progress-pct--destructive pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[11px] leading-none tracking-tight tabular-nums">
+            {Math.round(unsyncPercent)}%
           </span>
         ) : null}
       </span>
@@ -704,6 +712,7 @@ export function HomeImportStack({
   const [addingFiles, setAddingFiles] = useState(false);
   const [quotes, setQuotes] = useState<QuoteView[]>([]);
   const [expanded, setExpanded] = useState(initialExpanded);
+  const stackTileRef = useRef<HTMLElement>(null);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
   const [unsyncing, setUnsyncing] = useState(false);
   /** Queue ids ที่กำลังยกเลิก — หนึ่งใบ = แสดง % บน thumbnail */
@@ -738,9 +747,53 @@ export function HomeImportStack({
     description?: ReactNode;
     descriptionClassName?: string;
     wide?: boolean;
+    noticeKind?: NoticeKind;
   } | null>(null);
-  function showSyncMessage(title: string, description?: ReactNode) {
-    setSyncNotice(description ? { title, description } : { title });
+  const linkedSheetsList = useMemo(
+    () => sheetsForAccount(app.accountId, app.spreadsheetId),
+    [app.accountId, app.spreadsheetId],
+  );
+
+  const syncSheetLabel = useMemo(
+    () => linkedSheetTitle(linkedSheetsList, app.spreadsheetId || pickedSheetId),
+    [linkedSheetsList, app.spreadsheetId, pickedSheetId],
+  );
+
+  const syncFolderLabel = useMemo(
+    () => driveFolderTitle(driveFolders, pickedFolderId),
+    [driveFolders, pickedFolderId],
+  );
+
+  useEffect(() => {
+    if (!app.signedIn) return;
+    let cancelled = false;
+    void fetch("/api/drive/folder")
+      .then((response) => response.json())
+      .then((data: { folders?: { id: string; name: string }[] }) => {
+        if (cancelled) return;
+        const rows = data.folders ?? [];
+        setDriveFolders(rows);
+        setPickedFolderId((current) => current || rows[0]?.id || "");
+      })
+      .catch(() => {
+        if (!cancelled) setDriveFolders([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [app.accountId, app.signedIn]);
+
+  function showSyncMessage(
+    title: string,
+    description?: ReactNode,
+    options?: { wide?: boolean; noticeKind?: NoticeKind },
+  ) {
+    const noticeKind = options?.noticeKind ?? inferNoticeKind(title, { hasErrorDetail: Boolean(description) });
+    setSyncNotice(
+      description
+        ? { title, description, wide: options?.wide, noticeKind }
+        : { title, wide: options?.wide, noticeKind },
+    );
   }
   const prevQueueLen = useRef(queueIds.length);
   const reduceMotion = useReducedMotion();
@@ -753,6 +806,29 @@ export function HomeImportStack({
   useEffect(() => {
     setGroupNameDraft(groupName);
   }, [groupName]);
+
+  const openStack = useCallback(() => setExpanded(true), []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const node = stackTileRef.current;
+    if (!node) return;
+
+    const scrollToStack = () => {
+      node.scrollIntoView({
+        behavior: reduceMotion ? "instant" : "smooth",
+        block: "start",
+      });
+    };
+
+    if (reduceMotion) {
+      scrollToStack();
+      return;
+    }
+
+    const timer = window.setTimeout(scrollToStack, 120);
+    return () => window.clearTimeout(timer);
+  }, [expanded, reduceMotion]);
 
   function commitGroupName() {
     const trimmed = groupNameDraft.trim();
@@ -1293,9 +1369,17 @@ export function HomeImportStack({
       if (ok > 0 || failed > 0) {
         const headline = `${summary}${driveNote}`;
         if (lastError && failed > 0) {
-          setSyncNotice({ title: headline, description: lastError });
+          setSyncNotice({
+            title: headline,
+            description: lastError,
+            noticeKind: "error",
+            wide: true,
+          });
         } else {
-          showSyncMessage(headline);
+          showSyncMessage(headline, undefined, {
+            noticeKind: inferNoticeKind(headline),
+            wide: headline.length > 42,
+          });
         }
       }
     } finally {
@@ -1495,7 +1579,7 @@ export function HomeImportStack({
           <LucideGlyph icon={Minus} size={17} />
         </GlassHintIconButton>
       ) : (
-        <GlassHintIconButton hint="แสดงแผง" ariaLabel="แสดงแผง" onClick={() => setExpanded(true)}>
+        <GlassHintIconButton hint="แสดงแผง" ariaLabel="แสดงแผง" onClick={() => openStack()}>
           <LucideGlyph icon={ChevronDown} size={20} />
         </GlassHintIconButton>
       )}
@@ -1518,6 +1602,7 @@ export function HomeImportStack({
       />
     ) : null}
     <BentoTile
+      ref={stackTileRef}
       span="bento-span-6"
       className={`home-import-stack p-3 md:p-4${expanded ? "" : " home-import-stack--collapsed"}`}
     >
@@ -1531,7 +1616,7 @@ export function HomeImportStack({
           if (expanded) return;
           const target = event.target as HTMLElement;
           if (target.closest("[data-stack-toolbar] button, .lnw-editable-group-name-wrap")) return;
-          setExpanded(true);
+          openStack();
         }}
       >
         {expanded ? (
@@ -1625,6 +1710,8 @@ export function HomeImportStack({
                     fileName={quote.fileName}
                     cacheKey={quote.id}
                     className="aspect-[3/4] min-h-[11.5rem] w-full"
+                    sheetLabel={syncSheetLabel}
+                    folderLabel={syncFolderLabel}
                     sheetSynced={sheetSynced}
                     onUnsync={
                       sheetSynced ? () => void unsyncQuotesFromSheet([quote.id]) : undefined
@@ -1858,7 +1945,7 @@ export function HomeImportStack({
               <li key={sheet.id}>
                 <button
                   type="button"
-                  className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border border-transparent px-3 text-start text-sm shadow-[0_1px_2px_rgba(58,82,120,0.06)] touch-manipulation ${focusRing} ${current ? "bg-[var(--tone-positive-bg)]" : "bg-white"}`}
+                  className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border px-3 text-start text-sm touch-manipulation ${focusRing} ${current ? "border-[rgba(0,88,168,0.32)] bg-[var(--pastel-mint)] text-ink" : "border-[var(--line)] bg-white"}`}
                   onClick={() => setPickedSheetId(sheet.id)}
                 >
                   <span className="truncate">{label}</span>
@@ -1879,7 +1966,7 @@ export function HomeImportStack({
                   <li key={folder.id}>
                     <button
                       type="button"
-                      className={`flex min-h-11 w-full items-center rounded-2xl border border-transparent px-3 text-start text-sm shadow-[0_1px_2px_rgba(58,82,120,0.06)] touch-manipulation ${focusRing} ${current ? "bg-[var(--tone-positive-bg)]" : "bg-white"}`}
+                      className={`flex min-h-11 w-full items-center rounded-2xl border px-3 text-start text-sm touch-manipulation ${focusRing} ${current ? "border-[rgba(0,88,168,0.32)] bg-[var(--pastel-mint)] text-ink" : "border-[var(--line)] bg-white"}`}
                       onClick={() => setPickedFolderId(folder.id)}
                     >
                       <span className="truncate">{folder.name}</span>
@@ -1927,12 +2014,24 @@ export function HomeImportStack({
       onDismiss={() => setSameFileOpen(false)}
       title="ข้อมูลซ้ำ"
       description={
-        duplicateNames.length > 0
-          ? `ข้ามเพราะข้อมูลในใบเหมือนเดิมทุกอย่าง: ${duplicateNames.join(", ")}`
-          : "ข้อมูลเหมือนเดิม จึงไม่บันทึกลง Google Sheet และ Drive"
+        duplicateNames.length > 0 ? (
+          <div className="space-y-2 text-start">
+            <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel} />
+            <p className="text-sm text-muted">
+              ข้ามเพราะข้อมูลในใบเหมือนเดิมทุกอย่าง: {duplicateNames.join(", ")}
+            </p>
+          </div>
+        ) : (
+          <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
+            <p className="text-sm text-muted">ข้อมูลเหมือนเดิม จึงไม่บันทึกอีกครั้ง</p>
+          </SyncTargetSummary>
+        )
       }
+      descriptionClassName="w-full max-w-none"
+      wide
       confirmLabel="รับทราบ"
       tone="notice"
+      noticeKind="warn"
     />
 
     <ConfirmDialog
@@ -1942,9 +2041,16 @@ export function HomeImportStack({
         setSaveConfirmQueueIds(null);
       }}
       title={saveConfirmQueueIds?.length === 1 ? "บันทึกใบนี้?" : "บันทึกชุดนี้?"}
-      description="ข้อมูลลง Google Sheet ไฟล์ต้นฉบับลงโฟลเดอร์ Lnwcost ใน Drive ไฟล์เกิน 4 MB บันทึกไม่ได้"
+      description={
+        <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
+          <p className="text-sm text-muted">บันทึกแถวลงชีตและไฟล์ต้นฉบับลงโฟลเดอร์ ไฟล์เกิน 4 MB บันทึกไม่ได้</p>
+        </SyncTargetSummary>
+      }
+      descriptionClassName="w-full max-w-none"
+      wide
       confirmLabel="บันทึก"
       tone="neutral"
+      intent="save"
       onConfirm={() => {
         const scope = saveConfirmQueueIds;
         setConfirmSave(false);
@@ -1958,7 +2064,16 @@ export function HomeImportStack({
       open={confirmUnsync}
       onDismiss={() => setConfirmUnsync(false)}
       title="ยกเลิกการบันทึกชุดนี้?"
-      description="แถวใบเสนอราคา purchases และ purchase_lines หายจากชีต ไฟล์ใน Drive หาย ไฟล์ในหน้านี้ยังอยู่"
+      description={
+        <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
+          <p className="text-sm text-muted">
+            แถว purchases และ purchase_lines หายจากชีต ไฟล์ในโฟลเดอร์นี้หาย ไฟล์ในหน้านี้ยังอยู่
+          </p>
+        </SyncTargetSummary>
+      }
+      descriptionClassName="w-full max-w-none"
+      wide
+      intent="unsync"
       confirmLabel="ยกเลิกบันทึก"
       pending={unsyncing}
       onConfirm={() => {
@@ -1971,7 +2086,14 @@ export function HomeImportStack({
       open={confirmDismiss}
       onDismiss={() => setConfirmDismiss(false)}
       title={source === "upload" && sheetSaved ? "เอาการ์ดออก?" : "ลบรายการนี้?"}
-      description={source === "upload" && sheetSaved ? "ชีตไม่เปลี่ยน" : undefined}
+      description={
+        source === "upload" && sheetSaved ? (
+          <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
+            <p className="text-sm text-muted">เอาการ์ดออกจากหน้านี้ ข้อมูลในชีตไม่เปลี่ยน</p>
+          </SyncTargetSummary>
+        ) : undefined
+      }
+      descriptionClassName={source === "upload" && sheetSaved ? "w-full max-w-none" : undefined}
       confirmLabel={source === "upload" && sheetSaved ? "นำออก" : "ลบ"}
       onConfirm={() => {
         setConfirmDismiss(false);
@@ -1989,7 +2111,8 @@ export function HomeImportStack({
           ? (syncNotice.descriptionClassName ?? "text-pretty text-sm leading-relaxed text-muted")
           : undefined
       }
-      contentClassName={syncNotice?.wide ? "w-full max-w-md" : undefined}
+      wide={syncNotice?.wide}
+      noticeKind={syncNotice?.noticeKind ?? "info"}
       confirmLabel="รับทราบ"
       tone="notice"
     />

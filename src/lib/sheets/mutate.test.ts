@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { TAB_NAMES } from "@/constants/sheets";
-import { applyDocument, planOwnedRemoval, planTabFlush, sameRows, type TabGrid } from "@/lib/sheets/mutate";
+import {
+  applyDocument,
+  applySupplierRecords,
+  planOwnedRemoval,
+  planTabFlush,
+  sameRows,
+  type TabGrid,
+} from "@/lib/sheets/mutate";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 function grid(headers: string[], rows: string[][] = []): TabGrid {
@@ -59,6 +66,21 @@ describe("applyDocument", () => {
     };
     expect(applyDocument(grids, records("doc-1"), "user-a")).toEqual({ ok: false, status: 403 });
     expect(grids[TAB_NAMES.lines]?.rows).toHaveLength(1);
+  });
+});
+
+describe("applySupplierRecords", () => {
+  it("upserts suppliers without touching quotes", () => {
+    const grids: Record<string, TabGrid> = {
+      [TAB_NAMES.quotes]: grid(["doc_id"], [["doc-1"]]),
+      [TAB_NAMES.suppliers]: grid(["supplier_id", "supplier_name", "tax_id", "created_at"], [["old-id", "ร้านเก่า", "111", "old"]]),
+    };
+    applySupplierRecords(grids, [
+      { supplier_id: "sup-new", supplier_name: "ร้านใหม่", tax_id: "222", created_at: "now" },
+    ]);
+    expect(grids[TAB_NAMES.quotes]?.rows).toEqual([["doc-1"]]);
+    expect(grids[TAB_NAMES.suppliers]?.rows).toHaveLength(2);
+    expect(grids[TAB_NAMES.suppliers]?.rows[1]).toEqual(["sup-new", "ร้านใหม่", "222", "now"]);
   });
 });
 

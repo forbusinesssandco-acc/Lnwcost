@@ -15,6 +15,27 @@
       "skillPath": "skills/figma-designer/SKILL.md",
       "computedHash": "7dd0425720ec529650af8fc6840eb7c02ae1721dd895dcfbc68b4c741658f607"
     },
+    "figma-generate-design": {
+      "source": "figma/mcp-server-guide",
+      "commit": "5e4790847aedd4312fff65a11f7695c9c9382be0",
+      "sourceType": "github",
+      "skillPath": "skills/figma-generate-design/SKILL.md",
+      "computedHash": "1a1b974400f37bb497d1c5cf4f8715e1ff5fc85e4b575f94bc00910605570885"
+    },
+    "figma-generate-library": {
+      "source": "figma/mcp-server-guide",
+      "commit": "5e4790847aedd4312fff65a11f7695c9c9382be0",
+      "sourceType": "github",
+      "skillPath": "skills/figma-generate-library/SKILL.md",
+      "computedHash": "531b2ad5eca0d44372422afb41a05532aae96522f5007050e93b5f4607f0dc4f"
+    },
+    "figma-use": {
+      "source": "figma/mcp-server-guide",
+      "commit": "5e4790847aedd4312fff65a11f7695c9c9382be0",
+      "sourceType": "github",
+      "skillPath": "skills/figma-use/SKILL.md",
+      "computedHash": "5d8aa9419d532110b9ca14e7425eed6c2f2046ed027fdd844a555fb666c636ff"
+    },
     "humanizer": {
       "source": "blader/humanizer",
       "commit": "a32f24407364c74c812b43c15926d638bee1e072",
@@ -35,6 +56,13 @@
       "sourceType": "github",
       "skillPath": "skills/landing-page-design/SKILL.md",
       "computedHash": "98fa8463d5fc56f969d52f24512366d66655271080cb67b43ca0790d8e951bc6"
+    },
+    "redesign-existing-projects": {
+      "source": "elayadesign/redesign-skill",
+      "commit": "7df13f6a289f4a7f91c5fe3efd70f51fd584ec28",
+      "sourceType": "github",
+      "skillPath": "skills/redesign-existing-projects/SKILL.md",
+      "computedHash": "e12c02d9d956bca6bd26762aea2c01e16004dc37c00edb81b97bea6ed3617287"
     },
     "stageshow": {
       "source": "benjitaylor/skills",

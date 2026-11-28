@@ -4,7 +4,7 @@ import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { readTables } from "@/lib/sheets/google";
-import { TAB_NAMES } from "@/constants/sheets";
+import { headerLabelTh, requiredTabsInDisplayOrder, tabLabelTh } from "@/constants/sheet-labels";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
 function xlsxContentDisposition(sheetTitle: string): string {
@@ -35,14 +35,19 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
-    const tabs = Object.values(TAB_NAMES);
+    const tabs = requiredTabsInDisplayOrder().map((entry) => entry.title);
     const { title: sheetTitle, tables } = await readTables(session.accessToken, spreadsheetId, tabs);
     const book = XLSX.utils.book_new();
     tabs.forEach((tab, index) => {
       const rows = tables[index] ?? [];
       const headers = rows.length > 0 ? Object.keys(rows[0] ?? {}) : [];
-      const grid = [headers, ...rows.map((row) => headers.map((header) => row[header] ?? ""))];
-      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(grid), tab.slice(0, 31));
+      const grid = [
+        headers.map((header) => headerLabelTh(header)),
+        headers,
+        ...rows.map((row) => headers.map((header) => row[header] ?? "")),
+      ];
+      const sheetName = tabLabelTh(tab).replace(/[\\/?*[\]]/g, " ").trim().slice(0, 31) || tab.slice(0, 31);
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(grid), sheetName);
     });
     const buffer = XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
     logDone(guard.requestId, route, 200);
