@@ -8,6 +8,13 @@
       "skillPath": "skills/convert-documents-to-markdown/SKILL.md",
       "computedHash": "8551a13cf56aa82e2d584a93c229ce6dbf4c3fd4e7373b20651f44e6d551e784"
     },
+    "figma-designer": {
+      "source": "elayadesign/ai-design-skills",
+      "commit": "456d9e0d3e2d84c748bb143c6ca3d90c45e16213",
+      "sourceType": "github",
+      "skillPath": "skills/figma-designer/SKILL.md",
+      "computedHash": "7dd0425720ec529650af8fc6840eb7c02ae1721dd895dcfbc68b4c741658f607"
+    },
     "humanizer": {
       "source": "blader/humanizer",
       "commit": "a32f24407364c74c812b43c15926d638bee1e072",
@@ -21,6 +28,13 @@
       "sourceType": "github",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
       "computedHash": "08bd5bf141cb507f46bd8347890cd985865606f15adf88295ed3a73bc9ad5d96"
+    },
+    "landing-page-design": {
+      "source": "elayadesign/ai-design-skills",
+      "commit": "456d9e0d3e2d84c748bb143c6ca3d90c45e16213",
+      "sourceType": "github",
+      "skillPath": "skills/landing-page-design/SKILL.md",
+      "computedHash": "98fa8463d5fc56f969d52f24512366d66655271080cb67b43ca0790d8e951bc6"
     },
     "stageshow": {
       "source": "benjitaylor/skills",

@@ -23,11 +23,13 @@ import {
 } from "@/lib/companies/store";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
+import { normalizeFlexibleDate } from "@/lib/dates";
 import { formatPoNumber, formatQtNumber, nextPoSequence, nextQtSequence } from "@/lib/po/number";
 import { buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
+import { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
 import { createSmoothPercent } from "@/lib/smooth-percent";
 
 export type SalesDocEditorMode = "po" | "quote";
@@ -443,7 +445,8 @@ function PoForm({
   }, [items, sellerName]);
 
   useEffect(() => {
-    if (!launch || !company || numberTouched || !docDate) return;
+    const isoDate = normalizeFlexibleDate(docDate);
+    if (!launch || !company || numberTouched || !isoDate) return;
     let cancelled = false;
     const load = salesQuote ? listIssuedQuotes(company.id) : listIssuedPos(company.id);
     void load.then((rows) => {
@@ -451,8 +454,8 @@ function PoForm({
       const numbers = rows.map((row) => row.number);
       setNumber(
         salesQuote
-          ? formatQtNumber(docDate, nextQtSequence(numbers, docDate))
-          : formatPoNumber(docDate, nextPoSequence(numbers, docDate)),
+          ? formatQtNumber(isoDate, nextQtSequence(numbers, isoDate))
+          : formatPoNumber(isoDate, nextPoSequence(numbers, isoDate)),
       );
     });
     return () => {
@@ -721,9 +724,48 @@ function PoForm({
         return;
       }
       await remember({ url: data.url, id: data.id });
-      if (app.spreadsheetId) {
+      if (app.spreadsheetId && company && companyForPdf) {
         const rows = await ensureCompanies();
         await pushCompaniesToSheet(app.spreadsheetId, rows);
+        const sheet = await pushIssuedDocToSheet(app.spreadsheetId, {
+          companyId: company.id,
+          kind: salesQuote ? "pqt" : "po",
+          docNumber: number.trim(),
+          docDate,
+          deliveryDate,
+          paymentTerms,
+          remarks,
+          includeVat,
+          driveUrl: data.url,
+          partyName: sellerName.trim(),
+          partyAddress: sellerAddress.trim(),
+          partyTaxId: sellerTaxId.trim(),
+          partyPhone: sellerPhone.trim(),
+          partyEmail: sellerEmail.trim(),
+          partyContact: sellerContact.trim(),
+          companyName: companyForPdf.legalName.trim(),
+          companyAddress: companyForPdf.address.trim(),
+          companyTaxId: companyForPdf.taxId.trim(),
+          companyPhone: companyForPdf.phone.trim(),
+          companyEmail: companyForPdf.email.trim(),
+          buyerName: companyForPdf.buyerName.trim(),
+          lines: lines
+            .filter((line) => line.description.trim() && qtyOf(line.quantity) > 0)
+            .map((line) => ({
+              id: line.id,
+              description: line.description.trim(),
+              quantity: line.quantity.trim(),
+              unit: line.unit.trim(),
+              unitPrice: line.unitPrice.trim(),
+              discount: line.discount.trim() || "0",
+            })),
+        });
+        if (!sheet.ok) {
+          setNote(`เก็บใน Drive แล้ว · ชีต: ${sheet.error ?? "บันทึกไม่สำเร็จ"}`);
+          return;
+        }
+        setNote(salesQuote ? "เก็บใน Drive แล้ว · บันทึกใบเสนอราคาลงชีตแล้ว" : "เก็บใน Drive แล้ว · บันทึกใบสั่งซื้อลงชีตแล้ว");
+        return;
       }
       setNote("เก็บใน Drive แล้ว");
     } finally {

@@ -26,7 +26,7 @@ export function isPoorSupplierLabel(value: string, draft: DraftDocument, fileNam
   if (fileName && text.localeCompare(fileName.trim(), undefined, { sensitivity: "accent" }) === 0) return true;
   if (draft.docNumber && text === draft.docNumber.trim()) return true;
   if (/\.(pdf|png|jpe?g|xlsx?|csv|docx?)$/i.test(text)) return true;
-  if (/^(?:PO|QT|QUO|INV)[\w.-]*$/i.test(text) && !/บริษัท|จำกัด|ห้าง/i.test(text)) return true;
+  if (/^(?:PO|PQT|QT|QUO|INV)[\w.-]*$/i.test(text) && !/บริษัท|จำกัด|ห้าง/i.test(text)) return true;
   return false;
 }
 

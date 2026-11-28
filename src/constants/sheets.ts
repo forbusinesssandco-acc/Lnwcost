@@ -2,7 +2,10 @@ export const TAB_NAMES = {
   quotes: "quotes_and_bills",
   lines: "line_items",
   suppliers: "suppliers",
+  customers: "customers",
   companies: "companies",
+  salesDocs: "sales_documents",
+  salesDocLines: "sales_document_lines",
   history: "price_history",
   banks: "bank_accounts",
   purchases: "purchases",
@@ -93,6 +96,70 @@ export const SUPPLIER_HEADERS = [
   "website",
 ] as const;
 
+/** ลูกค้าจากใบเสนอราคาที่ออกเอง (PQT) — โครงเทียบ suppliers */
+export const CUSTOMER_HEADERS = [
+  "customer_id",
+  "customer_name",
+  "tax_id",
+  "note",
+  "created_at",
+  "address",
+  "phone",
+  "email",
+  "website",
+] as const;
+
+/** ใบสั่งซื้อ / ใบเสนอราคาที่ออกจากแอป (ไม่ปน quotes_and_bills) */
+export const SALES_DOC_HEADERS = [
+  "sales_doc_id",
+  "created_by",
+  "doc_kind",
+  "doc_number",
+  "doc_date",
+  "company_id",
+  "company_name",
+  "counterparty_id",
+  "counterparty_name",
+  "counterparty_role",
+  "counterparty_address",
+  "counterparty_tax_id",
+  "counterparty_phone",
+  "counterparty_email",
+  "counterparty_contact",
+  "currency",
+  "vat_mode",
+  "bill_discount",
+  "subtotal_pre_vat",
+  "vat_amount",
+  "total",
+  "remarks",
+  "payment_terms",
+  "due_date",
+  "issuer_contact",
+  "drive_url",
+  "source",
+  "created_at",
+  "updated_at",
+] as const;
+
+export const SALES_DOC_LINE_HEADERS = [
+  "sales_doc_id",
+  "line_id",
+  "line_no",
+  "item_name",
+  "original_qty",
+  "original_unit",
+  "unit_price",
+  "line_discount",
+  "line_amount",
+  "vat_rate",
+  "match_key",
+  "created_at",
+] as const;
+
+export const COUNTERPARTY_VENDOR = "vendor";
+export const COUNTERPARTY_CUSTOMER = "customer";
+
 /** คอลัมน์เทียบเท่า suppliers — บริษัทผู้ใช้จากการตั้งค่า */
 export const COMPANY_HEADERS = [
   "company_id",
@@ -173,7 +240,10 @@ export const REQUIRED_TABS = [
   { title: TAB_NAMES.quotes, headers: QUOTE_HEADERS },
   { title: TAB_NAMES.lines, headers: LINE_HEADERS },
   { title: TAB_NAMES.suppliers, headers: SUPPLIER_HEADERS },
+  { title: TAB_NAMES.customers, headers: CUSTOMER_HEADERS },
   { title: TAB_NAMES.companies, headers: COMPANY_HEADERS },
+  { title: TAB_NAMES.salesDocs, headers: SALES_DOC_HEADERS },
+  { title: TAB_NAMES.salesDocLines, headers: SALES_DOC_LINE_HEADERS },
   { title: TAB_NAMES.history, headers: HISTORY_HEADERS },
   { title: TAB_NAMES.banks, headers: BANK_HEADERS },
   { title: TAB_NAMES.purchases, headers: PURCHASE_HEADERS },

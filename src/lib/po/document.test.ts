@@ -10,18 +10,28 @@ describe("formatPoNumber", () => {
     expect(formatPoNumber("2026-11-20", 1)).toBe("PO691120-01");
     expect(formatPoNumber("2026-01-05", 12)).toBe("PO690105-12");
   });
+
+  it("accepts Thai display dates", () => {
+    expect(formatPoNumber("20-11-2569", 1)).toBe("PO691120-01");
+  });
 });
 
 describe("formatQtNumber", () => {
-  it("uses QT prefix with the same date rule as PO", () => {
-    expect(formatQtNumber("2026-11-20", 1)).toBe("QT691120-01");
-    expect(formatQtNumber("2026-01-05", 3)).toBe("QT690105-03");
+  it("uses the same Buddhist date rule as PO with a PQT prefix", () => {
+    expect(formatQtNumber("2026-09-22", 1)).toBe("PQT690922-01");
+    expect(formatQtNumber("2026-11-20", 1)).toBe("PQT691120-01");
+    expect(formatQtNumber("2026-01-05", 3)).toBe("PQT690105-03");
   });
 });
 
 describe("nextQtSequence", () => {
-  it("steps past QT numbers for that day", () => {
-    expect(nextQtSequence(["QT691124-01", "QT691124-04"], "2026-11-24")).toBe(5);
+  it("steps past PQT numbers for that day", () => {
+    expect(nextQtSequence(["PQT690922-01", "PQT690922-04"], "2026-09-22")).toBe(5);
+  });
+
+  it("includes legacy PQT-YYMMDD- and QT numbers on the same day", () => {
+    expect(nextQtSequence(["PQT-260922-01", "PQT690922-02"], "2026-09-22")).toBe(3);
+    expect(nextQtSequence(["QT691124-01", "PQT691124-02"], "2026-11-24")).toBe(3);
   });
 });
 

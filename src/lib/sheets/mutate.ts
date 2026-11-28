@@ -1,4 +1,5 @@
-import { TAB_NAMES } from "@/constants/sheets";
+import { COUNTERPARTY_CUSTOMER, COUNTERPARTY_VENDOR, TAB_NAMES } from "@/constants/sheets";
+import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { cellsFor, mergeExistingRow, type SyncRecords } from "@/lib/sheets/rows";
 
 export interface TabGrid {
@@ -96,6 +97,68 @@ export function applyDocument(
   removeRows(lines, (row) => row.doc_id === docId && !keep.has(row.item_row_id ?? ""));
   removeRows(history, (row) => row.doc_id === docId && !keep.has(row.item_row_id ?? ""));
   removeRows(banks, (row) => row.doc_id === docId && !keepAccounts.has(row.account_row_id ?? ""));
+  return { ok: true };
+}
+
+function mergePartyFields(
+  merged: Record<string, string>,
+  previous: Record<string, string> | undefined,
+  fields: readonly string[],
+): Record<string, string> {
+  if (!previous) return merged;
+  const next = { ...merged };
+  for (const field of fields) {
+    if (!next[field]?.trim() && previous[field]?.trim()) next[field] = previous[field] ?? "";
+  }
+  if (!next.created_at?.trim() && previous.created_at?.trim()) next.created_at = previous.created_at;
+  return next;
+}
+
+export function applyIssuedSalesDoc(
+  grids: Record<string, TabGrid>,
+  records: IssuedSalesDocRecords,
+  createdBy: string,
+): ApplyResult {
+  const salesDocs = grids[TAB_NAMES.salesDocs] ?? { headers: [], rows: [] };
+  const salesLines = grids[TAB_NAMES.salesDocLines] ?? { headers: [], rows: [] };
+  const suppliers = grids[TAB_NAMES.suppliers] ?? { headers: [], rows: [] };
+  const customers = grids[TAB_NAMES.customers] ?? { headers: [], rows: [] };
+  grids[TAB_NAMES.salesDocs] = salesDocs;
+  grids[TAB_NAMES.salesDocLines] = salesLines;
+  grids[TAB_NAMES.suppliers] = suppliers;
+  grids[TAB_NAMES.customers] = customers;
+
+  const salesDocId = records.document.sales_doc_id ?? "";
+  const existing = salesDocs.rows
+    .map((row) => rowObject(salesDocs.headers, row))
+    .find((row) => row.sales_doc_id === salesDocId);
+  if (existing?.created_by && existing.created_by !== createdBy) return { ok: false, status: 403 };
+
+  upsert(salesDocs, [records.document], (row) => row.sales_doc_id ?? "");
+  const keep = new Set(records.lines.map((line) => line.line_id));
+  upsert(salesLines, records.lines, (row) => `${row.sales_doc_id ?? ""}:${row.line_id ?? ""}`);
+  removeRows(salesLines, (row) => row.sales_doc_id === salesDocId && !keep.has(row.line_id ?? ""));
+
+  const partyFields = ["tax_id", "address", "phone", "email", "website", "note"] as const;
+  if (records.counterpartyRole === COUNTERPARTY_VENDOR) {
+    const id = records.counterparty.supplier_id?.trim() ?? "";
+    if (id && records.counterparty.supplier_name?.trim()) {
+      const previous = suppliers.rows
+        .map((row) => rowObject(suppliers.headers, row))
+        .find((row) => (row.supplier_id ?? "").trim() === id);
+      const merged = mergePartyFields(records.counterparty, previous, partyFields);
+      upsert(suppliers, [merged], (row) => row.supplier_id ?? "");
+    }
+  } else if (records.counterpartyRole === COUNTERPARTY_CUSTOMER) {
+    const id = records.counterparty.customer_id?.trim() ?? "";
+    if (id && records.counterparty.customer_name?.trim()) {
+      const previous = customers.rows
+        .map((row) => rowObject(customers.headers, row))
+        .find((row) => (row.customer_id ?? "").trim() === id);
+      const merged = mergePartyFields(records.counterparty, previous, [...partyFields, "customer_name"]);
+      upsert(customers, [merged], (row) => row.customer_id ?? "");
+    }
+  }
   return { ok: true };
 }
 
