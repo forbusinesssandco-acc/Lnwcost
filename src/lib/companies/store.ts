@@ -1,5 +1,5 @@
 import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
-import { COMPANY_STORE, ISSUED_PO_STORE, openAppDb } from "@/lib/offline/db";
+import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
 
 export type CompanyRecord = {
   id: string;
@@ -25,6 +25,17 @@ export type IssuedPoRecord = {
   number: string;
   docDate: string;
   supplierName: string;
+  driveUrl?: string;
+  driveFileId?: string;
+  createdAt: string;
+};
+
+export type IssuedQuoteRecord = {
+  id: string;
+  companyId: string;
+  number: string;
+  docDate: string;
+  customerName: string;
   driveUrl?: string;
   driveFileId?: string;
   createdAt: string;
@@ -178,6 +189,23 @@ export async function forgetIssuedPo(id: string): Promise<void> {
   const db = await openAppDb();
   const tx = db.transaction(ISSUED_PO_STORE, "readwrite");
   tx.objectStore(ISSUED_PO_STORE).delete(id);
+  await txDone(tx);
+  db.close();
+}
+
+export async function listIssuedQuotes(companyId: string): Promise<IssuedQuoteRecord[]> {
+  const db = await openAppDb();
+  const rows = await requestToPromise(
+    db.transaction(ISSUED_QUOTE_STORE).objectStore(ISSUED_QUOTE_STORE).index("companyId").getAll(companyId),
+  );
+  db.close();
+  return rows as IssuedQuoteRecord[];
+}
+
+export async function rememberIssuedQuote(record: IssuedQuoteRecord): Promise<void> {
+  const db = await openAppDb();
+  const tx = db.transaction(ISSUED_QUOTE_STORE, "readwrite");
+  tx.objectStore(ISSUED_QUOTE_STORE).put(record);
   await txDone(tx);
   db.close();
 }

@@ -153,7 +153,8 @@ function glyphToSvgPath(commands: GlyphCommand[], yOffset: number): string {
 }
 
 export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: Uint8Array): Promise<Uint8Array> {
-  const docTitle = input.docTitle?.trim() || "ใบสั่งซื้อ";
+  const salesQuote = input.partyLayout === "sales";
+  const docTitle = input.docTitle?.trim() || (salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ");
   const totals = poTotals(input.lines, input.billDiscount, input.includeVat);
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
@@ -309,18 +310,32 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   }
 
   function drawParties() {
-    const leftFields: [string, string][] = [
-      ["ผู้ขาย", input.sellerName],
-      ["ที่อยู่", input.sellerAddress],
-      ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
-      ["โทร", input.sellerPhone],
-    ];
-    const rightFields: [string, string][] = [
-      ["ผู้ติดต่อ", input.sellerContact],
-      ["วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
-      ["เงื่อนไขการชำระ", input.paymentTerms],
-      ["ผู้สั่งซื้อ", input.company.buyerName],
-    ];
+    const leftFields: [string, string][] = salesQuote
+      ? [
+          ["ลูกค้า", input.sellerName],
+          ["ที่อยู่", input.sellerAddress],
+          ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
+          ["โทร", input.sellerPhone],
+        ]
+      : [
+          ["ผู้ขาย", input.sellerName],
+          ["ที่อยู่", input.sellerAddress],
+          ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
+          ["โทร", input.sellerPhone],
+        ];
+    const rightFields: [string, string][] = salesQuote
+      ? [
+          ["ผู้ติดต่อ", input.sellerContact],
+          ["วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
+          ["เงื่อนไขการชำระ", input.paymentTerms],
+          ["ผู้เสนอราคา", input.company.buyerName],
+        ]
+      : [
+          ["ผู้ติดต่อ", input.sellerContact],
+          ["วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
+          ["เงื่อนไขการชำระ", input.paymentTerms],
+          ["ผู้สั่งซื้อ", input.company.buyerName],
+        ];
     const colW = (CONTENT_W - 16) / 2;
     const labelSize = 8.5;
     const valueSize = 9.5;
@@ -461,7 +476,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     newPage(false, { withTableHeader: false });
   }
   const signW = CONTENT_W / 3;
-  const signs = ["ผู้สั่งซื้อ", "ผู้รับสินค้า", "ผู้อนุมัติ"];
+  const signs = salesQuote
+    ? ["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติ"]
+    : ["ผู้สั่งซื้อ", "ผู้รับสินค้า", "ผู้อนุมัติ"];
   signs.forEach((label, index) => {
     const x = M + signW * index;
     const labelW = font.widthOfTextAtSize(label, 8.5);

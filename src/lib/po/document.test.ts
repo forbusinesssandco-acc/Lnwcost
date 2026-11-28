@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { formatPoNumber, nextPoSequence } from "@/lib/po/number";
+import { formatPoNumber, formatQtNumber, nextPoSequence, nextQtSequence } from "@/lib/po/number";
 import { poTotals } from "@/lib/po/money";
 import { bahtText } from "@/lib/po/baht-text";
 import { buildPurchaseOrderPdf } from "@/lib/po/pdf";
@@ -9,6 +9,19 @@ describe("formatPoNumber", () => {
   it("uses a two-digit Buddhist year, month, day, and a daily sequence", () => {
     expect(formatPoNumber("2026-11-20", 1)).toBe("PO691120-01");
     expect(formatPoNumber("2026-01-05", 12)).toBe("PO690105-12");
+  });
+});
+
+describe("formatQtNumber", () => {
+  it("uses QT prefix with the same date rule as PO", () => {
+    expect(formatQtNumber("2026-11-20", 1)).toBe("QT691120-01");
+    expect(formatQtNumber("2026-01-05", 3)).toBe("QT690105-03");
+  });
+});
+
+describe("nextQtSequence", () => {
+  it("steps past QT numbers for that day", () => {
+    expect(nextQtSequence(["QT691124-01", "QT691124-04"], "2026-11-24")).toBe(5);
   });
 });
 

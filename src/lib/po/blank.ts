@@ -16,3 +16,8 @@ export function blankPoLaunch(docDate = todayIsoDate()): PoLaunch {
     lines: [],
   };
 }
+
+/** เปิดฟอร์มใบเสนอราคาจากหน้าหลัก — ช่องฝั่งคู่ค้าใช้ฟิลด์ seller เหมือน PO */
+export function blankQuoteLaunch(docDate = todayIsoDate()): PoLaunch {
+  return blankPoLaunch(docDate);
+}

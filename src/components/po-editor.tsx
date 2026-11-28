@@ -14,12 +14,14 @@ import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import {
   ensureCompanies,
   listIssuedPos,
+  listIssuedQuotes,
   rememberIssuedPo,
+  rememberIssuedQuote,
   type CompanyRecord,
 } from "@/lib/companies/store";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
-import { formatPoNumber, nextPoSequence } from "@/lib/po/number";
+import { formatPoNumber, formatQtNumber, nextPoSequence, nextQtSequence } from "@/lib/po/number";
 import { buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
@@ -29,7 +31,10 @@ const areaClass =
   "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
 
 type CatalogSupplier = { id: string; name: string; address: string; taxId: string; phone: string; contact: string };
+type CatalogCustomer = CatalogSupplier;
 type CatalogItem = { name: string; unit: string; unitPrice: string; supplierId: string; supplierName: string };
+
+export type SalesDocEditorMode = "po" | "quote";
 
 
 function SheetSuggest<T extends { name: string }>({
@@ -453,13 +458,16 @@ function PoLineEditorRow({
 
 function PoForm({
   launch,
+  mode,
   onClose,
   onOrdered,
 }: {
   launch: PoLaunch;
+  mode: SalesDocEditorMode;
   onClose: () => void;
   onOrdered?: () => void;
 }) {
+  const salesQuote = mode === "quote";
   const app = useApp();
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -488,7 +496,9 @@ function PoForm({
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"download" | "drive" | "order" | "">("");
-  const canPlaceOrder = Boolean(launch.sourceDocId?.trim());
+  const canPlaceOrder = !salesQuote && Boolean(launch.sourceDocId?.trim());
+  const [customers, setCustomers] = useState<CatalogCustomer[]>([]);
+  const partyOptions = salesQuote ? customers : suppliers;
   const [orderProgressOpen, setOrderProgressOpen] = useState(false);
   const [orderProgressStep, setOrderProgressStep] = useState("");
   const [orderProgressPercent, setOrderProgressPercent] = useState(0);
@@ -610,14 +620,16 @@ function PoForm({
     let cancelled = false;
     void fetch(`/api/sheets/catalog?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}`)
       .then((response) => (response.ok ? response.json() : null))
-      .then((data: { suppliers?: CatalogSupplier[]; items?: CatalogItem[] } | null) => {
+      .then((data: { suppliers?: CatalogSupplier[]; items?: CatalogItem[]; customers?: CatalogCustomer[] } | null) => {
         if (cancelled || !data) return;
         setSuppliers(data.suppliers ?? []);
+        setCustomers(data.customers ?? []);
         setItems(data.items ?? []);
       })
       .catch(() => {
         if (!cancelled) {
           setSuppliers([]);
+          setCustomers([]);
           setItems([]);
         }
       });
@@ -648,28 +660,35 @@ function PoForm({
     [lines, includeVat],
   );
 
-  const itemGroups = useMemo(
-    () =>
-      sellerName.trim()
-        ? [
-            { label: "ของผู้ขายนี้", options: items.filter((item) => item.supplierName === sellerName.trim()) },
-            { label: "ผู้ขายอื่น", options: items.filter((item) => item.supplierName !== sellerName.trim()) },
-          ]
-        : undefined,
-    [items, sellerName],
-  );
+  const itemGroups = useMemo(() => {
+    if (salesQuote) {
+      return items.length > 0 ? [{ label: "จากชีต", options: items }] : undefined;
+    }
+    return sellerName.trim()
+      ? [
+          { label: "ของผู้ขายนี้", options: items.filter((item) => item.supplierName === sellerName.trim()) },
+          { label: "ผู้ขายอื่น", options: items.filter((item) => item.supplierName !== sellerName.trim()) },
+        ]
+      : undefined;
+  }, [items, salesQuote, sellerName]);
 
   useEffect(() => {
     if (!launch || !company || numberTouched || !docDate) return;
     let cancelled = false;
-    void listIssuedPos(company.id).then((rows) => {
+    const load = salesQuote ? listIssuedQuotes(company.id) : listIssuedPos(company.id);
+    void load.then((rows) => {
       if (cancelled) return;
-      setNumber(formatPoNumber(docDate, nextPoSequence(rows.map((row) => row.number), docDate)));
+      const numbers = rows.map((row) => row.number);
+      setNumber(
+        salesQuote
+          ? formatQtNumber(docDate, nextQtSequence(numbers, docDate))
+          : formatPoNumber(docDate, nextPoSequence(numbers, docDate)),
+      );
     });
     return () => {
       cancelled = true;
     };
-  }, [launch, company, docDate, numberTouched]);
+  }, [launch, company, docDate, numberTouched, salesQuote]);
 
   useEffect(() => {
     if (!launch || !companyForPdf) return;
@@ -687,6 +706,7 @@ function PoForm({
               company: companyForPdf,
               logoPng: logo,
               signaturePng: signature,
+              partyLayout: salesQuote ? "sales" : "purchase",
               number,
               docDate,
               deliveryDate,
@@ -732,6 +752,7 @@ function PoForm({
     sellerContact,
     lines,
     includeVat,
+    salesQuote,
   ]);
 
   useEffect(
@@ -747,17 +768,31 @@ function PoForm({
 
   async function remember(drive?: { url?: string; id?: string }) {
     if (!company || !number.trim()) return;
-    const previous = (await listIssuedPos(company.id)).find((row) => row.number === number.trim());
-    await rememberIssuedPo({
-      id: `${company.id}:${number.trim()}`,
-      companyId: company.id,
-      number: number.trim(),
-      docDate,
-      supplierName: sellerName.trim(),
-      driveUrl: drive?.url ?? previous?.driveUrl,
-      driveFileId: drive?.id ?? previous?.driveFileId,
-      createdAt: previous?.createdAt ?? new Date().toISOString(),
-    });
+    if (salesQuote) {
+      const previous = (await listIssuedQuotes(company.id)).find((row) => row.number === number.trim());
+      await rememberIssuedQuote({
+        id: `${company.id}:${number.trim()}`,
+        companyId: company.id,
+        number: number.trim(),
+        docDate,
+        customerName: sellerName.trim(),
+        driveUrl: drive?.url ?? previous?.driveUrl,
+        driveFileId: drive?.id ?? previous?.driveFileId,
+        createdAt: previous?.createdAt ?? new Date().toISOString(),
+      });
+    } else {
+      const previous = (await listIssuedPos(company.id)).find((row) => row.number === number.trim());
+      await rememberIssuedPo({
+        id: `${company.id}:${number.trim()}`,
+        companyId: company.id,
+        number: number.trim(),
+        docDate,
+        supplierName: sellerName.trim(),
+        driveUrl: drive?.url ?? previous?.driveUrl,
+        driveFileId: drive?.id ?? previous?.driveFileId,
+        createdAt: previous?.createdAt ?? new Date().toISOString(),
+      });
+    }
     setNumberTouched(true);
   }
 
@@ -969,18 +1004,18 @@ function PoForm({
       onDismiss={() => {
         if (!busy && !previewOpen && !orderProgressOpen) onClose();
       }}
-      contentClassName="mx-auto w-full max-w-[min(64rem,calc(100%-2.5rem))]"
+      contentClassName="mx-auto w-full max-w-[min(68rem,calc(100%-0.5rem))]"
     >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="ใบสั่งซื้อ"
-        className="glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-4 pt-4 sm:px-6"
+        aria-label={salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ"}
+        className="glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5 lg:px-6"
       >
-        <h2 className="shrink-0 font-normal">ใบสั่งซื้อ</h2>
+        <h2 className="shrink-0 font-normal">{salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ"}</h2>
         <div className="po-editor-scroll mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain lg:overflow-y-hidden">
-        <div className="grid gap-x-6 gap-y-4 pb-4 sm:gap-x-8 sm:pb-6 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:items-stretch [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
-          <div className="po-editor-scroll flex w-full min-w-0 scroll-pb-3 flex-col gap-2 pb-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:scroll-pb-4 lg:pb-4">
+        <div className="grid gap-x-6 gap-y-4 pb-4 sm:gap-x-8 sm:pb-6 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] lg:items-stretch [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
+          <div className="po-editor-scroll po-editor-meta flex w-full min-w-0 scroll-pb-3 flex-col gap-2 pb-3 lg:min-h-0 lg:max-w-[23rem] lg:overflow-y-auto lg:overscroll-contain lg:pr-1 lg:scroll-pb-4 lg:pb-4">
             {companies.length > 1 ? (
               <Field label="บริษัท">
                 <select
@@ -1002,7 +1037,7 @@ function PoForm({
             ) : (
               <p className="text-sm text-ink">{company?.legalName}</p>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-2 sm:gap-x-3">
               <Field label="เลขที่เอกสาร">
                 <TextInput
                   value={number}
@@ -1022,27 +1057,27 @@ function PoForm({
                 <TextInput value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)} />
               </Field>
             </div>
-            <Field label="ผู้ขาย" htmlFor="po-seller-name">
+            <Field label={salesQuote ? "ลูกค้า" : "ผู้ขาย"} htmlFor="po-seller-name">
               <SheetSuggest
                 inputId="po-seller-name"
-                inputName="vendor_organization"
+                inputName={salesQuote ? "customer_organization" : "vendor_organization"}
                 autoComplete="organization"
                 value={sellerName}
-                options={suppliers}
+                options={partyOptions}
                 onChange={setSellerName}
-                onPick={(seller) => {
-                  setSellerName(seller.name);
-                  setSellerAddress(seller.address);
-                  setSellerTaxId(seller.taxId);
-                  setSellerPhone(formatThaiPhone(seller.phone));
-                  if (seller.contact) setSellerContact(contactPersonOnly(seller.contact));
+                onPick={(party) => {
+                  setSellerName(party.name);
+                  setSellerAddress(party.address);
+                  setSellerTaxId(party.taxId);
+                  setSellerPhone(formatThaiPhone(party.phone));
+                  if (party.contact) setSellerContact(contactPersonOnly(party.contact));
                 }}
               />
             </Field>
-            <Field label="ที่อยู่ผู้ขาย" htmlFor="po-seller-address">
+            <Field label={salesQuote ? "ที่อยู่ลูกค้า" : "ที่อยู่ผู้ขาย"} htmlFor="po-seller-address">
               <textarea
                 id="po-seller-address"
-                name="vendor_street_address"
+                name={salesQuote ? "customer_street_address" : "vendor_street_address"}
                 autoComplete="street-address"
                 className={`${areaClass} min-h-0 resize-y leading-relaxed`}
                 rows={Math.min(8, Math.max(2, sellerAddress.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(line.length / 32)), 0)))}
@@ -1050,11 +1085,11 @@ function PoForm({
                 onChange={(event) => setSellerAddress(event.target.value)}
               />
             </Field>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="เลขภาษีผู้ขาย">
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-2 sm:gap-x-3">
+              <Field label={salesQuote ? "เลขภาษีลูกค้า" : "เลขภาษีผู้ขาย"}>
                 <TextInput value={sellerTaxId} onChange={(event) => setSellerTaxId(event.target.value)} />
               </Field>
-              <Field label="เบอร์โทรผู้ขาย">
+              <Field label={salesQuote ? "เบอร์โทรลูกค้า" : "เบอร์โทรผู้ขาย"}>
                 <TextInput
                   value={sellerPhone}
                   inputMode="tel"
@@ -1189,9 +1224,14 @@ function PoForm({
       zIndexClass="z-[120]"
       contentClassName="mx-auto h-[min(92dvh,56rem)] w-full max-w-[min(52rem,calc(100%-2.5rem))]"
     >
-      <div role="dialog" aria-modal="true" aria-label="ตัวอย่างใบสั่งซื้อ" className="glass-card flex h-full flex-col overflow-hidden rounded-3xl p-3">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={salesQuote ? "ตัวอย่างใบเสนอราคา" : "ตัวอย่างใบสั่งซื้อ"}
+        className="glass-card flex h-full flex-col overflow-hidden rounded-3xl p-3"
+      >
         <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 className="font-normal">ตัวอย่างใบสั่งซื้อ</h2>
+          <h2 className="font-normal">{salesQuote ? "ตัวอย่างใบเสนอราคา" : "ตัวอย่างใบสั่งซื้อ"}</h2>
           <Button type="button" variant="cancel" className="min-h-11" onClick={() => setPreviewOpen(false)}>
             ปิด
           </Button>
@@ -1199,7 +1239,7 @@ function PoForm({
         <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
           {previewUrl ? (
             <iframe
-              title="ตัวอย่างใบสั่งซื้อ"
+              title={salesQuote ? "ตัวอย่างใบเสนอราคา" : "ตัวอย่างใบสั่งซื้อ"}
               src={`${previewUrl}#toolbar=1&navpanes=0&scrollbar=1&view=Fit`}
               className="h-full min-h-[70dvh] w-full"
             />
@@ -1244,5 +1284,17 @@ export function PoEditor({
 }) {
   if (!launch) return null;
   const formKey = `${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
-  return <PoForm key={formKey} launch={launch} onClose={onClose} onOrdered={onOrdered} />;
+  return <PoForm key={formKey} mode="po" launch={launch} onClose={onClose} onOrdered={onOrdered} />;
+}
+
+export function QuoteEditor({
+  launch,
+  onClose,
+}: {
+  launch: PoLaunch | null;
+  onClose: () => void;
+}) {
+  if (!launch) return null;
+  const formKey = `quote:${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
+  return <PoForm key={formKey} mode="quote" launch={launch} onClose={onClose} />;
 }

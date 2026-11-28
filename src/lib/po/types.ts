@@ -16,12 +16,16 @@ export type PoLineInput = {
   discount: string;
 };
 
+/** purchase = เราซื้อ (PO); sales = เราเสนอราคาให้ลูกค้า */
+export type PoPartyLayout = "purchase" | "sales";
+
 export type PoDocumentInput = {
   company: PoCompany;
   logoPng: Uint8Array | null;
   signaturePng: Uint8Array | null;
   /** หัวเอกสารบน PDF — ค่าเริ่มต้น「ใบสั่งซื้อ」 */
   docTitle?: string;
+  partyLayout?: PoPartyLayout;
   number: string;
   docDate: string;
   deliveryDate: string;

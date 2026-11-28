@@ -2,10 +2,11 @@ import type { DraftDocument, QueueStatus } from "@/types/procurement";
 
 const DB_NAME = "lnwcost";
 const STORE = "queue";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export const COMPANY_STORE = "companies";
 export const ISSUED_PO_STORE = "issued_pos";
+export const ISSUED_QUOTE_STORE = "issued_quotes";
 
 export interface QueueRecord {
   id: string;
@@ -38,6 +39,10 @@ export function openAppDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(ISSUED_PO_STORE)) {
         const issued = db.createObjectStore(ISSUED_PO_STORE, { keyPath: "id" });
+        issued.createIndex("companyId", "companyId", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(ISSUED_QUOTE_STORE)) {
+        const issued = db.createObjectStore(ISSUED_QUOTE_STORE, { keyPath: "id" });
         issued.createIndex("companyId", "companyId", { unique: false });
       }
     };

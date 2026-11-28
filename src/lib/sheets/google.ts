@@ -884,11 +884,20 @@ export type PoCatalogItem = {
   supplierName: string;
 };
 
+export type PoCatalogCustomer = {
+  id: string;
+  name: string;
+  address: string;
+  taxId: string;
+  phone: string;
+  contact: string;
+};
+
 /** Seller and line choices for the purchase-order form. */
 export async function readPoCatalog(
   token: string,
   spreadsheetId: string,
-): Promise<{ suppliers: PoCatalogSupplier[]; items: PoCatalogItem[] }> {
+): Promise<{ suppliers: PoCatalogSupplier[]; items: PoCatalogItem[]; customers: PoCatalogCustomer[] }> {
   const values = await batchRead(token, spreadsheetId, [TAB_NAMES.suppliers, TAB_NAMES.quotes, TAB_NAMES.lines]);
   const suppliers = tableRows(values.get(TAB_NAMES.suppliers) ?? []);
   const quotes = tableRows(values.get(TAB_NAMES.quotes) ?? []);
@@ -935,6 +944,20 @@ export async function readPoCatalog(
     if (!docId) continue;
     docSupplier.set(docId, { id: (row.supplier_id ?? "").trim(), name: (row.supplier_name ?? "").trim() });
   }
+  const byCustomer = new Map<string, PoCatalogCustomer>();
+  for (const row of quotes) {
+    const name = (row.customer_name ?? "").trim();
+    if (!name) continue;
+    const current = byCustomer.get(name) ?? { id: name, name, address: "", taxId: "", phone: "", contact: "" };
+    byCustomer.set(name, {
+      ...current,
+      address: current.address || (row.customer_address ?? "").trim(),
+      taxId: current.taxId || (row.customer_tax_id ?? "").trim(),
+      phone: current.phone || (row.customer_phone ?? "").trim(),
+      contact: current.contact || (row.salesperson ?? "").trim(),
+    });
+  }
+
   const items = new Map<string, PoCatalogItem>();
   for (const row of lines) {
     const name = (row.item_name ?? "").trim();
@@ -955,5 +978,6 @@ export async function readPoCatalog(
   return {
     suppliers: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
     items: [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
+    customers: [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
   };
 }
