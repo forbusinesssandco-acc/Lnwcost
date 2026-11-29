@@ -230,7 +230,7 @@ export function ImportQuoteDocumentPreview({
   onUnsync,
   onSync,
   sheetLabel = "ยังไม่เลือกชีต",
-  folderLabel = "Lnwcost",
+  folderLabel = "โฟลเดอร์ใน Drive",
   sheetSynced = false,
   syncing = false,
   syncPercent = null,

@@ -33,6 +33,7 @@ export function ConfirmDialog({
   intent = "default",
   noticeKind = "info",
   pending = false,
+  confirmDisabled = false,
   contentClassName,
   descriptionClassName,
   wide = false,
@@ -48,6 +49,7 @@ export function ConfirmDialog({
   intent?: "default" | "save" | "unsync";
   noticeKind?: NoticeKind;
   pending?: boolean;
+  confirmDisabled?: boolean;
   contentClassName?: string;
   descriptionClassName?: string;
   wide?: boolean;
@@ -82,7 +84,7 @@ export function ConfirmDialog({
           type="button"
           variant="primary"
           className="min-h-11 min-w-[8.5rem] rounded-2xl px-4"
-          disabled={pending}
+          disabled={pending || confirmDisabled}
           onClick={() => (onConfirm ? onConfirm() : onDismiss())}
         >
           {confirmLabel}
@@ -97,7 +99,7 @@ export function ConfirmDialog({
           type="button"
           variant={tone === "neutral" ? "primary" : "danger"}
           className="min-h-11 w-full rounded-2xl"
-          disabled={pending}
+          disabled={pending || confirmDisabled}
           onClick={() => (onConfirm ? onConfirm() : onDismiss())}
         >
           {confirmLabel}

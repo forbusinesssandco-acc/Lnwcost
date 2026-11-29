@@ -7,6 +7,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 
 function driveFailure(error: unknown): { status: number; error: string } {
   if (error instanceof DriveError) {
+    if (error.status === 400) return { status: 400, error: "เลือกโฟลเดอร์ก่อนบันทึก" };
     if (error.status === 401) return { status: 401, error: "เซสชัน Google หมดอายุ เข้าสู่ระบบใหม่" };
     if (error.status === 403) return { status: 403, error: "บันทึก Drive ไม่ได้ ออกจากระบบแล้วเข้าใหม่" };
   }
@@ -34,12 +35,16 @@ export async function POST(request: Request) {
   }
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const folderId = form?.get("folderId");
+    const folderId = typeof form?.get("folderId") === "string" ? String(form.get("folderId")).trim() : "";
+    if (!folderId) {
+      logDone(guard.requestId, route, 400);
+      return NextResponse.json({ error: "เลือกโฟลเดอร์ก่อนบันทึก" }, { status: 400 });
+    }
     const saved = await uploadToLnwcostFolder(session.accessToken, {
       name: file.name,
       mimeType: file.type,
       bytes,
-      folderId: typeof folderId === "string" ? folderId : undefined,
+      folderId,
     });
     logDone(guard.requestId, route, 200);
     return NextResponse.json(saved);

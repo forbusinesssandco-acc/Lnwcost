@@ -1,7 +1,33 @@
 export type LinkedSheet = { id: string; title: string };
 
+/** shortcut: multi-file bundle sheets retired — drop from pickers until full schema sheet is linked */
+const RETIRED_BUNDLE_SHEET_TITLES = new Set([
+  "ใบเสนอราคาคู่ค้า",
+  "ใบเสร็จรับเงิน",
+  "ใบวางบิล",
+  "ใบกำกับภาษี",
+  "ใบเสนอราคา",
+  "ใบสั่งซื้อ",
+  "บริษัทผู้ใช้",
+  "คู่ค้า",
+]);
+
 function sheetListKey(accountId: string) {
   return `lnwcost:sheets:${accountId}`;
+}
+
+export function bundleLinkedSheetTitle(title: string): string {
+  const trimmed = title.trim();
+  const sep = trimmed.lastIndexOf(" — ");
+  return sep > 0 ? trimmed.slice(sep + 3).trim() : trimmed;
+}
+
+export function isRetiredBundleLinkedSheet(title: string): boolean {
+  return RETIRED_BUNDLE_SHEET_TITLES.has(bundleLinkedSheetTitle(title));
+}
+
+function linkedSheetRowOk(row: unknown): row is LinkedSheet {
+  return Boolean(row && typeof row === "object" && typeof (row as LinkedSheet).id === "string" && (row as LinkedSheet).id.trim());
 }
 
 export function readLinkedSheets(accountId: string): LinkedSheet[] {
@@ -9,7 +35,13 @@ export function readLinkedSheets(accountId: string): LinkedSheet[] {
   try {
     const raw = JSON.parse(localStorage.getItem(sheetListKey(accountId)) ?? "[]") as LinkedSheet[];
     if (!Array.isArray(raw)) return [];
-    return raw.filter((row) => row && typeof row.id === "string" && row.id.trim());
+    const kept = raw.filter(
+      (row) => linkedSheetRowOk(row) && !isRetiredBundleLinkedSheet(row.title?.trim() || row.id),
+    );
+    if (kept.length !== raw.filter(linkedSheetRowOk).length) {
+      writeLinkedSheets(accountId, kept);
+    }
+    return kept;
   } catch {
     return [];
   }
@@ -27,6 +59,7 @@ export function rememberSheet(accountId: string, sheet: LinkedSheet) {
   const kept = previous.find((row) => row.id === id);
   const incoming = sheet.title.trim();
   const title = incoming && incoming !== id ? incoming : kept?.title || id;
+  if (isRetiredBundleLinkedSheet(title)) return previous;
   const next = [{ id, title }, ...previous.filter((row) => row.id !== id)];
   writeLinkedSheets(accountId, next);
   return next;
@@ -40,8 +73,8 @@ export function forgetSheet(accountId: string, spreadsheetId: string) {
 
 export function sheetsForAccount(accountId: string, currentId: string): LinkedSheet[] {
   const sheets = readLinkedSheets(accountId);
-  if (currentId && !sheets.some((row) => row.id === currentId)) {
-    return [{ id: currentId, title: currentId }, ...sheets];
-  }
-  return sheets;
+  if (!currentId) return sheets;
+  const hit = sheets.find((row) => row.id === currentId);
+  if (!hit) return sheets;
+  return [hit, ...sheets.filter((row) => row.id !== currentId)];
 }

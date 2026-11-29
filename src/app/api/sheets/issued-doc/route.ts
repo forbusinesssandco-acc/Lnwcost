@@ -88,7 +88,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "บันทึกใบลงชีตไม่ได้ (สิทธิ์ไม่พอหรือชีตถูกล็อก)" }, { status: result.status ?? 403 });
     }
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ ok: true, salesDocId: records.document.sales_doc_id });
+    return NextResponse.json({
+      ok: true,
+      salesDocId: records.document.doc_id ?? records.document.sales_doc_id,
+    });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);

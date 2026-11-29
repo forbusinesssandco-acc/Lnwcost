@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  createDriveSubfolder,
+  createDriveFolder,
+  findDriveFolderByName,
   DriveError,
-  ensureLnwcostFolder,
   getDriveParent,
   listLnwcostFolders,
   renameDriveFolder,
@@ -99,8 +99,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "ชื่อโฟลเดอร์ไม่ถูกต้อง" }, { status: 400 });
   }
   try {
-    const parentId = create.data.parentId?.trim() || (await ensureLnwcostFolder(session.accessToken));
-    const saved = await createDriveSubfolder(session.accessToken, parentId, create.data.name);
+    const existing = await findDriveFolderByName(session.accessToken, create.data.name);
+    if (existing) {
+      logDone(guard.requestId, route, 200);
+      return NextResponse.json({
+        id: existing.id,
+        name: existing.name,
+        url: `https://drive.google.com/drive/folders/${existing.id}`,
+        reused: true,
+      });
+    }
+    const saved = await createDriveFolder(
+      session.accessToken,
+      create.data.name,
+      create.data.parentId?.trim(),
+    );
     logDone(guard.requestId, route, 200);
     return NextResponse.json(saved);
   } catch (error) {

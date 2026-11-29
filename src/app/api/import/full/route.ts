@@ -1,14 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { brand } from "@/config/brand";
 import { setUserSpreadsheetId } from "@/lib/db/users";
+import { defaultSheetBase } from "@/lib/sheet-title";
 import { ALL_MAPPABLE_FIELDS } from "@/lib/import/column-map";
 import { draftsFromFile, importDrafts, importSheetMapped } from "@/lib/import/full-read";
 import { IMPORT_FILE_BYTES_MAX, IMPORT_FILE_MAX } from "@/lib/import/limits";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
-import { createSpreadsheet, listSpreadsheetTitles, spreadsheetMatchesAppSchema, uniqueSheetTitle } from "@/lib/sheets/google";
+import {
+  activeSpreadsheetTitleNames,
+  createSpreadsheet,
+  spreadsheetMatchesAppSchema,
+  uniqueSheetTitle,
+} from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
 async function destination(token: string, sub: string, form: FormData): Promise<{ spreadsheetId: string; title: string }> {
@@ -20,15 +25,14 @@ async function destination(token: string, sub: string, form: FormData): Promise<
   }
   const requested = String(form.get("destTitle") ?? "").trim();
   const fallback = String(form.get("sourceLabel") ?? "").trim();
-  const base = requested || fallback || (brand.name ? `${brand.name} ข้อมูลจัดซื้อ` : "ข้อมูลจัดซื้อ");
+  const base = requested || fallback || defaultSheetBase();
   let known: string[] = [];
   try {
     known = z.array(z.string().max(200)).max(100).parse(JSON.parse(String(form.get("knownTitles") ?? "[]")));
   } catch {
     known = [];
   }
-  const existing = await listSpreadsheetTitles(token, base);
-  const title = uniqueSheetTitle(base, [...existing, ...known]);
+  const title = uniqueSheetTitle(base, await activeSpreadsheetTitleNames(token));
   const created = await createSpreadsheet(token, title);
   await setUserSpreadsheetId(sub, created.spreadsheetId);
   return created;

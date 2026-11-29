@@ -109,9 +109,9 @@ export const CUSTOMER_HEADERS = [
   "created_at",
 ] as const;
 
-/** ใบสั่งซื้อ / ใบเสนอราคาที่ออกจากแอป (ไม่ปน quotes_and_bills) */
+/** หัวใบเอกสารเปล่า (แยกแท็บตาม doc_kind) — คีย์ตรง quotes_and_bills / line_items */
 export const SALES_DOC_HEADERS = [
-  "sales_doc_id",
+  "doc_id",
   "created_by",
   "doc_kind",
   "doc_number",
@@ -131,7 +131,7 @@ export const SALES_DOC_HEADERS = [
   "bill_discount",
   "subtotal_pre_vat",
   "vat_amount",
-  "total",
+  "stated_total",
   "payment_terms",
   "due_date",
   "remarks",
@@ -143,13 +143,13 @@ export const SALES_DOC_HEADERS = [
 ] as const;
 
 export const SALES_DOC_LINE_HEADERS = [
-  "sales_doc_id",
-  "line_id",
+  "doc_id",
+  "item_row_id",
   "line_no",
   "item_name",
   "original_qty",
   "original_unit",
-  "unit_price",
+  "printed_unit_price",
   "line_discount",
   "line_amount",
   "vat_rate",
@@ -233,10 +233,14 @@ export const PURCHASE_LINE_HEADERS = [
 export const PURCHASE_SCOPE_WHOLE = "whole_doc";
 export const PURCHASE_SCOPE_LINES = "selected_lines";
 
+/** ชนิดเอกสารเปล่าที่หน้าหลัก — แท็บชีตแยกตามประเภท */
+export const ISSUED_DOC_KINDS = ["po", "pqt", "inv", "bn", "rcpt"] as const;
+export type IssuedDocKind = (typeof ISSUED_DOC_KINDS)[number];
+
 /** Drafts per /api/sheets/sync call. One call writes the whole chunk in a single Sheets batch. */
 export const SHEETS_SYNC_CHUNK = 20;
 
-/** ลำดับแท็บ: คู่ค้า/บริษัท → นำเข้า → ใบออก → การซื้อ */
+/** ลำดับแท็บ: คู่ค้า/บริษัท → นำเข้า → ใบออก (แยกตามชนิด) → การซื้อ */
 export const REQUIRED_TABS = [
   { title: TAB_NAMES.companies, headers: COMPANY_HEADERS },
   { title: TAB_NAMES.suppliers, headers: SUPPLIER_HEADERS },
@@ -245,8 +249,16 @@ export const REQUIRED_TABS = [
   { title: TAB_NAMES.lines, headers: LINE_HEADERS },
   { title: TAB_NAMES.history, headers: HISTORY_HEADERS },
   { title: TAB_NAMES.banks, headers: BANK_HEADERS },
-  { title: TAB_NAMES.salesDocs, headers: SALES_DOC_HEADERS },
-  { title: TAB_NAMES.salesDocLines, headers: SALES_DOC_LINE_HEADERS },
+  { title: "po_documents", headers: SALES_DOC_HEADERS },
+  { title: "po_document_lines", headers: SALES_DOC_LINE_HEADERS },
+  { title: "pqt_documents", headers: SALES_DOC_HEADERS },
+  { title: "pqt_document_lines", headers: SALES_DOC_LINE_HEADERS },
+  { title: "inv_documents", headers: SALES_DOC_HEADERS },
+  { title: "inv_document_lines", headers: SALES_DOC_LINE_HEADERS },
+  { title: "bn_documents", headers: SALES_DOC_HEADERS },
+  { title: "bn_document_lines", headers: SALES_DOC_LINE_HEADERS },
+  { title: "rcpt_documents", headers: SALES_DOC_HEADERS },
+  { title: "rcpt_document_lines", headers: SALES_DOC_LINE_HEADERS },
   { title: TAB_NAMES.purchases, headers: PURCHASE_HEADERS },
   { title: TAB_NAMES.purchaseLines, headers: PURCHASE_LINE_HEADERS },
 ] as const;

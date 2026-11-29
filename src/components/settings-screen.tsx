@@ -16,7 +16,14 @@ import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { suggestedSheetTitle } from "@/lib/sheet-title";
 import { REQUIRED_TABS } from "@/constants/sheets";
-import { forgetSheet, readLinkedSheets, rememberSheet, writeLinkedSheets, type LinkedSheet } from "@/lib/linked-sheets";
+import {
+  forgetSheet,
+  isRetiredBundleLinkedSheet,
+  readLinkedSheets,
+  rememberSheet,
+  writeLinkedSheets,
+  type LinkedSheet,
+} from "@/lib/linked-sheets";
 import {
   dropLinkedSheetSchemaCache,
   fetchLinkedSheetSchemaIds,
@@ -193,6 +200,7 @@ export function SettingsScreen() {
     let next = readLinkedSheets(app.accountId).filter((row) => !gone.has(row.id));
     for (const file of data.files) {
       const title = file.title.trim() || "ชีต";
+      if (isRetiredBundleLinkedSheet(title)) continue;
       const index = next.findIndex((row) => row.id === file.id);
       if (index >= 0) next[index] = { id: file.id, title };
       else next = [...next, { id: file.id, title }];
@@ -219,7 +227,7 @@ export function SettingsScreen() {
       const response = await fetch("/api/sheets/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, titles: linkedSheets.map((sheet) => sheet.title) }),
+        body: JSON.stringify({ title }),
       });
       const data = (await response.json()) as { error?: string; spreadsheetId?: string; title?: string };
       if (!response.ok || !data.spreadsheetId) {

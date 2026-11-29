@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { brand } from "@/config/brand";
 import { setUserSpreadsheetId } from "@/lib/db/users";
+import { defaultSheetBase } from "@/lib/sheet-title";
 import {
   commitGoogleSheetImport,
   commitPdfOrImageImport,
@@ -11,7 +11,7 @@ import {
 import { IMPORT_FILE_BYTES_MAX, IMPORT_FILE_MAX } from "@/lib/import/limits";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
-import { createSpreadsheet, listSpreadsheetTitles, uniqueSheetTitle } from "@/lib/sheets/google";
+import { activeSpreadsheetTitleNames, createSpreadsheet, uniqueSheetTitle } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
 const fieldSchema = z.object({
@@ -43,7 +43,7 @@ async function resolveDestination(
   }
   const requested = String(form.get("destTitle") ?? "").trim();
   const fallbackLabel = String(form.get("sourceLabel") ?? "").trim();
-  const base = requested || fallbackLabel || (brand.name ? `${brand.name} ข้อมูลจัดซื้อ` : "ข้อมูลจัดซื้อ");
+  const base = requested || fallbackLabel || defaultSheetBase();
   const knownRaw = String(form.get("knownTitles") ?? "[]");
   let known: string[] = [];
   try {
@@ -51,8 +51,7 @@ async function resolveDestination(
   } catch {
     known = [];
   }
-  const existing = await listSpreadsheetTitles(token, base);
-  const title = uniqueSheetTitle(base, [...existing, ...known]);
+  const title = uniqueSheetTitle(base, await activeSpreadsheetTitleNames(token));
   const created = await createSpreadsheet(token, title);
   await setUserSpreadsheetId(sub, created.spreadsheetId);
   return created;

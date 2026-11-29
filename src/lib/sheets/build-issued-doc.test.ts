@@ -12,7 +12,7 @@ describe("issuedDocId", () => {
 });
 
 describe("buildIssuedSalesDocRecords", () => {
-  it("maps PO to vendor counterparty and sales_documents", () => {
+  it("maps PO to vendor counterparty", () => {
     const records = buildIssuedSalesDocRecords(
       {
         companyId,
@@ -51,7 +51,7 @@ describe("buildIssuedSalesDocRecords", () => {
     expect(records.counterparty.supplier_name).toBe("ร้าน A");
     expect(records.lines).toHaveLength(1);
     expect(records.lines[0]?.line_amount).toBe("100.00");
-    expect(records.document.sales_doc_id).toBe(issuedDocId(companyId, "PO691120-01"));
+    expect(records.document.doc_id).toBe(issuedDocId(companyId, "PO691120-01"));
   });
 
   it("maps PQT to customer counterparty", () => {
@@ -90,6 +90,6 @@ describe("buildIssuedSalesDocRecords", () => {
     expect(records.document.counterparty_role).toBe(COUNTERPARTY_CUSTOMER);
     expect(records.counterpartyRole).toBe(COUNTERPARTY_CUSTOMER);
     expect(records.counterparty.customer_name).toBe("ลูกค้า B");
-    expect(records.document.total).toBe("107.00");
+    expect(records.document.stated_total).toBe("107.00");
   });
 });

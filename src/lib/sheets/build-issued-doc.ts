@@ -66,7 +66,7 @@ export function issuedDocId(companyId: string, docNumber: string): string {
   return `${companyId}:${text(docNumber)}`;
 }
 
-/** ใบ PO/PQT → sales_documents + sales_document_lines + customers/suppliers */
+/** ใบเปล่าทุกชนิด → แท็บตาม doc_kind + customers/suppliers */
 export function buildIssuedSalesDocRecords(
   input: IssuedDocSheetInput,
   meta: { createdBy: string; counterpartyId: string; now: string },
@@ -87,7 +87,7 @@ export function buildIssuedSalesDocRecords(
   const counterpartyRole = isPo ? COUNTERPARTY_VENDOR : COUNTERPARTY_CUSTOMER;
 
   const document = filled(SALES_DOC_HEADERS, {
-    sales_doc_id: salesDocId,
+    doc_id: salesDocId,
     created_by: meta.createdBy,
     doc_kind: input.kind,
     doc_number: text(input.docNumber),
@@ -107,7 +107,7 @@ export function buildIssuedSalesDocRecords(
     bill_discount: totals.billDiscount,
     subtotal_pre_vat: totals.subtotal,
     vat_amount: totals.vat,
-    total: totals.net,
+    stated_total: totals.net,
     remarks: text(input.remarks),
     payment_terms: isPo ? "" : text(input.paymentTerms),
     due_date: formatDisplayDate(text(input.deliveryDate)) || text(input.deliveryDate),
@@ -124,13 +124,13 @@ export function buildIssuedSalesDocRecords(
     const unit = text(line.unit);
     const unitPrice = text(line.unitPrice);
     return filled(SALES_DOC_LINE_HEADERS, {
-      sales_doc_id: salesDocId,
-      line_id: line.id,
+      doc_id: salesDocId,
+      item_row_id: line.id,
       line_no: String(index + 1),
       item_name: text(line.description),
       original_qty: qty,
       original_unit: unit,
-      unit_price: unitPrice,
+      printed_unit_price: unitPrice,
       line_discount: text(line.discount) || "0",
       line_amount: amount,
       vat_rate: input.includeVat ? "7" : "0",

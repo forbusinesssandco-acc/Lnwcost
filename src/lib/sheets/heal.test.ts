@@ -8,6 +8,7 @@ import {
   PURCHASE_HEADERS,
   PURCHASE_LINE_HEADERS,
   QUOTE_HEADERS,
+  REQUIRED_TABS,
   SALES_DOC_HEADERS,
   SALES_DOC_LINE_HEADERS,
   SUPPLIER_HEADERS,
@@ -80,19 +81,7 @@ describe("workbookCellsAreEmpty", () => {
 
 describe("gridsMatchAppSchema", () => {
   it("accepts a workbook only when every app header is already present", () => {
-    const full = [
-      { title: TAB_NAMES.quotes, headers: [...QUOTE_HEADERS] },
-      { title: TAB_NAMES.lines, headers: [...LINE_HEADERS] },
-      { title: TAB_NAMES.suppliers, headers: [...SUPPLIER_HEADERS] },
-      { title: TAB_NAMES.customers, headers: [...CUSTOMER_HEADERS] },
-      { title: TAB_NAMES.companies, headers: [...COMPANY_HEADERS] },
-      { title: TAB_NAMES.salesDocs, headers: [...SALES_DOC_HEADERS] },
-      { title: TAB_NAMES.salesDocLines, headers: [...SALES_DOC_LINE_HEADERS] },
-      { title: TAB_NAMES.history, headers: [...HISTORY_HEADERS] },
-      { title: TAB_NAMES.banks, headers: [...BANK_HEADERS] },
-      { title: TAB_NAMES.purchases, headers: [...PURCHASE_HEADERS] },
-      { title: TAB_NAMES.purchaseLines, headers: [...PURCHASE_LINE_HEADERS] },
-    ];
+    const full = REQUIRED_TABS.map((tab) => ({ title: tab.title, headers: [...tab.headers] }));
     expect(gridsMatchAppSchema(full)).toBe(true);
     expect(gridsMatchAppSchema(full.slice(0, 2))).toBe(false);
     expect(gridsMatchAppSchema([{ title: TAB_NAMES.quotes, headers: ["doc_id"] }])).toBe(false);
@@ -106,18 +95,9 @@ describe("planSheetHeal", () => {
       { title: "สรุปของฉัน", headers: ["อะไรก็ได้"] },
     ]);
 
-    expect(plan.createTabs).toEqual([
-      "companies",
-      "suppliers",
-      "customers",
-      "line_items",
-      "price_history",
-      "bank_accounts",
-      "sales_documents",
-      "sales_document_lines",
-      "purchases",
-      "purchase_lines",
-    ]);
+    expect(plan.createTabs).toEqual(
+      REQUIRED_TABS.filter((tab) => tab.title !== "quotes_and_bills").map((tab) => tab.title),
+    );
     expect(plan.appendHeaders).toEqual([
       { tab: "quotes_and_bills", headers: QUOTE_HEADERS.slice(1) },
     ]);
@@ -126,19 +106,7 @@ describe("planSheetHeal", () => {
   });
 
   it("leaves a complete workbook untouched", () => {
-    const plan = planSheetHeal([
-      { title: "quotes_and_bills", headers: [...QUOTE_HEADERS, "custom_note"] },
-      { title: "line_items", headers: [...LINE_HEADERS] },
-      { title: "suppliers", headers: [...SUPPLIER_HEADERS] },
-      { title: "customers", headers: [...CUSTOMER_HEADERS] },
-      { title: "companies", headers: [...COMPANY_HEADERS] },
-      { title: "sales_documents", headers: [...SALES_DOC_HEADERS] },
-      { title: "sales_document_lines", headers: [...SALES_DOC_LINE_HEADERS] },
-      { title: "price_history", headers: [...HISTORY_HEADERS] },
-      { title: "bank_accounts", headers: [...BANK_HEADERS] },
-      { title: "purchases", headers: [...PURCHASE_HEADERS] },
-      { title: "purchase_lines", headers: [...PURCHASE_LINE_HEADERS] },
-    ]);
+    const plan = planSheetHeal(REQUIRED_TABS.map((tab) => ({ title: tab.title, headers: [...tab.headers, "custom_note"] })));
 
     expect(plan.createTabs).toEqual([]);
     expect(plan.appendHeaders).toEqual([]);

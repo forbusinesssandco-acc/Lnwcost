@@ -1,6 +1,16 @@
 import { headerRowsForSchema, sheetDataRowOffset, thaiLabelsForHeaders } from "@/lib/sheets/sheet-header-rows";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
-import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
+import { REQUIRED_TABS, SALES_DOC_HEADERS, SALES_DOC_LINE_HEADERS, TAB_NAMES } from "@/constants/sheets";
+import { alignBlankDocGridToSchema } from "@/lib/sheets/blank-doc-schema";
+import {
+  RETIRED_ISSUED_ENGLISH_DOC_TAB,
+  RETIRED_ISSUED_ENGLISH_LINE_TAB,
+  RETIRED_THAI_ISSUED_DOC_TAB,
+  RETIRED_THAI_ISSUED_LINE_TAB,
+  allIssuedDocumentTabTitles,
+  allIssuedSyncTabTitles,
+  allRetiredBlankDocTabTitles,
+} from "@/lib/sheets/issued-doc-tabs";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
 import {
@@ -278,21 +288,28 @@ async function readQuoteDocIdColumn(token: string, spreadsheetId: string): Promi
 async function batchRead(token: string, spreadsheetId: string, titles: string[]): Promise<Map<string, string[][]>> {
   const found = new Map<string, string[][]>();
   if (titles.length === 0) return found;
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const existing = new Set(meta.sheets.map((sheet) => sheet.title));
+  const wanted = titles.filter((title) => existing.has(title));
+  for (const title of titles) {
+    if (!existing.has(title)) found.set(title, []);
+  }
+  if (wanted.length === 0) return found;
   const params = new URLSearchParams();
-  for (const title of titles) params.append("ranges", quotedSheet(title));
+  for (const title of wanted) params.append("ranges", `${quotedSheet(title)}!A:ZZ`);
   params.set("majorDimension", "ROWS");
   try {
     const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
       token,
       `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
     );
-    titles.forEach((title, index) => {
+    wanted.forEach((title, index) => {
       found.set(title, gridCells(data.valueRanges?.[index]?.values));
     });
     return found;
   } catch (error) {
     if (!(error instanceof SheetsError) || (error.status !== 400 && error.status !== 413)) throw error;
-    for (const title of titles) found.set(title, await readValues(token, spreadsheetId, title));
+    for (const title of wanted) found.set(title, await readValues(token, spreadsheetId, title));
     return found;
   }
 }
@@ -462,6 +479,34 @@ async function prepareWorkbookUnlocked(
   for (const tab of REQUIRED_TABS) {
     grids[tab.title] = toGrid(values.get(tab.title) ?? [], tab.headers);
   }
+  for (const legacy of [
+    { title: TAB_NAMES.salesDocs, headers: SALES_DOC_HEADERS },
+    { title: TAB_NAMES.salesDocLines, headers: SALES_DOC_LINE_HEADERS },
+    ...Object.values(RETIRED_THAI_ISSUED_DOC_TAB).map((title) => ({
+      title,
+      headers: SALES_DOC_HEADERS,
+    })),
+    ...Object.values(RETIRED_THAI_ISSUED_LINE_TAB).map((title) => ({
+      title,
+      headers: SALES_DOC_LINE_HEADERS,
+    })),
+    ...Object.values(RETIRED_ISSUED_ENGLISH_DOC_TAB).map((title) => ({
+      title,
+      headers: SALES_DOC_HEADERS,
+    })),
+    ...Object.values(RETIRED_ISSUED_ENGLISH_LINE_TAB).map((title) => ({
+      title,
+      headers: SALES_DOC_LINE_HEADERS,
+    })),
+  ] as const) {
+    if (!titles.includes(legacy.title)) continue;
+    grids[legacy.title] = toGrid(values.get(legacy.title) ?? [], [...legacy.headers]);
+  }
+  for (const title of allIssuedSyncTabTitles()) {
+    const grid = grids[title];
+    if (!grid) continue;
+    grids[title] = alignBlankDocGridToSchema(grid, title.endsWith("_document_lines"));
+  }
   return {
     title: meta.title,
     createdTabs: plan.createTabs,
@@ -471,10 +516,24 @@ async function prepareWorkbookUnlocked(
   };
 }
 
+function issuedSalesDocTableRows(values: Map<string, string[][]>): Record<string, string>[] {
+  const rows: Record<string, string>[] = [];
+  for (const title of [
+    ...allIssuedDocumentTabTitles(),
+    ...Object.values(RETIRED_THAI_ISSUED_DOC_TAB),
+    ...Object.values(RETIRED_ISSUED_ENGLISH_DOC_TAB),
+    TAB_NAMES.salesDocs,
+  ]) {
+    rows.push(...tableRows(values.get(title) ?? []));
+  }
+  return rows;
+}
+
 async function readValues(token: string, spreadsheetId: string, tab: string): Promise<string[][]> {
+  const range = encodeURIComponent(`${quotedSheet(tab)}!A:ZZ`);
   const data = await googleFetch<{ values?: unknown[][] }>(
     token,
-    `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(tab)}`,
+    `${SHEETS}/${spreadsheetId}/values/${range}`,
   );
   return gridCells(data.values);
 }
@@ -533,6 +592,11 @@ export async function listAppSpreadsheets(
   return (data.files ?? [])
     .filter((file): file is { id: string; name?: string } => Boolean(file.id))
     .map((file) => ({ id: file.id, title: file.name?.trim() || "ชีต" }));
+}
+
+/** ชื่อชีตที่ยังอยู่ใน Drive (ไม่รวมถังขยะ) — ใช้ตัดสินเลขกำกับ */
+export async function activeSpreadsheetTitleNames(token: string): Promise<string[]> {
+  return (await listAppSpreadsheets(token, false)).map((file) => file.title);
 }
 
 export async function listSpreadsheetTitles(token: string, nameContains: string): Promise<string[]> {
@@ -639,10 +703,12 @@ const COMPANY_SYNC_TABS = [TAB_NAMES.companies] as const;
 const SUPPLIER_SYNC_TABS = [TAB_NAMES.suppliers] as const;
 
 const ISSUED_SALES_SYNC_TABS = [
-  TAB_NAMES.salesDocs,
-  TAB_NAMES.salesDocLines,
+  ...allIssuedSyncTabTitles(),
+  ...allRetiredBlankDocTabTitles(),
   TAB_NAMES.suppliers,
   TAB_NAMES.customers,
+  TAB_NAMES.salesDocs,
+  TAB_NAMES.salesDocLines,
 ] as const;
 
 const PURCHASE_TABS = [TAB_NAMES.purchases, TAB_NAMES.purchaseLines] as const;
@@ -1019,16 +1085,28 @@ export function readHistoryTables(
   return run;
 }
 
+const DELETE_DOC_TABS = [
+  TAB_NAMES.quotes,
+  TAB_NAMES.lines,
+  TAB_NAMES.suppliers,
+  TAB_NAMES.history,
+  TAB_NAMES.banks,
+  TAB_NAMES.purchases,
+  TAB_NAMES.purchaseLines,
+] as const;
+
 export async function deleteOwnedDocuments(
   token: string,
   spreadsheetId: string,
   docIds: string[],
   createdBy: string,
 ): Promise<number> {
-  const titles = Object.values(TAB_NAMES);
   let removed = 0;
   for (let pass = 0; pass < 2; pass += 1) {
     const meta = await spreadsheetMeta(token, spreadsheetId);
+    const existing = new Set(meta.sheets.map((sheet) => sheet.title));
+    const titles = DELETE_DOC_TABS.filter((title) => existing.has(title));
+    if (titles.length === 0) break;
     const grids = await batchRead(token, spreadsheetId, titles);
     const sheets = Object.fromEntries(titles.map((title) => [title, grids.get(title) ?? []]));
     const plan = planOwnedRemoval(sheets, docIds, createdBy);
@@ -1092,13 +1170,14 @@ export async function readPoCatalog(
     TAB_NAMES.suppliers,
     TAB_NAMES.customers,
     TAB_NAMES.companies,
+    ...allIssuedDocumentTabTitles(),
     TAB_NAMES.salesDocs,
     TAB_NAMES.quotes,
     TAB_NAMES.lines,
   ]);
   const suppliers = tableRows(values.get(TAB_NAMES.suppliers) ?? []);
   const customerRows = tableRows(values.get(TAB_NAMES.customers) ?? []);
-  const salesDocs = tableRows(values.get(TAB_NAMES.salesDocs) ?? []);
+  const salesDocs = issuedSalesDocTableRows(values);
   const companyRows = tableRows(values.get(TAB_NAMES.companies) ?? []);
   const quotes = tableRows(values.get(TAB_NAMES.quotes) ?? []);
   const lines = tableRows(values.get(TAB_NAMES.lines) ?? []);
@@ -1265,7 +1344,7 @@ export async function readIssuedSalesDocuments(
   token: string,
   spreadsheetId: string,
 ): Promise<Record<string, string>[]> {
-  const values = await batchRead(token, spreadsheetId, [TAB_NAMES.salesDocs]);
-  const rows = tableRows(values.get(TAB_NAMES.salesDocs) ?? []);
+  const values = await batchRead(token, spreadsheetId, [...allIssuedDocumentTabTitles(), TAB_NAMES.salesDocs]);
+  const rows = issuedSalesDocTableRows(values);
   return rows.filter((row) => (row.source ?? "").startsWith("issued_") && (row.drive_url ?? "").trim());
 }

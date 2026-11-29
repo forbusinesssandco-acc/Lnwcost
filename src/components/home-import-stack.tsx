@@ -23,6 +23,7 @@ import {
   LineItemDetail,
   QtyStepper,
   ThaiDateInput,
+  Field,
   TextInput,
 } from "@/components/ui";
 import { selectedFiles } from "@/lib/capture-file-picker";
@@ -41,9 +42,20 @@ import { quickCompareArchiveTotal } from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
-import { driveFolderTitle, linkedSheetTitle } from "@/lib/sync-target-labels";
-import { rememberSheet, sheetsForAccount, type LinkedSheet } from "@/lib/linked-sheets";
-import { suggestedSheetTitle } from "@/lib/sheet-title";
+import {
+  driveFolderTitle,
+  isOpaqueSpreadsheetLabel,
+  linkedSheetTitle,
+} from "@/lib/sync-target-labels";
+import {
+  isRetiredBundleLinkedSheet,
+  forgetSheet,
+  readLinkedSheets,
+  rememberSheet,
+  sheetsForAccount,
+  type LinkedSheet,
+} from "@/lib/linked-sheets";
+import { DATABASE_SHEET_TITLE, defaultSheetBase, suggestedSheetTitle } from "@/lib/sheet-title";
 import { normalizeFlexibleDate, todayIsoDate } from "@/lib/dates";
 import { tryDec, money } from "@/lib/money";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
@@ -714,14 +726,14 @@ export function HomeImportStack({
   const stackTileRef = useRef<HTMLElement>(null);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
   const [unsyncing, setUnsyncing] = useState(false);
-  /** Queue ids ที่กำลังยกเลิก — หนึ่งใบ = แสดง % บน thumbnail */
+  /** null = ทั้งกลุ่ม, [id] = หนึ่งใบ — ใช้เลือก thumbnail ที่อยู่ในขอบเขต */
   const [unsyncTargetIds, setUnsyncTargetIds] = useState<string[] | null>(null);
-  /** หนึ่ง queue id = แสดง % บนปุ่มเมฆของ thumbnail นั้น */
   const [syncTargetIds, setSyncTargetIds] = useState<string[] | null>(null);
   const syncScopeRef = useRef<string[] | null>(null);
   const [saveConfirmQueueIds, setSaveConfirmQueueIds] = useState<string[] | null>(null);
   const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
+  const [saveTargetFolderName, setSaveTargetFolderName] = useState("");
   const [sameFileOpen, setSameFileOpen] = useState(false);
   const [duplicateNames, setDuplicateNames] = useState<string[]>([]);
   const [driveFolders, setDriveFolders] = useState<{ id: string; name: string }[]>([]);
@@ -753,10 +765,57 @@ export function HomeImportStack({
     [app.accountId, app.spreadsheetId],
   );
 
-  const syncSheetLabel = useMemo(
-    () => linkedSheetTitle(linkedSheetsList, app.spreadsheetId || pickedSheetId),
-    [linkedSheetsList, app.spreadsheetId, pickedSheetId],
-  );
+  const [resolvedSheetTitle, setResolvedSheetTitle] = useState("");
+
+  useEffect(() => {
+    if (!app.signedIn || !app.accountId) {
+      setResolvedSheetTitle("");
+      return;
+    }
+    const targetId = (pickedSheetId || app.spreadsheetId).trim();
+    if (!targetId) {
+      setResolvedSheetTitle("");
+      return;
+    }
+    const cached = linkedSheetsList.find((row) => row.id === targetId);
+    const cachedTitle = cached?.title?.trim();
+    if (cached && cachedTitle && cachedTitle !== cached.id && !isOpaqueSpreadsheetLabel(cachedTitle)) {
+      setResolvedSheetTitle(cachedTitle);
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(targetId)}&view=owner`)
+      .then((response) => response.json())
+      .then((data: { title?: string; error?: string }) => {
+        if (cancelled) return;
+        const title = data.title?.trim() ?? "";
+        if (title && !isRetiredBundleLinkedSheet(title)) {
+          rememberSheet(app.accountId, { id: targetId, title });
+          setResolvedSheetTitle(title);
+          return;
+        }
+        if (targetId === app.spreadsheetId) app.setSpreadsheetId("");
+        setResolvedSheetTitle(defaultSheetBase());
+      })
+      .catch(() => {
+        if (!cancelled) setResolvedSheetTitle(defaultSheetBase());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [app.accountId, app.signedIn, app.spreadsheetId, app.setSpreadsheetId, linkedSheetsList, pickedSheetId]);
+
+  const syncSheetLabel = useMemo(() => {
+    const targetId = app.spreadsheetId || pickedSheetId;
+    if (
+      !targetId.trim() ||
+      resolvedSheetTitle.trim() === DATABASE_SHEET_TITLE ||
+      linkedSheetTitle(linkedSheetsList, targetId, resolvedSheetTitle) === defaultSheetBase()
+    ) {
+      return DATABASE_SHEET_TITLE;
+    }
+    return linkedSheetTitle(linkedSheetsList, targetId, resolvedSheetTitle);
+  }, [app.accountId, app.spreadsheetId, linkedSheetsList, pickedSheetId, resolvedSheetTitle]);
 
   const syncFolderLabel = useMemo(
     () => driveFolderTitle(driveFolders, pickedFolderId),
@@ -1175,7 +1234,169 @@ export function HomeImportStack({
 
   function openSaveConfirm(queueIdsScope: string[] | null) {
     setSaveConfirmQueueIds(queueIdsScope);
+    const folderHit = pickedFolderId ? driveFolders.find((row) => row.id === pickedFolderId) : undefined;
+    setSaveTargetFolderName(folderHit?.name.trim() || "");
     setConfirmSave(true);
+  }
+
+  async function spreadsheetReachable(spreadsheetId: string): Promise<boolean> {
+    const id = spreadsheetId.trim();
+    if (!id) return false;
+    const response = await fetch(
+      `/api/sheets/history?spreadsheetId=${encodeURIComponent(id)}&view=owner`,
+    );
+    return response.ok;
+  }
+
+  function dropDeadSpreadsheetId(spreadsheetId: string) {
+    const id = spreadsheetId.trim();
+    if (!id) return;
+    forgetSheet(app.accountId, id);
+    if (app.spreadsheetId.trim() === id) app.setSpreadsheetId("");
+  }
+
+  async function ensureDatabaseSpreadsheetId(): Promise<string | null> {
+    const title = DATABASE_SHEET_TITLE;
+    const linked = readLinkedSheets(app.accountId);
+    const filesResponse = await fetch("/api/sheets/files");
+    const filesData = (await filesResponse.json().catch(() => ({}))) as {
+      files?: { id: string; title: string }[];
+      trashedIds?: string[];
+    };
+    const trashed = new Set(filesData.trashedIds ?? []);
+    const candidate = (id: string | undefined) => Boolean(id?.trim() && !trashed.has(id.trim()));
+
+    const byTitle = linked.find((row) => row.title.trim() === title);
+    if (byTitle?.id && candidate(byTitle.id)) {
+      if (await spreadsheetReachable(byTitle.id)) return byTitle.id;
+      dropDeadSpreadsheetId(byTitle.id);
+    } else if (byTitle?.id) {
+      dropDeadSpreadsheetId(byTitle.id);
+    }
+
+    const adopted = (filesData.files ?? []).find((file) => file.title.trim() === title);
+    if (adopted?.id && candidate(adopted.id) && (await spreadsheetReachable(adopted.id))) {
+      rememberSheet(app.accountId, { id: adopted.id, title });
+      return adopted.id;
+    }
+
+    const activeId = app.spreadsheetId.trim();
+    if (activeId && candidate(activeId)) {
+      const response = await fetch(
+        `/api/sheets/history?spreadsheetId=${encodeURIComponent(activeId)}&view=owner`,
+      );
+      const data = (await response.json().catch(() => ({}))) as { title?: string };
+      const activeTitle = data.title?.trim() ?? "";
+      if (response.ok && activeTitle === title) {
+        rememberSheet(app.accountId, { id: activeId, title });
+        return activeId;
+      }
+      if (!response.ok) dropDeadSpreadsheetId(activeId);
+    } else if (activeId) {
+      dropDeadSpreadsheetId(activeId);
+    }
+
+    const response = await fetch("/api/sheets/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { error?: string; spreadsheetId?: string; title?: string };
+    if (!response.ok || !data.spreadsheetId) return null;
+    const createdTitle = data.title?.trim() || title;
+    rememberSheet(app.accountId, { id: data.spreadsheetId, title: createdTitle });
+    return data.spreadsheetId;
+  }
+
+  async function resolveFolderIdForSave(folderName: string): Promise<string | undefined> {
+    const name = folderName.trim();
+    if (!name) return undefined;
+    const local = driveFolders.find((row) => row.name === name);
+    if (local) {
+      setPickedFolderId(local.id);
+      return local.id;
+    }
+    const response = await fetch("/api/drive/folder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { id?: string; name?: string; error?: string };
+    if (!response.ok || !data.id) return undefined;
+    const savedName = data.name?.trim() || name;
+    setDriveFolders((current) => (current.some((row) => row.id === data.id) ? current : [...current, { id: data.id!, name: savedName }]));
+    setPickedFolderId(data.id);
+    return data.id;
+  }
+
+  async function confirmAndSaveFromDialog(scope: string[] | null) {
+    if (savingRef.current || sheetSaved) return;
+    if (!app.online) {
+      showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
+      return;
+    }
+    if (!app.signedIn) {
+      showSyncMessage("ล็อกอินก่อนบันทึก");
+      return;
+    }
+    const folderName = saveTargetFolderName.trim();
+    if (!folderName) return;
+    setConfirmSave(false);
+    setSaveConfirmQueueIds(null);
+    syncScopeRef.current = scope;
+    const spreadsheetId = await ensureDatabaseSpreadsheetId();
+    if (!spreadsheetId) {
+      showSyncMessage("สร้างชีตไม่สำเร็จ");
+      syncScopeRef.current = null;
+      return;
+    }
+    app.setSpreadsheetId(spreadsheetId);
+    const folderId = await resolveFolderIdForSave(folderName);
+    if (!folderId) {
+      showSyncMessage("สร้างโฟลเดอร์ไม่สำเร็จ");
+      syncScopeRef.current = null;
+      return;
+    }
+    await saveToSheet(spreadsheetId, folderId, scope);
+    syncScopeRef.current = null;
+  }
+
+  async function ensureSaveFolderId(): Promise<string | undefined> {
+    if (pickedFolderId) return pickedFolderId;
+    return undefined;
+  }
+
+  async function resolveActiveSpreadsheet(): Promise<LinkedSheet | null> {
+    const activeId = app.spreadsheetId.trim();
+    if (activeId) {
+      const local = readLinkedSheets(app.accountId).find((row) => row.id === activeId);
+      if (local?.title && local.title !== local.id && !isRetiredBundleLinkedSheet(local.title)) {
+        return local;
+      }
+      const response = await fetch(
+        `/api/sheets/history?spreadsheetId=${encodeURIComponent(activeId)}&view=owner`,
+      );
+      const data = (await response.json().catch(() => ({}))) as { title?: string };
+      const title = data.title?.trim() ?? "";
+      if (response.ok && title && !isRetiredBundleLinkedSheet(title)) {
+        rememberSheet(app.accountId, { id: activeId, title });
+        return { id: activeId, title };
+      }
+      app.setSpreadsheetId("");
+    }
+    const first = readLinkedSheets(app.accountId)[0];
+    if (first) {
+      app.setSpreadsheetId(first.id);
+      return first;
+    }
+    return null;
+  }
+
+  function pickableSheets(accountId: string, currentId: string): LinkedSheet[] {
+    return sheetsForAccount(accountId, currentId).filter((row) => {
+      const title = row.title.trim();
+      return title && title !== row.id && !isOpaqueSpreadsheetLabel(title);
+    });
   }
 
   async function requestSheetSync() {
@@ -1188,7 +1409,8 @@ export function HomeImportStack({
       showSyncMessage("ล็อกอินก่อนบันทึก");
       return;
     }
-    const known = sheetsForAccount(app.accountId, app.spreadsheetId);
+    await resolveActiveSpreadsheet();
+    const known = pickableSheets(app.accountId, app.spreadsheetId);
     if (known.length >= 1) {
       setPickedFolderId("");
       setPickedSheetId(app.spreadsheetId || known[0]!.id);
@@ -1198,12 +1420,12 @@ export function HomeImportStack({
         .then((data: { folders?: { id: string; name: string }[] }) => {
           const rows = data.folders ?? [];
           setDriveFolders(rows);
-          setPickedFolderId((current) => current || rows[0]?.id || "");
+          void ensureSaveFolderId();
         })
         .catch(() => setDriveFolders([]));
       return;
     }
-    setCreateName(suggestedSheetTitle([]));
+    setCreateName(suggestedSheetTitle(readLinkedSheets(app.accountId).map((row) => row.title)));
     setCreateOpen(true);
   }
 
@@ -1239,6 +1461,7 @@ export function HomeImportStack({
     onlyQueueIds: string[] | null = null,
   ) {
     if (savingRef.current || sheetSaved || !spreadsheetId) return;
+    const folder = folderId || (await ensureSaveFolderId());
     if (!app.online) {
       showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
       return;
@@ -1314,7 +1537,7 @@ export function HomeImportStack({
             if (file) {
               const body = new FormData();
               body.set("file", file, item.fileName || "upload");
-              if (folderId) body.set("folderId", folderId);
+              if (folder) body.set("folderId", folder);
               const uploaded = await fetch("/api/drive/upload", { method: "POST", body });
               const saved = (await uploaded.json().catch(() => ({}))) as { id?: string; url?: string };
               if (!uploaded.ok || !saved.id || !saved.url) driveFailed += 1;
@@ -1390,7 +1613,7 @@ export function HomeImportStack({
   }
 
   async function unsyncQuotesFromSheet(ids: string[]) {
-    if (unsyncing || !app.signedIn || !app.spreadsheetId) return;
+    if (unsyncing || !app.signedIn) return;
     const docIds: string[] = [];
     const driveFileIds: string[] = [];
     for (const id of ids) {
@@ -1408,17 +1631,29 @@ export function HomeImportStack({
     setUnsyncTargetIds(ids.length === 1 ? ids : null);
     try {
       unsyncSmooth.aim(12);
-      const response = await fetch("/api/sheets/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spreadsheetId: app.spreadsheetId, docIds }),
-      });
-      const data = (await response.json().catch(() => ({}))) as { error?: string; removed?: number };
-      if (!response.ok) {
-        showSyncMessage(data.error ?? "ยกเลิกการบันทึกไม่สำเร็จ");
-        return;
+      let data: { error?: string; removed?: number } = {};
+      let sheetRemoved = 0;
+      let sheetUnreachable = false;
+      if (app.spreadsheetId) {
+        const response = await fetch("/api/sheets/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ spreadsheetId: app.spreadsheetId, docIds }),
+        });
+        data = (await response.json().catch(() => ({}))) as { error?: string; removed?: number };
+        if (!response.ok) {
+          if (response.status !== 404 && response.status !== 502) {
+            showSyncMessage(data.error ?? "ยกเลิกการบันทึกไม่สำเร็จ");
+            return;
+          }
+          sheetUnreachable = true;
+        } else {
+          sheetRemoved = data.removed ?? 0;
+        }
+      } else {
+        sheetUnreachable = true;
       }
-      const alreadyGone = !data.removed;
+      const alreadyGone = sheetUnreachable || sheetRemoved === 0;
       unsyncSmooth.aim(ids.length === 1 ? 42 : 55);
       const trashed = new Set<string>();
       let driveNote = "";
@@ -1461,19 +1696,23 @@ export function HomeImportStack({
       await refreshSheetPresence(true);
       await refreshPurchasedPresence(true);
       unsyncSmooth.aim(100);
-      const count = data.removed ?? 0;
+      const count = sheetRemoved;
       showSyncMessage(
-        alreadyGone
+        sheetUnreachable
           ? driveNote
-            ? `ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้ — ${driveNote}`
-            : driveFileIds.length > 0
-              ? "ไม่มีแถวในชีตแล้ว เคลียร์สถานะและนำไฟล์ออกจาก Drive"
-              : "ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้"
-          : driveNote
-            ? `นำข้อมูลออกจากชีตแล้ว ${count} ใบ — ${driveNote}`
-            : driveFileIds.length > 0
-              ? `นำข้อมูลออกจากชีตและ Drive แล้ว ${count} ใบ`
-              : `นำข้อมูลออกจากชีตแล้ว ${count} ใบ`,
+            ? `เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว (${driveNote})`
+            : "เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว"
+          : alreadyGone
+            ? driveNote
+              ? `ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้ — ${driveNote}`
+              : driveFileIds.length > 0
+                ? "ไม่มีแถวในชีตแล้ว เคลียร์สถานะและนำไฟล์ออกจาก Drive"
+                : "ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้"
+            : driveNote
+              ? `นำข้อมูลออกจากชีตแล้ว ${count} ใบ — ${driveNote}`
+              : driveFileIds.length > 0
+                ? `นำข้อมูลออกจากชีตและ Drive แล้ว ${count} ใบ`
+                : `นำข้อมูลออกจากชีตแล้ว ${count} ใบ`,
       );
     } finally {
       setUnsyncing(false);
@@ -1549,14 +1788,14 @@ export function HomeImportStack({
         <ImportStackSheetSyncButton
           syncing={syncing}
           sheetSaved={sheetSaved}
-          syncPercent={syncing && syncTargetIds == null ? syncSmooth.display : null}
+          syncPercent={syncing ? syncSmooth.display : null}
           onClick={() => openSaveConfirm(null)}
         />
       ) : null}
       {source === "upload" && (sheetSaved || unsyncing) ? (
         <ImportStackSheetUnsyncButton
-          unsyncing={unsyncing && unsyncTargetIds == null}
-          unsyncPercent={unsyncing && unsyncTargetIds == null ? unsyncSmooth.display : null}
+          unsyncing={unsyncing}
+          unsyncPercent={unsyncing ? unsyncSmooth.display : null}
           disabled={syncing || unsyncing}
           onClick={() => setConfirmUnsync(true)}
         />
@@ -1701,6 +1940,13 @@ export function HomeImportStack({
             {quotesByPrice.map((quote) => {
               const rank = ranks.get(quote.id) ?? null;
               const sheetSynced = source === "upload" && onSheetByQueueId.get(quote.id) === true;
+              const thumbSyncing =
+                source === "upload" &&
+                syncing &&
+                (syncTargetIds == null ? !sheetSynced : syncTargetIds.includes(quote.id));
+              const thumbUnsyncing =
+                unsyncing &&
+                (unsyncTargetIds == null ? sheetSynced : unsyncTargetIds.includes(quote.id));
               return (
                 <div key={quote.id} className="flex w-[9.5rem] shrink-0 flex-col overflow-visible sm:w-[10.25rem]">
                   <ImportQuoteDocumentPreview
@@ -1715,20 +1961,12 @@ export function HomeImportStack({
                     onUnsync={
                       sheetSynced ? () => void unsyncQuotesFromSheet([quote.id]) : undefined
                     }
-                    unsyncing={unsyncing && unsyncTargetIds?.includes(quote.id) === true}
-                    unsyncPercent={
-                      unsyncing && unsyncTargetIds?.includes(quote.id) ? unsyncSmooth.display : null
-                    }
+                    unsyncing={thumbUnsyncing}
+                    unsyncPercent={thumbUnsyncing ? unsyncSmooth.display : null}
                     onRemove={source === "upload" ? () => void removeQuote(quote.id) : undefined}
                     onSync={source === "upload" ? () => openSaveConfirm([quote.id]) : undefined}
-                    syncing={
-                      source === "upload" && syncing && syncTargetIds?.includes(quote.id) === true
-                    }
-                    syncPercent={
-                      source === "upload" && syncing && syncTargetIds?.includes(quote.id)
-                        ? syncSmooth.display
-                        : null
-                    }
+                    syncing={thumbSyncing}
+                    syncPercent={thumbSyncing ? syncSmooth.display : null}
                     syncDisabled={source === "upload" && syncing}
                     purchase={{
                       state: quotePurchaseState(quote),
@@ -1994,12 +2232,14 @@ export function HomeImportStack({
             disabled={!pickedSheetId}
             onClick={() => {
               const sheetId = pickedSheetId;
-              const folderId = pickedFolderId;
               setPickSheets(null);
               app.setSpreadsheetId(sheetId);
               const scope = syncScopeRef.current;
               syncScopeRef.current = null;
-              void saveToSheet(sheetId, folderId || undefined, scope);
+              void (async () => {
+                const folderId = pickedFolderId || (await ensureSaveFolderId());
+                await saveToSheet(sheetId, folderId, scope);
+              })();
             }}
           >
             บันทึก
@@ -2041,21 +2281,33 @@ export function HomeImportStack({
       }}
       title={saveConfirmQueueIds?.length === 1 ? "บันทึกใบนี้?" : "บันทึกชุดนี้?"}
       description={
-        <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
-          <p className="text-sm text-muted">บันทึกแถวลงชีตและไฟล์ต้นฉบับลงโฟลเดอร์ ไฟล์เกิน 4 MB บันทึกไม่ได้</p>
-        </SyncTargetSummary>
+        <div className="sync-target-summary w-full space-y-3 text-start">
+          <p className="text-sm leading-snug">
+            <span className="text-muted">ชีต </span>
+            <span className="text-ink">{DATABASE_SHEET_TITLE}</span>
+          </p>
+          <Field label="ชื่อโฟลเดอร์ Drive">
+            <TextInput
+              value={saveTargetFolderName}
+              onChange={(event) => setSaveTargetFolderName(event.target.value)}
+              autoComplete="off"
+            />
+          </Field>
+          <p className="border-t border-[var(--line)] pt-2.5 text-sm text-muted">
+            บันทึกเอกสาร คู่ค้า และรายการลงชีต {DATABASE_SHEET_TITLE} ทุกแท็บที่เกี่ยวข้อง
+            ไฟล์ต้นฉบับไปโฟลเดอร์ที่ตั้งชื่อ — ไฟล์เกิน 4 MB บันทึกไม่ได้
+          </p>
+        </div>
       }
       descriptionClassName="w-full max-w-none"
       wide
       confirmLabel="บันทึก"
       tone="neutral"
       intent="save"
+      confirmDisabled={!saveTargetFolderName.trim() || syncing}
+      pending={syncing}
       onConfirm={() => {
-        const scope = saveConfirmQueueIds;
-        setConfirmSave(false);
-        setSaveConfirmQueueIds(null);
-        syncScopeRef.current = scope;
-        void requestSheetSync();
+        void confirmAndSaveFromDialog(saveConfirmQueueIds);
       }}
     />
 

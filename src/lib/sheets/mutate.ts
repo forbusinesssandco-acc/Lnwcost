@@ -1,4 +1,26 @@
-import { COUNTERPARTY_CUSTOMER, COUNTERPARTY_VENDOR, TAB_NAMES } from "@/constants/sheets";
+import {
+  COUNTERPARTY_CUSTOMER,
+  COUNTERPARTY_VENDOR,
+  ISSUED_DOC_KINDS,
+  SALES_DOC_HEADERS,
+  SALES_DOC_LINE_HEADERS,
+  TAB_NAMES,
+  type IssuedDocKind,
+} from "@/constants/sheets";
+import {
+  blankDocId,
+  blankDocLineKey,
+  normalizeBlankDocLineRecord,
+  normalizeBlankDocRecord,
+} from "@/lib/sheets/blank-doc-schema";
+import {
+  RETIRED_ISSUED_ENGLISH_DOC_TAB,
+  RETIRED_ISSUED_ENGLISH_LINE_TAB,
+  RETIRED_THAI_ISSUED_DOC_TAB,
+  RETIRED_THAI_ISSUED_LINE_TAB,
+  issuedDocLineTabTitle,
+  issuedDocTabTitle,
+} from "@/lib/sheets/issued-doc-tabs";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { cellsFor, mergeExistingRow, type SyncRecords } from "@/lib/sheets/rows";
 
@@ -114,30 +136,110 @@ function mergePartyFields(
   return next;
 }
 
+function mergeBlankDocFromTab(
+  grids: Record<string, TabGrid>,
+  fromTitle: string,
+  targetTitle: string,
+  lineLevel: boolean,
+): void {
+  const from = grids[fromTitle];
+  if (!from?.rows.length) return;
+  const headers = lineLevel ? SALES_DOC_LINE_HEADERS : SALES_DOC_HEADERS;
+  const target = grids[targetTitle] ?? { headers: [...headers], rows: [] };
+  grids[targetTitle] = target;
+  const normalize = lineLevel ? normalizeBlankDocLineRecord : normalizeBlankDocRecord;
+  const rows = from.rows.map((cells) => normalize(rowObject(from.headers, cells)));
+  const key = lineLevel
+    ? (entry: Record<string, string>) => blankDocLineKey(entry)
+    : (entry: Record<string, string>) => blankDocId(entry);
+  upsert(target, rows, key);
+  from.rows = [];
+}
+
+/** ย้ายจากแท็บชื่อเก่า (ไทย / issued_* / อื่น) → {kind}_documents */
+export function migrateRetiredBlankDocTabs(grids: Record<string, TabGrid>): void {
+  for (const kind of ISSUED_DOC_KINDS) {
+    const docTab = issuedDocTabTitle(kind)!;
+    const lineTab = issuedDocLineTabTitle(kind)!;
+    for (const from of [
+      RETIRED_THAI_ISSUED_DOC_TAB[kind as IssuedDocKind],
+      RETIRED_ISSUED_ENGLISH_DOC_TAB[kind as IssuedDocKind],
+    ]) {
+      mergeBlankDocFromTab(grids, from, docTab, false);
+    }
+    for (const from of [
+      RETIRED_THAI_ISSUED_LINE_TAB[kind as IssuedDocKind],
+      RETIRED_ISSUED_ENGLISH_LINE_TAB[kind as IssuedDocKind],
+    ]) {
+      mergeBlankDocFromTab(grids, from, lineTab, true);
+    }
+  }
+}
+
+/** @deprecated */
+export const migrateRetiredThaiIssuedTabs = migrateRetiredBlankDocTabs;
+
+/** ย้ายแถวจาก sales_documents เดิมไปแท็บตาม doc_kind */
+export function migrateLegacyIssuedSalesTabs(grids: Record<string, TabGrid>): void {
+  const legacyDocs = grids[TAB_NAMES.salesDocs];
+  const legacyLines = grids[TAB_NAMES.salesDocLines];
+  if (!legacyDocs?.rows.length) return;
+  for (const raw of legacyDocs.rows.map((cells) => rowObject(legacyDocs.headers, cells))) {
+    const row = normalizeBlankDocRecord(raw);
+    const kind = (row.doc_kind ?? "").trim();
+    const docTab = issuedDocTabTitle(kind);
+    const lineTab = issuedDocLineTabTitle(kind);
+    if (!docTab || !lineTab) continue;
+    const docGrid = grids[docTab] ?? { headers: [...SALES_DOC_HEADERS], rows: [] };
+    const lineGrid = grids[lineTab] ?? { headers: [...SALES_DOC_LINE_HEADERS], rows: [] };
+    grids[docTab] = docGrid;
+    grids[lineTab] = lineGrid;
+    upsert(docGrid, [row], (entry) => blankDocId(entry));
+    const docId = blankDocId(row);
+    const matched = (legacyLines?.rows ?? [])
+      .map((cells) => normalizeBlankDocLineRecord(rowObject(legacyLines?.headers ?? [], cells)))
+      .filter((line) => blankDocId(line) === docId);
+    if (matched.length > 0) {
+      upsert(lineGrid, matched, (entry) => blankDocLineKey(entry));
+    }
+  }
+  legacyDocs.rows = [];
+  if (legacyLines) legacyLines.rows = [];
+}
+
 export function applyIssuedSalesDoc(
   grids: Record<string, TabGrid>,
   records: IssuedSalesDocRecords,
   createdBy: string,
 ): ApplyResult {
-  const salesDocs = grids[TAB_NAMES.salesDocs] ?? { headers: [], rows: [] };
-  const salesLines = grids[TAB_NAMES.salesDocLines] ?? { headers: [], rows: [] };
+  migrateRetiredBlankDocTabs(grids);
+  migrateLegacyIssuedSalesTabs(grids);
+  const kind = (records.document.doc_kind ?? "").trim();
+  const docTab = issuedDocTabTitle(kind);
+  const lineTab = issuedDocLineTabTitle(kind);
+  if (!docTab || !lineTab) return { ok: false, status: 400 };
+  const salesDocs = grids[docTab] ?? { headers: [], rows: [] };
+  const salesLines = grids[lineTab] ?? { headers: [], rows: [] };
   const suppliers = grids[TAB_NAMES.suppliers] ?? { headers: [], rows: [] };
   const customers = grids[TAB_NAMES.customers] ?? { headers: [], rows: [] };
-  grids[TAB_NAMES.salesDocs] = salesDocs;
-  grids[TAB_NAMES.salesDocLines] = salesLines;
+  grids[docTab] = salesDocs;
+  grids[lineTab] = salesLines;
   grids[TAB_NAMES.suppliers] = suppliers;
   grids[TAB_NAMES.customers] = customers;
 
-  const salesDocId = records.document.sales_doc_id ?? "";
+  const docId = blankDocId(records.document);
   const existing = salesDocs.rows
-    .map((row) => rowObject(salesDocs.headers, row))
-    .find((row) => row.sales_doc_id === salesDocId);
+    .map((row) => normalizeBlankDocRecord(rowObject(salesDocs.headers, row)))
+    .find((row) => blankDocId(row) === docId);
   if (existing?.created_by && existing.created_by !== createdBy) return { ok: false, status: 403 };
 
-  upsert(salesDocs, [records.document], (row) => row.sales_doc_id ?? "");
-  const keep = new Set(records.lines.map((line) => line.line_id));
-  upsert(salesLines, records.lines, (row) => `${row.sales_doc_id ?? ""}:${row.line_id ?? ""}`);
-  removeRows(salesLines, (row) => row.sales_doc_id === salesDocId && !keep.has(row.line_id ?? ""));
+  upsert(salesDocs, [records.document], (row) => blankDocId(row));
+  const keep = new Set(records.lines.map((line) => (line.item_row_id ?? line.line_id ?? "").trim()));
+  upsert(salesLines, records.lines, (row) => blankDocLineKey(row));
+  removeRows(salesLines, (row) => {
+    const object = normalizeBlankDocLineRecord(rowObject(salesLines.headers, row));
+    return blankDocId(object) === docId && !keep.has((object.item_row_id ?? "").trim());
+  });
 
   const partyFields = ["tax_id", "address", "phone", "email", "website", "note"] as const;
   if (records.counterpartyRole === COUNTERPARTY_VENDOR) {

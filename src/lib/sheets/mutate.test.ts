@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { TAB_NAMES } from "@/constants/sheets";
+import { SALES_DOC_HEADERS, SALES_DOC_LINE_HEADERS, TAB_NAMES } from "@/constants/sheets";
+import { buildIssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import {
   applyDocument,
+  applyIssuedSalesDoc,
   applySupplierRecords,
   planOwnedRemoval,
   planTabFlush,
@@ -97,6 +99,73 @@ describe("planTabFlush", () => {
       deleteStart: 3,
       deleteEnd: 4,
     });
+  });
+});
+
+describe("applyIssuedSalesDoc", () => {
+  it("writes inv/rcpt into Thai tabs and migrates legacy sales_documents", () => {
+    const legacyDoc = [
+      "sd-inv",
+      "user-a",
+      "inv",
+      "issued_inv",
+      "",
+      "",
+      "",
+      "ลูกค้า A",
+      "customer",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ];
+    const grids: Record<string, TabGrid> = {
+      inv_documents: grid([...SALES_DOC_HEADERS]),
+      inv_document_lines: grid([...SALES_DOC_LINE_HEADERS]),
+      rcpt_documents: grid([...SALES_DOC_HEADERS]),
+      rcpt_document_lines: grid([...SALES_DOC_LINE_HEADERS]),
+      [TAB_NAMES.salesDocs]: grid([...SALES_DOC_HEADERS], [legacyDoc]),
+      [TAB_NAMES.salesDocLines]: grid([...SALES_DOC_LINE_HEADERS]),
+      [TAB_NAMES.suppliers]: grid(["supplier_id", "supplier_name", "tax_id", "created_at"]),
+      [TAB_NAMES.customers]: grid(["customer_id", "customer_name", "tax_id", "created_at"]),
+    };
+    const records = buildIssuedSalesDocRecords(
+      {
+        companyId: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+        kind: "rcpt",
+        docNumber: "RCPT-01",
+        docDate: "2026-11-29",
+        includeVat: false,
+        partyName: "ลูกค้า B",
+        partyAddress: "",
+        partyTaxId: "",
+        partyPhone: "",
+        partyEmail: "",
+        companyName: "เรา จำกัด",
+        companyAddress: "",
+        companyTaxId: "",
+        companyPhone: "",
+        companyEmail: "",
+        buyerName: "",
+        lines: [
+          { id: "l1", description: "ค่าบริการ", quantity: "1", unit: "ครั้ง", unitPrice: "100", discount: "0" },
+        ],
+      },
+      { createdBy: "user-a", counterpartyId: "cust-b", now: "now" },
+    );
+    expect(applyIssuedSalesDoc(grids, records, "user-a").ok).toBe(true);
+    expect(grids[TAB_NAMES.salesDocs]?.rows).toEqual([]);
+    expect(grids.inv_documents?.rows.some((row) => row[2] === "inv")).toBe(true);
+    expect(grids.rcpt_documents?.rows.some((row) => row[3] === "RCPT-01")).toBe(true);
   });
 });
 

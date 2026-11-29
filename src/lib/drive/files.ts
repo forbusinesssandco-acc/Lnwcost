@@ -1,7 +1,8 @@
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
-const FOLDER = "Lnwcost";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
+const LEGACY_ROOT_FOLDER = "Lnwcost";
+const LEGACY_DATA_FOLDER = "ข้อมูลจัดซื้อ";
 
 export class DriveError extends Error {
   constructor(readonly status: number) {
@@ -60,7 +61,7 @@ export async function listLnwcostFolders(token: string): Promise<{ id: string; n
   );
   return (found.files ?? [])
     .filter((file): file is { id: string; name?: string } => Boolean(file.id))
-    .map((file) => ({ id: file.id, name: file.name?.trim() || FOLDER }));
+    .map((file) => ({ id: file.id, name: file.name?.trim() || LEGACY_DATA_FOLDER }));
 }
 
 export async function renameDriveFolder(token: string, folderId: string, name: string): Promise<void> {
@@ -97,13 +98,20 @@ export async function trashDriveFile(token: string, fileId: string): Promise<voi
 
 export async function findLnwcostFolder(token: string): Promise<{ id: string; name: string } | null> {
   const folders = await listLnwcostFolders(token);
-  return folders.find((folder) => folder.name === FOLDER) ?? folders[0] ?? null;
+  return (
+    folders.find((folder) => folder.name === LEGACY_DATA_FOLDER) ??
+    folders.find((folder) => folder.name === LEGACY_ROOT_FOLDER) ??
+    folders[0] ??
+    null
+  );
 }
 
 export async function ensureLnwcostFolder(token: string): Promise<string> {
   const marked = await findFolder(token, `appProperties has { key='lnwcost' and value='${FOLDER_MARK}' }`);
   if (marked) return marked;
-  const named = await findFolder(token, `name='${FOLDER}'`);
+  const named =
+    (await findFolder(token, `name='${LEGACY_DATA_FOLDER}'`)) ??
+    (await findFolder(token, `name='${LEGACY_ROOT_FOLDER}'`));
   if (named) {
     await rememberFolder(token, named);
     return named;
@@ -111,7 +119,7 @@ export async function ensureLnwcostFolder(token: string): Promise<string> {
   const created = await driveJson<{ id?: string }>(token, DRIVE, {
     method: "POST",
     body: JSON.stringify({
-      name: FOLDER,
+      name: LEGACY_DATA_FOLDER,
       mimeType: FOLDER_MIME,
       appProperties: { lnwcost: FOLDER_MARK },
     }),
@@ -124,7 +132,8 @@ export async function uploadToLnwcostFolder(
   token: string,
   file: { name: string; mimeType: string; bytes: Uint8Array; folderId?: string },
 ): Promise<{ id: string; url: string }> {
-  const folderId = file.folderId?.trim() || (await ensureLnwcostFolder(token));
+  const folderId = file.folderId?.trim();
+  if (!folderId) throw new DriveError(400);
   const boundary = "lnwcost_drive_boundary";
   const meta = JSON.stringify({
     name: file.name.slice(0, 200) || "upload",
@@ -190,24 +199,56 @@ export function formatPurchaseBundleFolderName(poNumber: string, supplier: strin
   return `${po}/${supplierPart}/${quotePart}`.slice(0, 200);
 }
 
+/** parentId ว่าง = สร้างที่รากไดรฟ์ของฉัน ไม่ใช่ใต้โฟลเดอร์ข้อมูลจัดซื้อ */
+export async function findDriveFolderByName(
+  token: string,
+  name: string,
+): Promise<{ id: string; name: string } | null> {
+  const trimmed = sanitizeDriveName(name, 200);
+  if (!trimmed) return null;
+  const escaped = trimmed.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const params = new URLSearchParams({
+    q: `mimeType='${FOLDER_MIME}' and trashed=false and name='${escaped}'`,
+    fields: "files(id,name)",
+    pageSize: "1",
+    spaces: "drive",
+  });
+  const found = await driveJson<{ files?: { id?: string; name?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
+  const hit = found.files?.[0];
+  if (!hit?.id) return null;
+  return { id: hit.id, name: hit.name?.trim() || trimmed };
+}
+
+export async function createDriveFolder(
+  token: string,
+  name: string,
+  parentId?: string,
+): Promise<{ id: string; url: string }> {
+  const parent = parentId?.trim();
+  const body: { name: string; mimeType: string; parents?: string[]; appProperties: { lnwcost: string } } = {
+    name: sanitizeDriveName(name, 200) || "ซื้อ",
+    mimeType: FOLDER_MIME,
+    appProperties: { lnwcost: FOLDER_MARK },
+  };
+  if (parent) body.parents = [parent];
+  const created = await driveJson<{ id?: string }>(token, DRIVE, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  if (!created.id) throw new DriveError(502);
+  await rememberFolder(token, created.id);
+  return {
+    id: created.id,
+    url: `https://drive.google.com/drive/folders/${created.id}`,
+  };
+}
+
 export async function createDriveSubfolder(
   token: string,
   parentId: string,
   name: string,
 ): Promise<{ id: string; url: string }> {
-  const created = await driveJson<{ id?: string }>(token, DRIVE, {
-    method: "POST",
-    body: JSON.stringify({
-      name: sanitizeDriveName(name, 200) || "ซื้อ",
-      mimeType: FOLDER_MIME,
-      parents: [parentId],
-    }),
-  });
-  if (!created.id) throw new DriveError(502);
-  return {
-    id: created.id,
-    url: `https://drive.google.com/drive/folders/${created.id}`,
-  };
+  return createDriveFolder(token, name, parentId);
 }
 
 /** webViewLink / export link → file id for downloads. */

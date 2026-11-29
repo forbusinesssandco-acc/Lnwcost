@@ -1,7 +1,8 @@
-import { brand } from "@/config/brand";
+/** ชีตรวมฐานข้อมูลดิบ — แท็บตาม `REQUIRED_TABS` */
+export const DATABASE_SHEET_TITLE = "ฐานข้อมูล";
 
 export function defaultSheetBase(): string {
-  return brand.name ? `${brand.name} ข้อมูลจัดซื้อ` : "ข้อมูลจัดซื้อ";
+  return DATABASE_SHEET_TITLE;
 }
 
 /** Next free title: base, then "base 2", "base 3", … */
@@ -13,6 +14,6 @@ export function uniqueSheetTitle(base: string, taken: Iterable<string>): string 
   return `${base} ${n}`;
 }
 
-export function suggestedSheetTitle(taken: Iterable<string>): string {
-  return uniqueSheetTitle(defaultSheetBase(), taken);
+export function suggestedSheetTitle(taken: Iterable<string>, base = defaultSheetBase()): string {
+  return uniqueSheetTitle(base.trim() || defaultSheetBase(), taken);
 }

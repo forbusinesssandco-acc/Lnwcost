@@ -28,7 +28,7 @@ export async function GET(request: Request) {
         const driveFileId = driveFileIdFromUrl(driveUrl);
         if (!driveFileId) return null;
         return {
-          salesDocId: row.sales_doc_id ?? "",
+          salesDocId: row.doc_id ?? row.sales_doc_id ?? "",
           kind: row.doc_kind ?? "",
           number: row.doc_number ?? "",
           docDate: row.doc_date ?? "",
