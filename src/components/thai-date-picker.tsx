@@ -1,8 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { LucideGlyph } from "@/components/icons";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
   THAI_MONTH_SHORT,
   THAI_WEEKDAY_SHORT,
@@ -62,7 +61,7 @@ export function ThaiCalendarPopover({
           aria-label="เดือนก่อนหน้า"
           onClick={() => setView((current) => shiftMonth(current, -1))}
         >
-          <LucideGlyph icon={ChevronLeft} size={18} className="text-ink" />
+          <LucideGlyph icon={UiIcons.chevronLeft} size={18} className="text-ink" />
         </button>
         <p className="num min-w-0 flex-1 text-center text-sm text-ink">
           {THAI_MONTH_SHORT[view.month - 1]} {beYear(view.year)}
@@ -73,7 +72,7 @@ export function ThaiCalendarPopover({
           aria-label="เดือนถัดไป"
           onClick={() => setView((current) => shiftMonth(current, 1))}
         >
-          <LucideGlyph icon={ChevronRight} size={18} className="text-ink" />
+          <LucideGlyph icon={UiIcons.chevron} size={18} className="text-ink" />
         </button>
       </div>
       <div className="grid grid-cols-7 gap-0.5 text-center text-xs text-muted">

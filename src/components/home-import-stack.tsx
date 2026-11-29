@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout, motion } from "@/components/motion-provider";
-import { ChevronDown, CloudOff, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
 import { PoEditor } from "@/components/po-editor";
@@ -623,7 +622,7 @@ function QuoteLinesTable({ quote }: { quote: QuoteView }) {
 }
 
 function stackSourceIcon(source: HomeImportStackSource) {
-  return source === "quick-compare" ? UiIcons.chart : UiIcons.recordBill;
+  return source === "quick-compare" ? UiIcons.quickCompare : UiIcons.importFromFiles;
 }
 
 function ImportStackSheetUnsyncButton({
@@ -671,7 +670,7 @@ function ImportStackSheetUnsyncButton({
           animate={reduceMotion || (unsyncing && unsyncPercent != null) ? false : { scale: unsyncing ? 1.06 : 1 }}
           transition={lnwSpringLayout}
         >
-          <LucideGlyph icon={CloudOff} size={17} className="text-[var(--color-destructive)]" />
+          <LucideGlyph icon={UiIcons.cloudOff} size={17} className="text-[var(--color-destructive)]" />
         </motion.span>
         {unsyncing && unsyncPercent != null ? (
           <span className="num op-progress-pct--destructive pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[11px] leading-none tracking-tight tabular-nums">
@@ -1524,7 +1523,7 @@ export function HomeImportStack({
           disabled={addingFiles}
           onClick={() => addFileRef.current?.click()}
         >
-          <LucideGlyph icon={UiIcons.plus} size={17} />
+          <LucideGlyph icon={UiIcons.addFiles} size={17} />
         </GlassHintIconButton>
       ) : (
         <GlassHintIconButton
@@ -1532,7 +1531,7 @@ export function HomeImportStack({
           ariaLabel="เพิ่มรายการเทียบ"
           onClick={() => onOpenQuickCompare?.()}
         >
-          <LucideGlyph icon={UiIcons.plus} size={17} />
+          <LucideGlyph icon={UiIcons.addCompareRow} size={17} />
         </GlassHintIconButton>
       )}
       <GlassHintIconButton
@@ -1544,7 +1543,7 @@ export function HomeImportStack({
           setGroupPurchaseOpen(true);
         }}
       >
-        <LucideGlyph icon={ShoppingCart} size={17} />
+        <LucideGlyph icon={UiIcons.docPo} size={17} />
       </GlassHintIconButton>
       {source === "upload" ? (
         <ImportStackSheetSyncButton
@@ -1572,15 +1571,15 @@ export function HomeImportStack({
         className="glass-btn-danger"
         onClick={() => setConfirmDismiss(true)}
       >
-        <LucideGlyph icon={Trash2} size={17} className="text-[var(--color-destructive)]" />
+        <LucideGlyph icon={UiIcons.trash} size={17} className="text-[var(--color-destructive)]" />
       </GlassHintIconButton>
       {expanded ? (
         <GlassHintIconButton hint="หุบแผง" ariaLabel="หุบแผง" onClick={() => setExpanded(false)}>
-          <LucideGlyph icon={Minus} size={17} />
+          <LucideGlyph icon={UiIcons.chevronUp} size={20} />
         </GlassHintIconButton>
       ) : (
         <GlassHintIconButton hint="แสดงแผง" ariaLabel="แสดงแผง" onClick={() => openStack()}>
-          <LucideGlyph icon={ChevronDown} size={20} />
+          <LucideGlyph icon={UiIcons.chevronDown} size={20} />
         </GlassHintIconButton>
       )}
     </div>
@@ -1784,7 +1783,7 @@ export function HomeImportStack({
                 >
                   <span className="flex min-w-0 items-center gap-2 text-base text-ink">
                     <LucideGlyph
-                      icon={ChevronDown}
+                      icon={UiIcons.chevronDown}
                       size={20}
                       className="import-lines-chevron shrink-0 transition-transform"
                     />

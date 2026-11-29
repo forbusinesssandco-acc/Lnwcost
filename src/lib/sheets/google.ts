@@ -1259,3 +1259,13 @@ export async function readPoCatalog(
     customers: [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
   };
 }
+
+/** ใบที่ออกจากแอป (issued_*) และมีลิงก์ Drive */
+export async function readIssuedSalesDocuments(
+  token: string,
+  spreadsheetId: string,
+): Promise<Record<string, string>[]> {
+  const values = await batchRead(token, spreadsheetId, [TAB_NAMES.salesDocs]);
+  const rows = tableRows(values.get(TAB_NAMES.salesDocs) ?? []);
+  return rows.filter((row) => (row.source ?? "").startsWith("issued_") && (row.drive_url ?? "").trim());
+}

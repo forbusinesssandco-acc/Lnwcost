@@ -1,16 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, CircleCheck, CircleX, Info } from "lucide-react";
-import { LucideGlyph } from "@/components/icons";
+import { LucideGlyph, NoticeIcons } from "@/components/icons";
 import { type NoticeKind } from "@/lib/notice-kind";
 
-const bannerIcons: Record<NoticeKind, typeof Info> = {
-  success: CircleCheck,
-  info: Info,
-  warn: AlertTriangle,
-  error: CircleX,
-};
+const bannerIcons = NoticeIcons;
 
 const bannerTone: Record<NoticeKind, string> = {
   success: "status-notice-banner--success",

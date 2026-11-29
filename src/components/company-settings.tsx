@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { useApp } from "@/components/app-state";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
-import { Building2, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -22,7 +21,7 @@ const fieldClass =
   "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
 
 const companyAssetPreviewFrame =
-  "company-form-asset-preview flex h-24 w-full items-center justify-center rounded-2xl border border-[var(--line)] bg-white/60 p-2";
+  "company-form-asset-preview flex h-28 w-full items-center justify-center rounded-2xl border border-[var(--line)] bg-white/60 p-2";
 
 function CompanyMark({
   logo,
@@ -47,7 +46,7 @@ function CompanyMark({
   const icon = preview ? 24 : 22;
   const mark = !url ? (
     <span className="inline-flex size-11 shrink-0 items-center justify-center text-muted" aria-hidden>
-      <LucideGlyph icon={Building2} size={icon} />
+      <LucideGlyph icon={UiIcons.building} size={icon} />
     </span>
   ) : (
     // Local blob preview. next/image does not load object URLs.
@@ -135,70 +134,55 @@ function CompanyImageUpload({
     />
   );
 
-  if (image) {
-    return (
-      <div className="flex flex-col gap-2">
-        <span className="text-sm text-ink">{fieldLabel}</span>
-        {hint ? <p className="text-xs text-muted">{hint}</p> : null}
-        {fileInput}
-        <CompanyMark logo={image} preview previewClass={previewClass} />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="quiet"
-            className="min-h-11"
-            disabled={disabled}
-            onClick={() => inputRef.current?.click()}
-          >
-            <LucideGlyph icon={UiIcons.image} size={18} />
-            เลือกไฟล์
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            className="min-h-11"
-            disabled={disabled}
-            onClick={() => setConfirmClear(true)}
-          >
-            <LucideGlyph icon={Trash2} size={16} />
-            ลบรูป
-          </Button>
-        </div>
-        <ConfirmDialog
-          open={confirmClear}
-          onDismiss={() => setConfirmClear(false)}
-          title={clearTitle}
-          confirmLabel="ลบ"
-          onConfirm={() => {
-            setConfirmClear(false);
-            onClear();
-          }}
-        />
-      </div>
-    );
-  }
+  const hasImage = Boolean(image);
 
   return (
-    <label className="block">
-      <span id={inputId} className="mb-1.5 block text-sm text-ink">
+    <div className="flex flex-col gap-2">
+      <span id={inputId} className="text-sm text-ink">
         {fieldLabel}
       </span>
-      {hint ? <span className="mb-1.5 block text-xs text-muted">{hint}</span> : null}
+      {hint ? <p className="text-xs text-muted">{hint}</p> : null}
       {fileInput}
-      <div className={companyAssetPreviewFrame} aria-hidden>
-        <LucideGlyph icon={UiIcons.image} size={24} className="text-muted" />
+      {hasImage ? (
+        <CompanyMark logo={image} preview previewClass={previewClass} />
+      ) : (
+        <div className={companyAssetPreviewFrame} aria-hidden>
+          <LucideGlyph icon={UiIcons.image} size={24} className="text-muted" />
+        </div>
+      )}
+      <div className="flex flex-nowrap items-center gap-2">
+        <Button
+          type="button"
+          variant="quiet"
+          className="min-h-11 shrink-0"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+        >
+          <LucideGlyph icon={UiIcons.image} size={18} />
+          เลือกไฟล์
+        </Button>
+        <Button
+          type="button"
+          variant="danger"
+          className="min-h-11 shrink-0"
+          disabled={disabled || !hasImage}
+          onClick={() => setConfirmClear(true)}
+        >
+          <LucideGlyph icon={UiIcons.trash} size={16} />
+          ลบรูป
+        </Button>
       </div>
-      <Button
-        type="button"
-        variant="quiet"
-        className="min-h-11"
-        disabled={disabled}
-        onClick={() => inputRef.current?.click()}
-      >
-        <LucideGlyph icon={UiIcons.image} size={18} />
-        เลือกไฟล์
-      </Button>
-    </label>
+      <ConfirmDialog
+        open={confirmClear}
+        onDismiss={() => setConfirmClear(false)}
+        title={clearTitle}
+        confirmLabel="ลบ"
+        onConfirm={() => {
+          setConfirmClear(false);
+          onClear();
+        }}
+      />
+    </div>
   );
 }
 
@@ -287,7 +271,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
 
   const body = (
     <>
-      <SectionHead icon={Building2} title="บริษัท" />
+      <SectionHead icon={UiIcons.building} title="บริษัท" />
       <div className="flex flex-col gap-3">
         <button
           type="button"
@@ -311,7 +295,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
           <li key={company.id}>
             <button
               type="button"
-              className={`settings-company-row min-h-12 w-full rounded-2xl px-4 py-2.5 text-start touch-manipulation ${focusRing}`}
+              className={`settings-company-row h-16 w-full rounded-2xl px-4 py-2 text-start touch-manipulation ${focusRing}`}
               onClick={() => {
                 setDraft(company);
                 setFresh(false);
@@ -324,7 +308,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="text-sm text-balance text-ink break-words">{company.legalName}</span>
                     {company.isDefault ? (
-                      <span className="shrink-0 rounded-full bg-[var(--tone-positive-bg)] px-2 py-0.5 text-[0.6875rem] leading-none text-[var(--ok)]">
+                      <span className="company-default-badge shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
                         ค่าเริ่มต้น
                       </span>
                     ) : null}
@@ -350,14 +334,14 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
             setNote("");
           }
         }}
-        contentClassName="mx-auto w-full max-w-[min(44rem,calc(100%-0.5rem))]"
+        contentClassName="mx-auto w-full max-w-[min(34rem,calc(100%-0.5rem))]"
       >
         {draft ? (
           <form
             role="dialog"
             aria-modal="true"
             aria-label={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"}
-            className="company-form-shell glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5"
+            className="company-form-shell glass-card flex h-auto max-h-[min(90dvh,42rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5"
             onSubmit={(event) => {
               event.preventDefault();
               void persist();
@@ -366,7 +350,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
             <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3">
               <PageHeader
                 title={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"}
-                icon={Building2}
+                icon={UiIcons.building}
               />
               {draft.isDefault ? (
                 <span className="inline-flex min-h-8 items-center rounded-full border border-[var(--line)] bg-[var(--tone-positive-bg)] px-3 text-sm text-ink">
@@ -375,7 +359,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
               ) : null}
               {note ? <p className="glass-chip rounded-2xl px-3 py-2 text-sm">{note}</p> : null}
             </header>
-            <div className="company-form-body po-editor-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
+            <div className="company-form-body po-editor-scroll max-h-[min(56dvh,28rem)] overflow-y-auto overflow-x-hidden py-3">
               <section className="company-form-section space-y-2">
                 <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลบริษัท" />
                 <Field label="ชื่อบริษัท">
@@ -402,7 +386,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                   />
                 </Field>
               </section>
-              <section className="company-form-section mt-4 space-y-2 border-t border-[var(--line)] pt-4">
+              <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.suppliers} title="ติดต่อ" />
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="โทรศัพท์">
@@ -438,7 +422,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                   </Field>
                 </div>
               </section>
-              <section className="company-form-section mt-4 space-y-3 border-t border-[var(--line)] pt-4">
+              <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" />
                 <div className="company-form-assets grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
                   <CompanyImageUpload
@@ -461,7 +445,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                   />
                 </div>
               </section>
-              <footer className="company-form-footer mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
+              <footer className="company-form-footer mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
                 <div className="flex flex-wrap gap-2">
                   {!fresh && !draft.isDefault ? (
                     <Button
@@ -493,13 +477,10 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                       disabled={saving}
                       onClick={() => setRemoveId(draft.id)}
                     >
-                      <LucideGlyph icon={Trash2} size={16} />
+                      <LucideGlyph icon={UiIcons.trash} size={16} />
                       ลบ
                     </Button>
                   ) : null}
-                  <Button type="submit" variant="primary" className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm">
-                    {saving ? "กำลังบันทึก…" : "บันทึก"}
-                  </Button>
                   <Button
                     type="button"
                     variant="cancel"
@@ -511,6 +492,9 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                     }}
                   >
                     ปิด
+                  </Button>
+                  <Button type="submit" variant="confirm" className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm">
+                    {saving ? "กำลังบันทึก…" : "บันทึก"}
                   </Button>
                 </div>
               </footer>

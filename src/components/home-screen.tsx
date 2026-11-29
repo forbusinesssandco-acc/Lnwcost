@@ -16,10 +16,10 @@ import {
   useQuickCompareOpenState,
 } from "@/components/quick-price-compare";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { PoEditor, QuoteEditor } from "@/components/po-editor";
+import { BillingNoteEditor, PoEditor, QuoteEditor, ReceiptEditor, TaxInvoiceEditor } from "@/components/po-editor";
 import { UiIcons } from "@/components/icons";
 import { BentoTile, Card, EmptyState, IconActionButton, PageHeader, SectionHead } from "@/components/ui";
-import { blankPoLaunch, blankQuoteLaunch } from "@/lib/po/blank";
+import { blankBillingLaunch, blankPoLaunch, blankQuoteLaunch, blankReceiptLaunch, blankTaxInvoiceLaunch } from "@/lib/po/blank";
 import { ensureCompanies } from "@/lib/companies/store";
 import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
@@ -43,6 +43,9 @@ export function HomeScreen() {
   const router = useRouter();
   const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
   const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
+  const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
+  const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
+  const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
   const quickCompare = useQuickCompareOpenState();
   const [uploadMessage, setUploadMessage] = useState("");
   const [importJobs, setImportJobs] = useState<{ id: string; progress: CaptureBatchProgress }[]>([]);
@@ -89,6 +92,19 @@ export function HomeScreen() {
     [quickCompare],
   );
 
+  const openBlankSalesDoc = useCallback(
+    (open: () => void) => {
+      void ensureCompanies().then((rows) => {
+        if (rows.length === 0) {
+          router.push("/settings?company=required");
+          return;
+        }
+        open();
+      });
+    },
+    [router],
+  );
+
   const promoteQuickCompare = useCallback(
     async (rows: QuickCompareRowInput[], groupName: string, options: { addVatOnPromote: boolean }) => {
       const ids = await archiveQuickCompareToQueue(rows, app.accountId, {
@@ -125,11 +141,11 @@ export function HomeScreen() {
   return (
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
-        <PageHeader title="หน้าหลัก" icon={UiIcons.recordBill} />
+        <PageHeader title="หน้าหลัก" icon={UiIcons.home} />
       </BentoTile>
 
       <BentoTile span="bento-span-6" className="home-workspace-panel">
-        <SectionHead icon={UiIcons.uploadFile} title="เริ่มจากเอกสาร" />
+        <SectionHead icon={UiIcons.importFromFiles} title="เริ่มจากเอกสาร" />
         <div className="home-primary-actions">
           <HomeUploadAction
             onError={setUploadMessage}
@@ -159,37 +175,42 @@ export function HomeScreen() {
           <HomeCameraAction onError={setUploadMessage} />
         </div>
         <hr className="home-section-rule" />
-        <SectionHead icon={UiIcons.filePdf} title="สร้างเอกสารเปล่า" />
-        <div className="home-secondary-actions">
+        <SectionHead icon={UiIcons.blankDoc} title="สร้างเอกสารเปล่า" />
+        <div className="home-secondary-actions home-doc-actions">
           <IconActionButton
-            icon={UiIcons.filePdf}
-            iconClassName="text-emerald"
+            icon={UiIcons.docPo}
+            iconClassName="home-doc-icon home-doc-icon--po"
             label="ใบสั่งซื้อ"
-            className="home-bento-action-btn"
-            onClick={() => {
-              void ensureCompanies().then((rows) => {
-                if (rows.length === 0) {
-                  router.push("/settings?company=required");
-                  return;
-                }
-                setPoLaunch(blankPoLaunch());
-              });
-            }}
+            className="home-bento-action-btn home-doc-action-btn"
+            onClick={() => openBlankSalesDoc(() => setPoLaunch(blankPoLaunch()))}
           />
           <IconActionButton
-            icon={UiIcons.fileQuote}
-            iconClassName="text-amber"
+            icon={UiIcons.docQuote}
+            iconClassName="home-doc-icon home-doc-icon--quote"
             label="ใบเสนอราคา"
-            className="home-bento-action-btn"
-            onClick={() => {
-              void ensureCompanies().then((rows) => {
-                if (rows.length === 0) {
-                  router.push("/settings?company=required");
-                  return;
-                }
-                setQuoteLaunch(blankQuoteLaunch());
-              });
-            }}
+            className="home-bento-action-btn home-doc-action-btn"
+            onClick={() => openBlankSalesDoc(() => setQuoteLaunch(blankQuoteLaunch()))}
+          />
+          <IconActionButton
+            icon={UiIcons.docTaxInvoice}
+            iconClassName="home-doc-icon home-doc-icon--inv"
+            label="ใบกำกับภาษี/ใบส่งสินค้า"
+            className="home-bento-action-btn home-doc-action-btn"
+            onClick={() => openBlankSalesDoc(() => setTaxInvoiceLaunch(blankTaxInvoiceLaunch()))}
+          />
+          <IconActionButton
+            icon={UiIcons.docBilling}
+            iconClassName="home-doc-icon home-doc-icon--bn"
+            label="ใบวางบิล/ใบแจ้งหนี้"
+            className="home-bento-action-btn home-doc-action-btn"
+            onClick={() => openBlankSalesDoc(() => setBillingLaunch(blankBillingLaunch()))}
+          />
+          <IconActionButton
+            icon={UiIcons.docReceipt}
+            iconClassName="home-doc-icon home-doc-icon--rcpt"
+            label="ใบเสร็จรับเงิน"
+            className="home-bento-action-btn home-doc-action-btn"
+            onClick={() => openBlankSalesDoc(() => setReceiptLaunch(blankReceiptLaunch()))}
           />
         </div>
       </BentoTile>
@@ -210,7 +231,7 @@ export function HomeScreen() {
 
       {importQueueReady ? (
         <BentoTile plain span="bento-span-6" className="home-stacks-head">
-          <SectionHead icon={UiIcons.emptyList} title="กลุ่มที่รอบันทึก" />
+          <SectionHead icon={UiIcons.pendingStacks} title="กลุ่มที่รอบันทึก" />
         </BentoTile>
       ) : null}
 
@@ -219,7 +240,7 @@ export function HomeScreen() {
           <EmptyState
             title="ยังไม่มีกลุ่มนำเข้า"
             description="อัปโหลดไฟล์หรือถ่ายรูปใบเสนอราคา ระบบจะจัดเป็นกลุ่มให้บันทึกลงชีต"
-            icon={UiIcons.uploadFile}
+            icon={UiIcons.importFromFiles}
           />
         </BentoTile>
       ) : null}
@@ -276,6 +297,9 @@ export function HomeScreen() {
       </DismissibleOverlay>
       <PoEditor launch={poLaunch} onClose={() => setPoLaunch(null)} />
       <QuoteEditor launch={quoteLaunch} onClose={() => setQuoteLaunch(null)} />
+      <TaxInvoiceEditor launch={taxInvoiceLaunch} onClose={() => setTaxInvoiceLaunch(null)} />
+      <BillingNoteEditor launch={billingLaunch} onClose={() => setBillingLaunch(null)} />
+      <ReceiptEditor launch={receiptLaunch} onClose={() => setReceiptLaunch(null)} />
     </div>
   );
 }

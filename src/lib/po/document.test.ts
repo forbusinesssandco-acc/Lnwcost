@@ -1,9 +1,22 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { formatPoNumber, formatQtNumber, nextPoSequence, nextQtSequence } from "@/lib/po/number";
+import {
+  formatBnNumber,
+  formatInNumber,
+  formatPoNumber,
+  formatQtNumber,
+  formatRfNumber,
+  nextBnSequence,
+  nextInSequence,
+  nextPoSequence,
+  nextQtSequence,
+  nextRfSequence,
+  issuedNumbersForDocSequence,
+} from "@/lib/po/number";
 import { poTotals } from "@/lib/po/money";
 import { bahtText } from "@/lib/po/baht-text";
 import { buildPurchaseOrderPdf } from "@/lib/po/pdf";
+import { SALES_DOC_EDITOR } from "@/lib/po/sales-doc-mode";
 
 describe("formatPoNumber", () => {
   it("uses a two-digit Buddhist year, month, day, and a daily sequence", () => {
@@ -32,6 +45,45 @@ describe("nextQtSequence", () => {
   it("includes legacy PQT-YYMMDD- and QT numbers on the same day", () => {
     expect(nextQtSequence(["PQT-260922-01", "PQT690922-02"], "2026-09-22")).toBe(3);
     expect(nextQtSequence(["QT691124-01", "PQT691124-02"], "2026-11-24")).toBe(3);
+  });
+});
+
+describe("sales doc mode copy", () => {
+  it("uses due date wording on post-sale documents", () => {
+    expect(SALES_DOC_EDITOR.quote.dueDateLabel).toBe("วันที่กำหนดส่ง");
+    expect(SALES_DOC_EDITOR["tax-invoice"].dueDateLabel).toBe("กำหนดชำระเงิน");
+    expect(SALES_DOC_EDITOR.receipt.dueDateLabel).toBe("วันที่รับชำระ");
+  });
+
+  it("places company signature on the issuer column", () => {
+    expect(SALES_DOC_EDITOR.quote.companySignatureIndex).toBe(0);
+    expect(SALES_DOC_EDITOR["tax-invoice"].companySignatureIndex).toBe(1);
+    expect(SALES_DOC_EDITOR.receipt.companySignatureIndex).toBe(1);
+  });
+});
+
+describe("billing doc numbers", () => {
+  it("uses IN-YYYYMM-## for tax invoices", () => {
+    expect(formatInNumber("2026-11-26", 4)).toBe("IN-202611-04");
+    expect(formatBnNumber("2026-11-26", 4)).toBe("BN-202611-04");
+    expect(formatRfNumber("2026-11-26", 4)).toBe("RF-202611-04");
+  });
+
+  it("steps billing sequences per prefix and month", () => {
+    expect(nextInSequence(["IN-202611-03", "BN-202611-09"], "2026-11-26")).toBe(4);
+    expect(nextBnSequence(["BN-202611-02"], "2026-11-26")).toBe(3);
+    expect(nextRfSequence([], "2026-11-26")).toBe(1);
+  });
+});
+
+describe("issuedNumbersForDocSequence", () => {
+  it("keeps only numbers from Drive uploads", () => {
+    expect(
+      issuedNumbersForDocSequence([
+        { number: "PQT691129-01" },
+        { number: "PQT691129-02", driveFileId: "abc" },
+      ]),
+    ).toEqual(["PQT691129-02"]);
   });
 });
 

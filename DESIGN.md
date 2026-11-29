@@ -235,7 +235,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `n
 
 - **Baseline:** พื้นหลัง **ขาวทึบ** (`#fff`) — ห้ามใช้ canvas โปร่งใสหรือ glass blur เป็นพื้นป้าย
 - **Class:** `.glass-hint-tooltip` ใน `globals.css` — pill, `border-line`, `text-muted`, เงาอ่อน
-- **Composition:** ห่อปุ่มด้วย `group/glass-hint`; ใช้ `GlassHintIconButton` ใน `ui.tsx` แทน one-off
+- **Composition:** `GlassHint` (`glass-hint.tsx`) หรือ `GlassHintIconButton` ใน `ui.tsx` — ห้าม one-off `group/glass-hint`
 - **ช่วยเหลือ:** แสดงเมื่อ `@media (hover: hover)`; ปุ่มต้องมี `aria-label` เสมอ (มือถือ)
 
 ### Buttons

@@ -1,8 +1,7 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { LucideGlyph } from "@/components/icons";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 import { rasterizePdf, renderPdfThumbnail } from "@/lib/pdf/client-render";
 import { getCachedPdfThumbnail, setCachedPdfThumbnail, type ThumbnailShot } from "@/lib/pdf/thumbnail-cache";
 
@@ -96,7 +95,7 @@ export function PdfCanvasThumbnail({
         aria-live="polite"
         aria-label="กำลังโหลดตัวอย่างเอกสาร"
       >
-        <LucideGlyph icon={LoaderCircle} size={28} className="animate-spin text-emerald" aria-hidden />
+        <LucideGlyph icon={UiIcons.loader} size={28} className="animate-spin text-emerald" aria-hidden />
       </span>
     );
   }
@@ -171,7 +170,7 @@ export function PdfCanvasViewer({
           aria-live="polite"
           aria-label="กำลังวาดเอกสาร"
         >
-          <LucideGlyph icon={LoaderCircle} size={36} className="animate-spin text-emerald" aria-hidden />
+          <LucideGlyph icon={UiIcons.loader} size={36} className="animate-spin text-emerald" aria-hidden />
         </div>
       ) : (
       <div className="mx-auto flex w-fit flex-col gap-3">

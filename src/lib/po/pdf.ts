@@ -328,17 +328,18 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
           ["โทร", input.sellerPhone],
           ["อีเมล", input.sellerEmail],
         ];
+    const dueLabel = input.dueDateLabel?.trim() || "วันที่กำหนดส่ง";
     const rightFields: [string, string][] = salesQuote
       ? [
           ["ผู้ติดต่อ", input.sellerContact],
-          ["วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
+          [dueLabel, formatDisplayDate(input.deliveryDate)],
           ["เงื่อนไขการชำระ", input.paymentTerms],
-          ["ผู้เสนอราคา", input.company.buyerName],
+          [input.issuerContactLabel?.trim() || "ผู้เสนอราคา", input.company.buyerName],
           ["อีเมล", input.company.email],
         ]
       : [
           ["ผู้ติดต่อ", input.sellerContact],
-          ["วันที่กำหนดส่ง", formatDisplayDate(input.deliveryDate)],
+          [dueLabel, formatDisplayDate(input.deliveryDate)],
           ["เงื่อนไขการชำระ", input.paymentTerms],
           ["ผู้สั่งซื้อ", input.company.buyerName],
           ["อีเมล", input.company.email],
@@ -498,9 +499,12 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     newPage(false, { withTableHeader: false });
   }
   const signW = CONTENT_W / 3;
-  const signs = salesQuote
-    ? ["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติ"]
-    : ["ผู้สั่งซื้อ", "ผู้รับสินค้า", "ผู้อนุมัติ"];
+  const signs =
+    input.signatureLabels ??
+    (salesQuote
+      ? ["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติ"]
+      : ["ผู้สั่งซื้อ", "ผู้รับสินค้า", "ผู้อนุมัติ"]);
+  const companySignIndex = input.companySignatureIndex ?? 0;
   signs.forEach((label, index) => {
     const x = M + signW * index;
     const labelW = font.widthOfTextAtSize(label, 8.5);
@@ -512,7 +516,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       thickness: 0.6,
       color: HAIR,
     });
-    if (index === 0 && purchaserSignature) {
+    if (index === companySignIndex && purchaserSignature) {
       const pad = 22;
       const maxW = signW - pad * 2;
       const maxH = 28;
@@ -526,7 +530,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
         height: h,
       });
     }
-    if (index === 0 && input.company.buyerName) {
+    if (index === companySignIndex && input.company.buyerName) {
       const name = input.company.buyerName;
       text(page, name, x + (signW - font.widthOfTextAtSize(name, 8)) / 2, lineY - 14, 8);
     }

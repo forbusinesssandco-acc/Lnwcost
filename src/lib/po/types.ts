@@ -25,6 +25,14 @@ export type PoDocumentInput = {
   signaturePng: Uint8Array | null;
   /** หัวเอกสารบน PDF — ค่าเริ่มต้น「ใบสั่งซื้อ」 */
   docTitle?: string;
+  /** ป้ายลายเซ็นท้ายใบ (3 ช่อง) */
+  signatureLabels?: [string, string, string];
+  /** ป้ายผู้ออกเอกสารฝั่งขวา */
+  issuerContactLabel?: string;
+  /** ป้ายวันที่รองในบล็อกคู่ค้า (วันส่ง / ครบกำหนดชำระ ฯลฯ) */
+  dueDateLabel?: string;
+  /** ช่องลายเซ็น 0–2 ที่แสดงลายเซ็นและชื่อผู้ออกจากตั้งค่าบริษัท */
+  companySignatureIndex?: 0 | 1 | 2;
   partyLayout?: PoPartyLayout;
   number: string;
   docDate: string;

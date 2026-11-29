@@ -209,3 +209,21 @@ export async function rememberIssuedQuote(record: IssuedQuoteRecord): Promise<vo
   await txDone(tx);
   db.close();
 }
+
+export async function forgetIssuedQuote(id: string): Promise<void> {
+  const db = await openAppDb();
+  const tx = db.transaction(ISSUED_QUOTE_STORE, "readwrite");
+  tx.objectStore(ISSUED_QUOTE_STORE).delete(id);
+  await txDone(tx);
+  db.close();
+}
+
+/** ดาวน์โหลดอย่างเดียวไม่นับเลข — ล้างคิวเลขที่ร่างในเครื่อง */
+export async function purgeUnsavedIssuedDocs(companyId: string): Promise<void> {
+  for (const row of await listIssuedQuotes(companyId)) {
+    if (!row.driveFileId?.trim()) await forgetIssuedQuote(row.id);
+  }
+  for (const row of await listIssuedPos(companyId)) {
+    if (!row.driveFileId?.trim()) await forgetIssuedPo(row.id);
+  }
+}

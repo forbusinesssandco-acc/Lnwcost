@@ -1,21 +1,15 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import { AlertTriangle, CircleCheck, CircleX, CloudOff, FileSpreadsheet, Info, Trash2 } from "lucide-react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { LucideGlyph } from "@/components/icons";
+import { LucideGlyph, NoticeIcons, UiIcons, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui";
 import { type NoticeKind } from "@/lib/notice-kind";
 
 type ConfirmTone = "danger" | "neutral" | "notice";
 
-const noticeIcon: Record<NoticeKind, typeof Info> = {
-  success: CircleCheck,
-  info: Info,
-  warn: AlertTriangle,
-  error: CircleX,
-};
+const noticeIcon: Record<NoticeKind, LucideIcon> = NoticeIcons;
 
 const noticeIconTone: Record<NoticeKind, string> = {
   success: "app-dialog-icon--success",
@@ -65,11 +59,11 @@ export function ConfirmDialog({
     tone === "notice" ? (
       <LucideGlyph icon={noticeIcon[noticeKind]} size={22} />
     ) : intent === "save" || tone === "neutral" ? (
-      <LucideGlyph icon={FileSpreadsheet} size={22} className="text-[var(--emerald)]" />
+      <LucideGlyph icon={UiIcons.fileSpreadsheet} size={22} className="text-[var(--emerald)]" />
     ) : intent === "unsync" ? (
-      <LucideGlyph icon={CloudOff} size={22} className="text-[var(--amber)]" />
+      <LucideGlyph icon={UiIcons.cloudOff} size={22} className="text-[var(--amber)]" />
     ) : (
-      <LucideGlyph icon={Trash2} size={22} className="text-[var(--color-destructive)]" />
+      <LucideGlyph icon={UiIcons.trash} size={22} className="text-[var(--color-destructive)]" />
     );
 
   const iconToneClass =

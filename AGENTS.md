@@ -26,6 +26,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Delete safety:** `.cursor/rules/confirm-before-delete.mdc` — every user-facing delete/remove uses `ConfirmDialog` before the action runs.
 - **ui-ux-pro-max skill:** `~/.agents/skills/ui-ux-pro-max` and `.agents/skills/ui-ux-pro-max`.
 
+## Hallmark (slop gates + sloplint)
+
+Source: [Nutlope/hallmark](https://github.com/Nutlope/hallmark) — skill `hallmark` in `.agents/skills/hallmark` (junction: `.cursor/skills/hallmark`).
+
+- **Project adapter:** `.cursor/skills/hallmark-lnwcost/SKILL.md`, rule `.cursor/rules/hallmark-lnwcost.mdc`, locked brand `.hallmark/brand-spec.md`.
+- **Use for:** user-named **audit/polish** and a **second-pass** Reflex sweep (`scripts/hallmark-sloplint.cmd` with dev server) — **not** catalog themes or `theme.mjs deal` on Operate routes; those stay Impeccable + glass tokens.
+- **Order:** Impeccable context → edit → `npx impeccable detect src/` → optional Hallmark sloplint (`--scope app`).
+- **Update:** `npx skills add nutlope/hallmark -y --agent cursor`
+
 ## Stageshow (marketing illustrations)
 
 Source: [benjitaylor/skills](https://github.com/benjitaylor/skills) — skill `stageshow` in `.agents/skills/stageshow` (junction: `.cursor/skills/stageshow`).

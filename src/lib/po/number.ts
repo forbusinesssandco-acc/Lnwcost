@@ -1,6 +1,7 @@
 import { normalizeFlexibleDate } from "@/lib/dates";
 
 export type SalesDocPrefix = "PO" | "PQT";
+export type BillingDocPrefix = "IN" | "BN" | "RF";
 
 function poIsoDate(isoDate: string): string {
   return normalizeFlexibleDate(isoDate);
@@ -73,4 +74,61 @@ export function nextPoSequence(numbers: string[], isoDate: string): number {
 
 export function nextQtSequence(numbers: string[], isoDate: string): number {
   return nextDocSequence("PQT", numbers, isoDate);
+}
+
+/** IN-202611-04 — ปีคริสต์ศักราช 4 หลัก + เดือน 2 หลัก + ลำดับรายวันต่อประเภท */
+export function formatBillingDocNumber(prefix: BillingDocPrefix, isoDate: string, sequence: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(poIsoDate(isoDate));
+  if (!match) return "";
+  const seq = String(Math.max(0, Math.floor(sequence))).padStart(2, "0");
+  return `${prefix}-${match[1]}${match[2]}-${seq}`;
+}
+
+function billingSequenceHead(prefix: BillingDocPrefix, isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(poIsoDate(isoDate));
+  if (!match) return "";
+  return `${prefix}-${match[1]}${match[2]}-`;
+}
+
+export function nextBillingSequence(prefix: BillingDocPrefix, numbers: string[], isoDate: string): number {
+  const head = billingSequenceHead(prefix, isoDate);
+  if (!head) return 1;
+  let max = 0;
+  for (const number of numbers) {
+    const trimmed = number.trim();
+    if (!trimmed.startsWith(head)) continue;
+    const suffix = trimmed.slice(head.length);
+    if (!/^\d+$/.test(suffix)) continue;
+    max = Math.max(max, Number(suffix));
+  }
+  return max + 1;
+}
+
+export function formatInNumber(isoDate: string, sequence: number): string {
+  return formatBillingDocNumber("IN", isoDate, sequence);
+}
+
+export function formatBnNumber(isoDate: string, sequence: number): string {
+  return formatBillingDocNumber("BN", isoDate, sequence);
+}
+
+export function formatRfNumber(isoDate: string, sequence: number): string {
+  return formatBillingDocNumber("RF", isoDate, sequence);
+}
+
+export function nextInSequence(numbers: string[], isoDate: string): number {
+  return nextBillingSequence("IN", numbers, isoDate);
+}
+
+export function nextBnSequence(numbers: string[], isoDate: string): number {
+  return nextBillingSequence("BN", numbers, isoDate);
+}
+
+export function nextRfSequence(numbers: string[], isoDate: string): number {
+  return nextBillingSequence("RF", numbers, isoDate);
+}
+
+/** เฉพาะใบที่บันทึก Drive แล้ว — ไม่นับเลขจากดาวน์โหลดอย่างเดียว */
+export function issuedNumbersForDocSequence(rows: { number: string; driveFileId?: string }[]): string[] {
+  return rows.filter((row) => row.driveFileId?.trim()).map((row) => row.number);
 }

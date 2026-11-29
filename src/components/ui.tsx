@@ -7,12 +7,11 @@ import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
 import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
 import { createPortal, flushSync } from "react-dom";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
-import { Minus, Plus } from "lucide-react";
-import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
+import { ChevronEnd, LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
+import { GlassHint, glassHintTooltipClass as glassHintTooltipClassName } from "@/components/glass-hint";
 
 export const focusRing =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald";
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--emerald)]";
 
 /** Shared compact glass chip for EditableGroupNameInput (home import + quick compare). */
 export function editableGroupNameFieldClass(editing: boolean) {
@@ -26,7 +25,7 @@ const focus = focusRing;
 const glassIconBtnClass = `glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation disabled:opacity-40 ${focusRing}`;
 
 /** ป้ายคำอธิบายเมื่อโฮเวอร์ — พื้นขาวทึบ (ดู `.glass-hint-tooltip` ใน globals.css) */
-export const glassHintTooltipClass = "glass-hint-tooltip";
+export const glassHintTooltipClass = glassHintTooltipClassName;
 
 /** ปุ่มไอคอน glass พร้อมป้ายคำอธิบายเมื่อโฮเวอร์ (เดสก์ท็อป) */
 export function GlassHintIconButton({
@@ -43,14 +42,11 @@ export function GlassHintIconButton({
   children: ReactNode;
 }) {
   return (
-    <span className="group/glass-hint relative inline-flex shrink-0">
+    <GlassHint hint={hint} hintClassName={hintClassName}>
       <button type="button" aria-label={ariaLabel} className={`${glassIconBtnClass} ${className}`} {...props}>
         {children}
       </button>
-      <span role="tooltip" className={`${glassHintTooltipClass} ${hintClassName ?? ""}`}>
-        {hint}
-      </span>
-    </span>
+    </GlassHint>
   );
 }
 
@@ -187,7 +183,7 @@ export function QtyStepper({
         disabled={disabled || atMin}
         onClick={() => onStep(-1)}
       >
-        <LucideGlyph icon={Minus} size={isPo ? 12 : 14} className="text-ink" />
+        <LucideGlyph icon={UiIcons.minus} size={isPo ? 12 : 14} className="text-ink" />
       </button>
       <input
         type="text"
@@ -217,7 +213,7 @@ export function QtyStepper({
         disabled={disabled}
         onClick={() => onStep(1)}
       >
-        <LucideGlyph icon={Plus} size={isPo ? 12 : 14} className="text-[var(--emerald-ink)]" />
+        <LucideGlyph icon={UiIcons.plus} size={isPo ? 12 : 14} className="text-[var(--emerald-ink)]" />
       </button>
     </div>
   );
@@ -739,14 +735,26 @@ export function PageHeader({
   );
 }
 
-export function SectionHead({ icon, title, hint }: { icon: LucideIcon; title: string; hint?: string }) {
+export function SectionHead({
+  icon,
+  title,
+  hint,
+  titleId,
+}: {
+  icon: LucideIcon;
+  title: string;
+  hint?: string;
+  titleId?: string;
+}) {
   return (
     <div className="flex items-center gap-3">
       <span className="inline-flex shrink-0 text-ink" aria-hidden>
         <LucideGlyph icon={icon} size={22} />
       </span>
       <div className="min-w-0">
-        <h2 className="truncate font-normal">{title}</h2>
+        <h2 id={titleId} className="truncate font-normal">
+          {title}
+        </h2>
         {hint ? <p className="text-xs text-muted">{hint}</p> : null}
       </div>
     </div>
@@ -754,7 +762,7 @@ export function SectionHead({ icon, title, hint }: { icon: LucideIcon; title: st
 }
 
 const iconActionClass =
-  "glass-btn glass-btn-quiet spring flex min-h-[4.75rem] flex-col items-center justify-center gap-1.5 rounded-[1.25rem] px-3 py-3 text-center touch-manipulation";
+  "glass-btn glass-btn-quiet spring flex h-16 flex-row items-center justify-center gap-2 rounded-[1.25rem] px-3 py-2 text-center touch-manipulation";
 
 export function IconActionLink({
   href,
@@ -771,7 +779,7 @@ export function IconActionLink({
   const className = `${iconActionClass} ${emphasis ? "glass-btn-emphasis" : ""} ${focusRing}`;
   const content = (
     <>
-      <LucideGlyph icon={icon} size={28} className="text-ink" />
+      <LucideGlyph icon={icon} size={26} className="shrink-0 text-ink" />
       <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
     </>
   );
@@ -809,7 +817,7 @@ export function IconActionButton({
       className={`${iconActionClass} ${emphasis ? "glass-btn-emphasis" : ""} disabled:opacity-45 ${focusRing} ${className}`}
       {...props}
     >
-      <LucideGlyph icon={icon} size={28} className={iconClassName} />
+      <LucideGlyph icon={icon} size={26} className={`shrink-0 ${iconClassName}`} />
       <span className={`text-xs leading-tight ${labelClass}`}>{label}</span>
     </button>
   );

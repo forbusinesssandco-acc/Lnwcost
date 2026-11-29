@@ -68,6 +68,8 @@ export function HomeUploadAction({
       <input
         ref={fileRef}
         className="sr-only"
+        tabIndex={-1}
+        aria-hidden
         type="file"
         multiple
         accept={`image/*,${ANYDOC_ACCEPT}`}
@@ -78,7 +80,7 @@ export function HomeUploadAction({
         }}
       />
       <IconActionButton
-        icon={UiIcons.recordBill}
+        icon={UiIcons.uploadFile}
         iconClassName="text-emerald"
         label="อัปโหลด"
         className="home-bento-action-btn"

@@ -8,6 +8,13 @@
       "skillPath": "skills/convert-documents-to-markdown/SKILL.md",
       "computedHash": "8551a13cf56aa82e2d584a93c229ce6dbf4c3fd4e7373b20651f44e6d551e784"
     },
+    "hallmark": {
+      "source": "Nutlope/hallmark",
+      "commit": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
+      "sourceType": "github",
+      "skillPath": "skills/hallmark/SKILL.md",
+      "computedHash": "e5d4ee5cf0af2dcc81a23ef49b587fbfd71236ff9f9df9da12d3bf347e26e572"
+    },
     "humanizer": {
       "source": "blader/humanizer",
       "commit": "a32f24407364c74c812b43c15926d638bee1e072",

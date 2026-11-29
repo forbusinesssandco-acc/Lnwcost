@@ -1,0 +1,45 @@
+import { NextResponse } from "next/server";
+import { DriveError, downloadDriveFile } from "@/lib/drive/files";
+import { guardRequest, logDone } from "@/lib/security/guard";
+import { requireSession } from "@/lib/security/session";
+
+function driveFailure(error: unknown): { status: number; error: string } {
+  if (error instanceof DriveError) {
+    if (error.status === 401) return { status: 401, error: "เซสชัน Google หมดอายุ เข้าสู่ระบบใหม่" };
+    if (error.status === 403) return { status: 403, error: "ดาวน์โหลดไฟล์นี้ไม่ได้" };
+    if (error.status === 404) return { status: 404, error: "ไม่พบไฟล์ใน Drive" };
+  }
+  return { status: 502, error: "ดาวน์โหลดจาก Drive ไม่ได้" };
+}
+
+export async function GET(request: Request) {
+  const guard = guardRequest(request, "standard", false);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/drive/download";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนดาวน์โหลด" }, { status: 401 });
+  }
+  const fileId = new URL(request.url).searchParams.get("fileId")?.trim() ?? "";
+  if (!/^[a-zA-Z0-9_-]{10,128}$/.test(fileId)) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "ไม่พบไฟล์" }, { status: 400 });
+  }
+  try {
+    const file = await downloadDriveFile(session.accessToken, fileId);
+    const copy = new Uint8Array(file.bytes.byteLength);
+    copy.set(file.bytes);
+    logDone(guard.requestId, route, 200);
+    return new NextResponse(copy, {
+      headers: {
+        "Content-Type": file.mimeType,
+        "Content-Disposition": `attachment; filename="${encodeURIComponent(file.name)}"`,
+      },
+    });
+  } catch (error) {
+    const failure = driveFailure(error);
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
+  }
+}

@@ -1,6 +1,5 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -11,7 +10,17 @@ import { inferNoticeKind } from "@/lib/notice-kind";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { SheetSuggest, sheetSuggestAreaClass } from "@/components/sheet-suggest";
-import { Button, Field, PageHeader, QtyStepper, SectionHead, TextInput, ThaiDateInput, focusRing } from "@/components/ui";
+import {
+  Button,
+  Field,
+  GlassHintIconButton,
+  PageHeader,
+  QtyStepper,
+  SectionHead,
+  TextInput,
+  ThaiDateInput,
+  focusRing,
+} from "@/components/ui";
 import { matchesCompany } from "@/lib/companies/own-party";
 import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
@@ -22,6 +31,7 @@ import {
   ensureCompanies,
   listIssuedPos,
   listIssuedQuotes,
+  purgeUnsavedIssuedDocs,
   rememberIssuedPo,
   rememberIssuedQuote,
   type CompanyRecord,
@@ -29,15 +39,16 @@ import {
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { normalizeFlexibleDate } from "@/lib/dates";
-import { formatPoNumber, formatQtNumber, nextPoSequence, nextQtSequence } from "@/lib/po/number";
 import { buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
+import { issuedNumbersForDocSequence } from "@/lib/po/number";
+import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
 import { createSmoothPercent } from "@/lib/smooth-percent";
 
-export type SalesDocEditorMode = "po" | "quote";
+export type { SalesDocEditorMode };
 
 function pdfBlob(bytes: Uint8Array): Blob {
   const copy = new Uint8Array(bytes.byteLength);
@@ -232,7 +243,7 @@ function PoLineEditorRow({
             aria-label={`ลบ ${line.description || `รายการ ${index + 1}`}`}
             onClick={onRemove}
           >
-            <LucideGlyph icon={Trash2} size={13} className="text-muted" />
+            <LucideGlyph icon={UiIcons.trash} size={13} className="text-muted" />
           </button>
         </div>
       </div>
@@ -266,7 +277,8 @@ function PoForm({
   onClose: () => void;
   onOrdered?: () => void;
 }) {
-  const salesQuote = mode === "quote";
+  const modeConfig = SALES_DOC_EDITOR[mode];
+  const customerParty = isCustomerSalesMode(mode);
   const app = useApp();
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -289,18 +301,15 @@ function PoForm({
   );
   const [itemPickerQuery, setItemPickerQuery] = useState("");
   const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
-  const [folderId, setFolderId] = useState("");
-  const [driveFolderPickOpen, setDriveFolderPickOpen] = useState(false);
-  const [drivePickFolderId, setDrivePickFolderId] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const { suppliers, customers, items } = useSheetCatalog(app.signedIn, app.spreadsheetId);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<"download" | "drive" | "order" | "">("");
-  const canPlaceOrder = !salesQuote && Boolean(launch.sourceDocId?.trim());
+  const [busy, setBusy] = useState<"create" | "order" | "">("");
+  const canPlaceOrder = mode === "po" && Boolean(launch.sourceDocId?.trim());
   const partyOptions = useMemo(() => {
     const ownCompanies = companies.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
-    if (!salesQuote) {
+    if (!customerParty) {
       return filterOwnCompaniesFromVendors(suppliers, ownCompanies).sort((a, b) =>
         a.name.localeCompare(b.name, "th"),
       );
@@ -310,7 +319,7 @@ function PoForm({
       if (!matchesCompany(row.name, row.taxId, ownCompanies)) merged.set(row.name, row);
     }
     return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, "th"));
-  }, [salesQuote, suppliers, customers, companies]);
+  }, [customerParty, suppliers, customers, companies]);
   const [orderProgressOpen, setOrderProgressOpen] = useState(false);
   const [orderProgressStep, setOrderProgressStep] = useState("");
   const [orderProgressPercent, setOrderProgressPercent] = useState(0);
@@ -388,17 +397,6 @@ function PoForm({
           return true;
         });
         setFolders(unique);
-        if (unique.length === 0) {
-          setFolderId("");
-          return;
-        }
-        setFolderId((current) => {
-          const pick =
-            unique.find((row) => row.id === current) ??
-            unique.find((row) => row.name === "Lnwcost") ??
-            unique[0]!;
-          return pick.id;
-        });
       })
       .catch(() => {
         if (!cancelled) setFolders([]);
@@ -457,20 +455,18 @@ function PoForm({
     const isoDate = normalizeFlexibleDate(docDate);
     if (!launch || !company || numberTouched || !isoDate) return;
     let cancelled = false;
-    const load = salesQuote ? listIssuedQuotes(company.id) : listIssuedPos(company.id);
-    void load.then((rows) => {
+    void (async () => {
+      await purgeUnsavedIssuedDocs(company.id);
       if (cancelled) return;
-      const numbers = rows.map((row) => row.number);
-      setNumber(
-        salesQuote
-          ? formatQtNumber(isoDate, nextQtSequence(numbers, isoDate))
-          : formatPoNumber(isoDate, nextPoSequence(numbers, isoDate)),
-      );
-    });
+      const rows = customerParty ? await listIssuedQuotes(company.id) : await listIssuedPos(company.id);
+      if (cancelled) return;
+      const numbers = issuedNumbersForDocSequence(rows);
+      setNumber(modeConfig.formatNumber(isoDate, modeConfig.nextSequence(numbers, isoDate)));
+    })();
     return () => {
       cancelled = true;
     };
-  }, [launch, company, docDate, numberTouched, salesQuote]);
+  }, [launch, company, docDate, numberTouched, customerParty, modeConfig]);
 
   useEffect(() => {
     if (!launch || !companyForPdf) return;
@@ -488,7 +484,12 @@ function PoForm({
               company: companyForPdf,
               logoPng: logo,
               signaturePng: signature,
-              partyLayout: salesQuote ? "sales" : "purchase",
+              partyLayout: modeConfig.partyLayout,
+              docTitle: modeConfig.docTitle,
+              signatureLabels: modeConfig.signatureLabels,
+              issuerContactLabel: modeConfig.issuerContactLabel,
+              dueDateLabel: modeConfig.dueDateLabel,
+              companySignatureIndex: modeConfig.companySignatureIndex,
               number,
               docDate,
               deliveryDate,
@@ -538,7 +539,7 @@ function PoForm({
     sellerContact,
     lines,
     includeVat,
-    salesQuote,
+    modeConfig,
   ]);
 
   useEffect(
@@ -554,7 +555,7 @@ function PoForm({
 
   async function remember(drive?: { url?: string; id?: string }) {
     if (!company || !number.trim()) return;
-    if (salesQuote) {
+    if (customerParty) {
       const previous = (await listIssuedQuotes(company.id)).find((row) => row.number === number.trim());
       await rememberIssuedQuote({
         id: `${company.id}:${number.trim()}`,
@@ -580,35 +581,6 @@ function PoForm({
       });
     }
     setNumberTouched(true);
-  }
-
-  async function download() {
-    if (!number.trim()) {
-      setNote("ใส่เลขที่ใบ");
-      return;
-    }
-    if (!usableLines()) {
-      setNote("ใส่รายการอย่างน้อย 1 แถว");
-      return;
-    }
-    const bytes = bytesRef.current;
-    if (!bytes) {
-      setNote("ตัวอย่างยังไม่พร้อม");
-      return;
-    }
-    setBusy("download");
-    try {
-      const url = URL.createObjectURL(pdfBlob(bytes));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${number.trim()}.pdf`;
-      link.click();
-      URL.revokeObjectURL(url);
-      await remember();
-      setNote("ดาวน์โหลดแล้ว");
-    } finally {
-      setBusy("");
-    }
   }
 
   async function placeOrder() {
@@ -689,19 +661,17 @@ function PoForm({
     }
   }
 
-  function openDriveFolderPick() {
-    const preferred =
-      folderId ||
-      folders.find((folder) => folder.name === "Lnwcost")?.id ||
-      folders[0]?.id ||
-      "";
-    setDrivePickFolderId(preferred);
-    setDriveFolderPickOpen(true);
-  }
-
-  function canSaveDrive(): boolean {
+  function canCreateDocument(): boolean {
     if (!app.signedIn) {
-      setNote("ล็อกอินก่อนเก็บใน Drive");
+      setNote("ล็อกอินก่อนสร้างเอกสาร");
+      return false;
+    }
+    if (!app.online) {
+      setNote("ออฟไลน์ ลองใหม่เมื่อเชื่อมต่อได้");
+      return false;
+    }
+    if (!app.spreadsheetId) {
+      setNote("เชื่อมชีตก่อนสร้างเอกสาร");
       return false;
     }
     if (!number.trim() || !usableLines()) {
@@ -715,89 +685,76 @@ function PoForm({
     return true;
   }
 
-  async function uploadPdfToDrive(parent: string) {
+  async function uploadPdfToDrive(parent: string): Promise<boolean> {
     const bytes = bytesRef.current;
-    if (!bytes) {
-      setNote("ตัวอย่างยังไม่พร้อม");
-      return;
+    if (!bytes || !company || !companyForPdf || !app.spreadsheetId) return false;
+    const body = new FormData();
+    body.set("file", new File([pdfBlob(bytes)], `${number.trim()}.pdf`, { type: "application/pdf" }));
+    if (parent) body.set("folderId", parent);
+    const response = await fetch("/api/drive/upload", { method: "POST", body });
+    const data = (await response.json()) as { id?: string; url?: string; error?: string };
+    if (!response.ok || !data.id) {
+      setNote(data.error ?? "เก็บไฟล์ใน Drive ไม่ได้");
+      return false;
     }
-    setBusy("drive");
+    await remember({ url: data.url, id: data.id });
+    const rows = await ensureCompanies();
+    await pushCompaniesToSheet(app.spreadsheetId, rows);
+    const sheet = await pushIssuedDocToSheet(app.spreadsheetId, {
+      companyId: company.id,
+      kind: modeConfig.issuedDocKind,
+      docNumber: number.trim(),
+      docDate,
+      deliveryDate,
+      paymentTerms,
+      remarks,
+      includeVat,
+      driveUrl: data.url,
+      partyName: sellerName.trim(),
+      partyAddress: sellerAddress.trim(),
+      partyTaxId: sellerTaxId.trim(),
+      partyPhone: sellerPhone.trim(),
+      partyEmail: sellerEmail.trim(),
+      partyContact: sellerContact.trim(),
+      companyName: companyForPdf.legalName.trim(),
+      companyAddress: companyForPdf.address.trim(),
+      companyTaxId: companyForPdf.taxId.trim(),
+      companyPhone: companyForPdf.phone.trim(),
+      companyEmail: companyForPdf.email.trim(),
+      buyerName: companyForPdf.buyerName.trim(),
+      lines: lines
+        .filter((line) => line.description.trim() && qtyOf(line.quantity) > 0)
+        .map((line) => ({
+          id: line.id,
+          description: line.description.trim(),
+          quantity: line.quantity.trim(),
+          unit: line.unit.trim(),
+          unitPrice: line.unitPrice.trim(),
+          discount: line.discount.trim() || "0",
+        })),
+    });
+    if (!sheet.ok) {
+      setNote(`เก็บใน Drive แล้ว · ชีต: ${sheet.error ?? "บันทึกไม่สำเร็จ"}`);
+      return false;
+    }
+    setNote(`${modeConfig.sheetSavedNote} · ดาวน์โหลดได้ที่เมนูเอกสาร`);
+    return true;
+  }
+
+  async function createDocument() {
+    if (!canCreateDocument()) return;
+    setBusy("create");
     try {
-      const body = new FormData();
-      body.set("file", new File([pdfBlob(bytes)], `${number.trim()}.pdf`, { type: "application/pdf" }));
-      if (parent) body.set("folderId", parent);
-      const response = await fetch("/api/drive/upload", { method: "POST", body });
-      const data = (await response.json()) as { id?: string; url?: string; error?: string };
-      if (!response.ok || !data.id) {
-        setNote(data.error ?? "เก็บไฟล์ใน Drive ไม่ได้");
-        return;
+      let parent = "";
+      if (launch?.driveFileId) {
+        const response = await fetch(`/api/drive/folder?parentOf=${encodeURIComponent(launch.driveFileId)}`);
+        const data = (await response.json()) as { folderId?: string };
+        parent = data.folderId ?? "";
       }
-      await remember({ url: data.url, id: data.id });
-      if (app.spreadsheetId && company && companyForPdf) {
-        const rows = await ensureCompanies();
-        await pushCompaniesToSheet(app.spreadsheetId, rows);
-        const sheet = await pushIssuedDocToSheet(app.spreadsheetId, {
-          companyId: company.id,
-          kind: salesQuote ? "pqt" : "po",
-          docNumber: number.trim(),
-          docDate,
-          deliveryDate,
-          paymentTerms,
-          remarks,
-          includeVat,
-          driveUrl: data.url,
-          partyName: sellerName.trim(),
-          partyAddress: sellerAddress.trim(),
-          partyTaxId: sellerTaxId.trim(),
-          partyPhone: sellerPhone.trim(),
-          partyEmail: sellerEmail.trim(),
-          partyContact: sellerContact.trim(),
-          companyName: companyForPdf.legalName.trim(),
-          companyAddress: companyForPdf.address.trim(),
-          companyTaxId: companyForPdf.taxId.trim(),
-          companyPhone: companyForPdf.phone.trim(),
-          companyEmail: companyForPdf.email.trim(),
-          buyerName: companyForPdf.buyerName.trim(),
-          lines: lines
-            .filter((line) => line.description.trim() && qtyOf(line.quantity) > 0)
-            .map((line) => ({
-              id: line.id,
-              description: line.description.trim(),
-              quantity: line.quantity.trim(),
-              unit: line.unit.trim(),
-              unitPrice: line.unitPrice.trim(),
-              discount: line.discount.trim() || "0",
-            })),
-        });
-        if (!sheet.ok) {
-          setNote(`เก็บใน Drive แล้ว · ชีต: ${sheet.error ?? "บันทึกไม่สำเร็จ"}`);
-          return;
-        }
-        setNote(salesQuote ? "เก็บใน Drive แล้ว · บันทึกใบเสนอราคาลงชีตแล้ว" : "เก็บใน Drive แล้ว · บันทึกใบสั่งซื้อลงชีตแล้ว");
-        return;
-      }
-      setNote("เก็บใน Drive แล้ว");
+      await uploadPdfToDrive(parent);
     } finally {
       setBusy("");
     }
-  }
-
-  async function beginSaveDrive() {
-    if (!canSaveDrive()) return;
-    if (launch?.driveFileId) {
-      const response = await fetch(`/api/drive/folder?parentOf=${encodeURIComponent(launch.driveFileId)}`);
-      const data = (await response.json()) as { folderId?: string };
-      await uploadPdfToDrive(data.folderId ?? "");
-      return;
-    }
-    openDriveFolderPick();
-  }
-
-  async function confirmSaveDriveFolder() {
-    const parent = drivePickFolderId;
-    setFolderId(parent);
-    setDriveFolderPickOpen(false);
-    await uploadPdfToDrive(parent);
   }
 
   function patchLine(id: string, partial: Partial<PoLaunchLine>) {
@@ -839,6 +796,7 @@ function PoForm({
   function addManualItem() {
     const name = itemPickerQuery.trim();
     if (!name) return;
+    // รอบแรกอยู่แค่ในฟอร์ม — ลงชีตตอนกดสร้างเท่านั้น (sales_document_lines)
     appendOrMergeLine(newPoLine({ description: name, quantity: "1" }));
     setItemPickerQuery("");
   }
@@ -858,24 +816,27 @@ function PoForm({
     <DismissibleOverlay
       open
       onDismiss={() => {
-        if (!busy && !previewOpen && !orderProgressOpen && !driveFolderPickOpen) onClose();
+        if (!busy && !previewOpen && !orderProgressOpen) onClose();
       }}
       contentClassName="mx-auto w-full max-w-[min(88rem,calc(100%-0.5rem))]"
     >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ"}
-        className="po-editor-shell glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5 lg:px-6"
+        aria-label={modeConfig.title}
+        className="po-editor-shell relative glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5 lg:px-6"
       >
-        <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3">
+        <div className="absolute top-3 right-3 z-20 sm:top-4 sm:right-5">
+          <GlassHintIconButton hint="ปิด" ariaLabel="ปิด" disabled={busy !== ""} onClick={onClose}>
+            <LucideGlyph icon={UiIcons.close} size={20} className="text-ink" />
+          </GlassHintIconButton>
+        </div>
+        <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3 pr-11">
           <PageHeader
-            title={salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ"}
-            icon={salesQuote ? UiIcons.fileQuote : UiIcons.filePdf}
+            title={modeConfig.title}
+            icon={customerParty && mode !== "tax-invoice" && mode !== "receipt" ? UiIcons.fileQuote : UiIcons.filePdf}
           />
-          {note && inferNoticeKind(note) !== "success" ? (
-            <PageFeedback message={note} onDismiss={() => setNote("")} />
-          ) : null}
+          {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
         <div className="po-editor-scroll po-editor-body mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
         <div className="po-editor-grid grid gap-x-5 gap-y-4 sm:gap-x-6 lg:min-h-0 lg:items-start [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
@@ -910,7 +871,7 @@ function PoForm({
               <Field label="วันที่เอกสาร">
                 <ThaiDateInput value={docDate} onChange={setDocDate} />
               </Field>
-              <Field label="วันที่กำหนดส่ง">
+              <Field label={modeConfig.secondaryDateLabel}>
                 <ThaiDateInput value={deliveryDate} onChange={setDeliveryDate} />
               </Field>
               <Field label="เงื่อนไขการชำระ">
@@ -931,11 +892,11 @@ function PoForm({
             {launch?.driveFileId ? <p className="text-xs text-muted">เก็บคู่กับไฟล์ใบเสนอราคา</p> : null}
           </div>
           <div className="po-editor-section flex w-full min-w-0 flex-col gap-2">
-            <SectionHead icon={UiIcons.suppliers} title="คู่ค้า" />
+            <SectionHead icon={UiIcons.suppliers} title={modeConfig.partySectionTitle} />
             <Field label="ชื่อองค์กร" htmlFor="po-seller-name">
               <SheetSuggest
                 inputId="po-seller-name"
-                inputName={salesQuote ? "customer_organization" : "vendor_organization"}
+                inputName={customerParty ? "customer_organization" : "vendor_organization"}
                 autoComplete="off"
                 value={sellerName}
                 options={partyOptions}
@@ -953,7 +914,7 @@ function PoForm({
             <Field label="ที่อยู่" htmlFor="po-seller-address">
               <textarea
                 id="po-seller-address"
-                name={salesQuote ? "customer_street_address" : "vendor_street_address"}
+                name={customerParty ? "customer_street_address" : "vendor_street_address"}
                 autoComplete="street-address"
                 className={`${sheetSuggestAreaClass} min-h-0 resize-y leading-relaxed`}
                 rows={Math.min(8, Math.max(2, sellerAddress.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(line.length / 32)), 0)))}
@@ -975,7 +936,7 @@ function PoForm({
               <Field label="อีเมล" htmlFor="po-seller-email">
                 <TextInput
                   id="po-seller-email"
-                  name={salesQuote ? "customer_email" : "vendor_email"}
+                  name={customerParty ? "customer_email" : "vendor_email"}
                   autoComplete="email"
                   inputMode="email"
                   value={sellerEmail}
@@ -994,7 +955,7 @@ function PoForm({
               />
             </Field>
           </div>
-          <div className="po-editor-section po-editor-lines flex min-w-0 w-full flex-col gap-2">
+          <div className="po-editor-section po-editor-lines flex min-h-0 w-full min-w-0 flex-col gap-2 min-h-[min(36dvh,16rem)] lg:min-h-[min(48dvh,26rem)]">
             <SectionHead icon={UiIcons.chart} title="รายการสินค้า" />
             {!launch?.lockLines ? (
               <Field label="ค้นหาสินค้า">
@@ -1009,13 +970,13 @@ function PoForm({
                 />
                 {itemPickerQuery.trim() ? (
                   <Button type="button" variant="quiet" className="mt-1.5 min-h-10 w-full text-sm" onClick={addManualItem}>
-                    เพิ่ม «{itemPickerQuery.trim()}» (ไม่มีในรายการ)
+                    เพิ่ม {itemPickerQuery.trim()} (ไม่มีในรายการ)
                   </Button>
                 ) : null}
               </Field>
             ) : null}
-            <div>
-              <ul className="po-editor-line-list [&_input]:!h-[1.125rem] [&_input]:!min-h-0 [&_input]:!text-[0.6875rem] [&_input]:!leading-[1.125rem]">
+            <div className="flex min-h-0 flex-1 flex-col">
+              <ul className="po-editor-line-list min-h-0 flex-1 [&_input]:!h-[1.125rem] [&_input]:!min-h-0 [&_input]:!text-[0.6875rem] [&_input]:!leading-[1.125rem]">
                 {lines.map((line, index) => (
                   <PoLineEditorRow
                     key={line.id}
@@ -1027,124 +988,59 @@ function PoForm({
                   />
                 ))}
               </ul>
-            </div>
-            {!launch?.lockLines && lines.length === 0 ? (
-              <p className="text-xs text-muted">เลือกสินค้าด้านบนเพื่อเพิ่มในรายการ</p>
-            ) : null}
-            <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2">
-              {lines.length > 0 ? (
-                <PoGrandTotalReadout total={formatBaht(orderTotals.net)} />
-              ) : null}
-              <button
-                type="button"
-                aria-pressed={includeVat}
-                className={`spring min-h-10 shrink-0 rounded-xl px-3 text-sm ${
-                  includeVat
-                    ? "glass-chip tone-surface tone-surface--positive text-emerald"
-                    : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
-                }`}
-                onClick={() => setIncludeVat((on) => !on)}
-              >
-                +vat
-              </button>
+              <div className="mt-auto flex w-full shrink-0 flex-wrap items-center justify-end gap-2 pt-2">
+                {lines.length > 0 ? (
+                  <PoGrandTotalReadout total={formatBaht(orderTotals.net)} />
+                ) : null}
+                <button
+                  type="button"
+                  aria-pressed={includeVat}
+                  className={`spring min-h-10 shrink-0 rounded-xl px-3 text-sm ${
+                    includeVat
+                      ? "glass-chip tone-surface tone-surface--positive text-emerald"
+                      : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
+                  }`}
+                  onClick={() => setIncludeVat((on) => !on)}
+                >
+                  +vat
+                </button>
+              </div>
             </div>
           </div>
         </div>
-        <footer className="po-editor-footer mt-4 flex flex-wrap gap-2 border-t border-[var(--line)] pt-3 pb-1 sm:gap-2">
+        </div>
+        <footer className="po-editor-footer mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3 pb-1">
           <Button
             type="button"
             variant="quiet"
-            className="min-h-10 min-w-[calc(50%-0.25rem)] flex-1 rounded-2xl px-2 text-sm sm:min-w-0"
+            className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
             disabled={!previewUrl || busy !== ""}
             onClick={() => setPreviewOpen(true)}
           >
             แสดงตัวอย่าง
           </Button>
-          <Button
-            type="button"
-            variant="quiet"
-            className="min-h-10 min-w-[calc(50%-0.25rem)] flex-1 rounded-2xl px-2 text-sm sm:min-w-0"
-            disabled={busy !== ""}
-            onClick={() => void download()}
-          >
-            {busy === "download" ? "กำลังดาวน์โหลด…" : "ดาวน์โหลด PDF"}
-          </Button>
           {canPlaceOrder ? (
             <Button
               type="button"
               variant="primary"
-              className="min-h-10 min-w-[calc(50%-0.25rem)] flex-1 rounded-2xl px-2 text-sm sm:min-w-0"
+              className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
               disabled={busy !== ""}
               onClick={() => void placeOrder()}
             >
               {busy === "order" ? "กำลังสั่งซื้อ…" : "สั่งซื้อ"}
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="quiet"
-            className="min-h-10 min-w-[calc(50%-0.25rem)] flex-1 rounded-2xl px-2 text-sm sm:min-w-0"
-            disabled={busy !== ""}
-            onClick={() => void beginSaveDrive()}
-          >
-            {busy === "drive" ? "กำลังเก็บ…" : "เก็บใน Drive"}
-          </Button>
-          <Button
-            type="button"
-            variant="cancel"
-            className="min-h-10 w-full rounded-2xl px-2 text-sm sm:w-auto sm:min-w-[5.5rem]"
-            disabled={busy !== ""}
-            onClick={onClose}
-          >
-            ปิด
-          </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
+              disabled={busy !== ""}
+              onClick={() => void createDocument()}
+            >
+              {busy === "create" ? "กำลังสร้าง…" : "สร้าง"}
+            </Button>
+          )}
         </footer>
-        </div>
-      </div>
-    </DismissibleOverlay>
-    <DismissibleOverlay
-      open={driveFolderPickOpen}
-      onDismiss={() => setDriveFolderPickOpen(false)}
-      zIndexClass="z-[120]"
-      contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
-    >
-      <div role="dialog" aria-modal="true" aria-label="เลือกโฟลเดอร์ใน Drive" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <h2 className="font-normal">เก็บใน Drive</h2>
-        <p className="text-sm text-muted">เลือกโฟลเดอร์ปลายทาง</p>
-        {folders.length === 0 ? (
-          <p className="text-sm text-muted">ยังไม่มีโฟลเดอร์ใน Drive</p>
-        ) : (
-          <ul className="flex max-h-52 flex-col gap-2 overflow-y-auto">
-            {folders.map((folder) => {
-              const current = folder.id === drivePickFolderId;
-              return (
-                <li key={folder.id}>
-                  <button
-                    type="button"
-                    className={`flex min-h-11 w-full items-center rounded-2xl border border-transparent px-3 text-start text-sm shadow-[0_1px_2px_rgba(58,82,120,0.06)] touch-manipulation ${focusRing} ${current ? "bg-[var(--tone-positive-bg)]" : "bg-white"}`}
-                    onClick={() => setDrivePickFolderId(folder.id)}
-                  >
-                    <span className="truncate">{folder.name}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="cancel" className="min-h-11" onClick={() => setDriveFolderPickOpen(false)}>
-            ยกเลิก
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            className="min-h-11"
-            disabled={folders.length > 0 && !drivePickFolderId}
-            onClick={() => void confirmSaveDriveFolder()}
-          >
-            เก็บ
-          </Button>
-        </div>
       </div>
     </DismissibleOverlay>
     <DismissibleOverlay
@@ -1156,11 +1052,11 @@ function PoForm({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={salesQuote ? "ตัวอย่างใบเสนอราคา" : "ตัวอย่างใบสั่งซื้อ"}
+        aria-label={`ตัวอย่าง${modeConfig.title}`}
         className="glass-card flex h-full flex-col overflow-hidden rounded-3xl p-3"
       >
         <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 className="font-normal">{salesQuote ? "ตัวอย่างใบเสนอราคา" : "ตัวอย่างใบสั่งซื้อ"}</h2>
+          <h2 className="font-normal">ตัวอย่าง{modeConfig.title}</h2>
           <Button type="button" variant="cancel" className="min-h-11" onClick={() => setPreviewOpen(false)}>
             ปิด
           </Button>
@@ -1168,8 +1064,8 @@ function PoForm({
         <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
           {previewUrl ? (
             <iframe
-              title={salesQuote ? "ตัวอย่างใบเสนอราคา" : "ตัวอย่างใบสั่งซื้อ"}
-              src={`${previewUrl}#toolbar=1&navpanes=0&scrollbar=1&view=Fit`}
+              title={`ตัวอย่าง${modeConfig.title}`}
+              src={`${previewUrl}#toolbar=1&navpanes=0&scrollbar=1&zoom=80`}
               className="h-full min-h-[70dvh] w-full"
             />
           ) : (
@@ -1186,9 +1082,6 @@ function PoForm({
       reversing={orderProgressReversing}
       onCancel={orderProgressReversing ? undefined : cancelOrderProgress}
     />
-    {note && inferNoticeKind(note) === "success" ? (
-      <PageFeedback message={note} onDismiss={() => setNote("")} />
-    ) : null}
     <ConfirmDialog
       open={confirmRemoveLineId != null}
       onDismiss={() => setConfirmRemoveLineId(null)}
@@ -1229,4 +1122,22 @@ export function QuoteEditor({
   if (!launch) return null;
   const formKey = `quote:${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
   return <PoForm key={formKey} mode="quote" launch={launch} onClose={onClose} />;
+}
+
+function salesBillingEditor(mode: SalesDocEditorMode, launch: PoLaunch | null, onClose: () => void) {
+  if (!launch) return null;
+  const formKey = `${mode}:${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
+  return <PoForm key={formKey} mode={mode} launch={launch} onClose={onClose} />;
+}
+
+export function TaxInvoiceEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
+  return salesBillingEditor("tax-invoice", props.launch, props.onClose);
+}
+
+export function BillingNoteEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
+  return salesBillingEditor("billing", props.launch, props.onClose);
+}
+
+export function ReceiptEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
+  return salesBillingEditor("receipt", props.launch, props.onClose);
 }

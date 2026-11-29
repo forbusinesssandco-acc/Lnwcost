@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CloudOff, Minus, Plus, RotateCcw, ShoppingCart, Trash2, X, ZoomIn } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
-import { focusRing, glassHintTooltipClass, GlassHintIconButton } from "@/components/ui";
+import { focusRing, GlassHintIconButton } from "@/components/ui";
+import { GlassHint } from "@/components/glass-hint";
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 4;
@@ -161,16 +161,16 @@ function DocumentLightbox({
               {percent}%
             </span>
             <GlassHintIconButton hint="ย่อภาพ" ariaLabel="ซูมออก" disabled={scale <= ZOOM_MIN} onClick={zoomOut}>
-              <LucideGlyph icon={Minus} size={20} />
+              <LucideGlyph icon={UiIcons.minus} size={20} />
             </GlassHintIconButton>
             <GlassHintIconButton hint="ขยายภาพ" ariaLabel="ซูมเข้า" disabled={scale >= ZOOM_MAX} onClick={zoomIn}>
-              <LucideGlyph icon={Plus} size={20} />
+              <LucideGlyph icon={UiIcons.plus} size={20} />
             </GlassHintIconButton>
             <GlassHintIconButton hint="รีเซ็ตซูม" ariaLabel="รีเซ็ตการซูม" onClick={resetView}>
-              <LucideGlyph icon={RotateCcw} size={18} />
+              <LucideGlyph icon={UiIcons.rotateCcw} size={18} />
             </GlassHintIconButton>
             <GlassHintIconButton hint="ปิดหน้าต่าง" ariaLabel="ปิด" onClick={close}>
-              <LucideGlyph icon={X} size={20} />
+              <LucideGlyph icon={UiIcons.close} size={20} />
             </GlassHintIconButton>
           </div>
         </header>
@@ -334,7 +334,7 @@ export function ImportQuoteDocumentPreview({
   const thumbChrome = sheetSynced || onSync || purchase || (onRemove && url) ? (
     <div className="relative z-10 mb-1 flex h-8 items-center justify-end gap-0.5 overflow-visible">
       {purchase ? (
-        <span className="group/glass-hint relative inline-flex">
+        <GlassHint hint={purchaseHint}>
           <button
             type="button"
             className={`glass-btn flex size-8 items-center justify-center rounded-lg touch-manipulation disabled:opacity-40 ${focusRing}`}
@@ -347,15 +347,12 @@ export function ImportQuoteDocumentPreview({
             }}
           >
             <LucideGlyph
-              icon={ShoppingCart}
+              icon={UiIcons.docPo}
               size={14}
               className={purchase.state === "full" ? "text-muted" : "text-[var(--emerald-ink)]"}
             />
           </button>
-          <span role="tooltip" className={glassHintTooltipClass}>
-            {purchaseHint}
-          </span>
-        </span>
+        </GlassHint>
       ) : null}
       {onSync || sheetSynced ? (
         <ImportStackSheetSyncButton
@@ -368,7 +365,7 @@ export function ImportQuoteDocumentPreview({
         />
       ) : null}
       {sheetSynced && onUnsync ? (
-        <span className="group/glass-hint relative inline-flex size-8 shrink-0 overflow-visible">
+        <GlassHint hint="ยกเลิกการบันทึกใบนี้" showHint={!unsyncing} wrapperClassName="size-8 overflow-visible">
           <button
             type="button"
             className={`glass-btn relative flex size-8 shrink-0 items-center justify-center overflow-visible rounded-lg touch-manipulation disabled:opacity-40 ${focusRing}`}
@@ -387,7 +384,7 @@ export function ImportQuoteDocumentPreview({
             }}
           >
             <LucideGlyph
-              icon={CloudOff}
+              icon={UiIcons.cloudOff}
               size={14}
               className={`text-[var(--color-destructive)]${unsyncing && unsyncPercent != null ? " invisible" : ""}`}
             />
@@ -397,15 +394,10 @@ export function ImportQuoteDocumentPreview({
               </span>
             ) : null}
           </button>
-          {unsyncing ? null : (
-            <span role="tooltip" className={glassHintTooltipClass}>
-              ยกเลิกการบันทึกใบนี้
-            </span>
-          )}
-        </span>
+        </GlassHint>
       ) : null}
       {onRemove && url ? (
-        <span className="group/glass-hint relative inline-flex">
+        <GlassHint hint="ลบไฟล์นี้">
           <button
             type="button"
             className={`glass-btn flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
@@ -416,12 +408,9 @@ export function ImportQuoteDocumentPreview({
               setConfirmRemove(true);
             }}
           >
-            <LucideGlyph icon={Trash2} size={14} className="text-[var(--color-destructive)]" />
+            <LucideGlyph icon={UiIcons.trash} size={14} className="text-[var(--color-destructive)]" />
           </button>
-          <span role="tooltip" className={glassHintTooltipClass}>
-            ลบไฟล์นี้
-          </span>
-        </span>
+        </GlassHint>
       ) : null}
     </div>
   ) : null;
@@ -468,7 +457,7 @@ export function ImportQuoteDocumentPreview({
             aria-hidden
           >
             <LucideGlyph
-              icon={ZoomIn}
+              icon={UiIcons.zoomIn}
               size={28}
               className="text-ink/35 opacity-0 transition-opacity duration-200 group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100"
             />

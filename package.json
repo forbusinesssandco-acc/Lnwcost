@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "impeccable:detect": "npx impeccable detect src/",
-    "impeccable:detect:live": "npx impeccable detect http://localhost:3000"
+    "impeccable:detect:live": "npx impeccable detect http://localhost:3000",
+    "hallmark:sloplint": "node .agents/skills/hallmark/scripts/sloplint.mjs --scope app --genre modern-minimal --render --url http://localhost:3000/ --url http://localhost:3000/review --url http://localhost:3000/settings"
   },
   "dependencies": {
     "@firecrawl/anydoc": "^0.2.5",
@@ -38,6 +39,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "puppeteer-core": "^24.29.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.1"

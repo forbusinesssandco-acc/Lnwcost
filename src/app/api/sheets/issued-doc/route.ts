@@ -20,7 +20,7 @@ const lineSchema = z.object({
 
 const documentSchema = z.object({
   companyId: z.string().uuid(),
-  kind: z.enum(["po", "pqt"]),
+  kind: z.enum(["po", "pqt", "inv", "bn", "rcpt"]),
   docNumber: cleaned(80),
   docDate: cleaned(40),
   deliveryDate: cleaned(40).optional(),
@@ -70,7 +70,10 @@ export async function POST(request: Request) {
   const document = parsed.data.document;
   if (!document.partyName.trim()) {
     logDone(guard.requestId, route, 422);
-    return NextResponse.json({ error: document.kind === "pqt" ? "ใส่ชื่อลูกค้าก่อนบันทึก" : "ใส่ชื่อผู้ขายก่อนบันทึก" }, { status: 422 });
+    return NextResponse.json(
+      { error: document.kind === "po" ? "ใส่ชื่อผู้ขายก่อนบันทึก" : "ใส่ชื่อลูกค้าก่อนบันทึก" },
+      { status: 422 },
+    );
   }
   const now = new Date().toISOString();
   const records = buildIssuedSalesDocRecords(document, {

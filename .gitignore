@@ -67,5 +67,14 @@ next-env.d.ts
 **/.impeccable/live/*.png
 # impeccable-ignore-end
 
+# hallmark ephemeral (brand-spec.md stays tracked)
+.hallmark/before/
+.hallmark/before.json
+.hallmark/before.txt
+.hallmark/compare.html
+.hallmark/log.json
+.hallmark/preflight.json
+.hallmark/shots/
+
 .vercel
 .env*.local

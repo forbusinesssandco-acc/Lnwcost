@@ -1,6 +1,5 @@
 "use client";
 
-import { Check, ChevronDown, Copy, Eraser, Minus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -275,14 +274,14 @@ function CopySummaryIcon({ phase }: { phase: CopyVisualPhase }) {
   return (
     <span className="relative inline-flex size-4 items-center justify-center" aria-hidden>
       <LucideGlyph
-        icon={Copy}
+        icon={UiIcons.copy}
         size={17}
         className={`absolute text-ink transition-opacity duration-[850ms] ease-in-out motion-reduce:transition-none ${
           showCheck && checkVisible ? "opacity-0" : "opacity-100"
         }`}
       />
       <LucideGlyph
-        icon={Check}
+        icon={UiIcons.check}
         size={17}
         className={`absolute text-emerald transition-opacity duration-[850ms] ease-in-out motion-reduce:transition-none ${
           checkVisible ? "opacity-100" : "opacity-0"
@@ -461,7 +460,7 @@ export function QuickPriceCompare({
             <div className="flex items-center justify-between gap-2">
               <div className="relative z-10 flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span className="inline-flex shrink-0 text-ink" aria-hidden>
-                  <LucideGlyph icon={UiIcons.chart} size={22} />
+                  <LucideGlyph icon={UiIcons.quickCompare} size={22} />
                 </span>
                 <EditableGroupNameInput
                   value={groupNameDraft}
@@ -520,7 +519,7 @@ export function QuickPriceCompare({
                   className={`${qcIconBtn} ${focusRing}`}
                   onClick={() => setConfirmDiscard(true)}
                 >
-                  <LucideGlyph icon={Trash2} size={17} />
+                  <LucideGlyph icon={UiIcons.trash} size={17} />
                 </button>
                 <button
                   type="button"
@@ -528,7 +527,7 @@ export function QuickPriceCompare({
                   className={`${qcIconBtn} ${focusRing}`}
                   onClick={() => setExpanded(false)}
                 >
-                  <LucideGlyph icon={Minus} size={17} />
+                  <LucideGlyph icon={UiIcons.minus} size={17} />
                 </button>
               </div>
             </div>
@@ -634,7 +633,7 @@ export function QuickPriceCompare({
                         aria-label={`ล้างข้อมูลแถว ${row.name || optionLetter(index + 1)}`}
                         onClick={() => clearRow(row.id)}
                       >
-                        <LucideGlyph icon={Eraser} size={17} />
+                        <LucideGlyph icon={UiIcons.eraser} size={17} />
                       </button>
                       <button
                         type="button"
@@ -643,7 +642,7 @@ export function QuickPriceCompare({
                         disabled={rows.length <= 1}
                         onClick={() => setConfirmRemoveRowId(row.id)}
                       >
-                        <LucideGlyph icon={Trash2} size={17} />
+                        <LucideGlyph icon={UiIcons.trash} size={17} />
                       </button>
                     </div>
                     </div>
@@ -713,12 +712,12 @@ export function QuickPriceCompare({
           onClick={() => setExpanded(!open)}
         >
           <LucideGlyph
-            icon={ChevronDown}
+            icon={UiIcons.chevronDown}
             size={22}
             className={`mt-0.5 shrink-0 text-ink transition-transform ${open ? "rotate-180" : ""}`}
           />
           <span className="min-w-0">
-            <SectionHead icon={UiIcons.chart} title="เทียบเร็ว" />
+            <SectionHead icon={UiIcons.quickCompare} title="เทียบเร็ว" />
           </span>
         </button>
         {!open && showWinner && outcome.winner ? (
@@ -757,7 +756,7 @@ export function QuickCompareOpenIcon({
   return (
     <IconActionButton
       label="เทียบเร็ว"
-      icon={UiIcons.chart}
+      icon={UiIcons.quickCompare}
       iconClassName="text-olive"
       emphasis={open}
       className="home-bento-action-btn"

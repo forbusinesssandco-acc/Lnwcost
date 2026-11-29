@@ -1,0 +1,17 @@
+---
+description: Hallmark sloplint/audit scoped to Lnwcost glass Operate UI (not a theme replacement)
+globs: src/**/*.{tsx,css}, .hallmark/**/*
+alwaysApply: false
+---
+
+# Hallmark (Lnwcost)
+
+Load when the user names **Hallmark**, `/hallmark audit`, `/hallmark polish`, or **sloplint** on UI.
+
+1. Read `.cursor/skills/hallmark-lnwcost/SKILL.md`, then `.hallmark/brand-spec.md`.
+2. **Operate routes** (`src/app/**`, `src/components/**`): Impeccable remains primary; Hallmark is audit/polish or a second lint pass — **no** `theme.mjs deal` or catalog themes.
+3. Keep pastel glass tokens, `glass-btn`, liquid nav, Sarabun 400, Lucide — per `DESIGN.md`.
+4. Sloplint: `--scope app` + dev-server URLs; script `scripts/hallmark-sloplint.cmd`.
+5. Do not remove queue/sync status dots to satisfy gate 63.
+
+Marketing illustrations: use **stageshow-lnwcost**, not Hallmark page builds.

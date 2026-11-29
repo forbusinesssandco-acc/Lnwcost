@@ -3,7 +3,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { X } from "lucide-react";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { Button, Field, SectionHead, TextInput, focusRing } from "@/components/ui";
@@ -642,7 +641,7 @@ export function ColumnImportDialog({
                             aria-label={`ลบ ${item.name}`}
                             onClick={() => setFileRemoveKey(key)}
                           >
-                            <LucideGlyph icon={X} size={16} className="text-[var(--color-destructive)]" />
+                            <LucideGlyph icon={UiIcons.close} size={16} className="text-[var(--color-destructive)]" />
                           </button>
                         </li>
                       );

@@ -1,0 +1,12 @@
+import { describe, expect, it } from "vitest";
+import { driveFileIdFromUrl } from "@/lib/drive/files";
+
+describe("driveFileIdFromUrl", () => {
+  it("parses /file/d/ links", () => {
+    expect(driveFileIdFromUrl("https://drive.google.com/file/d/abc123_XYZ/view")).toBe("abc123_XYZ");
+  });
+
+  it("parses ?id= links", () => {
+    expect(driveFileIdFromUrl("https://drive.google.com/open?id=foo-bar_99")).toBe("foo-bar_99");
+  });
+});

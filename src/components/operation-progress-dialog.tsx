@@ -1,9 +1,8 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { LucideGlyph } from "@/components/icons";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 import { Button } from "@/components/ui";
 
 const overlayWidth = "mx-auto w-full max-w-[min(22rem,calc(100%-0.5rem))]";
@@ -39,7 +38,7 @@ export function OperationProgressDialog({
           title={heading}
           titleId="operation-progress-title"
           icon={
-            <LucideGlyph icon={LoaderCircle} size={22} className={`text-ink ${reversing ? "" : "animate-spin"}`} />
+            <LucideGlyph icon={UiIcons.loader} size={22} className={`text-ink ${reversing ? "" : "animate-spin"}`} />
           }
           iconToneClass={reversing ? "app-dialog-icon--danger" : "app-dialog-icon--info"}
           description={

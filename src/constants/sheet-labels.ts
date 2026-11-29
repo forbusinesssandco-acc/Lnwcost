@@ -120,7 +120,7 @@ const HEADER_LABEL_TH: Record<string, string> = {
   website: "เว็บไซต์",
   // ใบออกจากแอป
   sales_doc_id: "รหัสใบ (ระบบ)",
-  doc_kind: "ชนิดใบ (po/pqt)",
+  doc_kind: "ชนิดใบ (po/pqt/inv/bn/rcpt)",
   counterparty_id: "รหัสคู่ค้า (ระบบ)",
   counterparty_name: "ชื่อคู่ค้า",
   counterparty_role: "บทบาทคู่ค้า",

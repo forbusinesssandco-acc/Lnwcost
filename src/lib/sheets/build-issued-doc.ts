@@ -20,7 +20,7 @@ export type IssuedDocLineInput = {
 
 export type IssuedDocSheetInput = {
   companyId: string;
-  kind: "po" | "pqt";
+  kind: "po" | "pqt" | "inv" | "bn" | "rcpt";
   docNumber: string;
   docDate: string;
   deliveryDate?: string;

@@ -210,6 +210,36 @@ export async function createDriveSubfolder(
   };
 }
 
+/** webViewLink / export link → file id for downloads. */
+export function driveFileIdFromUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  const d = /\/file\/d\/([a-zA-Z0-9_-]+)/.exec(trimmed);
+  if (d?.[1]) return d[1];
+  const id = /[?&]id=([a-zA-Z0-9_-]+)/.exec(trimmed);
+  return id?.[1] ?? null;
+}
+
+export async function downloadDriveFile(
+  token: string,
+  fileId: string,
+): Promise<{ bytes: Uint8Array; mimeType: string; name: string }> {
+  const meta = await driveJson<{ name?: string; mimeType?: string }>(
+    token,
+    `${DRIVE}/${encodeURIComponent(fileId)}?fields=name,mimeType`,
+  );
+  const response = await fetch(`${DRIVE}/${encodeURIComponent(fileId)}?alt=media`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new DriveError(response.status);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return {
+    bytes,
+    mimeType: meta.mimeType || response.headers.get("content-type") || "application/octet-stream",
+    name: meta.name?.trim() || "document.pdf",
+  };
+}
+
 export async function copyDriveFileToFolder(
   token: string,
   fileId: string,

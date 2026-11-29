@@ -6,12 +6,14 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import { AppProvider, useApp } from "@/components/app-state";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { focusRing, glassHintTooltipClass } from "@/components/ui";
+import { focusRing } from "@/components/ui";
+import { GlassHint } from "@/components/glass-hint";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
+  { href: "/documents", label: "เอกสาร" },
   { href: "/settings", label: "ตั้งค่า" },
 ];
 
@@ -58,7 +60,7 @@ function ShellAccountAccess({
 
   if (!signedIn) {
     return (
-      <span className="group/glass-hint relative inline-flex shrink-0">
+      <GlassHint hint="เข้าสู่ระบบ">
         <a
           href="/api/auth/google"
           aria-label="เข้าสู่ระบบ"
@@ -66,10 +68,7 @@ function ShellAccountAccess({
         >
           <LucideGlyph icon={UiIcons.signIn} size={22} className="text-ink" />
         </a>
-        <span role="tooltip" className={glassHintTooltipClass}>
-          เข้าสู่ระบบ
-        </span>
-      </span>
+      </GlassHint>
     );
   }
 
@@ -266,7 +265,7 @@ function Frame({ children }: { children: ReactNode }) {
       </main>
       <LayoutGroup id="mobile-nav">
         <nav
-          className={`liquid-glass-pill glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[min(100%,14rem)] grid-cols-2 -translate-x-1/2 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+          className={`liquid-glass-pill glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[min(100%,21rem)] grid-cols-3 -translate-x-1/2 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
           aria-label="หลัก"
           aria-live="polite"
         >
