@@ -238,10 +238,13 @@ export function ImportQuoteDocumentPreview({
   unsyncing = false,
   unsyncPercent = null,
   purchase,
+  placeholderLabel,
 }: {
   blob?: Blob;
   mimeType: string;
   fileName: string;
+  /** ไม่มีไฟล์ตัวอย่าง — แสดงข้อความแทนไอคอน (เช่น ชื่อแถวเทียบเร็ว) */
+  placeholderLabel?: string;
   className?: string;
   /** Stable id for PDF thumbnail cache (e.g. queue item id). */
   cacheKey?: string;
@@ -427,7 +430,13 @@ export function ImportQuoteDocumentPreview({
           disabled={!url}
           aria-haspopup="dialog"
           aria-expanded={expanded}
-          aria-label={url ? `ขยาย ${fileName}` : `ไม่มีตัวอย่างสำหรับ ${fileName}`}
+          aria-label={
+            url
+              ? `ขยาย ${fileName}`
+              : placeholderLabel?.trim()
+                ? placeholderLabel.trim()
+                : `ไม่มีตัวอย่างสำหรับ ${fileName || "เอกสาร"}`
+          }
         >
         {image && url ? (
           // eslint-disable-next-line @next/next/no-img-element -- blob preview from IndexedDB
@@ -443,13 +452,29 @@ export function ImportQuoteDocumentPreview({
           />
         ) : null}
         {!url ? (
-          <span className="flex size-full flex-col items-center justify-center gap-2 px-2 text-center text-xs text-muted">
-            <LucideGlyph icon={UiIcons.filePdf} size={28} />
-            <span className="line-clamp-2">{fileName}</span>
-            {sheetSynced ? (
-              <span className="text-[10px] leading-snug text-muted">กด + เลือกไฟล์เดิมเพื่อดูตัวอย่าง</span>
-            ) : null}
-          </span>
+          placeholderLabel?.trim() ? (
+            <span className="home-compare-thumb-label flex size-full items-center justify-center px-3 py-3 text-center text-ink">
+              <span
+                className={`text-pretty leading-snug line-clamp-6 font-normal ${
+                  placeholderLabel.trim().length <= 2
+                    ? "text-[clamp(1.75rem,8vw,2.25rem)] tracking-tight"
+                    : placeholderLabel.trim().length <= 6
+                      ? "text-[clamp(1.35rem,6vw,1.75rem)]"
+                      : "text-base sm:text-lg"
+                }`}
+              >
+                {placeholderLabel.trim()}
+              </span>
+            </span>
+          ) : (
+            <span className="flex size-full flex-col items-center justify-center gap-2 px-2 text-center text-xs text-muted">
+              <LucideGlyph icon={UiIcons.filePdf} size={28} />
+              <span className="line-clamp-2">{fileName}</span>
+              {sheetSynced ? (
+                <span className="text-[10px] leading-snug text-muted">กด + เลือกไฟล์เดิมเพื่อดูตัวอย่าง</span>
+              ) : null}
+            </span>
+          )
         ) : null}
         {url ? (
           <span

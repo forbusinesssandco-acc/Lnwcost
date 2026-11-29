@@ -688,6 +688,34 @@ select:not([multiple]):not([size]) {
   background: var(--glass-fill-strong);
 }
 
+.quick-compare-dialog-header,
+.quick-compare-dialog-footer {
+  padding-inline: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .quick-compare-dialog-header,
+  .quick-compare-dialog-footer {
+    padding-inline: 0;
+  }
+}
+
+.quick-compare-dialog-body {
+  padding-inline: 0.25rem;
+}
+
+.home-import-compare-strip {
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.home-import-compare-meta {
+  padding-top: 0.125rem;
+}
+
+.home-compare-thumb-label {
+  background: color-mix(in srgb, var(--pastel-mint) 22%, white);
+}
+
 /* Quick compare — inherits global glass-btn hover scale overrides below */
 .quick-compare-panel .glass-btn {
   border: none;

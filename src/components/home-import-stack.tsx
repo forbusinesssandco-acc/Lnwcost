@@ -38,7 +38,12 @@ import {
   type QueueRecord,
 } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
-import { quickCompareArchiveTotal } from "@/lib/quick-compare";
+import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
+import {
+  QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT,
+  quickCompareArchiveTotal,
+  quickComparePreVatFromGross,
+} from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
@@ -151,6 +156,8 @@ type QuoteView = {
   }[];
   total: number;
   totalLabel: string;
+  /** เทียบเร็ว — แสดงเมื่อยอดบนการ์ดไม่ใช่ราคารวม VAT (เช่น รวม VAT 1,070) */
+  compareAmountHint?: string;
 };
 
 function purchaseLineDescription(name: string, sku: string, spec: string): string {
@@ -259,6 +266,24 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
       ? money(printedTotal)
       : pricing.calculatedTotal;
   const displayAmount = archiveDec ? displayTotal : pricing.calculatedTotal;
+  let compareAmountHint: string | undefined;
+  let archiveTotalLabel = formatBaht(displayTotal);
+  let archiveCompareTotal = archiveDec?.toNumber() ?? 0;
+  if (archiveDec && item.draft.note === QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT) {
+    const preFromRef = tryDec((item.draft.referenceNo ?? "").replace(/,/g, ""));
+    const preRaw =
+      preFromRef && preFromRef.gt(0)
+        ? money(preFromRef)
+        : quickComparePreVatFromGross(item.draft.statedTotal);
+    const preVat = preRaw ? tryDec(preRaw.replace(/,/g, "")) : null;
+    if (preVat && preVat.gt(0)) {
+      archiveCompareTotal = preVat.toNumber();
+      archiveTotalLabel = formatBaht(money(preVat));
+      if (!archiveDec.eq(preVat)) {
+        compareAmountHint = `รวม VAT ${formatBaht(displayTotal)}`;
+      }
+    }
+  }
   const party = resolveSellerParty(detached, item.fileName, companies);
   return {
     id: item.id,
@@ -292,11 +317,12 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
       };
     }),
     total: archiveDec
-      ? archiveDec.toNumber()
+      ? archiveCompareTotal
       : printedTotal && printedTotal.gt(0)
         ? printedTotal.toNumber()
         : Number.parseFloat(pricing.calculatedTotal) || 0,
-    totalLabel: formatBaht(displayTotal),
+    totalLabel: archiveDec ? archiveTotalLabel : formatBaht(displayTotal),
+    compareAmountHint,
   };
 }
 
@@ -422,141 +448,6 @@ function formatSaveVsBaseline(best: number, baseline: number): { pct: string; am
 }
 
 type CompareBaselineChoice = { rank: number; pct: string; amount: string };
-
-function SaveVsBaselineReadout({ rank, pct, amount }: { rank: number; pct: string; amount: string }) {
-  return (
-    <span className="glass-btn-label flex w-full flex-col items-center gap-0">
-      <span className="num whitespace-nowrap">
-        ถูกกว่า #{rank} · {pct}%
-      </span>
-      <span className="num">({amount})</span>
-    </span>
-  );
-}
-
-function RankBadge({
-  place,
-  of,
-  savePctVsBaseline,
-  saveAmountVsBaseline,
-  compareBaselineRank,
-  compareBaselineChoices,
-  distinctRankCount,
-  onCompareBaselineRank,
-}: {
-  place: number;
-  of: number;
-  savePctVsBaseline?: string | null;
-  saveAmountVsBaseline?: string | null;
-  compareBaselineRank?: number;
-  compareBaselineChoices?: readonly CompareBaselineChoice[];
-  distinctRankCount?: number;
-  onCompareBaselineRank?: (rank: number) => void;
-}) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion();
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDoc = (event: MouseEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return;
-      setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [menuOpen]);
-
-  const multi = of > 1;
-  const best = place === 1;
-  const above = multi && place > 1;
-  const toneClass = best ? "qc-readout--best" : above ? "qc-readout--above" : "";
-  const surfaceClass = best
-    ? "tone-surface tone-surface--positive"
-    : above
-      ? "tone-surface tone-surface--danger"
-      : "";
-  const compareRankStripClass = "tone-surface tone-surface--positive qc-readout--best";
-  const rankReadoutShellClass =
-    "qc-readout-field flex h-11 w-full rounded-2xl px-2 py-1.5 text-center text-xs leading-tight";
-  const badgeClass = `${rankReadoutShellClass} items-center justify-center gap-1 whitespace-nowrap ${surfaceClass} ${toneClass || "glass-chip text-ink"}`;
-  const saveReadoutClass = `${rankReadoutShellClass} flex-col items-center justify-center gap-0 ${compareRankStripClass} qc-readout--best`;
-  const compareOptionClass = `home-import-compare-baseline-option glass-btn glass-btn-quiet spring qc-readout-field flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0 rounded-2xl px-2 py-1.5 text-center text-xs leading-tight text-ink touch-manipulation ${compareRankStripClass}`;
-
-  const hasSaveReadout =
-    best && savePctVsBaseline && saveAmountVsBaseline && compareBaselineRank != null;
-  const saveReadout = hasSaveReadout ? (
-    <SaveVsBaselineReadout
-      rank={compareBaselineRank}
-      pct={savePctVsBaseline}
-      amount={saveAmountVsBaseline}
-    />
-  ) : null;
-
-  const rankLabel = `อันดับ ${place}/${of}`;
-
-  const distinctCount = distinctRankCount ?? 0;
-  const canPickBaseline =
-    hasSaveReadout &&
-    distinctCount >= 3 &&
-    onCompareBaselineRank != null &&
-    compareBaselineRank != null;
-  const baselineChoices = compareBaselineChoices ?? [];
-  const menuChoices = baselineChoices.filter((choice) => choice.rank !== compareBaselineRank);
-
-  if (canPickBaseline && menuChoices.length > 0) {
-    return (
-      <div ref={rootRef} className={`relative w-full ${menuOpen ? "z-40" : "z-10"}`}>
-        <button
-          type="button"
-          aria-haspopup="listbox"
-          aria-expanded={menuOpen}
-          aria-label={`เลือกอันดับเปรียบเทียบ ถูกกว่าอันดับ ${compareBaselineRank} ${savePctVsBaseline} เปอร์เซ็นต์ (${saveAmountVsBaseline})`}
-          className={`home-import-save-readout-trigger glass-btn glass-btn-quiet spring w-full touch-manipulation ${saveReadoutClass} ${menuOpen ? "home-import-save-readout-trigger--open" : ""} ${focusRing}`}
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          {saveReadout}
-        </button>
-        <AnimatePresence initial={false}>
-          {menuOpen ? (
-            <motion.div
-              role="listbox"
-              aria-label="เลือกอันดับเปรียบเทียบ"
-              initial={reduceMotion ? false : { opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
-              className="home-import-compare-baseline-menu-popover absolute right-0 bottom-full left-0 z-50 mb-1.5"
-            >
-              <div className="home-import-compare-baseline-menu flex w-full flex-col-reverse gap-1.5">
-                {menuChoices.map(({ rank, pct, amount }) => (
-                    <button
-                      key={rank}
-                      type="button"
-                      role="option"
-                      aria-selected={false}
-                      aria-label={`ถูกกว่าอันดับ ${rank} ${pct} เปอร์เซ็นต์ (${amount})`}
-                      className={`${compareOptionClass} ${focusRing}`}
-                      onClick={() => {
-                        onCompareBaselineRank(rank);
-                        setMenuOpen(false);
-                      }}
-                    >
-                      <SaveVsBaselineReadout rank={rank} pct={pct} amount={amount} />
-                    </button>
-                ))}
-              </div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-      </div>
-    );
-  }
-
-  return (
-    <span className={saveReadout ? saveReadoutClass : badgeClass}>{saveReadout ?? rankLabel}</span>
-  );
-}
 
 function QuoteLinesTable({ quote }: { quote: QuoteView }) {
   if (quote.lines.length === 0) {
@@ -1945,8 +1836,12 @@ export function HomeImportStack({
             className="overflow-hidden"
           >
       <div className="space-y-4 pt-4">
-      <div className="home-import-stack-body overflow-hidden rounded-2xl">
-        <div className="home-import-documents lnw-scrollbar-h scroll-mt-24 p-3 pb-4 md:p-4 md:pb-5">
+        <div className="home-import-stack-body overflow-hidden rounded-2xl">
+        <div
+          className={`home-import-documents lnw-scrollbar-h scroll-mt-24 p-3 pb-4 md:p-4 md:pb-5${
+            source === "quick-compare" ? " home-import-compare-strip" : ""
+          }`}
+        >
           <div className="flex flex-nowrap items-stretch gap-4">
             {quotesByPrice.map((quote) => {
               const rank = ranks.get(quote.id) ?? null;
@@ -1958,6 +1853,13 @@ export function HomeImportStack({
               const thumbUnsyncing =
                 unsyncing &&
                 (unsyncTargetIds == null ? sheetSynced : unsyncTargetIds.includes(quote.id));
+              const compareQtyRaw =
+                source === "quick-compare" && quote.lines.length === 1
+                  ? quote.lines[0]!.quantity.trim()
+                  : "";
+              const compareQtyLabel = compareQtyRaw
+                ? withoutZeroFraction(formatQtyAmount(compareQtyRaw))
+                : null;
               return (
                 <div key={quote.id} className="flex w-[9.5rem] shrink-0 flex-col overflow-visible sm:w-[10.25rem]">
                   <ImportQuoteDocumentPreview
@@ -1965,6 +1867,9 @@ export function HomeImportStack({
                     mimeType={quote.mimeType}
                     fileName={quote.fileName}
                     cacheKey={quote.id}
+                    placeholderLabel={
+                      source === "quick-compare" ? quote.seller.trim() || undefined : undefined
+                    }
                     className="aspect-[3/4] min-h-[11.5rem] w-full"
                     sheetLabel={syncSheetLabel}
                     folderLabel={syncFolderLabel}
@@ -1985,14 +1890,24 @@ export function HomeImportStack({
                       onClick: () => orderSupplier(quote),
                     }}
                   />
-                  <div className="mt-2 flex min-h-[7.75rem] flex-1 flex-col gap-1.5">
-                    <p className="line-clamp-2 min-h-[2.75rem] text-sm leading-snug">{quote.seller}</p>
+                  <div className="home-import-compare-meta mt-2 flex min-h-[7.75rem] flex-1 flex-col gap-1.5">
+                    {source !== "quick-compare" ? (
+                      <p className="line-clamp-2 min-h-[2.75rem] text-sm leading-snug">{quote.seller}</p>
+                    ) : null}
                     <p className="num w-full text-center text-sm tracking-tight">
                       {quote.total > 0 ? withoutZeroFraction(quote.totalLabel) : "—"}
                     </p>
-                    <div className="relative mt-auto min-h-11 w-full overflow-visible">
+                    {compareQtyLabel ? (
+                      <p className="w-full text-center text-xs text-muted">
+                        จำนวน <span className="num text-ink">{compareQtyLabel}</span>
+                      </p>
+                    ) : null}
+                    {source === "quick-compare" && quote.compareAmountHint ? (
+                      <p className="num w-full text-center text-xs text-muted">{quote.compareAmountHint}</p>
+                    ) : null}
+                    <div className="home-import-compare-readout relative mt-auto min-h-11 w-full overflow-visible">
                       {rank ? (
-                        <RankBadge
+                        <QuickCompareRankBadge
                           place={rank.place}
                           of={rank.of}
                           savePctVsBaseline={rank.savePctVsBaseline}
