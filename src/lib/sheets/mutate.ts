@@ -264,6 +264,56 @@ export function applyIssuedSalesDoc(
   return { ok: true };
 }
 
+export type RemoveIssuedDocResult =
+  | { ok: true; removed: true }
+  | { ok: false; status: 403 | 404; error: string };
+
+/** ลบหัวใบ + รายการออกจากแท็บ issued (ตาม doc_id หรือเลขที่ใบ) */
+export function removeIssuedSalesDoc(
+  grids: Record<string, TabGrid>,
+  options: { docId?: string; docNumber?: string; kind?: string; createdBy: string },
+): RemoveIssuedDocResult {
+  migrateRetiredBlankDocTabs(grids);
+  migrateLegacyIssuedSalesTabs(grids);
+  const docId = options.docId?.trim() ?? "";
+  const docNumber = options.docNumber?.trim() ?? "";
+  if (!docId && !docNumber) return { ok: false, status: 404, error: "ไม่พบเอกสาร" };
+
+  const kinds = options.kind?.trim()
+    ? ([options.kind.trim()] as IssuedDocKind[])
+    : ISSUED_DOC_KINDS;
+
+  for (const kind of kinds) {
+    if (!ISSUED_DOC_KINDS.includes(kind)) continue;
+    const docTab = issuedDocTabTitle(kind);
+    const lineTab = issuedDocLineTabTitle(kind);
+    if (!docTab || !lineTab) continue;
+    const salesDocs = grids[docTab];
+    if (!salesDocs?.headers.length) continue;
+
+    const hit = salesDocs.rows.find((row) => {
+      const record = normalizeBlankDocRecord(rowObject(salesDocs.headers, row));
+      if (docId && blankDocId(record) === docId) return true;
+      return Boolean(docNumber && (record.doc_number ?? "").trim() === docNumber);
+    });
+    if (!hit) continue;
+
+    const record = normalizeBlankDocRecord(rowObject(salesDocs.headers, hit));
+    const owner = (record.created_by ?? "").trim();
+    if (owner && owner !== options.createdBy) {
+      return { ok: false, status: 403, error: "ไม่มีสิทธิ์ลบเอกสารนี้" };
+    }
+    const resolvedId = blankDocId(record);
+    const salesLines = grids[lineTab];
+    salesDocs.rows = salesDocs.rows.filter(
+      (row) => blankDocId(normalizeBlankDocRecord(rowObject(salesDocs.headers, row))) !== resolvedId,
+    );
+    if (salesLines) removeRows(salesLines, (row) => blankDocId(row) === resolvedId);
+    return { ok: true, removed: true };
+  }
+  return { ok: false, status: 404, error: "ไม่พบเอกสารในชีต" };
+}
+
 const SUPPLIER_MERGE_FIELDS = ["tax_id", "address", "phone", "email", "website", "note", "supplier_name"] as const;
 
 export function applySupplierRecords(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
@@ -339,12 +389,12 @@ export function planOwnedRemoval(
   sheets: Record<string, string[][]>,
   docIds: string[],
   createdBy: string,
-): { removed: number; indexes: Record<string, number[]> } {
+): { removed: number; indexes: Record<string, number[]>; purchaseFolderUrls: string[] } {
   const wanted = new Set(docIds.filter(Boolean));
   const quotes = sheetRows(sheets[TAB_NAMES.quotes]);
   const owned = quotes.filter((item) => wanted.has(item.row.doc_id ?? "") && item.row.created_by === createdBy);
   const allowed = new Set(owned.map((item) => item.row.doc_id ?? "").filter(Boolean));
-  if (allowed.size === 0) return { removed: 0, indexes: {} };
+  if (allowed.size === 0) return { removed: 0, indexes: {}, purchaseFolderUrls: [] };
 
   const supplierIds = new Set<string>();
   const supplierNames = new Set<string>();
@@ -388,20 +438,45 @@ export function planOwnedRemoval(
   for (const item of sheetRows(sheets[TAB_NAMES.banks])) if (allowed.has(item.row.doc_id ?? "")) add(TAB_NAMES.banks, item.index);
   for (const item of sheetRows(sheets[TAB_NAMES.suppliers])) if (dropSupplier(item.row)) add(TAB_NAMES.suppliers, item.index);
   const purchaseIds = new Set<string>();
+  const poNumbers = new Set<string>();
+  const purchaseFolderUrls: string[] = [];
   for (const item of sheetRows(sheets[TAB_NAMES.purchases])) {
     if ((item.row.created_by ?? "") !== createdBy) continue;
     if (!allowed.has((item.row.source_doc_id ?? "").trim())) continue;
     add(TAB_NAMES.purchases, item.index);
     const purchaseId = (item.row.purchase_id ?? "").trim();
     if (purchaseId) purchaseIds.add(purchaseId);
+    const poNumber = (item.row.po_number ?? "").trim();
+    if (poNumber) poNumbers.add(poNumber);
+    const folderUrl = (item.row.folder_url ?? "").trim();
+    if (folderUrl) purchaseFolderUrls.push(folderUrl);
   }
   for (const item of sheetRows(sheets[TAB_NAMES.purchaseLines])) {
-    const docId = (item.row.source_doc_id ?? "").trim();
     const purchaseId = (item.row.purchase_id ?? "").trim();
     if (purchaseIds.has(purchaseId)) add(TAB_NAMES.purchaseLines, item.index);
   }
+  const poDocTab = issuedDocTabTitle("po");
+  const poLineTab = issuedDocLineTabTitle("po");
+  const removedPoDocIds = new Set<string>();
+  if (poDocTab && poNumbers.size > 0) {
+    for (const item of sheetRows(sheets[poDocTab] ?? [])) {
+      const record = normalizeBlankDocRecord(item.row);
+      if ((record.created_by ?? "").trim() && record.created_by !== createdBy) continue;
+      if (!poNumbers.has((record.doc_number ?? "").trim())) continue;
+      add(poDocTab, item.index);
+      const id = blankDocId(record);
+      if (id) removedPoDocIds.add(id);
+    }
+  }
+  if (poLineTab && removedPoDocIds.size > 0) {
+    for (const item of sheetRows(sheets[poLineTab] ?? [])) {
+      if (removedPoDocIds.has(blankDocId(normalizeBlankDocLineRecord(item.row)))) {
+        add(poLineTab, item.index);
+      }
+    }
+  }
   for (const tab of Object.keys(indexes)) indexes[tab] = [...new Set(indexes[tab])].sort((left, right) => right - left);
-  return { removed: allowed.size, indexes };
+  return { removed: allowed.size, indexes, purchaseFolderUrls };
 }
 
 export function cloneGrids(grids: Record<string, TabGrid>): Record<string, TabGrid> {

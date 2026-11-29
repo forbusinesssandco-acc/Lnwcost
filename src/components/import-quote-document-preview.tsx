@@ -474,7 +474,7 @@ export function ImportQuoteDocumentPreview({
         description={
           <SyncTargetSummary sheetName={sheetLabel} folderName={folderLabel}>
             <p className="text-sm text-muted">
-              แถว purchases และ purchase_lines หายจากชีต ไฟล์ในโฟลเดอร์นี้หาย ไฟล์ในหน้านี้ยังอยู่
+              ใบเสนอราคา การซื้อ ใบ PO ในชีต และโฟลเดอร์ Drive ที่เกี่ยวข้องหายไป ไฟล์ในกลุ่มนำเข้ายังอยู่
             </p>
           </SyncTargetSummary>
         }

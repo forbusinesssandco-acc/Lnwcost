@@ -78,3 +78,15 @@ export function sheetsForAccount(accountId: string, currentId: string): LinkedSh
   if (!hit) return sheets;
   return [hit, ...sheets.filter((row) => row.id !== currentId)];
 }
+
+/** ชื่อชีตที่ยังอยู่ใน Drive — ไม่นับรายการ local ที่ลบไปแล้ว */
+export async function fetchActiveSpreadsheetTitleNames(): Promise<string[] | null> {
+  const response = await fetch("/api/sheets/files");
+  const data = (await response.json().catch(() => ({}))) as {
+    files?: { title: string }[];
+  };
+  if (!response.ok || !data.files) return null;
+  return data.files
+    .map((file) => file.title.trim())
+    .filter((title) => title.length > 0 && !isRetiredBundleLinkedSheet(title));
+}

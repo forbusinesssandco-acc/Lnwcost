@@ -19,6 +19,7 @@ import { REQUIRED_TABS } from "@/constants/sheets";
 import {
   forgetSheet,
   isRetiredBundleLinkedSheet,
+  fetchActiveSpreadsheetTitleNames,
   readLinkedSheets,
   rememberSheet,
   writeLinkedSheets,
@@ -197,7 +198,8 @@ export function SettingsScreen() {
     };
     if (!response.ok || !data.files) return;
     const gone = new Set(data.trashedIds ?? []);
-    let next = readLinkedSheets(app.accountId).filter((row) => !gone.has(row.id));
+    const liveIds = new Set((data.files ?? []).map((file) => file.id));
+    let next = readLinkedSheets(app.accountId).filter((row) => !gone.has(row.id) && liveIds.has(row.id));
     for (const file of data.files) {
       const title = file.title.trim() || "ชีต";
       if (isRetiredBundleLinkedSheet(title)) continue;
@@ -214,8 +216,11 @@ export function SettingsScreen() {
     setLinkedSheets(next);
   }
 
-  function openCreateSheet() {
-    setCreateName(suggestedSheetTitle(linkedSheets.map((sheet) => sheet.title)));
+  async function openCreateSheet() {
+    await refreshSheetsFromDrive();
+    const remote = await fetchActiveSpreadsheetTitleNames();
+    const taken = remote ?? readLinkedSheets(app.accountId).map((sheet) => sheet.title);
+    setCreateName(suggestedSheetTitle(taken));
     setCreateOpen(true);
   }
 

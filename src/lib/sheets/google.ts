@@ -10,6 +10,8 @@ import {
   allIssuedDocumentTabTitles,
   allIssuedSyncTabTitles,
   allRetiredBlankDocTabTitles,
+  issuedDocLineTabTitle,
+  issuedDocTabTitle,
 } from "@/lib/sheets/issued-doc-tabs";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
@@ -19,6 +21,7 @@ import {
   applyIssuedSalesDoc,
   applySupplierRecords,
   cloneGrids,
+  removeIssuedSalesDoc,
   planOwnedRemoval,
   planTabFlush,
   sameRows,
@@ -37,6 +40,7 @@ import {
   filterOwnCompaniesFromVendors,
 } from "@/lib/parties/catalog-vendors";
 import { quoteBusinessKey } from "@/lib/quote-data-key";
+import { driveFolderIdFromUrl, trashDriveFileAndParentFolder, trashDriveFolder } from "@/lib/drive/files";
 import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import type { SyncRecords } from "@/lib/sheets/rows";
@@ -1093,6 +1097,8 @@ const DELETE_DOC_TABS = [
   TAB_NAMES.banks,
   TAB_NAMES.purchases,
   TAB_NAMES.purchaseLines,
+  issuedDocTabTitle("po") ?? "po_documents",
+  issuedDocLineTabTitle("po") ?? "po_document_lines",
 ] as const;
 
 export async function deleteOwnedDocuments(
@@ -1129,6 +1135,11 @@ export async function deleteOwnedDocuments(
       method: "POST",
       body: JSON.stringify({ requests }),
     });
+    for (const url of plan.purchaseFolderUrls) {
+      const folderId = driveFolderIdFromUrl(url);
+      if (!folderId) continue;
+      await trashDriveFolder(token, folderId).catch(() => undefined);
+    }
   }
   return removed;
 }
@@ -1347,4 +1358,85 @@ export async function readIssuedSalesDocuments(
   const values = await batchRead(token, spreadsheetId, [...allIssuedDocumentTabTitles(), TAB_NAMES.salesDocs]);
   const rows = issuedSalesDocTableRows(values);
   return rows.filter((row) => (row.source ?? "").startsWith("issued_") && (row.drive_url ?? "").trim());
+}
+
+export type PurchasePoRow = {
+  purchaseId: string;
+  poNumber: string;
+  folderUrl: string;
+  supplierName: string;
+  purchasedAt: string;
+  createdAt: string;
+};
+
+/** สั่งซื้อจากใบเสนอราคา — มีเลข PO + โฟลเดอร์ Drive แต่ยังไม่มีแถว issued */
+export async function readPurchasePoRows(token: string, spreadsheetId: string): Promise<PurchasePoRow[]> {
+  const rows = await readTable(token, spreadsheetId, TAB_NAMES.purchases);
+  return rows
+    .map((row) => ({
+      purchaseId: (row.purchase_id ?? "").trim(),
+      poNumber: (row.po_number ?? "").trim(),
+      folderUrl: (row.folder_url ?? "").trim(),
+      supplierName: (row.supplier_name ?? "").trim(),
+      purchasedAt: (row.purchased_at ?? "").trim(),
+      createdAt: (row.created_at ?? "").trim(),
+    }))
+    .filter((row) => row.poNumber && row.folderUrl);
+}
+
+export async function cancelIssuedDocument(
+  token: string,
+  spreadsheetId: string,
+  options: {
+    createdBy: string;
+    docNumber: string;
+    kind: string;
+    driveFileId: string;
+    salesDocId?: string;
+    purchaseId?: string;
+  },
+): Promise<{ ok: true }> {
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
+  const before = cloneGrids(prepared.grids);
+  let touched = false;
+  const tabs = new Set<string>(ISSUED_SALES_SYNC_TABS);
+
+  const purchaseId = options.purchaseId?.trim() ?? "";
+  if (purchaseId) {
+    const reverted = revertPurchase(prepared.grids, { purchaseId, createdBy: options.createdBy });
+    if (!reverted.ok) {
+      if (reverted.status === 403) {
+        const error = new Error(reverted.error) as Error & { status: number };
+        error.status = 403;
+        throw error;
+      }
+    } else {
+      touched = true;
+      for (const tab of PURCHASE_TABS) tabs.add(tab);
+    }
+  }
+
+  const docId =
+    options.salesDocId?.trim() && !options.salesDocId.startsWith("purchase:")
+      ? options.salesDocId.trim()
+      : "";
+  const removed = removeIssuedSalesDoc(prepared.grids, {
+    docId: docId || undefined,
+    docNumber: options.docNumber,
+    kind: options.kind,
+    createdBy: options.createdBy,
+  });
+  if (removed.ok) touched = true;
+  else if (removed.status === 403) {
+    const error = new Error(removed.error) as Error & { status: number };
+    error.status = 403;
+    throw error;
+  }
+
+  if (touched) {
+    await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, [...tabs]);
+  }
+
+  await trashDriveFileAndParentFolder(token, options.driveFileId);
+  return { ok: true };
 }

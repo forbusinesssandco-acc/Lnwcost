@@ -50,6 +50,7 @@ import {
 import {
   isRetiredBundleLinkedSheet,
   forgetSheet,
+  fetchActiveSpreadsheetTitleNames,
   readLinkedSheets,
   rememberSheet,
   sheetsForAccount,
@@ -1425,7 +1426,9 @@ export function HomeImportStack({
         .catch(() => setDriveFolders([]));
       return;
     }
-    setCreateName(suggestedSheetTitle(readLinkedSheets(app.accountId).map((row) => row.title)));
+    const remote = await fetchActiveSpreadsheetTitleNames();
+    const taken = remote ?? readLinkedSheets(app.accountId).map((row) => row.title);
+    setCreateName(suggestedSheetTitle(taken));
     setCreateOpen(true);
   }
 
@@ -1618,9 +1621,17 @@ export function HomeImportStack({
     const driveFileIds: string[] = [];
     for (const id of ids) {
       const item = await getQueueItem(id);
-      if (!item || item.status !== "synced") continue;
-      docIds.push(item.draft.docId);
-      if (item.driveFileId) driveFileIds.push(item.driveFileId);
+      const quote = quotes.find((row) => row.id === id);
+      const docId = (item?.draft.docId ?? quote?.docId ?? "").trim();
+      if (!docId) continue;
+      const onSheet =
+        item?.status === "synced" ||
+        (sheetDocIds?.has(docId) ?? false) ||
+        purchasedDocIds.has(docId);
+      if (!onSheet) continue;
+      docIds.push(docId);
+      const driveId = item?.driveFileId ?? quote?.driveFileId;
+      if (driveId) driveFileIds.push(driveId);
     }
     if (docIds.length === 0) {
       showSyncMessage("ใบนี้ยังไม่อยู่ในชีต");
@@ -2318,7 +2329,7 @@ export function HomeImportStack({
       description={
         <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
           <p className="text-sm text-muted">
-            แถว purchases และ purchase_lines หายจากชีต ไฟล์ในโฟลเดอร์นี้หาย ไฟล์ในหน้านี้ยังอยู่
+            ใบเสนอราคา การซื้อ ใบ PO ในชีต และโฟลเดอร์ Drive ที่เกี่ยวข้องหายไป ไฟล์ในกลุ่มนำเข้ายังอยู่
           </p>
         </SyncTargetSummary>
       }

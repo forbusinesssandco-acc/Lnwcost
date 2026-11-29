@@ -79,6 +79,16 @@ export async function trashDriveFolder(token: string, folderId: string): Promise
 }
 
 /** Move an uploaded file to Drive trash so it leaves the folder and Home. 404 means it is already gone. */
+/** โฟลเดอร์ชุดใบ (สั่งซื้อ/สร้างเปล่า) — ลบทั้งโฟลเดอร์ถ้ามี parent */
+export async function trashDriveFileAndParentFolder(token: string, fileId: string): Promise<void> {
+  const parent = await getDriveParent(token, fileId);
+  if (parent) {
+    await trashDriveFolder(token, parent);
+    return;
+  }
+  await trashDriveFile(token, fileId);
+}
+
 export async function trashDriveFile(token: string, fileId: string): Promise<void> {
   const response = await fetch(`${DRIVE}/${encodeURIComponent(fileId)}`, {
     method: "PATCH",
@@ -259,6 +269,41 @@ export function driveFileIdFromUrl(url: string): string | null {
   if (d?.[1]) return d[1];
   const id = /[?&]id=([a-zA-Z0-9_-]+)/.exec(trimmed);
   return id?.[1] ?? null;
+}
+
+/** Folder web link → folder id */
+export function driveFolderIdFromUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  const folder = /\/folders\/([a-zA-Z0-9_-]+)/.exec(trimmed);
+  return folder?.[1] ?? null;
+}
+
+/** PO bundle folders store `{poNumber}.pdf` by convention. */
+export async function findPdfInFolderByName(
+  token: string,
+  folderId: string,
+  fileName: string,
+): Promise<{ id: string; url: string } | null> {
+  const trimmed = fileName.trim();
+  if (!folderId.trim() || !trimmed) return null;
+  const escaped = trimmed.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const params = new URLSearchParams({
+    q: `'${folderId.trim()}' in parents and name='${escaped}' and mimeType='application/pdf' and trashed=false`,
+    fields: "files(id,webViewLink)",
+    pageSize: "1",
+    spaces: "drive",
+  });
+  const found = await driveJson<{ files?: { id?: string; webViewLink?: string }[] }>(
+    token,
+    `${DRIVE}?${params.toString()}`,
+  );
+  const hit = found.files?.[0];
+  if (!hit?.id) return null;
+  return {
+    id: hit.id,
+    url: hit.webViewLink ?? `https://drive.google.com/file/d/${hit.id}/view`,
+  };
 }
 
 export async function downloadDriveFile(

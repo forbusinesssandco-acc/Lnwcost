@@ -45,6 +45,7 @@ import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
+import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
 import { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
 import { createSmoothPercent } from "@/lib/smooth-percent";
 
@@ -583,6 +584,52 @@ function PoForm({
     setNumberTouched(true);
   }
 
+  function issuedSheetDocument(driveUrl: string): IssuedDocSheetInput | null {
+    if (!company || !companyForPdf) return null;
+    return {
+      companyId: company.id,
+      kind: modeConfig.issuedDocKind,
+      docNumber: number.trim(),
+      docDate,
+      deliveryDate,
+      paymentTerms,
+      remarks,
+      includeVat,
+      driveUrl,
+      partyName: sellerName.trim(),
+      partyAddress: sellerAddress.trim(),
+      partyTaxId: sellerTaxId.trim(),
+      partyPhone: sellerPhone.trim(),
+      partyEmail: sellerEmail.trim(),
+      partyContact: sellerContact.trim(),
+      companyName: companyForPdf.legalName.trim(),
+      companyAddress: companyForPdf.address.trim(),
+      companyTaxId: companyForPdf.taxId.trim(),
+      companyPhone: companyForPdf.phone.trim(),
+      companyEmail: companyForPdf.email.trim(),
+      buyerName: companyForPdf.buyerName.trim(),
+      lines: lines
+        .filter((line) => line.description.trim() && qtyOf(line.quantity) > 0)
+        .map((line) => ({
+          id: line.id,
+          description: line.description.trim(),
+          quantity: line.quantity.trim(),
+          unit: line.unit.trim(),
+          unitPrice: line.unitPrice.trim(),
+          discount: line.discount.trim() || "0",
+        })),
+    };
+  }
+
+  async function pushEditorToIssuedSheet(driveUrl: string): Promise<{ ok: boolean; error?: string }> {
+    if (!app.spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
+    const document = issuedSheetDocument(driveUrl);
+    if (!document) return { ok: false, error: "ข้อมูลบริษัทไม่ครบ" };
+    const rows = await ensureCompanies();
+    await pushCompaniesToSheet(app.spreadsheetId, rows);
+    return pushIssuedDocToSheet(app.spreadsheetId, document);
+  }
+
   async function placeOrder() {
     if (!app.signedIn) {
       setNote("ล็อกอินก่อนสั่งซื้อ");
@@ -643,11 +690,16 @@ function PoForm({
         return;
       }
       await remember(result.poFile);
+      const poDriveUrl = result.poFile?.url?.trim() ?? "";
+      const issued = poDriveUrl ? await pushEditorToIssuedSheet(poDriveUrl) : null;
+      const docsHint = issued?.ok ? " · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร" : "";
+      const sheetWarn =
+        poDriveUrl && issued && !issued.ok ? ` · บันทึกรายการเอกสาร: ${issued.error ?? "ไม่สำเร็จ"}` : "";
       if (result.unchanged) {
-        setNote(`รายการนี้บันทึกการซื้อไว้แล้ว · โฟลเดอร์ใน Drive สร้างแล้ว`);
+        setNote(`รายการนี้บันทึกการซื้อไว้แล้ว · โฟลเดอร์ใน Drive สร้างแล้ว${docsHint}${sheetWarn}`);
       } else {
         const scopeNote = result.scope === "selected_lines" ? `${result.lineCount} รายการ` : "ทั้งใบ";
-        setNote(`สั่งซื้อแล้ว · บันทึกชีต (${scopeNote}) · โฟลเดอร์ Drive พร้อมใบ PO`);
+        setNote(`สั่งซื้อแล้ว · บันทึกชีต (${scopeNote}) · โฟลเดอร์ Drive พร้อมใบ PO${docsHint}${sheetWarn}`);
       }
       onOrdered?.();
     } finally {
@@ -698,41 +750,7 @@ function PoForm({
       return false;
     }
     await remember({ url: data.url, id: data.id });
-    const rows = await ensureCompanies();
-    await pushCompaniesToSheet(app.spreadsheetId, rows);
-    const sheet = await pushIssuedDocToSheet(app.spreadsheetId, {
-      companyId: company.id,
-      kind: modeConfig.issuedDocKind,
-      docNumber: number.trim(),
-      docDate,
-      deliveryDate,
-      paymentTerms,
-      remarks,
-      includeVat,
-      driveUrl: data.url,
-      partyName: sellerName.trim(),
-      partyAddress: sellerAddress.trim(),
-      partyTaxId: sellerTaxId.trim(),
-      partyPhone: sellerPhone.trim(),
-      partyEmail: sellerEmail.trim(),
-      partyContact: sellerContact.trim(),
-      companyName: companyForPdf.legalName.trim(),
-      companyAddress: companyForPdf.address.trim(),
-      companyTaxId: companyForPdf.taxId.trim(),
-      companyPhone: companyForPdf.phone.trim(),
-      companyEmail: companyForPdf.email.trim(),
-      buyerName: companyForPdf.buyerName.trim(),
-      lines: lines
-        .filter((line) => line.description.trim() && qtyOf(line.quantity) > 0)
-        .map((line) => ({
-          id: line.id,
-          description: line.description.trim(),
-          quantity: line.quantity.trim(),
-          unit: line.unit.trim(),
-          unitPrice: line.unitPrice.trim(),
-          discount: line.discount.trim() || "0",
-        })),
-    });
+    const sheet = await pushEditorToIssuedSheet(data.url);
     if (!sheet.ok) {
       setNote(`เก็บใน Drive แล้ว · ชีต: ${sheet.error ?? "บันทึกไม่สำเร็จ"}`);
       return false;
@@ -750,6 +768,19 @@ function PoForm({
         const response = await fetch(`/api/drive/folder?parentOf=${encodeURIComponent(launch.driveFileId)}`);
         const data = (await response.json()) as { folderId?: string };
         parent = data.folderId ?? "";
+      } else {
+        const folderName = `${number.trim()} ${sellerName.trim() || "เอกสาร"}`.slice(0, 200);
+        const response = await fetch("/api/drive/folder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: folderName }),
+        });
+        const data = (await response.json()) as { id?: string; error?: string };
+        if (!response.ok || !data.id) {
+          setNote(data.error ?? "สร้างโฟลเดอร์ Drive ไม่ได้");
+          return;
+        }
+        parent = data.id;
       }
       await uploadPdfToDrive(parent);
     } finally {

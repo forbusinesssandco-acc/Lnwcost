@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { BentoTile, Button, EmptyState, PageHeader, PrimaryCtaLink, focusRing } from "@/components/ui";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
@@ -25,6 +26,8 @@ export function IssuedDocumentsScreen() {
   const [rows, setRows] = useState<IssuedDocRow[]>([]);
   const [message, setMessage] = useState("");
   const [downloadingId, setDownloadingId] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<IssuedDocRow | null>(null);
+  const [cancelPending, setCancelPending] = useState(false);
 
   const load = useCallback(() => {
     if (!sheets.signedIn || !sheets.spreadsheetId) return;
@@ -67,6 +70,35 @@ export function IssuedDocumentsScreen() {
       URL.revokeObjectURL(url);
     } finally {
       setDownloadingId("");
+    }
+  }
+
+  async function confirmCancel() {
+    const row = cancelTarget;
+    if (!row || !sheets.spreadsheetId || cancelPending) return;
+    setCancelPending(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/sheets/issued-docs", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          spreadsheetId: sheets.spreadsheetId,
+          salesDocId: row.salesDocId,
+          kind: row.kind,
+          docNumber: row.number,
+          driveFileId: row.driveFileId,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setMessage(data.error ?? "ยกเลิกเอกสารไม่สำเร็จ");
+        return;
+      }
+      setCancelTarget(null);
+      setRows((current) => current.filter((item) => item.driveFileId !== row.driveFileId));
+    } finally {
+      setCancelPending(false);
     }
   }
 
@@ -117,23 +149,32 @@ export function IssuedDocumentsScreen() {
                     {[row.docDate, row.counterpartyName, row.companyName].filter(Boolean).join(" · ")}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <a
                     href={row.driveUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`glass-btn glass-btn-quiet spring min-h-11 rounded-2xl px-3 text-sm touch-manipulation ${focusRing}`}
+                    className={`glass-btn glass-btn-quiet spring inline-flex min-h-11 items-center justify-center rounded-[1.25rem] px-4 text-sm touch-manipulation ${focusRing}`}
                   >
-                    เปิดใน Drive
+                    <span className="glass-btn-label inline-flex items-center justify-center gap-2">เปิดใน Drive</span>
                   </a>
                   <Button
                     type="button"
                     variant="primary"
-                    className="min-h-11 rounded-2xl px-3 text-sm"
-                    disabled={downloadingId !== ""}
+                    className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
+                    disabled={downloadingId !== "" || cancelPending}
                     onClick={() => void download(row)}
                   >
                     {downloadingId === row.driveFileId ? "กำลังดาวน์โหลด…" : "ดาวน์โหลด PDF"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
+                    disabled={downloadingId !== "" || cancelPending}
+                    onClick={() => setCancelTarget(row)}
+                  >
+                    ยกเลิกเอกสาร
                   </Button>
                 </div>
               </li>
@@ -141,6 +182,17 @@ export function IssuedDocumentsScreen() {
           </ul>
         </BentoTile>
       )}
+      <ConfirmDialog
+        open={cancelTarget !== null}
+        onDismiss={() => {
+          if (!cancelPending) setCancelTarget(null);
+        }}
+        title={cancelTarget ? `ยกเลิกเอกสาร ${cancelTarget.number}?` : ""}
+        description="ลบแถวในชีต โฟลเดอร์และไฟล์ PDF ใน Drive — ทำแล้วย้อนไม่ได้"
+        confirmLabel="ลบ"
+        pending={cancelPending}
+        onConfirm={() => void confirmCancel()}
+      />
     </div>
   );
 }

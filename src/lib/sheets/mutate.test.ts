@@ -4,6 +4,7 @@ import { buildIssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import {
   applyDocument,
   applyIssuedSalesDoc,
+  removeIssuedSalesDoc,
   applySupplierRecords,
   planOwnedRemoval,
   planTabFlush,
@@ -166,6 +167,41 @@ describe("applyIssuedSalesDoc", () => {
     expect(grids[TAB_NAMES.salesDocs]?.rows).toEqual([]);
     expect(grids.inv_documents?.rows.some((row) => row[2] === "inv")).toBe(true);
     expect(grids.rcpt_documents?.rows.some((row) => row[3] === "RCPT-01")).toBe(true);
+  });
+});
+
+describe("removeIssuedSalesDoc", () => {
+  it("removes header and lines for the same user", () => {
+    const grids: Record<string, TabGrid> = {
+      po_documents: grid([...SALES_DOC_HEADERS]),
+      po_document_lines: grid([...SALES_DOC_LINE_HEADERS]),
+    };
+    const records = buildIssuedSalesDocRecords(
+      {
+        companyId: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+        kind: "po",
+        docNumber: "PO-99",
+        docDate: "2026-11-30",
+        includeVat: false,
+        partyName: "ร้าน",
+        partyAddress: "",
+        partyTaxId: "",
+        partyPhone: "",
+        partyEmail: "",
+        companyName: "เรา",
+        companyAddress: "",
+        companyTaxId: "",
+        companyPhone: "",
+        companyEmail: "",
+        buyerName: "",
+        lines: [{ id: "l1", description: "ของ", quantity: "1", unit: "ชิ้น", unitPrice: "10", discount: "0" }],
+      },
+      { createdBy: "user-a", counterpartyId: "sup", now: "now" },
+    );
+    applyIssuedSalesDoc(grids, records, "user-a");
+    expect(removeIssuedSalesDoc(grids, { docNumber: "PO-99", createdBy: "user-a" }).ok).toBe(true);
+    expect(grids.po_documents?.rows).toHaveLength(0);
+    expect(grids.po_document_lines?.rows).toHaveLength(0);
   });
 });
 
