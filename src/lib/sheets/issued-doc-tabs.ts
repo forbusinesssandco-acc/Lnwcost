@@ -94,8 +94,3 @@ export function allRetiredBlankDocTabTitles(): string[] {
     RETIRED_ISSUED_ENGLISH_LINE_TAB[kind],
   ]);
 }
-
-/** @deprecated use allRetiredBlankDocTabTitles */
-export function allRetiredThaiIssuedTabTitles(): string[] {
-  return allRetiredBlankDocTabTitles();
-}

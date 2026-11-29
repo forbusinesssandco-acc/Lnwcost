@@ -8,7 +8,7 @@ import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/fo
 import { createPortal, flushSync } from "react-dom";
 import Link from "next/link";
 import { ChevronEnd, LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
-import { GlassHint, glassHintTooltipClass as glassHintTooltipClassName } from "@/components/glass-hint";
+import { GlassHint } from "@/components/glass-hint";
 
 export const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--emerald)]";
@@ -23,9 +23,6 @@ export function editableGroupNameFieldClass(editing: boolean) {
 const focus = focusRing;
 
 const glassIconBtnClass = `glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation disabled:opacity-40 ${focusRing}`;
-
-/** ป้ายคำอธิบายเมื่อโฮเวอร์ — พื้นขาวทึบ (ดู `.glass-hint-tooltip` ใน globals.css) */
-export const glassHintTooltipClass = glassHintTooltipClassName;
 
 /** ปุ่มไอคอน glass พร้อมป้ายคำอธิบายเมื่อโฮเวอร์ (เดสก์ท็อป) */
 export function GlassHintIconButton({
@@ -98,37 +95,6 @@ export function Field({
       <span className="mb-1.5 block text-sm text-ink">{label}</span>
       {children}
     </label>
-  );
-}
-
-export function GlassSwitch({
-  checked,
-  onChange,
-  className = "",
-  disabled,
-  "aria-labelledby": ariaLabelledby,
-  "aria-label": ariaLabel,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  className?: string;
-  disabled?: boolean;
-  "aria-labelledby"?: string;
-  "aria-label"?: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-labelledby={ariaLabelledby}
-      aria-label={ariaLabel}
-      disabled={disabled}
-      className={`glass-switch spring ${focusRing} ${className}`}
-      onClick={() => onChange(!checked)}
-    >
-      <span className="glass-switch__thumb" aria-hidden />
-    </button>
   );
 }
 
@@ -405,7 +371,7 @@ function pricingValue(value: string | undefined): string {
 }
 
 /** หน่วยจาก parse ที่ว่างจะถูกเติม «หน่วย» — ไม่แสดงในชิป */
-export function lineItemUnitForDisplay(unit: string | undefined): string {
+function lineItemUnitForDisplay(unit: string | undefined): string {
   const trimmed = pricingValue(unit);
   if (!trimmed || trimmed === "หน่วย") return "";
   return trimmed;
@@ -526,7 +492,7 @@ function proseAfterPricingStrip(text: string): string {
   return allPricing ? "" : trimmed;
 }
 
-export function LineItemPricingStrip({
+function LineItemPricingStrip({
   meta,
   omit,
   showEmpty,
@@ -886,32 +852,6 @@ export function EmptyState({
       <p className="mt-1 max-w-xs text-xs text-muted">{description}</p>
       {action ? <div className="mt-4 w-full max-w-[9.5rem]">{action}</div> : null}
     </Card>
-  );
-}
-
-export function ActionTile({
-  href,
-  title,
-  detail,
-}: {
-  href: string;
-  title: string;
-  detail: string;
-  accent?: "primary" | "neutral";
-}) {
-  return (
-    <Link
-      href={href}
-      className={`glass-btn glass-btn-quiet spring flex min-h-[5.25rem] flex-col justify-center rounded-[1.25rem] p-4 touch-manipulation ${focusRing}`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 text-left">
-          <span className="block text-ink">{title}</span>
-          <span className="mt-0.5 block text-sm text-muted">{detail}</span>
-        </div>
-        <ChevronEnd />
-      </div>
-    </Link>
   );
 }
 

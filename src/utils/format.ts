@@ -69,6 +69,3 @@ export function formatQtyAmount(value: string | number): string {
   return trimmed ? `${grouped}.${trimmed}` : grouped;
 }
 
-export function formatQty(value: string): string {
-  return formatQtyAmount(value);
-}

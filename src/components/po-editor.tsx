@@ -886,8 +886,13 @@ function PoForm({
       return false;
     }
     await remember({ url: data.url, id: data.id });
+    const driveUrl = data.url?.trim();
+    if (!driveUrl) {
+      setNote("เก็บไฟล์ใน Drive แล้ว · ไม่มีลิงก์ไฟล์สำหรับบันทึกชีต");
+      return false;
+    }
     aimOrderProgress(72, "บันทึกลงชีต");
-    const sheet = await pushEditorToIssuedSheet(data.url, spreadsheetId);
+    const sheet = await pushEditorToIssuedSheet(driveUrl, spreadsheetId);
     if (!sheet.ok) {
       setNote(`เก็บใน Drive แล้ว · ชีต: ${sheet.error ?? "บันทึกไม่สำเร็จ"}`);
       return false;

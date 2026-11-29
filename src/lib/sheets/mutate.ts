@@ -36,7 +36,7 @@ export interface TabFlush {
   deleteEnd: number | null;
 }
 
-export type ApplyResult = { ok: true } | { ok: false; status: 403 };
+export type ApplyResult = { ok: true } | { ok: false; status: 400 | 403 };
 
 function rowObject(headers: string[], row: string[]): Record<string, string> {
   return Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""]));
@@ -176,9 +176,6 @@ export function migrateRetiredBlankDocTabs(grids: Record<string, TabGrid>): void
   }
 }
 
-/** @deprecated */
-export const migrateRetiredThaiIssuedTabs = migrateRetiredBlankDocTabs;
-
 /** ย้ายแถวจาก sales_documents เดิมไปแท็บตาม doc_kind */
 export function migrateLegacyIssuedSalesTabs(grids: Record<string, TabGrid>): void {
   const legacyDocs = grids[TAB_NAMES.salesDocs];
@@ -237,7 +234,7 @@ export function applyIssuedSalesDoc(
   const keep = new Set(records.lines.map((line) => (line.item_row_id ?? line.line_id ?? "").trim()));
   upsert(salesLines, records.lines, (row) => blankDocLineKey(row));
   removeRows(salesLines, (row) => {
-    const object = normalizeBlankDocLineRecord(rowObject(salesLines.headers, row));
+    const object = normalizeBlankDocLineRecord(row);
     return blankDocId(object) === docId && !keep.has((object.item_row_id ?? "").trim());
   });
 
