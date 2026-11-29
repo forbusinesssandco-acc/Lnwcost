@@ -14,6 +14,14 @@ describe("column-map", () => {
     expect(resolveAlias("ชื่อสินค้า")).toBe("item_name");
     expect(resolveAlias("เลขบัญชี")).toBe("account_number");
     expect(resolveAlias("Supplier Name")).toBe("supplier_name");
+    expect(resolveAlias("ชื่อซัพพลายเออร์")).toBe("supplier_name");
+    expect(resolveAlias("ยอดตามเอกสาร")).toBe("stated_total");
+    expect(resolveAlias("UOM")).toBe("original_unit");
+    expect(resolveAlias("Invoice No.")).toBe("doc_number");
+    expect(resolveAlias("Article Number")).toBe("sku");
+    expect(resolveAlias("Qty Ordered")).toBe("original_qty");
+    expect(resolveAlias("เลขใบกำกับ")).toBe("doc_number");
+    expect(resolveAlias("printed unit price")).toBe("printed_unit_price");
   });
 
   it("marks sure pairs and leaves unknown headers unsure", () => {

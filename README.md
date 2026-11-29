@@ -105,11 +105,3 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 — deploy บน 
 
 - Context: `.\.cursor\skills\impeccable\scripts\impeccable.cmd context`
 - ใน Cursor: `/audit`, `/critique`, `/impeccable polish`
-
----
-
-<p align="center">
-  <img src="public/brand/4es-logo.png" alt="โลโก้ Engineering Solution" width="120">
-</p>
-
-<p align="center"><sub>Pilot สำหรับทีมจัดซื้อที่ต้องการเทียบราคาต่อหน่วยให้เร็วและตรวจสอบย้อนหลังได้จากชีต</sub></p>

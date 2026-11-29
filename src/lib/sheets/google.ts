@@ -2,7 +2,7 @@ import { headerRowsForSchema, sheetDataRowOffset, thaiLabelsForHeaders } from "@
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
-import { conflictSheetTitles, planSheetHeal } from "@/lib/sheets/heal";
+import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
 import {
   applyCompanies,
   applyDocument,
@@ -144,6 +144,39 @@ export function columnLetter(index: number): string {
     current = Math.floor((current - 1) / 26);
   }
   return letters;
+}
+
+/** First rows of one tab. Read-only; used to skip a Thai label row on import. */
+export async function readSheetPrefix(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+  rows = 2,
+): Promise<string[][]> {
+  const data = await googleFetch<{ values?: unknown[][] }>(
+    token,
+    `${SHEETS}/${spreadsheetId}/values/${encodeURIComponent(`${quotedSheet(tab)}!1:${rows}`)}`,
+  );
+  return gridCells(data.values);
+}
+
+/** True when the workbook already has the app tabs and headers. Does not write. */
+export async function spreadsheetMatchesAppSchema(token: string, spreadsheetId: string): Promise<boolean> {
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
+  if (!REQUIRED_TABS.every((tab) => titles.includes(tab.title))) return false;
+  const params = new URLSearchParams();
+  for (const tab of REQUIRED_TABS) params.append("ranges", `${quotedSheet(tab.title)}!1:1`);
+  params.set("majorDimension", "ROWS");
+  const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+    token,
+    `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
+  );
+  const tabs = REQUIRED_TABS.map((tab, index) => ({
+    title: tab.title,
+    headers: gridCells(data.valueRanges?.[index]?.values)[0] ?? [],
+  }));
+  return gridsMatchAppSchema(tabs);
 }
 
 /** First row only of every tab — for import column mapping, never heals the workbook. */
@@ -292,11 +325,59 @@ function withPrepareLock<T>(spreadsheetId: string, work: () => Promise<T>): Prom
   return run;
 }
 
-async function prepareWorkbook(token: string, spreadsheetId: string): Promise<PreparedWorkbook> {
-  return withPrepareLock(spreadsheetId, () => prepareWorkbookUnlocked(token, spreadsheetId));
+async function prepareWorkbook(
+  token: string,
+  spreadsheetId: string,
+  adoptBlank = false,
+): Promise<PreparedWorkbook> {
+  return withPrepareLock(spreadsheetId, () => prepareWorkbookUnlocked(token, spreadsheetId, adoptBlank));
 }
 
-async function prepareWorkbookUnlocked(token: string, spreadsheetId: string): Promise<PreparedWorkbook> {
+async function adoptBlankWorkbook(
+  token: string,
+  spreadsheetId: string,
+  title: string,
+  oldSheetIds: number[],
+): Promise<PreparedWorkbook> {
+  const tabs = requiredTabsInDisplayOrder();
+  const created = await googleFetch<{
+    replies?: { addSheet?: { properties?: { sheetId?: number; title?: string } } }[];
+  }>(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+    method: "POST",
+    body: JSON.stringify({
+      requests: tabs.map((tab) => ({ addSheet: { properties: { title: tab.title } } })),
+    }),
+  });
+  const sheetIds = new Map<string, number>();
+  for (const reply of created.replies ?? []) {
+    const props = reply.addSheet?.properties;
+    if (props?.title && props.sheetId != null) sheetIds.set(props.title, props.sheetId);
+  }
+  if (oldSheetIds.length > 0) {
+    await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+      method: "POST",
+      body: JSON.stringify({
+        requests: oldSheetIds.map((sheetId) => ({ deleteSheet: { sheetId } })),
+      }),
+    });
+  }
+  const writes = tabs.map((tab) => ({
+    range: `${quotedSheet(tab.title)}!A1`,
+    values: headerRowsForSchema(tab.headers),
+  }));
+  await writeRanges(token, spreadsheetId, writes);
+  const grids: Record<string, TabGrid> = {};
+  for (const tab of REQUIRED_TABS) {
+    grids[tab.title] = toGrid(headerRowsForSchema(tab.headers), tab.headers);
+  }
+  return { title, createdTabs: tabs.map((tab) => tab.title), addedHeaders: 0, sheetIds, grids };
+}
+
+async function prepareWorkbookUnlocked(
+  token: string,
+  spreadsheetId: string,
+  adoptBlank = false,
+): Promise<PreparedWorkbook> {
   const meta = await spreadsheetMeta(token, spreadsheetId);
   const conflictIds = meta.sheets
     .filter((sheet) => conflictSheetTitles([sheet.title]).length > 0)
@@ -313,6 +394,14 @@ async function prepareWorkbookUnlocked(token: string, spreadsheetId: string): Pr
   const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
   const values = await batchRead(token, spreadsheetId, titles);
   const snapshots = titles.map((title) => ({ title, headers: values.get(title)?.[0] ?? [] }));
+  if (adoptBlank && workbookCellsAreEmpty([...values.values()]) && !gridsMatchAppSchema(snapshots)) {
+    return adoptBlankWorkbook(
+      token,
+      spreadsheetId,
+      meta.title,
+      meta.sheets.map((sheet) => sheet.sheetId),
+    );
+  }
   const plan = planSheetHeal(snapshots);
   if (plan.createTabs.length > 0) {
     const created = await googleFetch<{
@@ -508,7 +597,7 @@ export async function healSpreadsheet(token: string, spreadsheetId: string): Pro
   createdTabs: string[];
   addedHeaders: number;
 }> {
-  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
   return { title: prepared.title, createdTabs: prepared.createdTabs, addedHeaders: prepared.addedHeaders };
 }
 
@@ -614,7 +703,7 @@ export async function syncIssuedSalesDocument(
   records: IssuedSalesDocRecords,
   createdBy: string,
 ): Promise<{ ok: boolean; status?: number }> {
-  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
   const before = cloneGrids(prepared.grids);
   const applied = applyIssuedSalesDoc(prepared.grids, records, createdBy);
   if (!applied.ok) return { ok: false, status: applied.status };
@@ -632,7 +721,7 @@ export async function syncCompanyRecords(
   companyRows: Record<string, string>[],
 ): Promise<{ ok: boolean; status?: number }> {
   if (companyRows.length === 0) return { ok: true };
-  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
   const before = cloneGrids(prepared.grids);
   applyCompanies(prepared.grids, companyRows);
   if (sameSupplierOrCompanyGrids(before, prepared.grids, COMPANY_SYNC_TABS)) return { ok: true };
@@ -646,7 +735,7 @@ export async function syncSupplierRecords(
   supplierRows: Record<string, string>[],
 ): Promise<{ ok: boolean; status?: number; unchanged?: boolean }> {
   if (supplierRows.length === 0) return { ok: true };
-  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
   const before = cloneGrids(prepared.grids);
   applySupplierRecords(prepared.grids, supplierRows);
   if (sameSupplierOrCompanyGrids(before, prepared.grids, SUPPLIER_SYNC_TABS)) return { ok: true, unchanged: true };
@@ -671,7 +760,7 @@ export async function syncRecords(
   documents: SyncRecords[],
   createdBy: string,
 ): Promise<DocumentWriteResult[]> {
-  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
   const before = cloneGrids(prepared.grids);
   const results: DocumentWriteResult[] = [];
   for (const records of documents) {
@@ -718,7 +807,7 @@ export async function recordPurchase(
     note?: string;
   },
 ): Promise<{ purchaseId: string; unchanged: boolean; scope: string; lineCount: number }> {
-  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
   const before = cloneGrids(prepared.grids);
   const purchaseId = crypto.randomUUID();
   const applied = applyPurchase(prepared.grids, {
@@ -755,7 +844,7 @@ export async function revertPurchaseRecord(
   spreadsheetId: string,
   options: { purchaseId: string; createdBy: string },
 ): Promise<{ lineCount: number }> {
-  const prepared = await prepareWorkbook(token, spreadsheetId);
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
   const before = cloneGrids(prepared.grids);
   const applied = revertPurchase(prepared.grids, options);
   if (!applied.ok) {

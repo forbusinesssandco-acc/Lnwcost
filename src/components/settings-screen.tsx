@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Pencil, Share2, Trash2 } from "lucide-react";
+import { Pencil, Plus, Share2, Trash2 } from "lucide-react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -16,6 +16,11 @@ import { inferNoticeKind } from "@/lib/notice-kind";
 import { suggestedSheetTitle } from "@/lib/sheet-title";
 import { REQUIRED_TABS } from "@/constants/sheets";
 import { forgetSheet, readLinkedSheets, rememberSheet, writeLinkedSheets, type LinkedSheet } from "@/lib/linked-sheets";
+import {
+  dropLinkedSheetSchemaCache,
+  fetchLinkedSheetSchemaIds,
+  splitLinkedSheetSchema,
+} from "@/lib/sheets/schema-client";
 import {
   BentoTile,
   Button,
@@ -45,6 +50,8 @@ export function SettingsScreen() {
   });
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [sheetListOpen, setSheetListOpen] = useState(false);
+  const [schemaIds, setSchemaIds] = useState<string[] | null>(null);
+  const [schemaChecking, setSchemaChecking] = useState(false);
   const [folderListOpen, setFolderListOpen] = useState(false);
   const [folders, setFolders] = useState<{ id: string; name: string; url: string }[]>(
     () => folderCache.get(app.accountId) ?? [],
@@ -65,8 +72,12 @@ export function SettingsScreen() {
   const [removeTarget, setRemoveTarget] = useState<LinkedSheet | null>(null);
   const [removing, setRemoving] = useState(false);
   const sheetListTitleId = useId();
+  const mainSheetPickTitleId = useId();
+  const [mainSheetPickOpen, setMainSheetPickOpen] = useState(false);
   const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
   const activeSheet = linkedSheets.find((row) => row.id === app.spreadsheetId) ?? null;
+  const usableSheets =
+    schemaIds === null ? null : linkedSheets.filter((sheet) => schemaIds.includes(sheet.id));
 
   useEffect(() => {
     if (!app.signedIn) {
@@ -89,6 +100,31 @@ export function SettingsScreen() {
       window.removeEventListener("storage", onStorage);
     };
   }, [app.signedIn, app.accountId, app.spreadsheetId]);
+
+  useEffect(() => {
+    if (!sheetListOpen || linkedSheets.length === 0) {
+      setSchemaIds(linkedSheets.length === 0 ? [] : null);
+      return;
+    }
+    const sheetIds = linkedSheets.map((sheet) => sheet.id);
+    const cached = splitLinkedSheetSchema(app.accountId, sheetIds);
+    setSchemaIds(cached.matches);
+    setSchemaChecking(cached.pending.length > 0);
+    if (cached.pending.length === 0) return;
+    let cancelled = false;
+    void fetchLinkedSheetSchemaIds(app.accountId, sheetIds, (ids) => {
+      if (!cancelled) setSchemaIds(ids);
+    })
+      .catch(() => {
+        if (!cancelled) setSchemaIds(cached.matches);
+      })
+      .finally(() => {
+        if (!cancelled) setSchemaChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sheetListOpen, linkedSheets, app.accountId]);
 
   useEffect(() => {
     if (!app.signedIn || !app.spreadsheetId) return;
@@ -184,6 +220,7 @@ export function SettingsScreen() {
       }
       app.setSpreadsheetId(data.spreadsheetId);
       setLinkedSheets(rememberSheet(app.accountId, { id: data.spreadsheetId, title: data.title?.trim() || title }));
+      dropLinkedSheetSchemaCache(app.accountId);
       setMessage(`สร้างชีต ${data.title ?? title} แล้ว ใส่หัวคอลัมน์ครบ ${REQUIRED_TABS.length} แท็บ`);
       setCreateOpen(false);
     } finally {
@@ -225,6 +262,7 @@ export function SettingsScreen() {
       }
       const next = forgetSheet(app.accountId, sheet.id);
       setLinkedSheets(next);
+      dropLinkedSheetSchemaCache(app.accountId);
       if (app.spreadsheetId === sheet.id) {
         app.setSpreadsheetId(next[0]?.id ?? "");
       }
@@ -374,7 +412,16 @@ export function SettingsScreen() {
             </StatusChip>
             {!app.configured ? <StatusChip tone="warn">ยังไม่ตั้ง OAuth</StatusChip> : null}
             {app.signedIn ? (
-              <StatusChip tone={app.spreadsheetId ? "ok" : "neutral"}>
+              <StatusChip
+                tone={app.spreadsheetId ? "ok" : "neutral"}
+                aria-haspopup="dialog"
+                aria-expanded={mainSheetPickOpen}
+                aria-label={`ชีตหลัก ${activeSheetLabel}`}
+                onClick={() => {
+                  setMainSheetPickOpen(true);
+                  void refreshSheetsFromDrive();
+                }}
+              >
                 ชีตหลัก <span className="max-w-[12rem] truncate">{activeSheetLabel}</span>
               </StatusChip>
             ) : null}
@@ -398,7 +445,7 @@ export function SettingsScreen() {
             <IconActionButton
               icon={UiIcons.fileSheet}
               iconClassName="text-olive"
-              label="เชื่อมต่อข้อมูล"
+              label="นำเข้าข้อมูล"
               className="home-bento-action-btn"
               aria-haspopup="dialog"
               aria-expanded={sheetConnectOpen}
@@ -566,6 +613,7 @@ export function SettingsScreen() {
         onImported={(result) => {
           app.setSpreadsheetId(result.spreadsheetId);
           setLinkedSheets(rememberSheet(app.accountId, { id: result.spreadsheetId, title: result.title }));
+          dropLinkedSheetSchemaCache(app.accountId);
           setMessage(`นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped}`);
           setSheetConnectOpen(false);
         }}
@@ -590,11 +638,16 @@ export function SettingsScreen() {
               รายการ Sheet
             </h2>
           </div>
-          {linkedSheets.length === 0 ? (
-            <p className="text-sm text-muted">ยังไม่มีชีตที่เชื่อมกับบัญชีนี้</p>
-          ) : (
+          <p className="text-sm text-muted">
+            แสดงเฉพาะชีตที่แท็บและหัวคอลัมน์ตรงกับแอป ชีตที่สร้างเองแล้วยังไม่มีโครงนี้จะไม่แสดง
+          </p>
+          {schemaChecking && (usableSheets?.length ?? 0) === 0 ? (
+            <p className="text-sm text-muted">กำลังตรวจโครงชีต</p>
+          ) : usableSheets !== null && usableSheets.length === 0 ? (
+            <p className="text-sm text-muted">ยังไม่มีชีตที่ใช้งานกับแอปได้</p>
+          ) : usableSheets !== null ? (
             <ul className="flex flex-col gap-3">
-              {linkedSheets.map((sheet) => {
+              {usableSheets.map((sheet) => {
                 const editing = editingId === sheet.id;
                 const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
                 return (
@@ -648,9 +701,101 @@ export function SettingsScreen() {
                 );
               })}
             </ul>
-          )}
+          ) : null}
+          {schemaChecking && (usableSheets?.length ?? 0) > 0 ? (
+            <p className="text-sm text-muted">กำลังตรวจชีตที่เหลือ</p>
+          ) : null}
           <div className="flex justify-end">
             <Button type="button" variant="quiet" className="min-h-11" onClick={() => setSheetListOpen(false)}>
+              ปิด
+            </Button>
+          </div>
+        </div>
+      </DismissibleOverlay>
+
+      <DismissibleOverlay
+        open={mainSheetPickOpen}
+        onDismiss={() => setMainSheetPickOpen(false)}
+        contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={mainSheetPickTitleId}
+          className="glass-card space-y-3 rounded-3xl p-4 sm:p-5"
+        >
+          <div className="flex items-center gap-3">
+            <span className="inline-flex shrink-0 text-ink" aria-hidden>
+              <LucideGlyph icon={UiIcons.fileSheet} size={22} />
+            </span>
+            <h2 id={mainSheetPickTitleId} className="min-w-0 flex-1 font-normal">
+              เลือกชีตหลัก
+            </h2>
+            <GlassHintIconButton
+              hint="สร้างชีต"
+              ariaLabel="สร้างชีตใหม่"
+              onClick={() => {
+                setMainSheetPickOpen(false);
+                openCreateSheet();
+              }}
+            >
+              <LucideGlyph icon={Plus} size={16} />
+            </GlassHintIconButton>
+          </div>
+          {linkedSheets.length === 0 ? (
+            <p className="text-sm text-muted">ยังไม่มีชีตที่เชื่อมกับบัญชีนี้</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {linkedSheets.map((sheet) => {
+                const current = sheet.id === app.spreadsheetId;
+                const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
+                return (
+                  <li key={sheet.id}>
+                    <button
+                      type="button"
+                      className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border px-3 text-start text-sm touch-manipulation ${focusRing} ${current ? "border-[rgba(0,88,168,0.32)] bg-[var(--pastel-mint)] text-ink" : "border-[var(--line)] bg-white"}`}
+                      aria-pressed={current}
+                      onClick={() => {
+                        app.setSpreadsheetId(sheet.id);
+                        setMainSheetPickOpen(false);
+                      }}
+                    >
+                      <span className="truncate">{label}</span>
+                      {current ? <span className="shrink-0 text-xs text-muted">ใช้อยู่</span> : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {linkedSheets.length === 0 ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                className="min-h-11"
+                onClick={() => {
+                  setMainSheetPickOpen(false);
+                  openCreateSheet();
+                }}
+              >
+                สร้างชีต
+              </Button>
+              <Button
+                type="button"
+                variant="quiet"
+                className="min-h-11"
+                onClick={() => {
+                  setMainSheetPickOpen(false);
+                  setSheetConnectOpen(true);
+                }}
+              >
+                นำเข้าข้อมูล
+              </Button>
+            </div>
+          ) : null}
+          <div className="flex justify-end">
+            <Button type="button" variant="quiet" className="min-h-11" onClick={() => setMainSheetPickOpen(false)}>
               ปิด
             </Button>
           </div>

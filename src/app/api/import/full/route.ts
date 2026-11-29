@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { brand } from "@/config/brand";
 import { setUserSpreadsheetId } from "@/lib/db/users";
-import { draftsFromFile, importDrafts, importSheetWithoutPrompt } from "@/lib/import/full-read";
+import { ALL_MAPPABLE_FIELDS } from "@/lib/import/column-map";
+import { draftsFromFile, importDrafts, importSheetMapped } from "@/lib/import/full-read";
 import { IMPORT_FILE_BYTES_MAX, IMPORT_FILE_MAX } from "@/lib/import/limits";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
-import { createSpreadsheet, listSpreadsheetTitles, uniqueSheetTitle } from "@/lib/sheets/google";
+import { createSpreadsheet, listSpreadsheetTitles, spreadsheetMatchesAppSchema, uniqueSheetTitle } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
 async function destination(token: string, sub: string, form: FormData): Promise<{ spreadsheetId: string; title: string }> {
@@ -33,6 +34,21 @@ async function destination(token: string, sub: string, form: FormData): Promise<
   return created;
 }
 
+const mappingSchema = z.array(
+  z.object({
+    pageTitles: z.array(z.string().min(1).max(200)).min(1).max(20),
+    fields: z
+      .array(
+        z.object({
+          field: z.string().refine((field) => ALL_MAPPABLE_FIELDS.includes(field)),
+          sourceIndex: z.number().int().nonnegative().max(200),
+          section: z.enum(["suppliers", "quotes_and_bills", "line_items", "bank_accounts"]),
+        }),
+      )
+      .max(80),
+  }),
+).max(20);
+
 export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
@@ -45,6 +61,15 @@ export async function POST(request: Request) {
   try {
     const form = await request.formData();
     const kind = String(form.get("kind") ?? "");
+    const destMode = String(form.get("destMode") ?? "merge");
+    if (kind === "sheet" && destMode === "merge") {
+      const destId = String(form.get("destSpreadsheetId") ?? "").trim();
+      const matches = destId ? await spreadsheetMatchesAppSchema(session.accessToken, destId) : false;
+      if (!matches) {
+        logDone(guard.requestId, route, 400);
+        return NextResponse.json({ error: "ชีตปลายทางหัวคอลัมน์ไม่ตรงกับระบบ สร้างชีตใหม่แทน" }, { status: 400 });
+      }
+    }
     const dest = await destination(session.accessToken, session.sub, form);
     let written = 0;
     let skipped = 0;
@@ -58,11 +83,23 @@ export async function POST(request: Request) {
         logDone(guard.requestId, route, 400);
         return NextResponse.json({ error: "วางลิงก์หรือรหัส Google Sheet ที่ถูกต้อง" }, { status: 400 });
       }
-      const result = await importSheetWithoutPrompt({
+      let rawMappings: unknown = null;
+      try {
+        rawMappings = JSON.parse(String(form.get("mappings") ?? ""));
+      } catch {
+        rawMappings = null;
+      }
+      const mapped = mappingSchema.safeParse(rawMappings);
+      if (!mapped.success) {
+        logDone(guard.requestId, route, 400);
+        return NextResponse.json({ error: "ยืนยันคู่คอลัมน์ก่อนนำเข้า" }, { status: 400 });
+      }
+      const result = await importSheetMapped({
         token: session.accessToken,
         sourceSpreadsheetId,
         destSpreadsheetId: dest.spreadsheetId,
         createdBy: session.sub,
+        groups: mapped.data,
       });
       written = result.written;
       skipped = result.skipped;

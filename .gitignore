@@ -68,3 +68,4 @@ next-env.d.ts
 # impeccable-ignore-end
 
 .vercel
+.env*.local

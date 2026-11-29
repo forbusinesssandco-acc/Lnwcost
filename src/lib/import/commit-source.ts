@@ -9,7 +9,8 @@ import { convertWithGoogleVision, visionConfigured } from "@/lib/ocr/vision-docu
 import { markdownTableFromWords } from "@/lib/ocr/vision-layout";
 import { visionDocumentRead } from "@/lib/ocr/google-vision";
 import { pdfFirstPagePng } from "@/lib/ocr/pdf-page-image";
-import { readSpreadsheetColumnChunk, syncRecords, type DocumentWriteResult } from "@/lib/sheets/google";
+import { sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
+import { readSheetPrefix, readSpreadsheetColumnChunk, syncRecords, type DocumentWriteResult } from "@/lib/sheets/google";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 export type CommitMapping = {
@@ -82,7 +83,8 @@ export async function commitGoogleSheetImport(options: {
   const indexes = options.mapping.fields.map((field) => field.sourceIndex);
   const fieldRows: Record<string, string>[] = [];
   for (const title of options.mapping.pageTitles) {
-    let start = 2;
+    const prefix = await readSheetPrefix(options.token, options.sourceSpreadsheetId, title, 2);
+    let start = (prefix.length > 0 ? sheetDataRowOffset(prefix) : 1) + 1;
     for (;;) {
       const end = start + SHEETS_SYNC_CHUNK - 1;
       const chunk = await readSpreadsheetColumnChunk(

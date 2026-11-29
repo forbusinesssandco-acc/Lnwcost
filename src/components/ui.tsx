@@ -818,21 +818,43 @@ export function IconActionButton({
 export function StatusChip({
   tone,
   children,
+  onClick,
+  className = "",
+  ...props
 }: {
   tone: "ok" | "warn" | "neutral";
   children: ReactNode;
-}) {
+  onClick?: () => void;
+  className?: string;
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "onClick" | "children" | "className">) {
   const toneClass = {
     ok: "status-chip-ok",
     warn: "status-chip-warn",
     neutral: "status-chip-neutral",
   }[tone];
+  const shellClass = `inline-flex min-h-8 items-center gap-2 rounded-full border px-3 py-1 text-sm ${toneClass} ${className}`.trim();
+  const dot = (
+    <span
+      className={`status-dot size-2 shrink-0 rounded-full ${tone === "ok" ? "bg-emerald" : tone === "warn" ? "bg-amber" : "bg-muted"}`}
+      aria-hidden
+    />
+  );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className={`${shellClass} touch-manipulation ${focusRing}`}
+        onClick={onClick}
+        {...props}
+      >
+        {dot}
+        {children}
+      </button>
+    );
+  }
   return (
-    <span className={`inline-flex min-h-8 items-center gap-2 rounded-full border px-3 py-1 text-sm ${toneClass}`}>
-      <span
-        className={`status-dot size-2 shrink-0 rounded-full ${tone === "ok" ? "bg-emerald" : tone === "warn" ? "bg-amber" : "bg-muted"}`}
-        aria-hidden
-      />
+    <span className={shellClass}>
+      {dot}
       {children}
     </span>
   );

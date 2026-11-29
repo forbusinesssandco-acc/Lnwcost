@@ -6,11 +6,11 @@ import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { X } from "lucide-react";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
-import { Button, Field, TextInput, focusRing } from "@/components/ui";
+import { Button, Field, SectionHead, TextInput, focusRing } from "@/components/ui";
 import {
   ALL_MAPPABLE_FIELDS,
-  mappingReady,
   mappedFieldIndexes,
+  mappingReady,
   sectionOfField,
   type ColumnPair,
   type HeaderGroup,
@@ -27,7 +27,7 @@ import { headerLabelTh, IMPORT_SECTION_LABEL_TH } from "@/constants/sheet-labels
 import { isAiConsentOn, type AiConsent } from "@/types/procurement";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 
-type Step = "source" | "map" | "dest" | "done";
+type Step = "source" | "map" | "done";
 type SourceKind = "sheet" | "xlsx" | "pdf" | "image";
 
 type PreviewResponse = {
@@ -58,6 +58,41 @@ function importFileKey(item: File): string {
 
 function importDelay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function stepCaption(step: Step): string {
+  if (step === "source") return "เลือกต้นทางและชีตปลายทาง ต้นทางไม่ถูกแก้ไข";
+  if (step === "map") return "ยืนยันว่าหัวคอลัมน์ตรงฟิลด์ของแอป";
+  if (step === "done") return "บันทึกลง Google Sheet แล้ว";
+  return "";
+}
+
+function ImportStepRail({ step, sheetFlow }: { step: Step; sheetFlow: boolean }) {
+  const items = sheetFlow
+    ? (["ต้นทาง", "จับคู่", "เสร็จ"] as const)
+    : (["ต้นทาง", "เสร็จ"] as const);
+  const activeIndex =
+    step === "source" ? 0 : step === "map" ? 1 : items.length - 1;
+  return (
+    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" aria-label="ขั้นตอนนำเข้า">
+      {items.map((label, index) => {
+        const current = index === activeIndex;
+        const done = index < activeIndex;
+        return (
+          <li key={label} className="flex items-center gap-2">
+            {index > 0 ? <span className="text-muted" aria-hidden>›</span> : null}
+            <span
+              className={
+                current ? "text-ink" : done ? "text-[var(--ok)]" : "text-muted"
+              }
+            >
+              {label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 /** Selected = green tint; idle = white; disabled = faded. */
@@ -103,6 +138,7 @@ export function ColumnImportDialog({
   const [destMode, setDestMode] = useState<"new" | "merge">("new");
   const [destTitle, setDestTitle] = useState("");
   const [destSpreadsheetId, setDestSpreadsheetId] = useState(activeSpreadsheetId);
+  const [schemaIds, setSchemaIds] = useState<string[] | null>(null);
   const [resultNote, setResultNote] = useState("");
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [fileRemoveKey, setFileRemoveKey] = useState<string | null>(null);
@@ -132,11 +168,32 @@ export function ColumnImportDialog({
     setDestMode(linkedSheets.length > 0 ? "merge" : "new");
     setDestTitle("");
     setDestSpreadsheetId(activeSpreadsheetId || linkedSheets[0]?.id || "");
+    setSchemaIds(linkedSheets.length > 0 ? null : []);
     setResultNote("");
     setDuplicateOpen(false);
     setImportProgress(null);
     importPercentRef.current = 0;
   }, [open, activeSpreadsheetId, linkedSheets]);
+
+  useEffect(() => {
+    if (!open || linkedSheets.length === 0) return;
+    let cancelled = false;
+    void fetch("/api/sheets/schema", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: linkedSheets.map((sheet) => sheet.id) }),
+    })
+      .then(async (response) => {
+        const data = (await response.json()) as { ids?: string[] };
+        if (!cancelled) setSchemaIds(response.ok && data.ids ? data.ids : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSchemaIds([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, linkedSheets]);
 
   const currentPairs = groupPairs[groupIndex] ?? [];
   const unsurePairs = currentPairs.filter((pair) => pair.confidence !== "sure" && pair.sourceHeader.trim());
@@ -148,8 +205,20 @@ export function ColumnImportDialog({
   const importInputReady = kind === "sheet" ? hasSheetLink : hasFiles;
   const importBlockedByAi = kind === "image" && !isAiConsentOn(consent);
   const canImport = importInputReady && !importBlockedByAi && !pending;
-  const mergeDestDisabled = linkedSheets.length === 0;
+  const compatibleSheets = linkedSheets.filter((sheet) => schemaIds?.includes(sheet.id));
+  const mergeDestDisabled = schemaIds === null || compatibleSheets.length === 0;
   const destNewSelected = destMode === "new" || mergeDestDisabled;
+
+  useEffect(() => {
+    if (schemaIds === null) return;
+    if (compatibleSheets.length === 0) {
+      setDestMode("new");
+      return;
+    }
+    if (!compatibleSheets.some((sheet) => sheet.id === destSpreadsheetId)) {
+      setDestSpreadsheetId(compatibleSheets[0]?.id ?? "");
+    }
+  }, [schemaIds, compatibleSheets, destSpreadsheetId]);
 
   function openFilePicker(accept: string) {
     const input = fileRef.current;
@@ -236,6 +305,32 @@ export function ColumnImportDialog({
     }
   }
 
+  async function previewSheet() {
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/import/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "sheet", input: sheetInput.trim(), allowAi: isAiConsentOn(consent) }),
+      });
+      const data = (await response.json()) as PreviewResponse;
+      if (!response.ok || !data.groups?.length) {
+        setError(data.error ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
+        return;
+      }
+      setPreview(data);
+      setGroupPairs(data.groups.map((group) => group.pairs));
+      setGroupIndex(0);
+      setShowSure(false);
+      setStep("map");
+    } catch {
+      setError("อ่านหัวคอลัมน์ไม่สำเร็จ");
+    } finally {
+      setPending(false);
+    }
+  }
+
   type FullImportResponse = {
     error?: string;
     spreadsheetId?: string;
@@ -250,18 +345,21 @@ export function ColumnImportDialog({
   function buildImportForm(file: File | null, spreadsheetId?: string): FormData {
     const form = new FormData();
     form.set("kind", kind);
-    const dest = spreadsheetId
-      ? "merge"
-      : linkedSheets.length > 0
-        ? destMode
-        : "new";
+    const dest = spreadsheetId ? "merge" : destMode === "merge" && compatibleSheets.length > 0 ? "merge" : "new";
     form.set("destMode", dest);
     form.set("destTitle", destTitle || (kind === "sheet" ? "ชีตที่นำเข้า" : file?.name || files[0]?.name || "ข้อมูลจัดซื้อ"));
     form.set("sourceLabel", kind === "sheet" ? sheetInput : file?.name || files[0]?.name || "");
     form.set("knownTitles", JSON.stringify(linkedSheets.map((sheet) => sheet.title)));
     const targetId = spreadsheetId ?? (destMode === "merge" ? destSpreadsheetId : "");
     if (targetId) form.set("destSpreadsheetId", targetId);
-    if (kind === "sheet") form.set("input", sheetInput);
+    if (kind === "sheet") {
+      form.set("input", sheetInput);
+      const mappings = (preview?.groups ?? []).map((group, index) => ({
+        pageTitles: group.pages.map((page) => page.title),
+        fields: mappedFieldIndexes(groupPairs[index] ?? []),
+      }));
+      form.set("mappings", JSON.stringify(mappings));
+    }
     if (file) form.append("file", file);
     return form;
   }
@@ -429,25 +527,23 @@ export function ColumnImportDialog({
       contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
     >
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex shrink-0 text-ink" aria-hidden>
-            <LucideGlyph icon={UiIcons.fileSheet} size={22} />
-          </span>
-          <div className="min-w-0">
-            <h2 id={titleId} className="font-normal">
-              เชื่อมต่อข้อมูล
-            </h2>
-            <p className="text-xs text-muted">
-              {step === "source" && "อ่านทั้งไฟล์ ถ้าข้อมูลเหมือนในชีตจะไม่บันทึก"}
-              {step === "map" && "ยืนยันคู่คอลัมน์ทีละกลุ่ม"}
-              {step === "dest" && "เลือกชีตปลายทาง"}
-              {step === "done" && "นำเข้าเสร็จแล้ว"}
-            </p>
+        <header className="space-y-2.5">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex shrink-0 text-ink" aria-hidden>
+              <LucideGlyph icon={UiIcons.fileSheet} size={22} />
+            </span>
+            <div className="min-w-0">
+              <h2 id={titleId} className="truncate font-normal">
+                นำเข้าข้อมูล
+              </h2>
+              <p className="text-xs text-muted">{stepCaption(step)}</p>
+            </div>
           </div>
-        </div>
+          <ImportStepRail step={step} sheetFlow={kind === "sheet"} />
+        </header>
 
         {step === "source" ? (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <input
               ref={fileRef}
               className="sr-only"
@@ -474,11 +570,11 @@ export function ColumnImportDialog({
                 event.target.value = "";
               }}
             />
-            <p className="text-xs text-muted">กรอบเขียว = เลือกอยู่ · สีจาง = กดไม่ได้</p>
+            <SectionHead icon={UiIcons.driveFolder} title="แหล่งข้อมูล" hint="เลือกชนิดไฟล์หรือลิงก์ชีตที่จะอ่าน" />
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  ["sheet", "ลิงก์ Sheet"],
+                  ["sheet", "Google Sheet"],
                   ["xlsx", "ไฟล์ Excel"],
                   ["pdf", "ไฟล์ PDF"],
                   ["image", "รูปภาพ"],
@@ -487,6 +583,7 @@ export function ColumnImportDialog({
                 <button
                   key={value}
                   type="button"
+                  aria-pressed={kind === value}
                   className={choiceBtnClass(kind === value)}
                   onClick={() => pickSourceKind(value)}
                 >
@@ -495,7 +592,7 @@ export function ColumnImportDialog({
               ))}
             </div>
             {kind === "sheet" ? (
-              <Field label="ลิงก์หรือรหัสชีต">
+              <Field label="ลิงก์หรือรหัสชีต Google">
                 <TextInput
                   autoFocus
                   value={sheetInput}
@@ -555,21 +652,32 @@ export function ColumnImportDialog({
               </div>
             )}
             {!isAiConsentOn(consent) && kind === "image" ? (
-              <p className="text-xs text-amber">รูปต้องเปิดความยินยอม AI ก่อน ปุ่มนำเข้าจึงกดไม่ได้</p>
+              <p className="text-xs text-amber">นำเข้ารูปต้องเปิดความยินยอม AI ในเมนูตั้งค่าก่อน</p>
             ) : null}
-            <p className="text-xs text-muted">ชีตปลายทาง</p>
+            <hr className="home-section-rule" />
+            <SectionHead
+              icon={UiIcons.fileSheet}
+              title="บันทึกลงชีต"
+              hint="สร้างชีตใหม่หรือรวมเข้าชีตที่สร้างจากแอปแล้ว"
+            />
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={choiceBtnClass(destNewSelected)} onClick={() => setDestMode("new")}>
+              <button
+                type="button"
+                aria-pressed={destNewSelected}
+                className={choiceBtnClass(destNewSelected)}
+                onClick={() => setDestMode("new")}
+              >
                 สร้างชีตใหม่
               </button>
               <button
                 type="button"
+                aria-pressed={destMode === "merge" && !mergeDestDisabled}
                 className={choiceBtnClass(destMode === "merge" && !mergeDestDisabled, mergeDestDisabled)}
                 disabled={mergeDestDisabled}
-                title={mergeDestDisabled ? "ยังไม่มีชีตที่เชื่อม" : undefined}
+                title={mergeDestDisabled ? "ไม่มีชีตที่หัวคอลัมน์ตรงกับแอป" : undefined}
                 onClick={() => setDestMode("merge")}
               >
-                รวมชีตที่มี
+                รวมเข้าชีตเดิม
               </button>
             </div>
             {destMode === "new" ? (
@@ -584,23 +692,35 @@ export function ColumnImportDialog({
               <Field label="ชีตที่จะรวมข้อมูล">
                 <GlassSelect
                   value={destSpreadsheetId}
-                  options={linkedSheets.map((sheet) => ({ value: sheet.id, label: sheet.title }))}
+                  options={compatibleSheets.map((sheet) => ({ value: sheet.id, label: sheet.title }))}
                   onChange={setDestSpreadsheetId}
                 />
               </Field>
             )}
+            {schemaIds !== null && linkedSheets.length > 0 && compatibleSheets.length === 0 ? (
+              <p className="text-xs text-amber">ชีตที่เชื่อมไว้ยังไม่ใช่โครงของแอป — เลือกสร้างชีตใหม่แทน</p>
+            ) : null}
+            {kind === "sheet" ? (
+              <p className="text-xs text-muted">
+                ชีตต้นทางจะไม่ถูกแก้ ข้อมูลที่นำเข้าไปอยู่ในชีตปลายทางเท่านั้น
+              </p>
+            ) : null}
           </div>
         ) : null}
 
         {step === "map" && preview ? (
           <div className="space-y-3">
-            <p className="text-sm text-muted">
-              กลุ่ม {groupIndex + 1}/{preview.groups.length}
-              {preview.groups[groupIndex]?.pages.map((page) => page.title).join(", ")
-                ? ` · ${preview.groups[groupIndex]?.pages.map((page) => page.title).join(", ")}`
-                : ""}
-            </p>
-            <ul className="max-h-[40vh] space-y-2 overflow-y-auto">
+            <SectionHead
+              icon={UiIcons.sheetList}
+              title="จับคู่คอลัมน์"
+              hint={
+                preview.groups[groupIndex]?.pages.map((page) => page.title).join(", ")
+                  ? `กลุ่ม ${groupIndex + 1}/${preview.groups.length} · ${preview.groups[groupIndex]?.pages.map((page) => page.title).join(", ")}`
+                  : `กลุ่ม ${groupIndex + 1}/${preview.groups.length}`
+              }
+            />
+            {preview.usedAi ? <p className="text-xs text-muted">คอลัมน์ที่ไม่แน่ใจ AI ช่วยเสนอ — ตรวจก่อนกดนำเข้า</p> : null}
+            <ul className="max-h-[40vh] space-y-2 overflow-y-auto rounded-2xl border border-[var(--line)] bg-white p-2">
               {(showSure ? [...unsurePairs, ...surePairs] : unsurePairs.length > 0 ? unsurePairs : surePairs).map((pair) => (
                 <li key={`${pair.sourceIndex}-${pair.sourceHeader}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                   <span className="truncate text-sm text-ink" title={pair.sourceHeader}>
@@ -627,57 +747,33 @@ export function ColumnImportDialog({
             </ul>
             {surePairs.length > 0 ? (
               <button type="button" className={`text-xs text-muted underline-offset-2 hover:underline ${focusRing}`} onClick={() => setShowSure((value) => !value)}>
-                {showSure ? "ซ่อนคู่ที่ชัวร์" : `เปิดคู่ที่ชัวร์ (${surePairs.length})`}
+                {showSure ? "ซ่อนคอลัมน์ที่จับคู่แล้ว" : `ดูคอลัมน์ที่จับคู่แล้ว (${surePairs.length})`}
               </button>
             ) : null}
-            {!canImportGroup ? <p className="text-xs text-amber">เลือกชื่อซัพพลายเออร์หรือเลขที่ใบอย่างน้อยหนึ่งช่อง</p> : null}
+            {preview.groups.length > 1 ? (
+              <div className="flex justify-between gap-2">
+                <button type="button" className={`text-xs text-muted ${focusRing}`} disabled={groupIndex === 0} onClick={() => setGroupIndex((index) => index - 1)}>
+                  กลุ่มก่อน
+                </button>
+                <button
+                  type="button"
+                  className={`text-xs text-muted ${focusRing}`}
+                  disabled={groupIndex >= preview.groups.length - 1}
+                  onClick={() => setGroupIndex((index) => index + 1)}
+                >
+                  กลุ่มถัดไป
+                </button>
+              </div>
+            ) : null}
+            {!canImportGroup ? (
+              <p className="text-xs text-amber">ต้องจับคู่ 「ชื่อซัพพลายเออร์」หรือ 「เลขที่ใบ」อย่างน้อยหนึ่งคอลัมน์</p>
+            ) : null}
           </div>
         ) : null}
 
-        {step === "dest" ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                className={`min-h-11 rounded-2xl border px-3 text-sm ${focusRing} ${
-                  destMode === "new" ? "border-[var(--emerald)] text-ink" : "border-[var(--line)] text-muted"
-                }`}
-                onClick={() => setDestMode("new")}
-              >
-                สร้างชีตใหม่
-              </button>
-              <button
-                type="button"
-                className={`min-h-11 rounded-2xl border px-3 text-sm ${focusRing} ${
-                  destMode === "merge" ? "border-[var(--emerald)] text-ink" : "border-[var(--line)] text-muted"
-                }`}
-                disabled={linkedSheets.length === 0}
-                onClick={() => setDestMode("merge")}
-              >
-                รวมชีตที่มี
-              </button>
-            </div>
-            {destMode === "new" ? (
-              <Field label="ชื่อชีต">
-                <TextInput
-                  value={destTitle}
-                  onChange={(event) => setDestTitle(event.target.value)}
-                  placeholder={preview?.sourceLabel || "ชื่อไฟล์"}
-                />
-              </Field>
-            ) : (
-              <Field label="ชีตปลายทาง">
-                <GlassSelect
-                  value={destSpreadsheetId}
-                  options={linkedSheets.map((sheet) => ({ value: sheet.id, label: sheet.title }))}
-                  onChange={setDestSpreadsheetId}
-                />
-              </Field>
-            )}
-          </div>
+        {step === "done" ? (
+          <div className="rounded-2xl bg-[var(--tone-positive-bg)] px-4 py-3 text-sm text-ink">{resultNote}</div>
         ) : null}
-
-        {step === "done" ? <p className="text-sm text-ink">{resultNote}</p> : null}
 
         {importProgress ? (
           <HomeImportProgress
@@ -694,12 +790,12 @@ export function ColumnImportDialog({
             {importBlockedByAi
               ? "เปิดความยินยอม AI ในตั้งค่าเพื่อนำเข้ารูป"
               : kind === "sheet"
-                ? "วางลิงก์ชีตให้ครบก่อนกดนำเข้า"
-                : "เลือกไฟล์ก่อนกดนำเข้า"}
+                ? "วางลิงก์หรือรหัสชีตก่อนดำเนินการต่อ"
+                : "เลือกไฟล์ก่อนนำเข้า"}
           </p>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
           <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={onDismiss}>
             {step === "done" ? "ปิด" : "ยกเลิก"}
           </Button>
@@ -711,9 +807,10 @@ export function ColumnImportDialog({
                   variant={hasSheetLink ? "quiet" : "cancel"}
                   className={`min-h-11 ${!hasSheetLink ? "opacity-70" : ""}`}
                   disabled={pending || !hasSheetLink}
+                  title="ชีตที่หัวคอลัมน์ตรงแอปครบแล้ว ใช้เป็นชีตหลักได้โดยไม่คัดลอกข้อมูล"
                   onClick={() => void connectAppSheet()}
                 >
-                  เชื่อมชีตโครงแอป
+                  ใช้ชีตนี้เป็นชีตหลัก
                 </Button>
               ) : null}
               <Button
@@ -721,13 +818,31 @@ export function ColumnImportDialog({
                 variant={canImport ? "primary" : "cancel"}
                 className="min-h-11"
                 disabled={!canImport}
-                onClick={() => void runImport()}
+                onClick={() => void (kind === "sheet" ? previewSheet() : runImport())}
               >
                 {pending
                   ? importProgress
                     ? `${importProgressLead} ${Math.round(importSmooth.display ?? importProgress.percent)}%`
                     : "กำลังอ่านข้อมูล…"
-                  : "นำเข้า"}
+                  : kind === "sheet"
+                    ? "ถัดไป"
+                    : "นำเข้า"}
+              </Button>
+            </>
+          ) : null}
+          {step === "map" ? (
+            <>
+              <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={() => setStep("source")}>
+                กลับ
+              </Button>
+              <Button
+                type="button"
+                variant={anyGroupReady ? "primary" : "cancel"}
+                className="min-h-11"
+                disabled={pending || !anyGroupReady}
+                onClick={() => void runImport()}
+              >
+                {pending ? "กำลังนำเข้า…" : "นำเข้า"}
               </Button>
             </>
           ) : null}

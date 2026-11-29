@@ -13,7 +13,7 @@ import {
   SUPPLIER_HEADERS,
   TAB_NAMES,
 } from "@/constants/sheets";
-import { conflictSheetTitles, planSheetHeal } from "@/lib/sheets/heal";
+import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
 
 describe("sheet schema", () => {
   it("keeps procurement tabs and stable header names", () => {
@@ -68,6 +68,34 @@ describe("conflictSheetTitles", () => {
         "quotes_and_bills",
       ]),
     ).toEqual(["purchases_conflict1982842899", "purchase_lines_conflict138575948"]);
+  });
+});
+
+describe("workbookCellsAreEmpty", () => {
+  it("treats a blank default sheet as empty and any text as data", () => {
+    expect(workbookCellsAreEmpty([[], [[""]]])).toBe(true);
+    expect(workbookCellsAreEmpty([[["ทดสอบ"]]])).toBe(false);
+  });
+});
+
+describe("gridsMatchAppSchema", () => {
+  it("accepts a workbook only when every app header is already present", () => {
+    const full = [
+      { title: TAB_NAMES.quotes, headers: [...QUOTE_HEADERS] },
+      { title: TAB_NAMES.lines, headers: [...LINE_HEADERS] },
+      { title: TAB_NAMES.suppliers, headers: [...SUPPLIER_HEADERS] },
+      { title: TAB_NAMES.customers, headers: [...CUSTOMER_HEADERS] },
+      { title: TAB_NAMES.companies, headers: [...COMPANY_HEADERS] },
+      { title: TAB_NAMES.salesDocs, headers: [...SALES_DOC_HEADERS] },
+      { title: TAB_NAMES.salesDocLines, headers: [...SALES_DOC_LINE_HEADERS] },
+      { title: TAB_NAMES.history, headers: [...HISTORY_HEADERS] },
+      { title: TAB_NAMES.banks, headers: [...BANK_HEADERS] },
+      { title: TAB_NAMES.purchases, headers: [...PURCHASE_HEADERS] },
+      { title: TAB_NAMES.purchaseLines, headers: [...PURCHASE_LINE_HEADERS] },
+    ];
+    expect(gridsMatchAppSchema(full)).toBe(true);
+    expect(gridsMatchAppSchema(full.slice(0, 2))).toBe(false);
+    expect(gridsMatchAppSchema([{ title: TAB_NAMES.quotes, headers: ["doc_id"] }])).toBe(false);
   });
 });
 
