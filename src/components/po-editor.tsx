@@ -730,6 +730,10 @@ function PoForm({
       setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
       return false;
     }
+    if (!sellerName.trim()) {
+      setNote(customerParty ? "ใส่ชื่อลูกค้าก่อนสร้าง" : "ใส่ชื่อผู้ขายก่อนสร้าง");
+      return false;
+    }
     if (!bytesRef.current) {
       setNote("ตัวอย่างยังไม่พร้อม");
       return false;

@@ -5,9 +5,18 @@ import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { BentoTile, Button, EmptyState, PageHeader, PrimaryCtaLink, focusRing } from "@/components/ui";
+import {
+  BentoTile,
+  Button,
+  EmptyState,
+  GlassHintIconButton,
+  PageHeader,
+  PrimaryCtaLink,
+  focusRing,
+} from "@/components/ui";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
+import { formatBaht } from "@/utils/format";
 
 type IssuedDocRow = {
   salesDocId: string;
@@ -19,37 +28,95 @@ type IssuedDocRow = {
   driveUrl: string;
   driveFileId: string;
   createdAt: string;
+  lineCount?: number;
+  statedTotal?: string;
+  vatAmount?: string;
+  paymentTerms?: string;
+  dueDate?: string;
+  remarks?: string;
 };
+
+function vatAmountPositive(value: string): boolean {
+  const n = Number.parseFloat(value.replace(/,/g, ""));
+  return Number.isFinite(n) && n > 0;
+}
+
+function issuedDocAmountLine(row: IssuedDocRow): string {
+  const parts: string[] = [];
+  const lineCount = row.lineCount ?? 0;
+  if (lineCount > 0) parts.push(`${lineCount} รายการ`);
+  const total = row.statedTotal?.trim() ?? "";
+  if (total) parts.push(`รวม ${formatBaht(total)} บาท`);
+  const vat = row.vatAmount?.trim() ?? "";
+  if (vat && vatAmountPositive(vat)) parts.push(`VAT ${formatBaht(vat)}`);
+  return parts.join(" · ");
+}
+
+function issuedDocScheduleLine(row: IssuedDocRow): string {
+  const parts: string[] = [];
+  const due = row.dueDate?.trim() ?? "";
+  if (due) {
+    parts.push(row.kind === "po" ? `กำหนดส่ง ${due}` : `กำหนดชำระ ${due}`);
+  }
+  const terms = row.paymentTerms?.trim() ?? "";
+  if (terms && row.kind !== "po") parts.push(terms);
+  return parts.join(" · ");
+}
+
+function issuedDocRemarks(row: IssuedDocRow): string {
+  const text = row.remarks?.trim() ?? "";
+  if (!text) return "";
+  return text.length > 96 ? `${text.slice(0, 93)}…` : text;
+}
+
+const issuedDocsCache = new Map<string, { rows: IssuedDocRow[]; message: string }>();
+
+function rememberIssuedDocs(spreadsheetId: string, rows: IssuedDocRow[], message: string) {
+  issuedDocsCache.set(spreadsheetId, { rows, message });
+}
 
 export function IssuedDocumentsScreen() {
   const sheets = useGoogleSheets();
   const [rows, setRows] = useState<IssuedDocRow[]>([]);
   const [message, setMessage] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [downloadingId, setDownloadingId] = useState("");
   const [cancelTarget, setCancelTarget] = useState<IssuedDocRow | null>(null);
   const [cancelPending, setCancelPending] = useState(false);
 
-  const load = useCallback(() => {
-    if (!sheets.signedIn || !sheets.spreadsheetId) return;
-    let cancelled = false;
-    void fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`)
-      .then((response) => response.json())
-      .then((data: { documents?: IssuedDocRow[]; error?: string }) => {
-        if (cancelled) return;
-        if (data.error) {
-          setMessage(data.error);
-          setRows([]);
+  const load = useCallback(
+    async (force = false) => {
+      const spreadsheetId = sheets.spreadsheetId;
+      if (!sheets.signedIn || !spreadsheetId) return;
+      if (!force) {
+        const cached = issuedDocsCache.get(spreadsheetId);
+        if (cached) {
+          setRows(cached.rows);
+          setMessage(cached.message);
           return;
         }
-        setMessage("");
-        setRows(data.documents ?? []);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sheets.signedIn, sheets.spreadsheetId]);
+      }
+      const response = await fetch(
+        `/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(spreadsheetId)}`,
+      );
+      const data = (await response.json()) as { documents?: IssuedDocRow[]; error?: string };
+      if (data.error) {
+        setMessage(data.error);
+        setRows([]);
+        rememberIssuedDocs(spreadsheetId, [], data.error);
+        return;
+      }
+      const next = data.documents ?? [];
+      setMessage("");
+      setRows(next);
+      rememberIssuedDocs(spreadsheetId, next, "");
+    },
+    [sheets.signedIn, sheets.spreadsheetId],
+  );
 
-  useEffect(() => load(), [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   async function download(row: IssuedDocRow) {
     setDownloadingId(row.driveFileId);
@@ -96,7 +163,11 @@ export function IssuedDocumentsScreen() {
         return;
       }
       setCancelTarget(null);
-      setRows((current) => current.filter((item) => item.driveFileId !== row.driveFileId));
+      setRows((current) => {
+        const next = current.filter((item) => item.driveFileId !== row.driveFileId);
+        if (sheets.spreadsheetId) rememberIssuedDocs(sheets.spreadsheetId, next, "");
+        return next;
+      });
     } finally {
       setCancelPending(false);
     }
@@ -117,7 +188,21 @@ export function IssuedDocumentsScreen() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="เอกสารที่สร้าง" hint="บันทึกผ่านระบบเท่านั้น" icon={UiIcons.filePdf} />
+      <div className="flex items-start justify-between gap-3">
+        <PageHeader title="เอกสารที่สร้าง" hint="บันทึกผ่านระบบเท่านั้น" icon={UiIcons.filePdf} />
+        <GlassHintIconButton
+          hint="รีเฟรช"
+          ariaLabel="รีเฟรชรายการเอกสาร"
+          disabled={refreshing || cancelPending}
+          onClick={() => {
+            if (refreshing) return;
+            setRefreshing(true);
+            void load(true).finally(() => setRefreshing(false));
+          }}
+        >
+          <LucideGlyph icon={UiIcons.refresh} size={18} className={refreshing ? "animate-spin" : undefined} />
+        </GlassHintIconButton>
+      </div>
       {message && inferNoticeKind(message) !== "success" ? (
         <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner>
       ) : null}
@@ -132,7 +217,11 @@ export function IssuedDocumentsScreen() {
       ) : (
         <BentoTile span="bento-span-6" plain>
           <ul className="flex flex-col gap-2">
-            {rows.map((row) => (
+            {rows.map((row) => {
+              const amountLine = issuedDocAmountLine(row);
+              const scheduleLine = issuedDocScheduleLine(row);
+              const remarksLine = issuedDocRemarks(row);
+              return (
               <li
                 key={row.salesDocId || row.driveFileId}
                 className="glass-card flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] p-3"
@@ -140,7 +229,7 @@ export function IssuedDocumentsScreen() {
                 <span className="inline-flex shrink-0 text-emerald" aria-hidden>
                   <LucideGlyph icon={UiIcons.filePdf} size={22} />
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-[12rem]">
                   <p className="text-sm text-ink">
                     <span className="text-muted">{issuedDocKindLabel(row.kind)} · </span>
                     {row.number}
@@ -148,6 +237,11 @@ export function IssuedDocumentsScreen() {
                   <p className="text-xs text-muted">
                     {[row.docDate, row.counterpartyName, row.companyName].filter(Boolean).join(" · ")}
                   </p>
+                  {amountLine ? (
+                    <p className="num mt-0.5 text-xs tabular-nums text-ink">{amountLine}</p>
+                  ) : null}
+                  {scheduleLine ? <p className="mt-0.5 text-xs text-muted">{scheduleLine}</p> : null}
+                  {remarksLine ? <p className="mt-0.5 text-xs text-muted">{remarksLine}</p> : null}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <a
@@ -178,7 +272,8 @@ export function IssuedDocumentsScreen() {
                   </Button>
                 </div>
               </li>
-            ))}
+            );
+            })}
           </ul>
         </BentoTile>
       )}

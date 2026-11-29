@@ -8,6 +8,7 @@ import {
   RETIRED_THAI_ISSUED_DOC_TAB,
   RETIRED_THAI_ISSUED_LINE_TAB,
   allIssuedDocumentTabTitles,
+  allIssuedLineTabTitles,
   allIssuedSyncTabTitles,
   allRetiredBlankDocTabTitles,
   issuedDocLineTabTitle,
@@ -1358,6 +1359,23 @@ export async function readIssuedSalesDocuments(
   const values = await batchRead(token, spreadsheetId, [...allIssuedDocumentTabTitles(), TAB_NAMES.salesDocs]);
   const rows = issuedSalesDocTableRows(values);
   return rows.filter((row) => (row.source ?? "").startsWith("issued_") && (row.drive_url ?? "").trim());
+}
+
+/** นับแถวรายการต่อ doc_id จากแท็บ *_document_lines */
+export async function readIssuedLineCountsByDocId(
+  token: string,
+  spreadsheetId: string,
+): Promise<Map<string, number>> {
+  const values = await batchRead(token, spreadsheetId, [...allIssuedLineTabTitles()]);
+  const counts = new Map<string, number>();
+  for (const title of allIssuedLineTabTitles()) {
+    for (const row of tableRows(values.get(title) ?? [])) {
+      const docId = (row.doc_id ?? row.sales_doc_id ?? "").trim();
+      if (!docId) continue;
+      counts.set(docId, (counts.get(docId) ?? 0) + 1);
+    }
+  }
+  return counts;
 }
 
 export type PurchasePoRow = {

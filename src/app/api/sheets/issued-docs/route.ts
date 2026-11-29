@@ -3,7 +3,12 @@ import { z } from "zod";
 import { DriveError, driveFileIdFromUrl, driveFolderIdFromUrl, findPdfInFolderByName } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
-import { cancelIssuedDocument, readIssuedSalesDocuments, readPurchasePoRows } from "@/lib/sheets/google";
+import {
+  cancelIssuedDocument,
+  readIssuedLineCountsByDocId,
+  readIssuedSalesDocuments,
+  readPurchasePoRows,
+} from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
@@ -33,9 +38,15 @@ type IssuedDocPayload = {
   driveUrl: string;
   driveFileId: string;
   createdAt: string;
+  lineCount: number;
+  statedTotal: string;
+  vatAmount: string;
+  paymentTerms: string;
+  dueDate: string;
+  remarks: string;
 };
 
-function rowToDocument(row: Record<string, string>): IssuedDocPayload | null {
+function rowToDocument(row: Record<string, string>, lineCount: number): IssuedDocPayload | null {
   const driveUrl = (row.drive_url ?? "").trim();
   const driveFileId = driveFileIdFromUrl(driveUrl);
   if (!driveFileId) return null;
@@ -49,6 +60,12 @@ function rowToDocument(row: Record<string, string>): IssuedDocPayload | null {
     driveUrl,
     driveFileId,
     createdAt: row.created_at ?? "",
+    lineCount,
+    statedTotal: (row.stated_total ?? row.total ?? "").trim(),
+    vatAmount: (row.vat_amount ?? "").trim(),
+    paymentTerms: (row.payment_terms ?? "").trim(),
+    dueDate: (row.due_date ?? "").trim(),
+    remarks: (row.remarks ?? "").trim(),
   };
 }
 
@@ -67,12 +84,16 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
-    const [issuedRows, purchaseRows] = await Promise.all([
+    const [issuedRows, purchaseRows, lineCounts] = await Promise.all([
       readIssuedSalesDocuments(session.accessToken, spreadsheetId),
       readPurchasePoRows(session.accessToken, spreadsheetId),
+      readIssuedLineCountsByDocId(session.accessToken, spreadsheetId),
     ]);
     const documents: IssuedDocPayload[] = issuedRows
-      .map((row) => rowToDocument(row))
+      .map((row) => {
+        const docId = (row.doc_id ?? row.sales_doc_id ?? "").trim();
+        return rowToDocument(row, lineCounts.get(docId) ?? 0);
+      })
       .filter((row): row is IssuedDocPayload => row != null);
     const knownNumbers = new Set(documents.map((row) => row.number.trim()).filter(Boolean));
 
@@ -93,6 +114,12 @@ export async function GET(request: Request) {
           driveUrl: file.url,
           driveFileId: file.id,
           createdAt: purchase.createdAt || purchase.purchasedAt,
+          lineCount: 0,
+          statedTotal: "",
+          vatAmount: "",
+          paymentTerms: "",
+          dueDate: "",
+          remarks: "",
         } satisfies IssuedDocPayload;
       }),
     );
