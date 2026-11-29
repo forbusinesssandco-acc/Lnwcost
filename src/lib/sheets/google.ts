@@ -1095,6 +1095,7 @@ const DELETE_DOC_TABS = [
   TAB_NAMES.quotes,
   TAB_NAMES.lines,
   TAB_NAMES.suppliers,
+  TAB_NAMES.customers,
   TAB_NAMES.history,
   TAB_NAMES.banks,
   TAB_NAMES.purchases,

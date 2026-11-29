@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SALES_DOC_HEADERS, SALES_DOC_LINE_HEADERS, TAB_NAMES } from "@/constants/sheets";
+import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
 import { buildIssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import {
   applyDocument,
@@ -273,5 +274,39 @@ describe("planOwnedRemoval", () => {
     };
     const plan = planOwnedRemoval(shared, ["doc-1"], "user-a");
     expect(plan.indexes[TAB_NAMES.suppliers]).toBeUndefined();
+  });
+
+  it("removes customer rows tied to a deleted doc when no other quote or issued doc references them", () => {
+    const withCustomers = {
+      ...sheets,
+      [TAB_NAMES.quotes]: [
+        ["doc_id", "created_by", "supplier_id", "supplier_name", "customer_name"],
+        ["doc-1", "user-a", "sup-1", "ร้านเอ", "ลูกค้า ก"],
+      ],
+      [TAB_NAMES.customers]: [
+        ["customer_id", "customer_name"],
+        ["sup-1", "ร้านเอ"],
+        ["cust-9", "ลูกค้า ก"],
+      ],
+    };
+    const plan = planOwnedRemoval(withCustomers, ["doc-1"], "user-a");
+    expect(plan.indexes[TAB_NAMES.customers]?.sort()).toEqual([1, 2]);
+  });
+
+  it("keeps a customer row when an issued doc still references the same counterparty id", () => {
+    const pqtTab = issuedDocTabTitle("pqt")!;
+    const withIssued = {
+      ...sheets,
+      [pqtTab]: [
+        ["doc_id", "counterparty_id", "counterparty_name", "counterparty_role"],
+        ["co:pqt-1", "sup-1", "ร้านเอ", "customer"],
+      ],
+      [TAB_NAMES.customers]: [
+        ["customer_id", "customer_name"],
+        ["sup-1", "ร้านเอ"],
+      ],
+    };
+    const plan = planOwnedRemoval(withIssued, ["doc-1"], "user-a");
+    expect(plan.indexes[TAB_NAMES.customers]).toBeUndefined();
   });
 });

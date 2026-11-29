@@ -384,7 +384,22 @@ function compactName(value: string | undefined): string {
   return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** Row indexes (0-based, header is 0) to delete so a doc leaves no quote, line, price, bank, or unused supplier. */
+function issuedCounterparties(sheets: Record<string, string[][]>): { id: string; name: string }[] {
+  const parties: { id: string; name: string }[] = [];
+  for (const kind of ISSUED_DOC_KINDS) {
+    const tab = issuedDocTabTitle(kind);
+    if (!tab) continue;
+    for (const item of sheetRows(sheets[tab] ?? [])) {
+      const record = normalizeBlankDocRecord(item.row);
+      const id = record.counterparty_id?.trim() ?? "";
+      const name = compactName(record.counterparty_name);
+      if (id || name) parties.push({ id, name });
+    }
+  }
+  return parties;
+}
+
+/** Row indexes (0-based, header is 0) to delete so a doc leaves no quote, line, price, bank, or unused party row. */
 export function planOwnedRemoval(
   sheets: Record<string, string[][]>,
   docIds: string[],
@@ -412,12 +427,37 @@ export function planOwnedRemoval(
   }
 
   const remaining = quotes.filter((item) => !allowed.has(item.row.doc_id ?? ""));
-  const usedIds = new Set(remaining.map((item) => item.row.supplier_id?.trim() ?? "").filter(Boolean));
-  const usedNames = new Set(remaining.map((item) => compactName(item.row.supplier_name)).filter(Boolean));
+  const usedPartyIds = new Set(remaining.map((item) => item.row.supplier_id?.trim() ?? "").filter(Boolean));
+  const usedPartyNames = new Set(
+    remaining.flatMap((item) => {
+      const names = [compactName(item.row.supplier_name), compactName(item.row.customer_name)];
+      return names.filter(Boolean);
+    }),
+  );
+  for (const party of issuedCounterparties(sheets)) {
+    if (party.id) usedPartyIds.add(party.id);
+    if (party.name) usedPartyNames.add(party.name);
+  }
+  const removedCustomerNames = new Set<string>();
+  for (const item of owned) {
+    const name = compactName(item.row.customer_name);
+    if (name) removedCustomerNames.add(name);
+  }
   const dropSupplier = (row: Record<string, string>) => {
     const id = row.supplier_id?.trim() ?? "";
     const name = compactName(row.supplier_name);
-    return (id !== "" && supplierIds.has(id) && !usedIds.has(id)) || (name !== "" && supplierNames.has(name) && !usedNames.has(name));
+    return (
+      (id !== "" && supplierIds.has(id) && !usedPartyIds.has(id)) ||
+      (name !== "" && supplierNames.has(name) && !usedPartyNames.has(name))
+    );
+  };
+  const dropCustomer = (row: Record<string, string>) => {
+    const id = row.customer_id?.trim() ?? "";
+    const name = compactName(row.customer_name);
+    return (
+      (id !== "" && supplierIds.has(id) && !usedPartyIds.has(id)) ||
+      (name !== "" && removedCustomerNames.has(name) && !usedPartyNames.has(name))
+    );
   };
   const docGone = (row: Record<string, string>) => {
     const docId = row.doc_id?.trim() ?? "";
@@ -437,6 +477,7 @@ export function planOwnedRemoval(
   for (const item of history) if (docGone(item.row)) add(TAB_NAMES.history, item.index);
   for (const item of sheetRows(sheets[TAB_NAMES.banks])) if (allowed.has(item.row.doc_id ?? "")) add(TAB_NAMES.banks, item.index);
   for (const item of sheetRows(sheets[TAB_NAMES.suppliers])) if (dropSupplier(item.row)) add(TAB_NAMES.suppliers, item.index);
+  for (const item of sheetRows(sheets[TAB_NAMES.customers])) if (dropCustomer(item.row)) add(TAB_NAMES.customers, item.index);
   const purchaseIds = new Set<string>();
   const poNumbers = new Set<string>();
   const purchaseFolderUrls: string[] = [];
