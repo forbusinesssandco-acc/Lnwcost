@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
+import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import {
   BentoTile,
   Button,
@@ -82,7 +84,9 @@ export function IssuedDocumentsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingId, setDownloadingId] = useState("");
   const [cancelTarget, setCancelTarget] = useState<IssuedDocRow | null>(null);
-  const [cancelPending, setCancelPending] = useState(false);
+  const [cancelProgressOpen, setCancelProgressOpen] = useState(false);
+  const [cancelProgressStep, setCancelProgressStep] = useState("");
+  const cancelSmooth = useSmoothPercent();
 
   const load = useCallback(
     async (force = false) => {
@@ -142,10 +146,16 @@ export function IssuedDocumentsScreen() {
 
   async function confirmCancel() {
     const row = cancelTarget;
-    if (!row || !sheets.spreadsheetId || cancelPending) return;
-    setCancelPending(true);
+    if (!row || !sheets.spreadsheetId || cancelProgressOpen) return;
+    setCancelTarget(null);
+    setCancelProgressOpen(true);
+    cancelSmooth.start();
+    setCancelProgressStep("ลบแถวในชีต");
+    cancelSmooth.aim(12);
     setMessage("");
+    let succeeded = false;
     try {
+      cancelSmooth.aim(28);
       const response = await fetch("/api/sheets/issued-docs", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -162,14 +172,22 @@ export function IssuedDocumentsScreen() {
         setMessage(data.error ?? "ยกเลิกเอกสารไม่สำเร็จ");
         return;
       }
-      setCancelTarget(null);
+      setCancelProgressStep("ลบโฟลเดอร์และไฟล์ใน Drive");
+      cancelSmooth.aim(72);
       setRows((current) => {
         const next = current.filter((item) => item.driveFileId !== row.driveFileId);
         if (sheets.spreadsheetId) rememberIssuedDocs(sheets.spreadsheetId, next, "");
         return next;
       });
+      setCancelProgressStep("ยกเลิกเอกสารแล้ว");
+      cancelSmooth.aim(100);
+      succeeded = true;
     } finally {
-      setCancelPending(false);
+      window.setTimeout(() => {
+        cancelSmooth.clear();
+        setCancelProgressOpen(false);
+        setCancelProgressStep("");
+      }, succeeded ? 350 : 200);
     }
   }
 
@@ -193,7 +211,7 @@ export function IssuedDocumentsScreen() {
         <GlassHintIconButton
           hint="รีเฟรช"
           ariaLabel="รีเฟรชรายการเอกสาร"
-          disabled={refreshing || cancelPending}
+          disabled={refreshing || cancelProgressOpen}
           onClick={() => {
             if (refreshing) return;
             setRefreshing(true);
@@ -256,7 +274,7 @@ export function IssuedDocumentsScreen() {
                     type="button"
                     variant="primary"
                     className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
-                    disabled={downloadingId !== "" || cancelPending}
+                    disabled={downloadingId !== "" || cancelProgressOpen}
                     onClick={() => void download(row)}
                   >
                     {downloadingId === row.driveFileId ? "กำลังดาวน์โหลด…" : "ดาวน์โหลด PDF"}
@@ -265,7 +283,7 @@ export function IssuedDocumentsScreen() {
                     type="button"
                     variant="danger"
                     className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
-                    disabled={downloadingId !== "" || cancelPending}
+                    disabled={downloadingId !== "" || cancelProgressOpen}
                     onClick={() => setCancelTarget(row)}
                   >
                     ยกเลิกเอกสาร
@@ -279,14 +297,22 @@ export function IssuedDocumentsScreen() {
       )}
       <ConfirmDialog
         open={cancelTarget !== null}
-        onDismiss={() => {
-          if (!cancelPending) setCancelTarget(null);
-        }}
-        title={cancelTarget ? `ยกเลิกเอกสาร ${cancelTarget.number}?` : ""}
+        onDismiss={() => setCancelTarget(null)}
+        title={
+          cancelTarget
+            ? `ยกเลิก${issuedDocKindLabel(cancelTarget.kind)} ${cancelTarget.number}?`
+            : ""
+        }
         description="ลบแถวในชีต โฟลเดอร์และไฟล์ PDF ใน Drive — ทำแล้วย้อนไม่ได้"
-        confirmLabel="ลบ"
-        pending={cancelPending}
+        confirmLabel="ยกเลิกเอกสาร"
         onConfirm={() => void confirmCancel()}
+      />
+      <OperationProgressDialog
+        open={cancelProgressOpen}
+        title="กำลังยกเลิกเอกสาร"
+        percent={cancelSmooth.display ?? 0}
+        step={cancelProgressStep}
+        reversing
       />
     </div>
   );

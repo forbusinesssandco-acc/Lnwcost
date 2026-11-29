@@ -295,6 +295,7 @@ function PoForm({
   const [remarks, setRemarks] = useState(() => launch.remarks?.trim() ?? "");
   const [includeVat, setIncludeVat] = useState(launch.includeVat);
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
+  const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
   const [sheetBootstrapOpen, setSheetBootstrapOpen] = useState(false);
   const [sheetBootstrapAction, setSheetBootstrapAction] = useState<"order" | "create" | null>(null);
   const [sheetBootstrapPending, setSheetBootstrapPending] = useState(false);
@@ -369,6 +370,7 @@ function PoForm({
     syncPartyFieldsFromSheet(false);
   }, [app.spreadsheetId, partyOptions, sellerName, syncPartyFieldsFromSheet]);
   const [orderProgressOpen, setOrderProgressOpen] = useState(false);
+  const [orderProgressTitle, setOrderProgressTitle] = useState("กำลังบันทึก");
   const [orderProgressStep, setOrderProgressStep] = useState("");
   const [orderProgressPercent, setOrderProgressPercent] = useState(0);
   const [orderProgressReversing, setOrderProgressReversing] = useState(false);
@@ -389,10 +391,11 @@ function PoForm({
     orderProgressCtrl.current.aim(percent);
   }, []);
 
-  const beginOrderProgress = useCallback((step: string) => {
+  const beginOrderProgress = useCallback((step: string, title = "กำลังบันทึก") => {
     orderProgressLiveRef.current = true;
     orderProgressReversingRef.current = false;
     setOrderProgressReversing(false);
+    setOrderProgressTitle(title);
     setOrderProgressOpen(true);
     orderProgressCtrl.current.reset(0);
     setOrderProgressStep(step);
@@ -774,7 +777,7 @@ function PoForm({
     }
     const controller = new AbortController();
     orderAbortRef.current = controller;
-    beginOrderProgress("สร้างโฟลเดอร์และเอกสาร");
+    beginOrderProgress("สร้างโฟลเดอร์และเอกสาร", "กำลังสั่งซื้อ");
     setBusy("order");
     let orderSucceeded = false;
     try {
@@ -862,8 +865,13 @@ function PoForm({
       openSheetBootstrap("create");
       return;
     }
-    void createDocument();
+    setConfirmCreateOpen(true);
   }
+
+  const createConfirmLineCount = useMemo(
+    () => lines.filter((line) => line.description.trim() && qtyOf(line.quantity) > 0).length,
+    [lines],
+  );
 
   async function uploadPdfToDrive(parent: string, spreadsheetId = app.spreadsheetId): Promise<boolean> {
     const bytes = bytesRef.current;
@@ -878,6 +886,7 @@ function PoForm({
       return false;
     }
     await remember({ url: data.url, id: data.id });
+    aimOrderProgress(72, "บันทึกลงชีต");
     const sheet = await pushEditorToIssuedSheet(data.url, spreadsheetId);
     if (!sheet.ok) {
       setNote(`เก็บใน Drive แล้ว · ชีต: ${sheet.error ?? "บันทึกไม่สำเร็จ"}`);
@@ -893,15 +902,19 @@ function PoForm({
       openSheetBootstrap("create");
       return;
     }
+    setConfirmCreateOpen(false);
     setBusy("create");
+    beginOrderProgress("เตรียมสร้างเอกสาร", `กำลังสร้าง${modeConfig.title}`);
     let created = false;
     try {
       let parent = "";
       if (launch?.driveFileId) {
+        aimOrderProgress(12, "ค้นหาโฟลเดอร์ใน Drive");
         const response = await fetch(`/api/drive/folder?parentOf=${encodeURIComponent(launch.driveFileId)}`);
         const data = (await response.json()) as { folderId?: string };
         parent = data.folderId ?? "";
       } else {
+        aimOrderProgress(15, "สร้างโฟลเดอร์ใน Drive");
         const folderName = `${number.trim()} ${sellerName.trim() || "เอกสาร"}`.slice(0, 200);
         const response = await fetch("/api/drive/folder", {
           method: "POST",
@@ -915,8 +928,11 @@ function PoForm({
         }
         parent = data.id;
       }
+      aimOrderProgress(42, "อัปโหลด PDF");
       created = await uploadPdfToDrive(parent, spreadsheetId);
+      if (created) aimOrderProgress(100, "บันทึกครบแล้ว");
     } finally {
+      closeOrderProgress();
       setBusy("");
       if (created) onClose();
     }
@@ -1239,7 +1255,7 @@ function PoForm({
     </DismissibleOverlay>
     <OperationProgressDialog
       open={orderProgressOpen}
-      title="กำลังสั่งซื้อ"
+      title={orderProgressTitle}
       percent={orderProgressPercent}
       step={orderProgressStep}
       reversing={orderProgressReversing}
@@ -1256,6 +1272,34 @@ function PoForm({
         }
         setConfirmRemoveLineId(null);
       }}
+    />
+    <ConfirmDialog
+      open={confirmCreateOpen}
+      onDismiss={() => setConfirmCreateOpen(false)}
+      title={`สร้าง${modeConfig.title}?`}
+      description={
+        <div className="w-full space-y-2 text-start text-sm">
+          <p className="text-ink">
+            {modeConfig.title} {number.trim()}
+          </p>
+          {sellerName.trim() ? (
+            <p className="text-muted">
+              {modeConfig.partySectionTitle} {sellerName.trim()}
+            </p>
+          ) : null}
+          <p className="text-muted">
+            {createConfirmLineCount} รายการ · บันทึกลงชีตและเก็บ PDF ใน Drive
+          </p>
+        </div>
+      }
+      descriptionClassName="w-full max-w-none"
+      wide
+      confirmLabel="สร้าง"
+      tone="neutral"
+      intent="save"
+      pending={busy === "create"}
+      confirmDisabled={busy !== ""}
+      onConfirm={() => void createDocument()}
     />
     <SheetBootstrapConfirm
       open={sheetBootstrapOpen}

@@ -31,6 +31,7 @@ import {
 import {
   applyPurchase,
   revertPurchase,
+  revertPurchasesByPoNumber,
   listPurchasedItemRowIds,
   listPurchasedLineKeys,
   listWholeDocPurchasedSourceIds,
@@ -1431,6 +1432,22 @@ export async function cancelIssuedDocument(
     } else {
       touched = true;
       for (const tab of PURCHASE_TABS) tabs.add(tab);
+    }
+  }
+
+  const poNumber = options.kind === "po" ? options.docNumber.trim() : "";
+  if (poNumber) {
+    const reverted = revertPurchasesByPoNumber(prepared.grids, {
+      poNumber,
+      createdBy: options.createdBy,
+    });
+    if (reverted.ok) {
+      touched = true;
+      for (const tab of PURCHASE_TABS) tabs.add(tab);
+    } else if (reverted.status === 403) {
+      const error = new Error(reverted.error) as Error & { status: number };
+      error.status = 403;
+      throw error;
     }
   }
 

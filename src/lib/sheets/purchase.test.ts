@@ -16,6 +16,7 @@ import {
   listPurchasedItemRowIds,
   listWholeDocPurchasedSourceIds,
   revertPurchase,
+  revertPurchasesByPoNumber,
   withPurchaseQty,
 } from "@/lib/sheets/purchase";
 
@@ -277,6 +278,26 @@ describe("applySelectedLinesPurchase", () => {
     const amountIndex = grids[TAB_NAMES.purchaseLines]!.headers.indexOf("line_amount");
     expect(row[qtyIndex]).toBe("5");
     expect(row[amountIndex]).toBe("2500");
+  });
+});
+
+describe("revertPurchasesByPoNumber", () => {
+  it("removes purchases that share the po number", () => {
+    const grids = sampleGrids();
+    applyWholeDocPurchase(grids, {
+      purchaseId: "p-1",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+    });
+    const purchase = grids[TAB_NAMES.purchases]!.rows[0]!;
+    const poIndex = grids[TAB_NAMES.purchases]!.headers.indexOf("po_number");
+    purchase[poIndex] = "PO-42";
+    const reverted = revertPurchasesByPoNumber(grids, { poNumber: "PO-42", createdBy: "user-a" });
+    expect(reverted).toEqual({ ok: true, lineCount: 2 });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(0);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(0);
   });
 });
 

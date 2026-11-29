@@ -418,6 +418,32 @@ export function revertPurchase(
   return { ok: true, lineCount };
 }
 
+/** ย้อนการซื้อทุกแถวที่ผูกเลข PO เดียวกัน (ยกเลิกใบสั่งซื้อจากใบเสนอราคา) */
+export function revertPurchasesByPoNumber(
+  grids: Record<string, TabGrid>,
+  options: { poNumber: string; createdBy: string },
+): PurchaseRevertResult {
+  const poNumber = text(options.poNumber);
+  if (!poNumber) return { ok: false, status: 404, error: "ไม่พบการซื้อ" };
+  const { purchases } = ensurePurchaseGrids(grids);
+  const purchaseIds = purchases.rows
+    .map((row) => rowObject(purchases.headers, row))
+    .filter((row) => row.po_number === poNumber && row.created_by === options.createdBy)
+    .map((row) => text(row.purchase_id))
+    .filter(Boolean);
+  if (purchaseIds.length === 0) return { ok: false, status: 404, error: "ไม่พบการซื้อในชีต" };
+  let lineCount = 0;
+  for (const purchaseId of purchaseIds) {
+    const reverted = revertPurchase(grids, { purchaseId, createdBy: options.createdBy });
+    if (!reverted.ok) {
+      if (reverted.status === 403) return reverted;
+      continue;
+    }
+    lineCount += reverted.lineCount;
+  }
+  return { ok: true, lineCount };
+}
+
 export function applySelectedLinesPurchase(
   grids: Record<string, TabGrid>,
   options: {
