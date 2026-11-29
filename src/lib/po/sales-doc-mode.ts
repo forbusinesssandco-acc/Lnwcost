@@ -1,3 +1,4 @@
+import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import {
   formatBnNumber,
   formatInNumber,
@@ -39,7 +40,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   po: {
     title: "ใบสั่งซื้อ",
     partyLayout: "purchase",
-    partySectionTitle: "ผู้ขาย",
+    partySectionTitle: SUPPLIER_LABEL,
     secondaryDateLabel: "วันที่กำหนดส่ง",
     issuedDocKind: "po",
     docTitle: "ใบสั่งซื้อ",
@@ -54,7 +55,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   quote: {
     title: "ใบเสนอราคา",
     partyLayout: "sales",
-    partySectionTitle: "ลูกค้า",
+    partySectionTitle: SUPPLIER_LABEL,
     secondaryDateLabel: "วันที่กำหนดส่ง",
     issuedDocKind: "pqt",
     docTitle: "ใบเสนอราคา",
@@ -69,7 +70,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   "tax-invoice": {
     title: "ใบกำกับภาษี/ใบส่งสินค้า",
     partyLayout: "sales",
-    partySectionTitle: "ลูกค้า",
+    partySectionTitle: SUPPLIER_LABEL,
     secondaryDateLabel: "กำหนดชำระเงิน",
     issuedDocKind: "inv",
     docTitle: "ใบกำกับภาษี/ใบส่งสินค้า",
@@ -84,7 +85,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   billing: {
     title: "ใบวางบิล/ใบแจ้งหนี้",
     partyLayout: "sales",
-    partySectionTitle: "ลูกค้า",
+    partySectionTitle: SUPPLIER_LABEL,
     secondaryDateLabel: "กำหนดชำระเงิน",
     issuedDocKind: "bn",
     docTitle: "ใบวางบิล/ใบแจ้งหนี้",
@@ -99,7 +100,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   receipt: {
     title: "ใบเสร็จรับเงิน",
     partyLayout: "sales",
-    partySectionTitle: "ลูกค้า",
+    partySectionTitle: SUPPLIER_LABEL,
     secondaryDateLabel: "วันที่รับชำระ",
     issuedDocKind: "rcpt",
     docTitle: "ใบเสร็จรับเงิน",

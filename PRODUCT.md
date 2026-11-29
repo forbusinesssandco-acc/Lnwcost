@@ -39,7 +39,9 @@ Target WCAG-minded defaults: minimum 44×44px touch targets, visible focus rings
 
 ## Voice
 
-Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; labels should match how buyers already talk about VAT and unit pricing.
+Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; labels should match how buyers already talk about VAT and unit pricing. In UI and PDFs, call the counterparty **ซัพพลายเออร์** (not คู่ค้า/ลูกค้า/ผู้ขาย) — `SUPPLIER_LABEL` in `src/constants/supplier-display.ts`.
+
+**Modals, banners, and notices:** formal Thai, as short as possible. When the message is about a document, always name the document kind (and number or file name when known). Rules: `.cursor/rules/notice-overlay-copy.mdc`; helpers: `src/lib/notice-copy.ts`, `src/lib/po/issued-doc-labels.ts`.
 
 ## Surfaces (Operate)
 

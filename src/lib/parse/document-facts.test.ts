@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readDocumentFacts } from "@/lib/parse/document-facts";
+import { cleanPartyAddress, readDocumentFacts } from "@/lib/parse/document-facts";
 
 describe("readDocumentFacts seller address", () => {
   it("keeps the English address lines and ignores Due Date", () => {
@@ -36,5 +38,20 @@ Bangkok Thailand 10520
     const { facts } = readDocumentFacts(markdown);
     expect(facts.sellerAddress).toContain("23/2");
     expect(facts.sellerAddress).toContain("24000");
+  });
+
+  it("strips transfer labels from a multiline address", () => {
+    const raw = "กรุงเทพมหานคร 10520\nขนส่งโดย / TRANSFER BY";
+    expect(cleanPartyAddress(raw)).toBe("กรุงเทพมหานคร 10520");
+  });
+
+  it("reads KK vendor address and ignores buyer TO block", () => {
+    const sample = join(process.cwd(), "scripts", "vision-sample.txt");
+    const markdown = readFileSync(sample, "utf8");
+    const { facts } = readDocumentFacts(markdown);
+    expect(facts.sellerAddress).toContain("455/17");
+    expect(facts.sellerAddress).toContain("10400");
+    expect(facts.sellerAddress).not.toContain("10520");
+    expect(facts.sellerAddress).not.toMatch(/ขนส่งโดย|TRANSFER BY/i);
   });
 });

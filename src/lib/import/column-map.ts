@@ -117,6 +117,7 @@ const MANUAL_ALIASES: Record<string, string> = {
   บริษัท: "supplier_name",
   ชื่อบริษัท: "supplier_name",
   ซัพพลายเออร์: "supplier_name",
+  ชื่อซัพพลายเออร์: "supplier_name",
   ซัพพลายเอ้อ: "supplier_name",
   ผู้จำหน่าย: "supplier_name",
   ชื่อผู้จำหน่าย: "supplier_name",

@@ -17,6 +17,7 @@ import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
 import type { DraftDocument, DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 import { formatBaht } from "@/utils/format";
+import { headerLabelTh } from "@/constants/sheet-labels";
 import { issueMessages } from "@/utils/pricing-copy";
 
 const units = ["ชิ้น", "ตัว", "กก.", "กรัม", "ลิตร", "มล.", "เมตร", "ชั่วโมง", "นาที", "งาน", "ชุด"];
@@ -241,40 +242,40 @@ export function QuickReviewPanel({
           <ChevronEnd className="transition-transform group-open/fold:rotate-90" />
         </summary>
         <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
-          <Field label="ที่อยู่ผู้ขาย">
+          <Field label={headerLabelTh("seller_address")}>
             <TextInput value={draft.sellerAddress ?? ""} onChange={(event) => setDraft({ ...draft, sellerAddress: event.target.value })} />
           </Field>
-          <Field label="เลขภาษีผู้ขาย">
+          <Field label={headerLabelTh("seller_tax_id")}>
             <TextInput className="num" value={draft.sellerTaxId ?? ""} onChange={(event) => setDraft({ ...draft, sellerTaxId: event.target.value })} />
           </Field>
-          <Field label="โทรผู้ขาย">
+          <Field label={headerLabelTh("seller_phone")}>
             <TextInput value={draft.sellerPhone ?? ""} onChange={(event) => setDraft({ ...draft, sellerPhone: event.target.value })} />
           </Field>
-          <Field label="มือถือผู้ขาย">
+          <Field label={headerLabelTh("seller_mobile")}>
             <TextInput value={draft.sellerMobile ?? ""} onChange={(event) => setDraft({ ...draft, sellerMobile: event.target.value })} />
           </Field>
-          <Field label="อีเมลผู้ขาย">
+          <Field label={headerLabelTh("seller_email")}>
             <TextInput value={draft.sellerEmail ?? ""} onChange={(event) => setDraft({ ...draft, sellerEmail: event.target.value })} />
           </Field>
-          <Field label="เว็บไซต์">
+          <Field label={headerLabelTh("seller_website")}>
             <TextInput value={draft.sellerWebsite ?? ""} onChange={(event) => setDraft({ ...draft, sellerWebsite: event.target.value })} />
           </Field>
-          <Field label="พนักงานขาย">
+          <Field label={headerLabelTh("salesperson")}>
             <TextInput value={draft.salesperson ?? ""} onChange={(event) => setDraft({ ...draft, salesperson: event.target.value })} />
           </Field>
-          <Field label="ชื่อลูกค้า">
+          <Field label={headerLabelTh("customer_name")}>
             <TextInput value={draft.customerName ?? ""} onChange={(event) => setDraft({ ...draft, customerName: event.target.value })} />
           </Field>
-          <Field label="ที่อยู่ลูกค้า">
+          <Field label={headerLabelTh("customer_address")}>
             <TextInput value={draft.customerAddress ?? ""} onChange={(event) => setDraft({ ...draft, customerAddress: event.target.value })} />
           </Field>
-          <Field label="เลขภาษีลูกค้า">
+          <Field label={headerLabelTh("customer_tax_id")}>
             <TextInput className="num" value={draft.customerTaxId ?? ""} onChange={(event) => setDraft({ ...draft, customerTaxId: event.target.value })} />
           </Field>
-          <Field label="โทรลูกค้า">
+          <Field label={headerLabelTh("customer_phone")}>
             <TextInput value={draft.customerPhone ?? ""} onChange={(event) => setDraft({ ...draft, customerPhone: event.target.value })} />
           </Field>
-          <Field label="อีเมลลูกค้า">
+          <Field label={headerLabelTh("customer_email")}>
             <TextInput value={draft.customerEmail ?? ""} onChange={(event) => setDraft({ ...draft, customerEmail: event.target.value })} />
           </Field>
         </div>

@@ -250,7 +250,7 @@ export function ImportQuoteDocumentPreview({
   cacheKey?: string;
   /** ลบเอกสารนี้จากกลุ่ม (ปุ่มถังขยะมุมขวาบน) */
   onRemove?: () => void;
-  /** บันทึกเฉพาะใบนี้ลง Google Sheet / Drive */
+  /** บันทึกเฉพาะใบนี้ลงชีตฐานข้อมูล */
   onSync?: () => void;
   sheetLabel?: string;
   folderLabel?: string;

@@ -23,6 +23,7 @@ export function SheetSuggest<T extends { name: string }>({
   autoComplete = "off",
   role = "combobox",
   comboboxCaret = false,
+  onBlur,
 }: {
   value: string;
   options: T[];
@@ -30,6 +31,7 @@ export function SheetSuggest<T extends { name: string }>({
   disabled?: boolean;
   onChange: (value: string) => void;
   onPick: (option: T) => void;
+  onBlur?: () => void;
   multiline?: boolean;
   rows?: number;
   optionKey?: (option: T) => string;
@@ -178,6 +180,7 @@ export function SheetSuggest<T extends { name: string }>({
               requestAnimationFrame(() => alignMenu());
             }
           }}
+          onBlur={onBlur}
         />
       ) : (
         <TextInput
@@ -200,6 +203,7 @@ export function SheetSuggest<T extends { name: string }>({
               requestAnimationFrame(() => alignMenu());
             }
           }}
+          onBlur={onBlur}
         />
       )}
       {portalReady && open && menuAt && listbox

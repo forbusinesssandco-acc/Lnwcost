@@ -1,4 +1,5 @@
 import fontkit from "@pdf-lib/fontkit";
+import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import { formatDisplayDate } from "@/lib/dates";
 import { bahtText } from "@/lib/po/baht-text";
@@ -315,14 +316,14 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   function drawParties() {
     const leftFields: [string, string][] = salesQuote
       ? [
-          ["ลูกค้า", input.sellerName],
+          [SUPPLIER_LABEL, input.sellerName],
           ["ที่อยู่", input.sellerAddress],
           ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
           ["โทร", input.sellerPhone],
           ["อีเมล", input.sellerEmail],
         ]
       : [
-          ["ผู้ขาย", input.sellerName],
+          [SUPPLIER_LABEL, input.sellerName],
           ["ที่อยู่", input.sellerAddress],
           ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
           ["โทร", input.sellerPhone],

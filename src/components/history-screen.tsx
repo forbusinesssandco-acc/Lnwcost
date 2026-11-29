@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
@@ -72,7 +73,7 @@ export function HistoryScreen() {
         <ul className="space-y-3">
           {quotes.map((quote) => (
             <li key={quote.docId} className="glass-card rounded-3xl p-4">
-              <p className="font-normal">{quote.supplierName || "ไม่ระบุผู้ขาย"}</p>
+              <p className="font-normal">{quote.supplierName || UNKNOWN_SUPPLIER_LABEL}</p>
               <p className="text-sm text-muted">
                 {quote.docType === "quote" ? "ใบเสนอราคา" : "บิล"} · <span className="num">{formatDisplayDate(quote.docDate) || "—"}</span>
               </p>

@@ -1,0 +1,46 @@
+---
+description: Formal concise Thai for modals, banners, and notices
+alwaysApply: true
+---
+
+# Notice & overlay copy
+
+Surfaces: `ConfirmDialog`, `AppDialogShell`, `DismissibleOverlay`, sync/notice modals, banners, inline callouts (`setNote`, alerts), and any transient user message not on the main canvas.
+
+Pair with `.cursor/rules/humanizer-copy.mdc` (Humanizer §1–§5) and `CONTEXT.md` (document terms).
+
+## ฝ่ายคู่ (UI/PDF เท่านั้น)
+
+ในการแสดงผล ใช้ **`ซัพพลายเออร์`** แทน คู่ค้า / ลูกค้า / ผู้ขาย — ค่าคงที่ `SUPPLIER_LABEL` ใน `src/constants/supplier-display.ts`. ไม่เปลี่ยนชื่อแท็บ/API/`customers` ในชีต; alias นำเข้าคอลัมน์ยังรับหัวคอลัมน์เดิมจากไฟล์ภายนอก
+
+## Tone
+
+- **ภาษาทางการ** — ไม่ใช้คำพูด อักษรย่อสแปม หรือน้ำเสียงสบาย ๆ
+- **กระชับที่สุด** — หนึ่งความต่อบรรทัด; ตัดคำนำและปิดท้ายซ้ำ
+- ข้อความภาษาอังกฤษในผลิตภัณฑ์: สั้น เป็นกลาง (ข้อผิดพลาดเท่านั้นที่ต้องบอกขั้นถัดไป)
+
+## เอกสาร (บังคับ)
+
+เมื่อข้อความเกี่ยวกับเอกสาร ต้องระบุ**ชนิดเอกสาร**ตามโดเมน:
+
+| บริบท | ใช้ |
+|--------|-----|
+| จับจากผู้ขาย `quote` | ใบเสนอราคา |
+| จับจากผู้ขาย `bill` | บิล / ใบแจ้งหนี้ |
+| ออกเอง (PO, PQT, ฯลฯ) | `issuedDocKindLabel` / `ISSUED_DOC_KIND_LABEL` |
+| ชีต | ชีต (ไม่ใช่ “ตาราง”) |
+
+- มีเลขที่หรือชื่อไฟล์ → ใส่ในหัวข้อหรือบรรทัดแรกของ `description`
+- ห้ามใช้แค่ “ใบนี้”, “ไฟล์นี้”, “เอกสาร” เมื่อรู้ชนิดหรือชื่อได้
+- **PQT** ใช้เฉพาะใบที่ออกเอง ไม่ใช้กับใบเสนอราคาที่จับจากผู้ขาย (`CONTEXT.md`)
+
+## โครงสร้าง
+
+- **ลบ/ถอน:** หัวข้อคำถาม `ลบ …?` / `ถอน …?` + ชนิด/ชื่อ — ดู `confirm-before-delete.mdc`
+- **สำเร็จ:** หัวข้อสั้น; ยาวแยก `description` ผ่าน `successModalCopy`
+- **ผิดพลาด/คำเตือน:** เหตุ + ขั้นถัดไปหนึ่งข้อ (ถ้ามี)
+
+## Helpers (code)
+
+- `src/lib/notice-copy.ts` — success layout, `capturedDocTypeLabel`
+- `src/lib/po/issued-doc-labels.ts` — เอกสารออกเอง

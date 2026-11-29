@@ -66,7 +66,7 @@ function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[nu
   const note = [
     parsed.lines.length > 0
       ? "ดึงรายการด้วย anydoc"
-      : [parsed.warnings.join(" "), parsed.meta.supplierName ? "" : "ไม่พบชื่อผู้ขาย"].filter(Boolean).join(" ") ||
+      : [parsed.warnings.join(" "), parsed.meta.supplierName ? "" : "ไม่พบชื่อซัพพลายเออร์"].filter(Boolean).join(" ") ||
         "แปลงแล้วแต่ไม่พบตารางราคา กรอกเองได้",
     parsed.meta.termsNote,
   ]

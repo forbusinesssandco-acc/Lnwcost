@@ -21,7 +21,9 @@ import {
   ThaiDateInput,
   focusRing,
 } from "@/components/ui";
+import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { matchesCompany } from "@/lib/companies/own-party";
+import { catalogPartyByName, unifiedSheetParties } from "@/lib/parties/catalog-party";
 import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
@@ -47,7 +49,9 @@ import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
 import { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
+import { createLinkedSpreadsheet } from "@/lib/sheets/bootstrap-spreadsheet";
 import { createSmoothPercent } from "@/lib/smooth-percent";
+import { SheetBootstrapConfirm } from "@/components/sheet-bootstrap-confirm";
 
 export type { SalesDocEditorMode };
 
@@ -291,6 +295,9 @@ function PoForm({
   const [remarks, setRemarks] = useState(() => launch.remarks?.trim() ?? "");
   const [includeVat, setIncludeVat] = useState(launch.includeVat);
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
+  const [sheetBootstrapOpen, setSheetBootstrapOpen] = useState(false);
+  const [sheetBootstrapAction, setSheetBootstrapAction] = useState<"order" | "create" | null>(null);
+  const [sheetBootstrapPending, setSheetBootstrapPending] = useState(false);
   const [sellerName, setSellerName] = useState(launch.sellerName);
   const [sellerAddress, setSellerAddress] = useState(launch.sellerAddress);
   const [sellerTaxId, setSellerTaxId] = useState(launch.sellerTaxId);
@@ -308,19 +315,59 @@ function PoForm({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"create" | "order" | "">("");
   const canPlaceOrder = mode === "po" && Boolean(launch.sourceDocId?.trim());
-  const partyOptions = useMemo(() => {
-    const ownCompanies = companies.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
-    if (!customerParty) {
-      return filterOwnCompaniesFromVendors(suppliers, ownCompanies).sort((a, b) =>
-        a.name.localeCompare(b.name, "th"),
-      );
-    }
-    const merged = new Map<string, PoCatalogSupplier>();
-    for (const row of customers) {
-      if (!matchesCompany(row.name, row.taxId, ownCompanies)) merged.set(row.name, row);
-    }
-    return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, "th"));
-  }, [customerParty, suppliers, customers, companies]);
+  const ownCompanyIdentities = useMemo(
+    () => companies.map((row) => ({ legalName: row.legalName, taxId: row.taxId })),
+    [companies],
+  );
+
+  const catalogCustomers = useMemo(() => {
+    return customers
+      .filter((row) => !matchesCompany(row.name, row.taxId, ownCompanyIdentities))
+      .sort((a, b) => a.name.localeCompare(b.name, "th"));
+  }, [customers, ownCompanyIdentities]);
+
+  const catalogSuppliers = useMemo(() => {
+    return filterOwnCompaniesFromVendors(suppliers, ownCompanyIdentities).sort((a, b) =>
+      a.name.localeCompare(b.name, "th"),
+    );
+  }, [suppliers, ownCompanyIdentities]);
+
+  /** ฝ่ายคู่เดียวกันทุกบริบท — รวมแท็บ customers + suppliers; UI เรียก ซัพพลายเออร์ */
+  const partyOptions = useMemo(
+    () => unifiedSheetParties(catalogCustomers, catalogSuppliers),
+    [catalogCustomers, catalogSuppliers],
+  );
+
+  const applyCatalogParty = useCallback((party: PoCatalogSupplier, fillAll: boolean) => {
+    setSellerName(party.name);
+    setSellerAddress((current) => (fillAll ? party.address : current.trim() || party.address));
+    setSellerTaxId((current) => (fillAll ? party.taxId : current.trim() || party.taxId));
+    setSellerPhone((current) => {
+      const next = formatThaiPhone(party.phone);
+      return fillAll ? next : current.trim() || next;
+    });
+    setSellerEmail((current) => {
+      const next = party.email.trim();
+      return fillAll ? next : current.trim() || next;
+    });
+    setSellerContact((current) => {
+      const next = contactPersonOnly(party.contact);
+      return fillAll ? next : current.trim() || next;
+    });
+  }, []);
+
+  const syncPartyFieldsFromSheet = useCallback(
+    (fillAll: boolean) => {
+      const hit = catalogPartyByName(sellerName, partyOptions);
+      if (hit) applyCatalogParty(hit, fillAll);
+    },
+    [applyCatalogParty, partyOptions, sellerName],
+  );
+
+  useEffect(() => {
+    if (!app.spreadsheetId || partyOptions.length === 0) return;
+    syncPartyFieldsFromSheet(false);
+  }, [app.spreadsheetId, partyOptions, sellerName, syncPartyFieldsFromSheet]);
   const [orderProgressOpen, setOrderProgressOpen] = useState(false);
   const [orderProgressStep, setOrderProgressStep] = useState("");
   const [orderProgressPercent, setOrderProgressPercent] = useState(0);
@@ -447,8 +494,8 @@ function PoForm({
       return [{ label: "จากชีต", options: items }];
     }
     return [
-      { label: "ของผู้ขายนี้", options: items.filter((item) => item.supplierName === sellerName.trim()) },
-      { label: "ผู้ขายอื่น", options: items.filter((item) => item.supplierName !== sellerName.trim()) },
+      { label: "ของซัพพลายเออร์นี้", options: items.filter((item) => item.supplierName === sellerName.trim()) },
+      { label: "ซัพพลายเออร์อื่น", options: items.filter((item) => item.supplierName !== sellerName.trim()) },
     ];
   }, [items, sellerName]);
 
@@ -621,16 +668,57 @@ function PoForm({
     };
   }
 
-  async function pushEditorToIssuedSheet(driveUrl: string): Promise<{ ok: boolean; error?: string }> {
-    if (!app.spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
+  async function pushEditorToIssuedSheet(
+    driveUrl: string,
+    spreadsheetId = app.spreadsheetId,
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
     const document = issuedSheetDocument(driveUrl);
     if (!document) return { ok: false, error: "ข้อมูลบริษัทไม่ครบ" };
     const rows = await ensureCompanies();
-    await pushCompaniesToSheet(app.spreadsheetId, rows);
-    return pushIssuedDocToSheet(app.spreadsheetId, document);
+    await pushCompaniesToSheet(spreadsheetId, rows);
+    return pushIssuedDocToSheet(spreadsheetId, document);
   }
 
-  async function placeOrder() {
+  async function createBootstrapSpreadsheet(): Promise<string | null> {
+    const created = await createLinkedSpreadsheet();
+    if ("error" in created) {
+      setNote(created.error);
+      return null;
+    }
+    app.setSpreadsheetId(created.spreadsheetId);
+    return created.spreadsheetId;
+  }
+
+  const sheetBootstrapHint = useMemo(() => {
+    if (sheetBootstrapAction === "order") {
+      return "จากนั้นสั่งซื้อ บันทึกรายการและใบสั่งซื้อลงชีตนี้ พร้อมเก็บ PDF ใน Drive";
+    }
+    return `จากนั้นสร้าง${modeConfig.title} บันทึกหัวใบ รายการ และไฟล์ PDF ลงชีตนี้`;
+  }, [sheetBootstrapAction, modeConfig.title]);
+
+  async function confirmBootstrapSpreadsheet() {
+    if (sheetBootstrapPending || !sheetBootstrapAction) return;
+    setSheetBootstrapPending(true);
+    const action = sheetBootstrapAction;
+    try {
+      const spreadsheetId = await createBootstrapSpreadsheet();
+      if (!spreadsheetId) return;
+      setSheetBootstrapOpen(false);
+      setSheetBootstrapAction(null);
+      if (action === "order") await placeOrder(spreadsheetId);
+      else await createDocument(spreadsheetId);
+    } finally {
+      setSheetBootstrapPending(false);
+    }
+  }
+
+  function openSheetBootstrap(action: "order" | "create") {
+    setSheetBootstrapAction(action);
+    setSheetBootstrapOpen(true);
+  }
+
+  function tryPlaceOrder() {
     if (!app.signedIn) {
       setNote("ล็อกอินก่อนสั่งซื้อ");
       return;
@@ -639,8 +727,36 @@ function PoForm({
       setNote("ออฟไลน์ ลองใหม่เมื่อเชื่อมต่อได้");
       return;
     }
+    if (!launch.sourceDocId?.trim()) {
+      setNote("สั่งซื้อได้จากใบเสนอราคาในกลุ่มนำเข้าเท่านั้น");
+      return;
+    }
+    if (!number.trim() || !usableLines()) {
+      setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
+      return;
+    }
+    if (!bytesRef.current) {
+      setNote("ตัวอย่างยังไม่พร้อม");
+      return;
+    }
     if (!app.spreadsheetId) {
-      setNote("เชื่อมชีตก่อนสั่งซื้อ");
+      openSheetBootstrap("order");
+      return;
+    }
+    void placeOrder();
+  }
+
+  async function placeOrder(spreadsheetId = app.spreadsheetId) {
+    if (!app.signedIn) {
+      setNote("ล็อกอินก่อนสั่งซื้อ");
+      return;
+    }
+    if (!app.online) {
+      setNote("ออฟไลน์ ลองใหม่เมื่อเชื่อมต่อได้");
+      return;
+    }
+    if (!spreadsheetId) {
+      openSheetBootstrap("order");
       return;
     }
     if (!launch.sourceDocId?.trim()) {
@@ -660,9 +776,10 @@ function PoForm({
     orderAbortRef.current = controller;
     beginOrderProgress("สร้างโฟลเดอร์และเอกสาร");
     setBusy("order");
+    let orderSucceeded = false;
     try {
       const result = await placePurchaseFromPo({
-        spreadsheetId: app.spreadsheetId,
+        spreadsheetId,
         sourceDocId: launch.sourceDocId.trim(),
         sourceLineIds: launch.sourceLineIds ?? [],
         queueId: launch.queueId,
@@ -671,7 +788,7 @@ function PoForm({
         poNumber: number.trim(),
         purchasedAtRaw: docDate,
         includeVat,
-        sellerName: sellerName.trim() || "ไม่ระบุผู้ขาย",
+        sellerName: sellerName.trim() || UNKNOWN_SUPPLIER_LABEL,
         lines: lines.map((line) => ({ id: line.id, quantity: line.quantity })),
         sourceQtyByRowId: launch.sourceQtyByRowId ?? {},
         purchaseState: launch.purchaseState ?? "none",
@@ -691,7 +808,7 @@ function PoForm({
       }
       await remember(result.poFile);
       const poDriveUrl = result.poFile?.url?.trim() ?? "";
-      const issued = poDriveUrl ? await pushEditorToIssuedSheet(poDriveUrl) : null;
+      const issued = poDriveUrl ? await pushEditorToIssuedSheet(poDriveUrl, spreadsheetId) : null;
       const docsHint = issued?.ok ? " · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร" : "";
       const sheetWarn =
         poDriveUrl && issued && !issued.ok ? ` · บันทึกรายการเอกสาร: ${issued.error ?? "ไม่สำเร็จ"}` : "";
@@ -702,6 +819,7 @@ function PoForm({
         setNote(`สั่งซื้อแล้ว · บันทึกชีต (${scopeNote}) · โฟลเดอร์ Drive พร้อมใบ PO${docsHint}${sheetWarn}`);
       }
       onOrdered?.();
+      orderSucceeded = true;
     } finally {
       orderAbortRef.current = null;
       if (orderProgressReversingRef.current) {
@@ -710,6 +828,7 @@ function PoForm({
         closeOrderProgress();
       }
       setBusy("");
+      if (orderSucceeded) onClose();
     }
   }
 
@@ -722,16 +841,12 @@ function PoForm({
       setNote("ออฟไลน์ ลองใหม่เมื่อเชื่อมต่อได้");
       return false;
     }
-    if (!app.spreadsheetId) {
-      setNote("เชื่อมชีตก่อนสร้างเอกสาร");
-      return false;
-    }
     if (!number.trim() || !usableLines()) {
       setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
       return false;
     }
     if (!sellerName.trim()) {
-      setNote(customerParty ? "ใส่ชื่อลูกค้าก่อนสร้าง" : "ใส่ชื่อผู้ขายก่อนสร้าง");
+      setNote("ใส่ชื่อซัพพลายเออร์ก่อนสร้าง");
       return false;
     }
     if (!bytesRef.current) {
@@ -741,9 +856,18 @@ function PoForm({
     return true;
   }
 
-  async function uploadPdfToDrive(parent: string): Promise<boolean> {
+  function tryCreateDocument() {
+    if (!canCreateDocument()) return;
+    if (!app.spreadsheetId) {
+      openSheetBootstrap("create");
+      return;
+    }
+    void createDocument();
+  }
+
+  async function uploadPdfToDrive(parent: string, spreadsheetId = app.spreadsheetId): Promise<boolean> {
     const bytes = bytesRef.current;
-    if (!bytes || !company || !companyForPdf || !app.spreadsheetId) return false;
+    if (!bytes || !company || !companyForPdf || !spreadsheetId) return false;
     const body = new FormData();
     body.set("file", new File([pdfBlob(bytes)], `${number.trim()}.pdf`, { type: "application/pdf" }));
     if (parent) body.set("folderId", parent);
@@ -754,7 +878,7 @@ function PoForm({
       return false;
     }
     await remember({ url: data.url, id: data.id });
-    const sheet = await pushEditorToIssuedSheet(data.url);
+    const sheet = await pushEditorToIssuedSheet(data.url, spreadsheetId);
     if (!sheet.ok) {
       setNote(`เก็บใน Drive แล้ว · ชีต: ${sheet.error ?? "บันทึกไม่สำเร็จ"}`);
       return false;
@@ -763,9 +887,14 @@ function PoForm({
     return true;
   }
 
-  async function createDocument() {
+  async function createDocument(spreadsheetId = app.spreadsheetId) {
     if (!canCreateDocument()) return;
+    if (!spreadsheetId) {
+      openSheetBootstrap("create");
+      return;
+    }
     setBusy("create");
+    let created = false;
     try {
       let parent = "";
       if (launch?.driveFileId) {
@@ -786,9 +915,10 @@ function PoForm({
         }
         parent = data.id;
       }
-      await uploadPdfToDrive(parent);
+      created = await uploadPdfToDrive(parent, spreadsheetId);
     } finally {
       setBusy("");
+      if (created) onClose();
     }
   }
 
@@ -933,17 +1063,15 @@ function PoForm({
                 inputId="po-seller-name"
                 inputName={customerParty ? "customer_organization" : "vendor_organization"}
                 autoComplete="off"
+                comboboxCaret
                 value={sellerName}
                 options={partyOptions}
                 onChange={setSellerName}
-                onPick={(party) => {
-                  setSellerName(party.name);
-                  setSellerAddress(party.address);
-                  setSellerTaxId(party.taxId);
-                  setSellerPhone(formatThaiPhone(party.phone));
-                  if (party.email) setSellerEmail(party.email.trim());
-                  if (party.contact) setSellerContact(contactPersonOnly(party.contact));
-                }}
+                onPick={(party) => applyCatalogParty(party, true)}
+                onBlur={() => syncPartyFieldsFromSheet(true)}
+                optionDetail={(party) =>
+                  [party.taxId, party.phone, party.email].filter((part) => part?.trim()).join(" · ")
+                }
               />
             </Field>
             <Field label="ที่อยู่" htmlFor="po-seller-address">
@@ -1060,7 +1188,7 @@ function PoForm({
               variant="primary"
               className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
               disabled={busy !== ""}
-              onClick={() => void placeOrder()}
+              onClick={() => tryPlaceOrder()}
             >
               {busy === "order" ? "กำลังสั่งซื้อ…" : "สั่งซื้อ"}
             </Button>
@@ -1070,7 +1198,7 @@ function PoForm({
               variant="primary"
               className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
               disabled={busy !== ""}
-              onClick={() => void createDocument()}
+              onClick={() => tryCreateDocument()}
             >
               {busy === "create" ? "กำลังสร้าง…" : "สร้าง"}
             </Button>
@@ -1128,6 +1256,18 @@ function PoForm({
         }
         setConfirmRemoveLineId(null);
       }}
+    />
+    <SheetBootstrapConfirm
+      open={sheetBootstrapOpen}
+      pending={sheetBootstrapPending}
+      nextStepDescription={sheetBootstrapHint}
+      onDismiss={() => {
+        if (!sheetBootstrapPending) {
+          setSheetBootstrapOpen(false);
+          setSheetBootstrapAction(null);
+        }
+      }}
+      onConfirm={() => void confirmBootstrapSpreadsheet()}
     />
     </>
   );

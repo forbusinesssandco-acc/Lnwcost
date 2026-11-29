@@ -183,7 +183,7 @@ async function tablesFromPdfOrImage(bytes: Uint8Array, fileName: string): Promis
   if (!converted) return [];
   // Rebuild a single synthetic table from extraction when layout tables are missing.
   if (converted.lines.length === 0) return [];
-  const header = ["ผู้ขาย", "เลขที่", "ชื่อสินค้า", "จำนวน", "หน่วย", "ราคา", "จำนวนเงิน"];
+  const header = ["ซัพพลายเออร์", "เลขที่", "ชื่อสินค้า", "จำนวน", "หน่วย", "ราคา", "จำนวนเงิน"];
   const rows = converted.lines.map((line) => [
     converted.supplierName ?? "",
     converted.docNumber ?? "",

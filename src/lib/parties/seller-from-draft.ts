@@ -1,4 +1,6 @@
+import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { matchesCompany, type CompanyIdentity } from "@/lib/companies/own-party";
+import { cleanPartyAddress } from "@/lib/parse/document-facts";
 import type { DraftDocument } from "@/types/procurement";
 
 export type SellerParty = {
@@ -38,7 +40,7 @@ export function resolveSellerParty(draft: DraftDocument, fileName?: string, comp
     if (!tax || matchesCompany("", tax, companies)) name = "";
   }
 
-  let address = draft.sellerAddress?.trim() ?? "";
+  let address = cleanPartyAddress(draft.sellerAddress?.trim() ?? "");
   let taxId = draft.sellerTaxId?.trim() ?? "";
   let phone = draft.sellerPhone?.trim() || draft.sellerMobile?.trim() || "";
   const contact = contactPersonOnly(draft.salesperson ?? "");
@@ -70,5 +72,5 @@ export function resolveSellerParty(draft: DraftDocument, fileName?: string, comp
 }
 
 export function displaySellerName(party: SellerParty): string {
-  return party.name || "ไม่ระบุผู้ขาย";
+  return party.name || UNKNOWN_SUPPLIER_LABEL;
 }

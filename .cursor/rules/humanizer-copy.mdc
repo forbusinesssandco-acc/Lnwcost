@@ -9,7 +9,8 @@ alwaysApply: false
 When adding or editing **user-facing** prose (UI, errors, legal, metadata):
 
 1. Apply `.cursor/skills/humanizer` (§1–§5 on sighting; cut staging, closers, inflated wording).
-2. **Thai:** shortest line that keeps the fact — no `"ไม่ใช่แค่…แต่…"`, no repeated closers, no filler before the point.
-3. **Legal (`privacy`, `terms`):** keep obligations; tighten narration only.
-4. Do not change logic, keys, or API field names; update `*.test.ts` when error text changes.
-5. Labels already minimal (e.g. field names) — touch only if redundant.
+2. **Modals / banners / notices:** follow `.cursor/rules/notice-overlay-copy.mdc` (formal Thai, name document kinds, max concision).
+3. **Thai:** shortest line that keeps the fact — no `"ไม่ใช่แค่…แต่…"`, no repeated closers, no filler before the point.
+4. **Legal (`privacy`, `terms`):** keep obligations; tighten narration only.
+5. Do not change logic, keys, or API field names; update `*.test.ts` when error text changes.
+6. Labels already minimal (e.g. field names) — touch only if redundant.

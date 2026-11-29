@@ -116,6 +116,25 @@ const PARTY_LABELS = new Set([
   "ผู้สั่งซื้อ",
 ]);
 
+const NON_ADDRESS_LINE =
+  /^(?:ขนส่งโดย|TRANSFER\s*BY|email\s*address|ADDRESS\s*[:：]?\s*$|AT\s*TN|เรียน\s*\/|ถึง\s*\/\s*TO)/i;
+
+/** ตัดป้ายขนส่งและบรรทัดที่ไม่ใช่ที่อยู่ — หลัง OCR จากใบเสนอราคาแบบสองภาษา */
+export function cleanPartyAddress(raw: string): string {
+  return raw
+    .split(/\n/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line && !NON_ADDRESS_LINE.test(line) && !PARTY_LABELS.has(line))
+    .join("\n")
+    .trim();
+}
+
+/** ส่วนบนของใบ — ก่อนบล็อกลูกค้า (ถึง / TO) */
+function vendorMarkdownSlice(markdown: string): string {
+  const beforeBuyer = markdown.split(/\n\s*(?:ถึง|TO)\s*(?:\/\s*TO)?\s*[:：]/i)[0] ?? markdown;
+  return beforeBuyer.split(/\bCustomer\s*:/i)[0] ?? beforeBuyer;
+}
+
 function partyLines(markdown: string): string[] {
   return markdown
     .split(/\r?\n/)
@@ -223,7 +242,7 @@ function thaiHouseAddress(markdown: string): string {
 
 /** Seller `Address:` block. Stops at the customer section so the buyer's address is not reused. */
 function englishAddressBlock(markdown: string): string {
-  const sellerSlice = markdown.split(/\bCustomer\s*:/i)[0] ?? markdown;
+  const sellerSlice = vendorMarkdownSlice(markdown);
   const street = sellerSlice.match(/Address\s*:\s*\**\s*([^*|\n]{4,80})/i)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   const area =
     sellerSlice.match(/([A-Za-z][A-Za-z ]{3,48}?)\s+\d{1,2}\/\d{1,2}\/\d{2,4}\s+\*{0,2}\s*Due\s*Date/i)?.[1]?.replace(/\s+/g, " ").trim()
@@ -239,9 +258,9 @@ function englishAddressBlock(markdown: string): string {
   const lines = multiline[1]
     .split(/\n/)
     .map((line) => line.replace(/\*+/g, " ").replace(/\s+/g, " ").trim())
-    .filter((line) => line && !/^due\s*date\b/i.test(line));
-  if (lines.length > 1) return lines.join("\n");
-  return street || lines.join("\n");
+    .filter((line) => line && !/^due\s*date\b/i.test(line) && !NON_ADDRESS_LINE.test(line));
+  if (lines.length > 1) return cleanPartyAddress(lines.join("\n"));
+  return cleanPartyAddress(street || lines.join("\n"));
 }
 
 export function readDocumentFacts(
@@ -293,7 +312,6 @@ export function readDocumentFacts(
   const vendorName = extractLabeledVendorName(markdown);
   if (vendorName) enrichVendorBlock(facts, markdown, vendorName);
   const stacked = extractStackedParty(markdown);
-  if (stacked.address) facts.sellerAddress = stacked.address;
   if (stacked.taxId.replace(/\D/g, "").length === 13) facts.sellerTaxId = stacked.taxId.replace(/\D/g, "");
   if (stacked.phone) facts.sellerPhone = stacked.phone;
   if (stacked.contact) facts.salesperson = stacked.contact;
@@ -307,15 +325,18 @@ export function readDocumentFacts(
     .replace(/\s+/g, " ")
     .trim();
 
-  const sellerThaiAddress = thaiHouseAddress(markdown);
+  const vendorMd = vendorMarkdownSlice(markdown);
+  const sellerThaiAddress = thaiHouseAddress(vendorMd);
   const customerThaiAddress = (
     markdown.match(/ที่อยู่:\s*((?:\d+\s+)?เขต[^\n]{0,48})/)?.[1]
     ?? markdown.match(/\d+\/\d+\s+ถนน[^\n|]{0,120}?\d{5}/)?.[0]
   )?.replace(/\s+/g, " ").trim();
-  const sellerEnglish = englishAddressBlock(markdown);
+  const sellerEnglish = englishAddressBlock(vendorMd);
   if (sellerEnglish) facts.sellerAddress = sellerEnglish;
   else if (sellerThaiAddress) facts.sellerAddress = sellerThaiAddress;
-  facts.customerAddress = customerThaiAddress || "";
+  else if (stacked.address) facts.sellerAddress = stacked.address;
+  facts.sellerAddress = cleanPartyAddress(facts.sellerAddress);
+  facts.customerAddress = cleanPartyAddress(customerThaiAddress || "");
   const project = markdown.match(/ชื่อโครงการ:\s*([^\n]+)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   if (project && !facts.referenceNo) facts.referenceNo = project.slice(0, 80);
   const paymentTerms = markdown.match(/เงื่อนไขชำระเงิน:\s*(.+?)(?=\s*(?:ระยะเวลาจัดส่ง|ผู้ติดต่อ|ชื่อโครงการ|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";

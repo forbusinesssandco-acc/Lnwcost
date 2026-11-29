@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   if (!document.partyName.trim()) {
     logDone(guard.requestId, route, 422);
     return NextResponse.json(
-      { error: document.kind === "po" ? "ใส่ชื่อผู้ขายก่อนบันทึก" : "ใส่ชื่อลูกค้าก่อนบันทึก" },
+      { error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" },
       { status: 422 },
     );
   }

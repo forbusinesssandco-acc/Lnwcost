@@ -12,6 +12,11 @@ import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import {
+  saveCapturedDocsConfirmDetail,
+  saveCapturedDocsConfirmTitle,
+  type CapturedDocRef,
+} from "@/lib/notice-copy";
 import { inferNoticeKind, type NoticeKind } from "@/lib/notice-kind";
 import {
   BentoTile,
@@ -45,6 +50,7 @@ import {
   quickComparePreVatFromGross,
 } from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
+import { isUnknownSupplierName } from "@/constants/supplier-display";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import {
@@ -129,6 +135,7 @@ async function fetchSheetDocIds(spreadsheetId: string, force = false): Promise<S
 type QuoteView = {
   id: string;
   docId: string;
+  docType: "quote" | "bill";
   seller: string;
   sellerAddress: string;
   sellerTaxId: string;
@@ -288,6 +295,7 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
   return {
     id: item.id,
     docId: item.draft.docId,
+    docType: item.draft.docType === "bill" ? "bill" : "quote",
     seller: displaySellerName(party),
     sellerAddress: party.address,
     sellerTaxId: party.taxId,
@@ -625,7 +633,6 @@ export function HomeImportStack({
   const [saveConfirmQueueIds, setSaveConfirmQueueIds] = useState<string[] | null>(null);
   const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
-  const [saveTargetFolderName, setSaveTargetFolderName] = useState("");
   const [sameFileOpen, setSameFileOpen] = useState(false);
   const [duplicateNames, setDuplicateNames] = useState<string[]>([]);
   const [driveFolders, setDriveFolders] = useState<{ id: string; name: string }[]>([]);
@@ -713,6 +720,23 @@ export function HomeImportStack({
     () => driveFolderTitle(driveFolders, pickedFolderId),
     [driveFolders, pickedFolderId],
   );
+
+  const saveConfirmCopy = useMemo(() => {
+    const scopeIds = saveConfirmQueueIds ?? queueIds;
+    const idSet = new Set(scopeIds);
+    const selected = quotes.filter((q) => idSet.has(q.id));
+    const refs: CapturedDocRef[] = selected.map((q) => ({
+      docType: q.docType,
+      docNumber: q.docNumber,
+      fileName: q.fileName,
+      supplierName: q.seller,
+    }));
+    const lineCounts = selected.map((q) => q.lines.length);
+    return {
+      title: saveCapturedDocsConfirmTitle(refs),
+      details: saveCapturedDocsConfirmDetail(refs, lineCounts),
+    };
+  }, [saveConfirmQueueIds, queueIds, quotes]);
 
   useEffect(() => {
     if (!app.signedIn) return;
@@ -1073,7 +1097,7 @@ export function HomeImportStack({
       docDate: purchaseDate,
       includeVat: purchaseIncludeVat,
       billDiscount: lines.length === quote.lines.length ? quote.billDiscount || "0" : "0",
-      sellerName: quote.seller === "ไม่ระบุผู้ขาย" ? "" : quote.seller,
+      sellerName: isUnknownSupplierName(quote.seller) ? "" : quote.seller,
       sellerAddress: quote.sellerAddress,
       sellerTaxId: quote.sellerTaxId,
       sellerPhone: quote.sellerPhone,
@@ -1126,8 +1150,6 @@ export function HomeImportStack({
 
   function openSaveConfirm(queueIdsScope: string[] | null) {
     setSaveConfirmQueueIds(queueIdsScope);
-    const folderHit = pickedFolderId ? driveFolders.find((row) => row.id === pickedFolderId) : undefined;
-    setSaveTargetFolderName(folderHit?.name.trim() || "");
     setConfirmSave(true);
   }
 
@@ -1200,27 +1222,6 @@ export function HomeImportStack({
     return data.spreadsheetId;
   }
 
-  async function resolveFolderIdForSave(folderName: string): Promise<string | undefined> {
-    const name = folderName.trim();
-    if (!name) return undefined;
-    const local = driveFolders.find((row) => row.name === name);
-    if (local) {
-      setPickedFolderId(local.id);
-      return local.id;
-    }
-    const response = await fetch("/api/drive/folder", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    const data = (await response.json().catch(() => ({}))) as { id?: string; name?: string; error?: string };
-    if (!response.ok || !data.id) return undefined;
-    const savedName = data.name?.trim() || name;
-    setDriveFolders((current) => (current.some((row) => row.id === data.id) ? current : [...current, { id: data.id!, name: savedName }]));
-    setPickedFolderId(data.id);
-    return data.id;
-  }
-
   async function confirmAndSaveFromDialog(scope: string[] | null) {
     if (savingRef.current || sheetSaved) return;
     if (!app.online) {
@@ -1231,26 +1232,15 @@ export function HomeImportStack({
       showSyncMessage("ล็อกอินก่อนบันทึก");
       return;
     }
-    const folderName = saveTargetFolderName.trim();
-    if (!folderName) return;
     setConfirmSave(false);
     setSaveConfirmQueueIds(null);
-    syncScopeRef.current = scope;
     const spreadsheetId = await ensureDatabaseSpreadsheetId();
     if (!spreadsheetId) {
       showSyncMessage("สร้างชีตไม่สำเร็จ");
-      syncScopeRef.current = null;
       return;
     }
     app.setSpreadsheetId(spreadsheetId);
-    const folderId = await resolveFolderIdForSave(folderName);
-    if (!folderId) {
-      showSyncMessage("สร้างโฟลเดอร์ไม่สำเร็จ");
-      syncScopeRef.current = null;
-      return;
-    }
-    await saveToSheet(spreadsheetId, folderId, scope);
-    syncScopeRef.current = null;
+    await saveToSheet(spreadsheetId, scope);
   }
 
   async function ensureSaveFolderId(): Promise<string | undefined> {
@@ -1342,20 +1332,15 @@ export function HomeImportStack({
       const createdTitle = data.title?.trim() || title;
       rememberSheet(app.accountId, { id: data.spreadsheetId, title: createdTitle });
       app.setSpreadsheetId(data.spreadsheetId);
-      await saveToSheet(data.spreadsheetId, undefined, syncScopeRef.current);
+      await saveToSheet(data.spreadsheetId, syncScopeRef.current);
       syncScopeRef.current = null;
     } finally {
       if (!savingRef.current) setSyncing(false);
     }
   }
 
-  async function saveToSheet(
-    spreadsheetId: string,
-    folderId?: string,
-    onlyQueueIds: string[] | null = null,
-  ) {
+  async function saveToSheet(spreadsheetId: string, onlyQueueIds: string[] | null = null) {
     if (savingRef.current || sheetSaved || !spreadsheetId) return;
-    const folder = folderId || (await ensureSaveFolderId());
     if (!app.online) {
       showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
       return;
@@ -1395,8 +1380,6 @@ export function HomeImportStack({
       const companies = await ensureCompanies();
       await pushCompaniesToSheet(spreadsheetId, companies);
       const skipped: string[] = [];
-      let driveFailed = 0;
-      let driveSaved = 0;
       for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
         const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
         const response = await fetch("/api/sheets/sync", {
@@ -1426,22 +1409,6 @@ export function HomeImportStack({
           const succeeded = response.ok && result?.ok === true;
           const sameData = succeeded && result?.unchanged === true;
           const error = result?.error ?? data.error;
-          if (succeeded && !sameData && !item.driveFileId) {
-            const file = item.blob ?? item.previewBlob;
-            if (file) {
-              const body = new FormData();
-              body.set("file", file, item.fileName || "upload");
-              if (folder) body.set("folderId", folder);
-              const uploaded = await fetch("/api/drive/upload", { method: "POST", body });
-              const saved = (await uploaded.json().catch(() => ({}))) as { id?: string; url?: string };
-              if (!uploaded.ok || !saved.id || !saved.url) driveFailed += 1;
-              else {
-                driveSaved += 1;
-                item.driveFileId = saved.id;
-                item.driveUrl = saved.url;
-              }
-            }
-          }
           await putQueueItem({
             ...item,
             status: sameData ? item.status : succeeded ? "synced" : "failed",
@@ -1476,14 +1443,9 @@ export function HomeImportStack({
         setSameFileOpen(true);
       }
       const summary =
-        failed === 0
-          ? driveSaved > 0
-            ? `บันทึกลงชีตและ Drive แล้ว ${ok} ใบ`
-            : `บันทึกลงชีตแล้ว ${ok} ใบ`
-          : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`;
-      const driveNote = driveFailed > 0 ? ` · ไฟล์ลง Drive ไม่สำเร็จ ${driveFailed} ไฟล์` : "";
+        failed === 0 ? `บันทึกลงชีตแล้ว ${ok} ใบ` : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`;
       if (ok > 0 || failed > 0) {
-        const headline = `${summary}${driveNote}`;
+        const headline = summary;
         if (lastError && failed > 0) {
           setSyncNotice({
             title: headline,
@@ -2099,7 +2061,7 @@ export function HomeImportStack({
       contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
     >
       <div role="dialog" aria-modal="true" aria-label="ยืนยันชีตที่จะบันทึก" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <h2 className="font-normal">บันทึกลงชีตและ Drive</h2>
+        <h2 className="font-normal">บันทึกลงชีต</h2>
         <ul className="flex flex-col gap-2">
           {(pickSheets ?? []).map((sheet) => {
             const current = sheet.id === (pickedSheetId || app.spreadsheetId);
@@ -2117,29 +2079,6 @@ export function HomeImportStack({
             );
           })}
         </ul>
-        <div className="space-y-2">
-          <p className="text-sm text-ink">บันทึกลง Drive</p>
-          {driveFolders.length === 0 ? (
-            <p className="text-sm text-muted">ยังไม่มีโฟลเดอร์ใน Drive</p>
-          ) : (
-            <ul className="flex max-h-40 flex-col gap-2 overflow-y-auto">
-              {driveFolders.map((folder) => {
-                const current = folder.id === pickedFolderId;
-                return (
-                  <li key={folder.id}>
-                    <button
-                      type="button"
-                      className={`flex min-h-11 w-full items-center rounded-2xl border px-3 text-start text-sm touch-manipulation ${focusRing} ${current ? "border-[rgba(0,88,168,0.32)] bg-[var(--pastel-mint)] text-ink" : "border-[var(--line)] bg-white"}`}
-                      onClick={() => setPickedFolderId(folder.id)}
-                    >
-                      <span className="truncate">{folder.name}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
         <div className="grid grid-cols-2 gap-2">
           <Button
             type="button"
@@ -2163,8 +2102,7 @@ export function HomeImportStack({
               const scope = syncScopeRef.current;
               syncScopeRef.current = null;
               void (async () => {
-                const folderId = pickedFolderId || (await ensureSaveFolderId());
-                await saveToSheet(sheetId, folderId, scope);
+                await saveToSheet(sheetId, scope);
               })();
             }}
           >
@@ -2205,24 +2143,18 @@ export function HomeImportStack({
         setConfirmSave(false);
         setSaveConfirmQueueIds(null);
       }}
-      title={saveConfirmQueueIds?.length === 1 ? "บันทึกใบนี้?" : "บันทึกชุดนี้?"}
+      title={saveConfirmCopy.title}
       description={
-        <div className="sync-target-summary w-full space-y-3 text-start">
+        <div className="sync-target-summary w-full space-y-2 text-start">
           <p className="text-sm leading-snug">
             <span className="text-muted">ชีต </span>
             <span className="text-ink">{DATABASE_SHEET_TITLE}</span>
           </p>
-          <Field label="ชื่อโฟลเดอร์ Drive">
-            <TextInput
-              value={saveTargetFolderName}
-              onChange={(event) => setSaveTargetFolderName(event.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-          <p className="border-t border-[var(--line)] pt-2.5 text-sm text-muted">
-            บันทึกเอกสาร คู่ค้า และรายการลงชีต {DATABASE_SHEET_TITLE} ทุกแท็บที่เกี่ยวข้อง
-            ไฟล์ต้นฉบับไปโฟลเดอร์ที่ตั้งชื่อ — ไฟล์เกิน 4 MB บันทึกไม่ได้
-          </p>
+          {saveConfirmCopy.details.map((line) => (
+            <p key={line} className="text-sm text-muted">
+              {line}
+            </p>
+          ))}
         </div>
       }
       descriptionClassName="w-full max-w-none"
@@ -2230,7 +2162,7 @@ export function HomeImportStack({
       confirmLabel="บันทึก"
       tone="neutral"
       intent="save"
-      confirmDisabled={!saveTargetFolderName.trim() || syncing}
+      confirmDisabled={syncing}
       pending={syncing}
       onConfirm={() => {
         void confirmAndSaveFromDialog(saveConfirmQueueIds);

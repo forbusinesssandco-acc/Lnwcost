@@ -45,7 +45,7 @@ Source: [benjitaylor/skills](https://github.com/benjitaylor/skills) — skill `s
 
 ## Humanizer (prose)
 
-Source: [blader/humanizer](https://github.com/blader/humanizer) — `.agents/skills/humanizer` (junction: `.cursor/skills/humanizer`). Invoke: `/humanizer` or “humanize ไฟล์/ข้อความนี้”. ไฟล์: แก้เฉพาะ prose; แนบตัวอย่างการเขียนถ้าต้องการจับเสียง. Rule: `.cursor/rules/humanizer-copy.mdc` (ข้อความใน `src/`). Update: `npx skills add blader/humanizer --skill humanizer --agent cursor -y`
+Source: [blader/humanizer](https://github.com/blader/humanizer) — `.agents/skills/humanizer` (junction: `.cursor/skills/humanizer`). Invoke: `/humanizer` or “humanize ไฟล์/ข้อความนี้”. ไฟล์: แก้เฉพาะ prose; แนบตัวอย่างการเขียนถ้าต้องการจับเสียง. Rules: `.cursor/rules/humanizer-copy.mdc` (ข้อความใน `src/`), `.cursor/rules/notice-overlay-copy.mdc` (หน้าต่างย่อย/แบนเนอร์/แจ้งเตือน — ภาษาทางการ ระบุชนิดเอกสาร). Update: `npx skills add blader/humanizer --skill humanizer --agent cursor -y`
 
 ## Anydoc (office document ingest)
 
