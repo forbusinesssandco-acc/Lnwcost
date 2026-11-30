@@ -79,7 +79,7 @@ export function DismissibleOverlay({
             onClick={onDismiss}
           />
           <motion.div
-            className={`relative z-10 outline-none ${contentClassName || "w-full"}`}
+            className={`relative z-10 min-w-0 max-w-full outline-none ${contentClassName || "w-full"}`}
             initial={panelEnter}
             animate={panelAnimate}
             exit={panelExit}

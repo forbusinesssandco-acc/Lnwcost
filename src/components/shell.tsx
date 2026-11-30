@@ -162,16 +162,10 @@ function ShellAccountAccess({
   );
 }
 
-function MobileBar({ brand: name, account, online, signedIn }: { brand: string; account: string; online: boolean; signedIn: boolean }) {
+function MobileBar({ brand: name, account, signedIn }: { brand: string; account: string; signedIn: boolean }) {
   return (
     <div className="glass relative z-[60] mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
-      <div className="min-w-0">
-        <p className="truncate font-normal text-emerald">{name}</p>
-        <p className="flex items-center gap-1.5 truncate text-xs text-muted">
-          <span className={`size-1.5 shrink-0 rounded-full ${online ? "bg-emerald" : "bg-amber"}`} aria-hidden />
-          {online ? "ออนไลน์" : "ออฟไลน์"}
-        </p>
-      </div>
+      <p className="min-w-0 truncate font-normal text-emerald">{name}</p>
       <ShellAccountAccess signedIn={signedIn} account={account} compact />
     </div>
   );
@@ -220,7 +214,7 @@ function Frame({ children }: { children: ReactNode }) {
   const account = app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
 
   return (
-    <div className="min-h-dvh md:pl-[var(--shell-content-pl)]">
+    <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
         ข้ามไปเนื้อหา
       </a>
@@ -243,10 +237,10 @@ function Frame({ children }: { children: ReactNode }) {
       </header>
       <main
         id="content"
-        className="mx-auto min-h-dvh w-full max-w-6xl px-3 pt-4 pb-52 md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-4 md:pt-[var(--shell-account-clearance)] md:pb-40"
+        className="mx-auto min-h-dvh w-full min-w-0 max-w-6xl px-3 pt-4 pb-52 md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-5 md:pt-[var(--shell-account-clearance)] md:pb-40"
       >
         <RouteMotion>
-        <MobileBar brand={brand.name} account={account} online={app.online} signedIn={app.signedIn} />
+        <MobileBar brand={brand.name} account={account} signedIn={app.signedIn} />
         {app.signedIn && app.localCount > 0 ? (
           <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
             <p className="text-sm">คิวยังไม่ผูกบัญชี</p>
@@ -265,7 +259,7 @@ function Frame({ children }: { children: ReactNode }) {
       </main>
       <LayoutGroup id="mobile-nav">
         <nav
-          className={`liquid-glass-pill glass-pill fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[min(100%,21rem)] grid-cols-3 -translate-x-1/2 p-1.5 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+          className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-3 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
           aria-label="หลัก"
           aria-live="polite"
         >

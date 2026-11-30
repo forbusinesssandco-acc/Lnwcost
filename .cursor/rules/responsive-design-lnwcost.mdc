@@ -1,0 +1,14 @@
+---
+description: Responsive layout and mobile adaptation for Lnwcost (merged responsive skill)
+globs: src/**/*.{tsx,css}
+alwaysApply: false
+---
+
+# Responsive design (Lnwcost)
+
+Load when the user names **responsive**, **mobile layout**, **breakpoint**, **overflow**, **viewport**, or **container query** on UI.
+
+1. Read `.cursor/skills/responsive-design-lnwcost/SKILL.md` and `DESIGN.md` spatial model.
+2. Keep ui-ux-pro-max order: accessibility → touch 44×44 → responsive → tokens → motion.
+3. Do not replace **liquid-glass-pill** mobile nav with generic hamburger patterns.
+4. Deep patterns: `.agents/skills/responsive-design/references/`; checklist in `responsive-design-lnwcost/references/checklist.md`.

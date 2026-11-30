@@ -406,8 +406,8 @@ export function QuickPriceCompare({
   if (anchored && !open) return null;
 
   const compareTable = (
-    <ul className="w-fit max-w-full space-y-3 overflow-x-hidden" aria-label="ตัวเลือกราคา">
-      <li className="sticky top-0 z-10 hidden w-fit list-none px-3 pb-1 max-sm:sr-only sm:block">
+    <ul className="w-full min-w-0 max-w-full space-y-3" aria-label="ตัวเลือกราคา">
+      <li className="sticky top-0 z-10 hidden w-full min-w-0 list-none px-3 pb-1 max-sm:sr-only sm:block">
         <div className={`quick-compare-header ${QC_GRID} pb-1.5`}>
           <span id="qc-h-name" className={`${qcColHead} text-left`}>
             รายการ
@@ -427,8 +427,8 @@ export function QuickPriceCompare({
         const line = outcome.lines.find((item) => item.id === row.id);
         const multiCompare = outcome.lines.length >= 2;
         return (
-          <li key={row.id} className="w-fit max-w-full px-3 sm:w-full sm:px-3">
-            <div className={`quick-compare-row flex w-fit max-w-full flex-col gap-3 ${QC_GRID}`}>
+          <li key={row.id} className="w-full min-w-0 max-w-full px-3 sm:px-3">
+            <div className={`quick-compare-row flex w-full min-w-0 max-w-full flex-col gap-3 ${QC_GRID}`}>
               <TextInput
                 id={`qc-${row.id}-name`}
                 aria-labelledby="qc-h-name"
@@ -622,7 +622,7 @@ export function QuickPriceCompare({
         {compareTable}
       </QuickCompareDialogShell>
     ) : (
-      <div className="quick-compare-panel w-fit max-w-full space-y-4">
+      <div className="quick-compare-panel w-full min-w-0 max-w-full space-y-4">
         {compareTable}
         {addRowFooter}
       </div>

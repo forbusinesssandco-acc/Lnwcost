@@ -26,6 +26,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Cursor rule:** `.cursor/rules/ui-ux-pro-max.mdc` (project-specific overrides).
 - **Delete safety:** `.cursor/rules/confirm-before-delete.mdc` — every user-facing delete/remove uses `ConfirmDialog` before the action runs.
 - **ui-ux-pro-max skill:** `~/.agents/skills/ui-ux-pro-max` and `.agents/skills/ui-ux-pro-max`.
+- **Responsive (merged):** wshobson `responsive-design` in `.agents/skills/responsive-design` (junction: `.cursor/skills/responsive-design`). Project adapter: `.cursor/skills/responsive-design-lnwcost/SKILL.md`, rule `.cursor/rules/responsive-design-lnwcost.mdc` — combines wshobson, `mobile-responsiveness`, and ui-ux-pro-max §5 for breakpoint/overflow/mobile work. Update upstream: `npx skills add wshobson/agents --skill responsive-design -y --agent cursor`.
 
 ## Hallmark (slop gates + sloplint)
 

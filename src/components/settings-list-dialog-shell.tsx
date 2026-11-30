@@ -73,10 +73,10 @@ export function SettingsListDialogShell({
         </header>
         <div
           ref={bodyRef}
-          className={`settings-list-dialog-body overflow-x-hidden px-4 py-3 sm:px-5 sm:py-4 ${
+          className={`settings-list-dialog-body min-w-0 px-4 py-3 sm:px-5 sm:py-4 ${
             scrollBody
-              ? "settings-list-dialog-body--scroll max-h-[min(52dvh,26rem)] overflow-y-auto overscroll-contain"
-              : "overflow-y-visible"
+              ? "settings-list-dialog-body--scroll max-h-[min(52dvh,26rem)] overflow-x-auto overflow-y-auto overscroll-contain"
+              : "overflow-x-auto overflow-y-visible"
           }`}
         >
           {children}

@@ -758,7 +758,10 @@ export function ColumnImportDialog({
             {preview.usedAi ? <p className="text-xs text-muted">คอลัมน์ที่ไม่แน่ใจ AI ช่วยเสนอ — ตรวจก่อนกดนำเข้า</p> : null}
             <ul className="max-h-[40vh] space-y-2 overflow-y-auto rounded-2xl border border-[var(--line)] bg-white p-2">
               {(showSure ? [...unsurePairs, ...surePairs] : unsurePairs.length > 0 ? unsurePairs : surePairs).map((pair) => (
-                <li key={`${pair.sourceIndex}-${pair.sourceHeader}`} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <li
+                  key={`${pair.sourceIndex}-${pair.sourceHeader}`}
+                  className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+                >
                   <span className="truncate text-sm text-ink" title={pair.sourceHeader}>
                     {pair.confidence === "unsure" ? (
                       <span className="mr-2 inline-block size-2 rounded-full bg-[var(--amber)]" aria-hidden />

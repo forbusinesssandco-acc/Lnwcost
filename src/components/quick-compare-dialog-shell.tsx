@@ -19,7 +19,7 @@ export function QuickCompareDialogShell({
   return (
     <div
       id={id}
-      className={`quick-compare-dialog quick-compare-panel flex w-fit max-w-full flex-col overflow-hidden ${className}`.trim()}
+      className={`quick-compare-dialog quick-compare-panel flex w-full min-w-0 max-w-full flex-col overflow-hidden ${className}`.trim()}
     >
       <header className="quick-compare-dialog-header shrink-0 border-b border-[var(--line)] pb-3">
         {header}

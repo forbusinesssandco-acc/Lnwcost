@@ -846,11 +846,11 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <Card className="flex flex-col items-center py-8 text-center">
-      <LucideGlyph icon={icon} size={32} className="text-ink" />
-      <h2 className="mt-3 text-base">{title}</h2>
-      <p className="mt-1 max-w-xs text-xs text-muted">{description}</p>
-      {action ? <div className="mt-4 w-full max-w-[9.5rem]">{action}</div> : null}
+    <Card className="flex flex-col items-center px-4 py-10 text-center">
+      <LucideGlyph icon={icon} size={36} className="shrink-0 text-emerald" aria-hidden />
+      <h2 className="mt-4 text-base text-ink">{title}</h2>
+      <p className="mt-2 max-w-sm text-pretty text-sm text-muted">{description}</p>
+      {action ? <div className="mt-6 w-full min-w-[11rem] max-w-[16rem]">{action}</div> : null}
     </Card>
   );
 }
@@ -858,14 +858,31 @@ export function EmptyState({
 export function PrimaryCtaLink({
   href,
   children,
-  icon = UiIcons.recordBill,
+  icon = UiIcons.home,
 }: {
   href: string;
   children: ReactNode;
   icon?: LucideIcon;
 }) {
+  const label = typeof children === "string" ? children : String(children);
+  const className = `glass-btn glass-btn-emphasis spring flex min-h-11 w-full items-center justify-center gap-2 rounded-[1.25rem] px-4 text-sm touch-manipulation ${focusRing}`;
+  const body = (
+    <>
+      <LucideGlyph icon={icon} size={20} className="shrink-0 text-ink" />
+      <span className="glass-btn-label text-ink">{label}</span>
+    </>
+  );
+  if (href.startsWith("/api/")) {
+    return (
+      <a href={href} className={className}>
+        {body}
+      </a>
+    );
+  }
   return (
-    <IconActionLink href={href} label={typeof children === "string" ? children : String(children)} icon={icon} emphasis />
+    <Link href={href} className={className}>
+      {body}
+    </Link>
   );
 }
 

@@ -229,7 +229,7 @@ export function IssuedDocumentsScreen() {
           <EmptyState
             title="ยังไม่มีเอกสาร"
             description="สร้างจากหน้าหลัก แล้วกลับมาดาวน์โหลด PDF ที่นี่"
-            action={<PrimaryCtaLink href="/">ไปหน้าหลัก</PrimaryCtaLink>}
+            action={<PrimaryCtaLink href="/" icon={UiIcons.home}>ไปหน้าหลัก</PrimaryCtaLink>}
           />
         </BentoTile>
       ) : (

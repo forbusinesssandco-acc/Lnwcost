@@ -91,6 +91,13 @@ body {
   font-weight: 400;
 }
 
+/* Responsive — shrink flex/grid descendants inside the shell (see responsive-design-lnwcost) */
+.shell-frame,
+#content {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* —— Glass surface layers (TypeUI) —— */
 
 .glass,
@@ -525,6 +532,14 @@ select:not([multiple]):not([size]) {
   min-inline-size: min-content;
 }
 
+@media (max-width: 767px) {
+  .quick-compare-panel .lnw-editable-group-name-wrap {
+    min-inline-size: 0;
+    flex: 1 1 0%;
+    max-inline-size: 100%;
+  }
+}
+
 .quick-compare-panel .lnw-editable-group-name-face,
 .quick-compare-panel .lnw-editable-group-name {
   font-size: 0.8125rem;
@@ -535,6 +550,33 @@ select:not([multiple]):not([size]) {
 
 .home-import-stack .home-import-group-heading {
   align-items: center;
+  min-width: 0;
+}
+
+.home-import-stack .home-import-group-heading .lnw-editable-group-name-wrap {
+  display: block;
+  width: 100%;
+  max-inline-size: 100%;
+  height: 2.4rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .home-import-stack .home-import-group-heading .lnw-editable-group-name-face,
+  .home-import-stack .home-import-group-heading .lnw-editable-group-name-sizer,
+  .home-import-stack .home-import-group-heading input.lnw-editable-group-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 767px) {
+  .home-import-stack [data-stack-toolbar] {
+    padding-top: 0.125rem;
+  }
 }
 
 .home-import-stack .lnw-editable-group-name-wrap {
@@ -1176,9 +1218,52 @@ select:not([multiple]):not([size]) {
     background-color 200ms ease;
 }
 
+/* Mobile nav — pinned to viewport (shell.tsx; beats .liquid-glass-pill stacking) */
+nav.mobile-shell-nav.liquid-glass-pill {
+  position: fixed;
+  z-index: 50;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  width: min(calc(100vw - 1.5rem), 21rem);
+  transform: translateX(-50%);
+  border: 1px solid color-mix(in srgb, var(--glass-edge) 72%, var(--line));
+  background: color-mix(in srgb, var(--glass-fill-strong) 94%, white);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.92) inset,
+    0 6px 20px rgba(58, 82, 120, 0.14),
+    0 18px 40px rgba(0, 48, 112, 0.16);
+  backdrop-filter: blur(var(--glass-blur-heavy)) saturate(1.35);
+  -webkit-backdrop-filter: blur(var(--glass-blur-heavy)) saturate(1.35);
+}
+
+nav.mobile-shell-nav .liquid-glass-blob {
+  inset: 0.04rem 0.12rem;
+  border: none;
+  background: color-mix(in srgb, var(--pastel-mint) 62%, var(--glass-fill-subtle));
+  box-shadow:
+    0 8px 18px rgba(0, 48, 112, 0.12),
+    0 2px 6px rgba(58, 82, 120, 0.09);
+  backdrop-filter: blur(var(--glass-blur-medium)) saturate(1.3);
+  -webkit-backdrop-filter: blur(var(--glass-blur-medium)) saturate(1.3);
+}
+
+nav.mobile-shell-nav.glass-pill .nav-item,
+nav.mobile-shell-nav.glass-pill .nav-item[aria-current="page"] {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  min-height: calc(var(--touch-min) + 0.6rem);
+  padding: 0.5rem 0.5rem 0.38rem;
+  gap: 0.22rem;
+}
+
+nav.mobile-shell-nav.glass-pill.glass-pill-shrunk {
+  padding-top: 0.45rem;
+  padding-bottom: 0.4rem;
+}
+
 /* Mobile nav — liquid glass pill + sliding blob (baseline) */
 .liquid-glass-pill {
-  position: relative;
   isolation: isolate;
   overflow: hidden;
   border: none;
@@ -1431,6 +1516,9 @@ select:not([multiple]):not([size]) {
 /* Settings — tiles hug content; legal footer is inline below the grid */
 .bento-settings {
   align-items: start;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 body:has([data-lnw-overlay]) .site-legal-footer {
@@ -1583,6 +1671,10 @@ body:has([data-lnw-overlay]) .site-legal-footer {
 .lnw-scrollbar-h {
   overflow-x: auto;
   overflow-y: clip;
+  max-width: 100%;
+  min-width: 0;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(74, 147, 130, 0.55) rgba(146, 165, 190, 0.14);
 }
@@ -1862,6 +1954,20 @@ body:has([data-lnw-overlay]) .site-legal-footer {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     box-shadow: 0 1px 3px rgba(58, 82, 120, 0.06);
+  }
+
+  nav.mobile-shell-nav.liquid-glass-pill {
+    background: var(--glass-fallback);
+    border: 1px solid var(--line);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.9) inset,
+      0 8px 24px rgba(58, 82, 120, 0.14);
+  }
+
+  nav.mobile-shell-nav .liquid-glass-blob {
+    background: color-mix(in srgb, var(--pastel-mint) 72%, var(--color-muted));
+    border: none;
+    box-shadow: 0 6px 16px rgba(58, 82, 120, 0.12);
   }
 }
 

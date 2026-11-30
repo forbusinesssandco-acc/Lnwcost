@@ -359,7 +359,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
               ) : null}
               {note ? <p className="glass-chip rounded-2xl px-3 py-2 text-sm">{note}</p> : null}
             </header>
-            <div className="company-form-body po-editor-scroll max-h-[min(56dvh,28rem)] overflow-y-auto overflow-x-hidden py-3">
+            <div className="company-form-body po-editor-scroll min-w-0 max-h-[min(56dvh,28rem)] overflow-x-auto overflow-y-auto overscroll-contain py-3">
               <section className="company-form-section space-y-2">
                 <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลบริษัท" />
                 <Field label="ชื่อบริษัท">

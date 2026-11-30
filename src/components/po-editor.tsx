@@ -1027,8 +1027,8 @@ function PoForm({
           />
           {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
-        <div className="po-editor-scroll po-editor-body mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
-        <div className="po-editor-grid grid gap-x-5 gap-y-4 sm:gap-x-6 lg:min-h-0 lg:items-start [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
+        <div className="po-editor-scroll po-editor-body mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+        <div className="po-editor-grid grid w-full min-w-0 gap-x-5 gap-y-4 sm:gap-x-6 lg:min-h-0 lg:items-start [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
           <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col gap-2">
             <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
             {companies.length > 1 ? (
@@ -1047,7 +1047,7 @@ function PoForm({
             ) : (
               <p className="text-sm text-balance text-ink break-words">{company?.legalName}</p>
             )}
-            <div className="grid grid-cols-2 gap-x-2.5 gap-y-2 sm:gap-x-3">
+            <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
               <Field label="เลขที่เอกสาร">
                 <TextInput
                   value={number}
@@ -1109,7 +1109,7 @@ function PoForm({
                 onChange={(event) => setSellerAddress(event.target.value)}
               />
             </Field>
-            <div className="grid grid-cols-2 gap-x-2.5 gap-y-2 sm:gap-x-3">
+            <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
               <Field label="เลขประจำตัวผู้เสียภาษี">
                 <TextInput value={sellerTaxId} onChange={(event) => setSellerTaxId(event.target.value)} />
               </Field>

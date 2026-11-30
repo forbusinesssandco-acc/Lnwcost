@@ -8,6 +8,8 @@ alwaysApply: false
 
 When designing or changing interface code:
 
+For **responsive-only** work (breakpoints, overflow, viewport, mobile shell), read `.cursor/skills/responsive-design-lnwcost/SKILL.md` first.
+
 1. Read `design-system/lnwcost/MASTER.md` and `design-system/lnwcost/tokens.css` first.
 2. Follow the **ui-ux-pro-max** skill priority order: accessibility → touch targets (min 44×44px) → responsive → typography/color tokens → motion (`prefers-reduced-motion`).
 3. **Typography:** Sarabun/Inter weight **400 only** — no `font-medium` / bold in UI.

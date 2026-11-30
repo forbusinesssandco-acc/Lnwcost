@@ -1713,7 +1713,7 @@ export function HomeImportStack({
         className={
           expanded
             ? "relative -mx-3 -mt-3 px-3 pt-3 md:-mx-4 md:-mt-4 md:px-4 md:pt-4"
-            : "relative -m-3 min-h-[calc(2.75rem+1.5rem)] cursor-pointer p-3 md:-m-4 md:min-h-[calc(2.75rem+2rem)] md:p-4"
+            : "relative -m-3 min-h-[calc(6rem+1.5rem)] cursor-pointer p-3 md:-m-4 md:min-h-[calc(2.75rem+2rem)] md:p-4"
         }
         onClick={(event) => {
           if (expanded) return;
@@ -1725,7 +1725,7 @@ export function HomeImportStack({
         {expanded ? (
           <button
             type="button"
-            className={`absolute inset-x-0 top-0 z-[1] h-[calc(2.75rem+1.5rem)] touch-manipulation rounded-3xl rounded-b-none md:h-[calc(2.75rem+2rem)] ${focusRing}`}
+            className={`absolute inset-x-0 top-0 z-[1] h-[calc(6rem+1.5rem)] touch-manipulation rounded-3xl rounded-b-none md:h-[calc(2.75rem+2rem)] ${focusRing}`}
             aria-expanded={expanded}
             aria-controls={stackPanelId}
             onClick={() => setExpanded(false)}
@@ -1735,13 +1735,13 @@ export function HomeImportStack({
         ) : (
           <span className="sr-only">แผงนำเข้า แตะเพื่อขยาย</span>
         )}
-        <div className="pointer-events-none relative flex min-h-11 items-center justify-between gap-2 rounded-2xl">
-          <div className="pointer-events-none relative z-10 flex min-h-11 min-w-0 flex-1 items-center">
-            <div className="home-import-group-heading flex max-w-full items-center gap-1.5 sm:gap-2">
+        <div className="pointer-events-none relative flex flex-col gap-2 rounded-2xl md:min-h-11 md:flex-row md:items-center md:justify-between md:gap-2">
+          <div className="pointer-events-none relative z-10 flex min-h-11 min-w-0 w-full items-center md:flex-1">
+            <div className="home-import-group-heading grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-2">
               <LucideGlyph
                 icon={stackSourceIcon(source)}
                 size={18}
-                className="pointer-events-none shrink-0 text-muted"
+                className="pointer-events-none col-start-1 shrink-0 text-muted"
               />
               <EditableGroupNameInput
                 ref={groupNameInputRef}
@@ -1770,10 +1770,10 @@ export function HomeImportStack({
                 placeholder="ตั้งชื่อ"
                 title="ตั้งชื่อกลุ่ม"
                 aria-label="ชื่อกลุ่มใบเสนอราคา"
-                wrapperClassName="relative z-20 pointer-events-auto"
+                wrapperClassName="relative z-20 col-start-2 min-w-0 max-w-full shrink pointer-events-auto"
                 className={editableGroupNameFieldClass(groupNameEditing)}
               />
-              <span className="glass-chip home-import-seller-count pointer-events-none shrink-0 rounded-2xl text-ink whitespace-nowrap">
+              <span className="glass-chip home-import-seller-count pointer-events-none col-start-3 shrink-0 justify-self-end rounded-2xl text-ink whitespace-nowrap">
                 <span className="num">{sellerGroups.length}</span>
                 <span>ซัพพลายเออร์</span>
               </span>
@@ -1781,7 +1781,7 @@ export function HomeImportStack({
           </div>
           <div
             data-stack-toolbar
-            className="relative z-20 flex shrink-0 items-center gap-1 pointer-events-none [&_button]:pointer-events-auto"
+            className="relative z-20 flex w-full shrink-0 items-center justify-end gap-1 pointer-events-none md:w-auto md:justify-start [&_button]:pointer-events-auto"
           >
             {stackToolbar}
           </div>
