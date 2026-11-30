@@ -54,6 +54,7 @@ export function HomeScreen() {
   const closeQuickCompareRef = useRef<() => void>(() => quickCompare.setOpen(false));
   const [quickCompareEditStackId, setQuickCompareEditStackId] = useState<string | null>(null);
   const quickCompareEditQueueIdsRef = useRef<string[]>([]);
+  const uploadCancelRef = useRef<Record<string, () => void>>({});
 
   useEffect(() => {
     const session = parseHomeImportSession(sessionStorage.getItem(HOME_IMPORT_SESSION_KEY));
@@ -149,9 +150,15 @@ export function HomeScreen() {
         <div className="home-primary-actions">
           <HomeUploadAction
             onError={setUploadMessage}
+            onRegisterCancel={(jobId, cancel) => {
+              uploadCancelRef.current[jobId] = cancel;
+            }}
             onProgress={(jobId, progress) => {
               setImportJobs((current) => {
-                if (!progress) return current.filter((job) => job.id !== jobId);
+                if (!progress) {
+                  delete uploadCancelRef.current[jobId];
+                  return current.filter((job) => job.id !== jobId);
+                }
                 const rest = current.filter((job) => job.id !== jobId);
                 return [...rest, { id: jobId, progress }];
               });
@@ -217,7 +224,18 @@ export function HomeScreen() {
 
       {importJobs.map((job) => (
         <BentoTile key={job.id} span="bento-span-6">
-          <HomeImportProgress progress={job.progress} />
+          <HomeImportProgress
+            progress={job.progress}
+            onCancel={
+              job.progress.status === "processing"
+                ? () => uploadCancelRef.current[job.id]?.()
+                : undefined
+            }
+            onReverseComplete={() => {
+              delete uploadCancelRef.current[job.id];
+              setImportJobs((current) => current.filter((item) => item.id !== job.id));
+            }}
+          />
         </BentoTile>
       ))}
 

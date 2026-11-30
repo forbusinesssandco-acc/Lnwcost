@@ -4,7 +4,7 @@ import { convertWithGoogleVision } from "@/lib/ocr/vision-document";
 import { needsVisionRead, readScore } from "@/lib/ocr/extraction-quality";
 import { presentDocumentFields } from "@/lib/parse/document-facts";
 import { parseProcurementDocuments } from "@/lib/parse/procurement-markdown";
-import type { DraftLine, DraftPayment } from "@/types/procurement";
+import type { DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 
 type ConvertErr = Error & { code?: string; pages?: number[] };
 
@@ -35,6 +35,7 @@ export type DocumentConvertResult = {
   docDate?: string;
   statedTotal?: string;
   docType?: "quote" | "bill";
+  vatMode?: VatMode;
   payments?: DraftPayment[];
   sellerAddress?: string;
   sellerTaxId?: string;
@@ -82,6 +83,7 @@ function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[nu
     docDate: parsed.meta.docDate || undefined,
     statedTotal: parsed.meta.statedTotal !== "0" ? parsed.meta.statedTotal : undefined,
     docType: parsed.meta.docType,
+    vatMode: parsed.meta.vatMode,
     ...presentDocumentFields(parsed.meta, parsed.payments),
   };
 }

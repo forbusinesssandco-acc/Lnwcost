@@ -20,26 +20,47 @@ export function HomeUploadAction({
   onError,
   onProgress,
   onComplete,
+  onRegisterCancel,
 }: {
   onError?: (message: string) => void;
   onProgress?: (jobId: string, progress: CaptureBatchProgress | null) => void;
   onComplete?: (ids: string[]) => void;
+  onRegisterCancel?: (jobId: string, cancel: () => void) => void;
 }) {
   const app = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
   const jobSeq = useRef(0);
+  const jobProgressRef = useRef(new Map<string, CaptureBatchProgress>());
 
   async function onPick(files: File[]) {
     if (files.length === 0) return;
     const jobId = `upload-${++jobSeq.current}`;
-    onProgress?.(jobId, {
+    const abort = new AbortController();
+    const initial: CaptureBatchProgress = {
       index: 0,
       total: files.length,
       percent: 0,
       fileName: files[0]!.name,
       status: "processing",
       step: "เตรียมไฟล์",
+    };
+    jobProgressRef.current.set(jobId, initial);
+    onProgress?.(jobId, initial);
+    onRegisterCancel?.(jobId, () => {
+      if (abort.signal.aborted) return;
+      abort.abort();
+      const last = jobProgressRef.current.get(jobId);
+      if (!last) return;
+      const cancelling: CaptureBatchProgress = {
+        ...last,
+        status: "cancelling",
+        step: "กำลังยกเลิก",
+        creepCap: undefined,
+      };
+      jobProgressRef.current.set(jobId, cancelling);
+      onProgress?.(jobId, cancelling);
     });
+    let cancelled = false;
     try {
       const batch = await ingestCaptureFiles(
         files,
@@ -48,8 +69,14 @@ export function HomeUploadAction({
           online: app.online,
           consent: app.consent,
         },
-        (progress) => onProgress?.(jobId, progress),
+        (progress) => {
+          jobProgressRef.current.set(jobId, progress);
+          onProgress?.(jobId, progress);
+        },
+        abort.signal,
       );
+      cancelled = Boolean(batch.cancelled);
+      if (cancelled) return;
       if (batch.ids.length === 0) {
         const notice = captureBatchMessage(batch);
         if (notice) onError?.(notice);
@@ -58,8 +85,15 @@ export function HomeUploadAction({
       if (batch.errors.length > 0) onError?.(captureBatchMessage(batch));
       await app.refreshQueue();
       onComplete?.(batch.ids);
+    } catch (error) {
+      if (abort.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+        cancelled = true;
+        return;
+      }
+      throw error;
     } finally {
-      onProgress?.(jobId, null);
+      jobProgressRef.current.delete(jobId);
+      if (!cancelled) onProgress?.(jobId, null);
     }
   }
 

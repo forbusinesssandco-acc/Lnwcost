@@ -39,6 +39,7 @@ import {
   type CompanyRecord,
 } from "@/lib/companies/store";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
+import { joinPartyPhones } from "@/lib/parties/format-phones";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { normalizeFlexibleDate } from "@/lib/dates";
 import { buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
@@ -252,7 +253,7 @@ function PoLineEditorRow({
           </button>
         </div>
       </div>
-      <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 overflow-x-auto overflow-y-visible pt-0.5">
+      <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 overflow-visible pt-0.5 pb-0.5">
         <PoLineMetricInput label="หน่วย" value={line.unit} onChange={(unit) => onPatch({ unit })} />
         <PoLineMetricInput
           label="ราคา"
@@ -303,7 +304,9 @@ function PoForm({
   const [sellerAddress, setSellerAddress] = useState(launch.sellerAddress);
   const [sellerTaxId, setSellerTaxId] = useState(launch.sellerTaxId);
   const [sellerPhone, setSellerPhone] = useState(() => formatThaiPhone(launch.sellerPhone));
+  const [sellerMobile, setSellerMobile] = useState(() => formatThaiPhone(launch.sellerMobile ?? ""));
   const [sellerEmail, setSellerEmail] = useState(() => launch.sellerEmail?.trim() ?? "");
+  const sellerPhonesForDoc = useMemo(() => joinPartyPhones(sellerPhone, sellerMobile), [sellerPhone, sellerMobile]);
   const [sellerContact, setSellerContact] = useState(() => contactPersonOnly(launch.sellerContact));
   const [lines, setLines] = useState<PoLaunchLine[]>(() =>
     launch.lines.filter((line) => line.description.trim()),
@@ -548,7 +551,7 @@ function PoForm({
               sellerName,
               sellerAddress,
               sellerTaxId,
-              sellerPhone,
+              sellerPhone: sellerPhonesForDoc,
               sellerEmail,
               sellerContact,
               lines,
@@ -585,7 +588,7 @@ function PoForm({
     sellerName,
     sellerAddress,
     sellerTaxId,
-    sellerPhone,
+    sellerPhonesForDoc,
     sellerEmail,
     sellerContact,
     lines,
@@ -649,7 +652,7 @@ function PoForm({
       partyName: sellerName.trim(),
       partyAddress: sellerAddress.trim(),
       partyTaxId: sellerTaxId.trim(),
-      partyPhone: sellerPhone.trim(),
+      partyPhone: sellerPhonesForDoc,
       partyEmail: sellerEmail.trim(),
       partyContact: sellerContact.trim(),
       companyName: companyForPdf.legalName.trim(),
@@ -1115,6 +1118,13 @@ function PoForm({
                   value={sellerPhone}
                   inputMode="tel"
                   onChange={(event) => setSellerPhone(formatThaiPhone(event.target.value))}
+                />
+              </Field>
+              <Field label="โทรศัพท์ (สำรอง)">
+                <TextInput
+                  value={sellerMobile}
+                  inputMode="tel"
+                  onChange={(event) => setSellerMobile(formatThaiPhone(event.target.value))}
                 />
               </Field>
               <Field label="อีเมล" htmlFor="po-seller-email">

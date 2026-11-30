@@ -33,6 +33,7 @@ import {
 } from "@/components/ui";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
+import { lineItemDisplayFromParts, purchaseLineDescription } from "@/lib/line-item-display";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import { draftToPricing } from "@/lib/draft";
 import {
@@ -140,6 +141,7 @@ type QuoteView = {
   sellerAddress: string;
   sellerTaxId: string;
   sellerPhone: string;
+  sellerMobile: string;
   sellerEmail: string;
   sellerContact: string;
   billDiscount: string;
@@ -166,15 +168,6 @@ type QuoteView = {
   /** เทียบเร็ว — แสดงเมื่อยอดบนการ์ดไม่ใช่ราคารวม VAT (เช่น รวม VAT 1,070) */
   compareAmountHint?: string;
 };
-
-function purchaseLineDescription(name: string, sku: string, spec: string): string {
-  const title = name.trim();
-  const code = sku.trim();
-  const titled = code && !title.includes(`(${code})`) ? `${title} (${code})` : title;
-  const detail = spec.trim();
-  if (!detail || detail === titled) return titled;
-  return `${titled}\n${detail}`;
-}
 
 function purchaseLineNameWithoutIndex(name: string, sequence: number): string {
   const trimmed = name.trim();
@@ -231,6 +224,8 @@ async function refillMissingVendor(
         sellerAddress: parsed.meta.sellerAddress,
         sellerTaxId: parsed.meta.sellerTaxId,
         sellerPhone: parsed.meta.sellerPhone,
+        sellerMobile: parsed.meta.sellerMobile,
+        sellerEmail: parsed.meta.sellerEmail,
         salesperson: parsed.meta.salesperson,
       }),
       companies,
@@ -300,6 +295,7 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
     sellerAddress: party.address,
     sellerTaxId: party.taxId,
     sellerPhone: party.phone,
+    sellerMobile: party.phoneAlt,
     sellerEmail: detached.sellerEmail?.trim() || detached.customerEmail?.trim() || "",
     sellerContact: party.contact,
     billDiscount: item.draft.billDiscount?.trim() || "0",
@@ -493,13 +489,15 @@ function QuoteLinesTable({ quote }: { quote: QuoteView }) {
           </tr>
         </thead>
         <tbody>
-          {quote.lines.map((line, index) => (
+          {quote.lines.map((line, index) => {
+            const display = lineItemDisplayFromParts(line.name, line.sku, line.spec);
+            return (
             <tr key={`${quote.id}-line-${index}`} className="border-b border-line/35 last:border-b-0">
               <td className="num px-2 py-2.5 text-muted md:px-3">{index + 1}</td>
               <td className="max-w-[min(22rem,48vw)] px-2 py-2 md:px-3">
                 <LineItemDetail
-                  name={line.name}
-                  spec={line.spec}
+                  name={display.primary}
+                  spec={display.secondary}
                   pricingMeta={{
                     unit: line.unit,
                     unitPrice: line.unitPrice,
@@ -515,7 +513,8 @@ function QuoteLinesTable({ quote }: { quote: QuoteView }) {
               <td className="num px-2 py-2.5 text-right md:px-3">{line.unitPrice}</td>
               <td className="num px-2 py-2.5 text-right md:px-3">{line.lineAmount}</td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
         <tfoot>
           <tr className="border-t border-line/70 bg-[var(--glass-fill-subtle)]">
@@ -1066,6 +1065,7 @@ export function HomeImportStack({
       sellerAddress: party.address,
       sellerTaxId: party.taxId,
       sellerPhone: party.phone,
+      sellerMobile: party.phoneAlt,
       sellerContact: party.contact,
     };
   }
@@ -1101,6 +1101,7 @@ export function HomeImportStack({
       sellerAddress: quote.sellerAddress,
       sellerTaxId: quote.sellerTaxId,
       sellerPhone: quote.sellerPhone,
+      sellerMobile: quote.sellerMobile,
       sellerEmail: quote.sellerEmail,
       sellerContact: contactPersonOnly(quote.sellerContact),
       driveFileId: quote.driveFileId,

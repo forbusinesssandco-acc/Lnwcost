@@ -33,6 +33,12 @@ function cleanNumber(value: string | undefined): string {
   return raw === "" ? "0" : raw;
 }
 
+function amountFromCell(cell: string | undefined): string {
+  const tokens = [...(cell ?? "").matchAll(/\d[\d,]*\.\d{2}/g)].map((match) => cleanNumber(match[0] ?? ""));
+  if (tokens.length === 0) return cleanNumber(cell);
+  return tokens.length === 1 ? tokens[0]! : tokens.at(-1)!;
+}
+
 export function parseTabular(rows: string[][]): TabularParse {
   const warnings: string[] = [];
   if (rows.length === 0) return { lines: [], warnings };
@@ -60,9 +66,9 @@ export function parseTabular(rows: string[][]): TabularParse {
     const unit = (row[roles.get("unit") ?? 2] ?? "").trim() || "หน่วย";
     const amountCell = roles.has("amount") ? row[roles.get("amount") ?? 3] : undefined;
     const priceCell = roles.has("price") ? row[roles.get("price") ?? -1] : undefined;
-    let amount = cleanNumber(amountCell);
+    let amount = amountFromCell(amountCell);
     if ((amountCell ?? "").trim() === "" && priceCell) {
-      amount = cleanNumber(priceCell);
+      amount = amountFromCell(priceCell);
     }
     lines.push({
       rowId: `row-${index + 1}`,

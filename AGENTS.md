@@ -11,6 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Project context (read on domain / architecture / new feature work)
 
 - **Domain glossary:** `CONTEXT.md` — canonical terms (supplier vs company, captured quote vs issued PQT, sheet as source of truth). Use before naming UI, APIs, or sheet columns.
+- **OCR pipeline (mandatory):** `docs/OCR.md` — update in the same change as capture/parse/OCR logic; rule `.cursor/rules/ocr-pipeline.mdc`.
 - **Architecture map:** `docs/ARCHITECTURE.md` — routes, client stores, API groups, invariants, module index.
 - **Product contract:** `PRODUCT.md` (agents + Impeccable) + `docs/SPEC.md` (implementation; `[^g*]` grill footnotes override main text).
 - **Scaffold renames:** `docs/ROUTE_MAP.md`.

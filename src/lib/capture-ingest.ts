@@ -40,8 +40,12 @@ export async function ingestCaptureFile(
   source: SourceKind,
   ctx: IngestContext,
   onStep?: (step: string) => void,
+  signal?: AbortSignal,
 ): Promise<IngestResult> {
-  const step = (label: string) => onStep?.(label);
+  const step = (label: string) => {
+    throwIfAborted(signal);
+    onStep?.(label);
+  };
   step("เตรียมไฟล์");
   let blob: Blob = file;
   let mime = file.type || "application/octet-stream";
@@ -72,13 +76,15 @@ export async function ingestCaptureFile(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
+        signal,
       });
       const data = (await response.json().catch(() => ({}))) as { text?: string };
       if (response.ok && data.text && applyOcrText(draft, data.text)) {
         draft.note = draft.lines.length > 0 ? "อ่านด้วย PaddleOCR" : draft.note;
         readImage = true;
       }
-    } catch {
+    } catch (error) {
+      throwIfAborted(signal);
       draft.note = "";
     }
   }
@@ -89,13 +95,15 @@ export async function ingestCaptureFile(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
+        signal,
       });
       const data = (await response.json().catch(() => ({}))) as { text?: string };
       if (response.ok && data.text && applyOcrText(draft, data.text)) {
         draft.note = draft.lines.length > 0 ? "อ่านด้วย Vision" : draft.note;
         readImage = true;
       }
-    } catch {
+    } catch (error) {
+      throwIfAborted(signal);
       draft.note = "";
     }
   }
@@ -128,6 +136,7 @@ export async function ingestCaptureFile(
     const response = await fetch("/api/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal,
       body: JSON.stringify({
         consent: { ocr: true },
         mediaType: "image/jpeg",
@@ -149,7 +158,7 @@ export async function ingestCaptureFile(
       draft.supplierName = data.supplierName ?? "";
       draft.docType = data.docType ?? "bill";
       draft.docNumber = data.docNumber ?? "";
-      draft.vatMode = data.vatMode ?? "exclusive";
+      draft.vatMode = data.vatMode ?? draft.vatMode;
       draft.billDiscount = data.billDiscount ?? "0";
       draft.statedTotal = data.statedTotal ?? "0";
       draft.lines = (data.lines ?? []).map((line, index) => readLine(line, `ocr-${index + 1}`));
@@ -158,6 +167,7 @@ export async function ingestCaptureFile(
   }
 
   step("บันทึกลงคิว");
+  throwIfAborted(signal);
   const ids: string[] = [];
   const bundled = drafts.length > 1;
   for (let index = 0; index < drafts.length; index++) {
@@ -227,14 +237,19 @@ export type CaptureBatchResult = {
   ids: string[];
   errors: CaptureBatchItemError[];
   duplicates: string[];
+  cancelled?: boolean;
 };
+
+function throwIfAborted(signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException("ยกเลิก", "AbortError");
+}
 
 export type CaptureBatchProgress = {
   index: number;
   total: number;
   percent: number;
   fileName: string;
-  status: "processing" | "done" | "error";
+  status: "processing" | "done" | "error" | "cancelling";
   /** ขั้นตอนปัจจุบันของไฟล์นี้ */
   step?: string;
   /** จำกัดเป้าช้าๆ ระหว่างรอ API — แถบจะคืบหน้าเองโดยไม่กระโดดเลข */
@@ -245,12 +260,14 @@ export async function ingestCaptureFiles(
   files: File[],
   ctx: IngestContext,
   onProgress?: (progress: CaptureBatchProgress) => void,
+  signal?: AbortSignal,
 ): Promise<CaptureBatchResult> {
   const ids: string[] = [];
   const errors: CaptureBatchItemError[] = [];
   const duplicates: string[] = [];
   const total = files.length;
   for (let index = 0; index < files.length; index++) {
+    if (signal?.aborted) return { ids, errors, duplicates, cancelled: true };
     const file = files[index]!;
     const fileBasePercent = total > 0 ? (index / total) * 100 : 0;
     const reportStep = (step: string) => {
@@ -264,7 +281,15 @@ export async function ingestCaptureFiles(
       });
     };
     reportStep("เตรียมไฟล์");
-    const result = await ingestCaptureFile(file, sourceFromFileName(file.name), ctx, reportStep);
+    let result: IngestResult;
+    try {
+      result = await ingestCaptureFile(file, sourceFromFileName(file.name), ctx, reportStep, signal);
+    } catch (error) {
+      if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+        return { ids, errors, duplicates, cancelled: true };
+      }
+      throw error;
+    }
     if (result.ok) {
       ids.push(...result.ids);
       if (result.duplicate) duplicates.push(file.name);

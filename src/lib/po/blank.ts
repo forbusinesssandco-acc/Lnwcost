@@ -12,6 +12,7 @@ export function blankPoLaunch(docDate = todayIsoDate()): PoLaunch {
     sellerAddress: "",
     sellerTaxId: "",
     sellerPhone: "",
+    sellerMobile: "",
     sellerEmail: "",
     sellerContact: "",
     lines: [],

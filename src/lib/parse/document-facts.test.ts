@@ -1,7 +1,42 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { cleanPartyAddress, readDocumentFacts } from "@/lib/parse/document-facts";
+import {
+  cleanPartyAddress,
+  normalizeThaiCompanySuffix,
+  normalizeThaiPartyOcr,
+  normalizeThaiPersonOcr,
+  stripSalesDepartmentLabel,
+  readDocumentFacts,
+} from "@/lib/parse/document-facts";
+
+describe("normalizeThaiPersonOcr", () => {
+  it("repairs a garbled bilingual sign-off name", () => {
+    const raw = "เกียรตศิ กั ดิ กฤตยานาํ สิน";
+    expect(normalizeThaiPersonOcr(raw)).toBe("เกียรติศักดิ์ กฤตยานำสิน");
+  });
+
+  it("does not treat the sales department label as a person name", () => {
+    expect(stripSalesDepartmentLabel("ฝ่ายขาย")).toBe("");
+    expect(stripSalesDepartmentLabel("เกียรติศักดิ์ กฤตยานำสิน ผู้จัดการฝ่ายขาย")).toBe(
+      "เกียรติศักดิ์ กฤตยานำสิน",
+    );
+  });
+});
+
+describe("normalizeThaiCompanySuffix", () => {
+  it("reunites split OCR suffix and keeps a space before จำกัด", () => {
+    expect(normalizeThaiCompanySuffix("บริษัท คัฟเวอร์ซายน์ จำ กัด")).toBe("บริษัท คัฟเวอร์ซายน์ จำกัด");
+    expect(normalizeThaiCompanySuffix("บริษัท เอ จำกัด")).toBe("บริษัท เอ จำกัด");
+    expect(normalizeThaiCompanySuffix("บริษัท เอจำกัด")).toBe("บริษัท เอ จำกัด");
+  });
+
+  it("does not leave จำกัด glued to the trade name", () => {
+    const name = normalizeThaiPartyOcr("บริษัท คัฝเวอรซ์ ายน์จำกัด");
+    expect(name).toBe("บริษัท คัฟเวอร์ซายน์ จำกัด");
+    expect(name).not.toMatch(/\Sจำกัด/);
+  });
+});
 
 describe("readDocumentFacts seller address", () => {
   it("keeps the English address lines and ignores Due Date", () => {

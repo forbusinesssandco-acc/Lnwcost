@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { toMarkdownBytes, formatFromPath } from "@firecrawl/anydoc";
 import { parseProcurementDocuments, parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
@@ -132,5 +133,49 @@ describe("parseProcurementMarkdown", () => {
     expect(docs[0]?.lines[3]?.unit).toBe("สัญญา");
     expect(docs[2]?.meta.customerName).toContain("แอดวานซ์");
     expect(docs[0]?.meta.termsNote).toContain("เครดิต 60 วัน");
+  });
+
+  const coverPaths = [
+    "c:/Users/chach/.cursor/projects/c-Projects-Lnwcost/attachments/bbb99b33-2a09-4fc2-a14d-a4af674a7a45/691130-021_1.pdf",
+    "c:/Users/chach/.cursor/projects/c-Projects-Lnwcost/attachments/bbb99b33-2a09-4fc2-a14d-a4af674a7a45/691130-021.pdf",
+  ];
+
+  it("reads English Vision quotation with vendor header and stacked line rows", () => {
+    const md = readFileSync(join(import.meta.dirname, "fixtures/oriental-motor-vision.txt"), "utf8");
+    const parsed = parseProcurementMarkdown(md);
+    expect(parsed.meta.supplierName).toBe("ORIENTAL MOTOR (THAILAND) CO., LTD");
+    expect(parsed.meta.docNumber).toBe("OMT-065674");
+    expect(parsed.meta.statedTotal).toBe("9724.16");
+    expect(parsed.meta.vatMode).toBe("exclusive");
+    expect(parsed.meta.sellerPhone).toBe("02-251-1871");
+    expect(parsed.meta.sellerEmail).toBe("kittiyout.a@orientalmotor.co.th");
+    expect(parsed.meta.customerPhone).toMatch(/0616495551/);
+    expect(parsed.meta.salesperson).toBe("Kittiyout Amonrathat");
+    expect(parsed.lines).toHaveLength(2);
+    expect(parsed.lines[0]).toMatchObject({ sku: "5IK90GE-SW2T", amount: "5609.00", quantity: "1" });
+    expect(parsed.lines[1]).toMatchObject({ sku: "5GE5S", amount: "3479.00", quantity: "1" });
+    expect(parsed.payments[0]).toMatchObject({
+      bankName: "SCB",
+      accountNumber: "059-2-70424-1",
+      accountType: "ออมทรัพย์",
+    });
+  });
+
+  it("reads Cover Science quotation with inclusive VAT and clean item text", async () => {
+    const coverPath = coverPaths.find((path) => existsSync(path));
+    if (!coverPath) return;
+    const md = await toMarkdownBytes(readFileSync(coverPath), formatFromPath(coverPath));
+    const parsed = parseProcurementMarkdown(md);
+    expect(parsed.meta.supplierName).toBe("บริษัท คัฟเวอร์ซายน์ จำกัด");
+    expect(parsed.meta.sellerAddress).toContain("ถนนพระราม4");
+    expect(parsed.meta.sellerPhone).toMatch(/2350-2563/);
+    expect(parsed.meta.sellerMobile).toMatch(/2249-5612/);
+    expect(parsed.meta.sellerEmail).toContain("coverscience");
+    expect(parsed.meta.salesperson).toBe("เกียรติศักดิ์ กฤตยานำสิน");
+    expect(parsed.meta.vatMode).toBe("inclusive");
+    expect(parsed.meta.statedTotal).toBe("38520.00");
+    expect(parsed.lines[0]?.amount).toBe("38520.00");
+    expect(parsed.lines[0]?.name).toMatch(/Pump Head/i);
+    expect(parsed.lines[0]?.name).not.toMatch(/หมายเหตุ/);
   });
 });

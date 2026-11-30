@@ -1,17 +1,23 @@
 import { normalizeFlexibleDate } from "@/lib/dates";
 import {
   EMPTY_FACTS,
+  extractEnglishSupplierName,
   extractLabeledVendorName,
   readDocumentFacts,
   splitProductSpec,
+  normalizeThaiPartyOcr,
   peelSku,
+  stripProductLineNoise,
   thaiLongDate,
+  vendorMarkdownSlice,
   type DocumentFacts,
 } from "@/lib/parse/document-facts";
 import { parseMarkdownTables } from "@/lib/parse/markdown-tables";
 import { parseTabular } from "@/lib/parse/tabular";
 import { parseVisionBlockQuotation } from "@/lib/parse/vision-block-quote";
-import type { DraftLine, DraftPayment } from "@/types/procurement";
+import type { DraftLine, DraftPayment, VatMode } from "@/types/procurement";
+import { inferVatModeFromMarkdown } from "@/lib/parse/vat-mode";
+import { parseEnglishStackedQuoteLines } from "@/lib/parse/english-quote-stack";
 
 export type ProcurementMeta = {
   supplierName: string;
@@ -19,6 +25,7 @@ export type ProcurementMeta = {
   docDate: string;
   statedTotal: string;
   docType: "quote" | "bill";
+  vatMode: VatMode;
 } & DocumentFacts & { termsNote: string };
 
 function cleanMoney(value: string): string {
@@ -140,7 +147,9 @@ function toIsoDate(value: string): string {
 }
 
 export function extractProcurementMeta(markdown: string): ProcurementMeta {
+  const vendorMd = vendorMarkdownSlice(markdown);
   const headerSupplier =
+    vendorMd.match(/^#{1,4}\s*((?:บริษัท|หจก\.)\s+.+)$/m)?.[1]?.trim() ??
     markdown.match(/^#{1,4}\s*(บริษัท\s+.+)$/m)?.[1]?.trim().replace(/\s+/g, " ") ??
     markdown.match(/^##\s*ในนาม\s+(.+)$/m)?.[1]?.trim().replace(/\s+/g, " ") ??
     markdown.match(/\*\*Seller\s*:\s*([^*\n]+)/i)?.[1]?.trim().replace(/\s+/g, " ") ??
@@ -149,22 +158,35 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
 
   const docNumberRaw =
     markdown.match(/เลขที่\s*[:：]\s*([A-Z0-9]+(?:\s*-\s*[A-Z0-9]+)+)/i)?.[1] ??
+    markdown.match(/\*{0,2}\s*เลขที\S*\s*(\d{2}\/\d{4}-\d{2,4})/i)?.[1]?.replace("/", "") ??
+    markdown.match(/Ref\s*No\.?\s*[:：]?\s*\n?\s*([A-Z0-9][A-Z0-9-]+)/i)?.[1] ??
     markdown.match(/Doc\.?\s*No\.?\s*:\*?\*?\s*([A-Z0-9-]+)/i)?.[1] ??
     markdown.match(/\b([A-Z]{2,6}-(?:QUO|QT|QO|INV)[-/][0-9]{4,}[-/][0-9]+)\b/i)?.[1] ??
-    markdown.match(/\b(QT|QO|QUO|INV)-?[0-9]{6,}\b/i)?.[0];
+    markdown.match(/\b(QT|QO|QUO|INV|OMT)-?[0-9]{4,}\b/i)?.[0];
   const docNumber = docNumberRaw?.trim().replace(/\s+/g, "") ?? "";
 
   const docDate = toIsoDate(
     markdown.match(/Issue Date\s*:\*?\*?\s*([\d/.-]+)/i)?.[1] ??
+      markdown.match(/\b(\d{1,2}-[A-Za-z]+-\d{4})\b/)?.[1] ??
       markdown.match(/\b(\d{2}\/\d{2}\/\d{4})\b/)?.[1] ??
       "",
   ) || thaiLongDate(markdown.match(/วันที่เสนอราคา:\s*(\d{1,2}\s+[ก-๙]+\s+\d{4})/)?.[1] ?? "");
 
+  const footerThb = [...markdown.matchAll(/\bTHB\s*([\d,]+\.\d{2})/gi)].map((m) => m[1] ?? "0");
+  const grandAfterLabels =
+    /quotation/i.test(markdown) && /\bTHB\s*[\d,]+\.\d{2}/i.test(markdown)
+      ? (() => {
+          const tail = markdown.slice(Math.max(0, markdown.search(/\b(?:Sub Total|VAT|Total)\b/i)));
+          return [...tail.matchAll(/\bTHB\s*([\d,]+\.\d{2})/gi)].map((m) => m[1] ?? "").at(-1) ?? "";
+        })()
+      : "";
   const bahtTotals = [...markdown.matchAll(/([\d,]+\.\d{2})\s*บาท/g)].map((match) => match[1] ?? "0");
   const statedTotal =
     markdown.match(/จำนวนเงินรวม[^\d]{0,20}([\d,]+\.\d{2})/)?.[1] ??
+    (grandAfterLabels || undefined) ??
     markdown.match(/Total Amount\s*([\d,]+\.\d{2})/i)?.[1] ??
     markdown.match(/Payment Amount\s*([\d,]+\.\d{2})/i)?.[1] ??
+    footerThb.at(-1) ??
     bahtTotals.at(-1) ??
     "0";
 
@@ -174,18 +196,26 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
   const docNumberTrim = docNumberRaw?.trim().replace(/\s+/g, "") ?? "";
   const purchaseOrder =
     /ใบสั่งซื้อ|ใบสั่งของ|purchase\s*order/i.test(markdown) || /^PO[\d-]+$/i.test(docNumberTrim);
-  let supplierName = headerSupplier;
+  const englishSupplier = extractEnglishSupplierName(markdown);
+  let supplierName = englishSupplier || headerSupplier;
   if (labeledVendor) {
     if (purchaseOrder || !headerSupplier || labeledVendor !== headerSupplier) supplierName = labeledVendor;
   }
 
+  let total = cleanMoney(statedTotal);
+  if (total === "0") {
+    const tokens = [...markdown.matchAll(/\d[\d,]*\.\d{2}/g)].map((match) => cleanMoney(match[0] ?? ""));
+    if (tokens.length > 0) total = tokens.at(-1)!;
+  }
+
   return {
     ...EMPTY_FACTS,
-    supplierName,
+    supplierName: /[ก-๙]/.test(supplierName) ? normalizeThaiPartyOcr(supplierName) : supplierName.replace(/\s+/g, " ").trim(),
     docNumber,
     docDate,
-    statedTotal: cleanMoney(statedTotal),
+    statedTotal: total,
     docType,
+    vatMode: "exclusive",
     termsNote: "",
   };
 }
@@ -198,20 +228,24 @@ function finishParse(
 ): { lines: DraftLine[]; warnings: string[]; meta: ProcurementMeta; payments: DraftPayment[] } {
   const { facts, payments, termsNote } = readDocumentFacts(markdown, meta.docDate, meta.supplierName);
   const filledFacts = Object.fromEntries(Object.entries(facts).filter(([, value]) => value.trim() !== ""));
+  const cleanedLines = lines.map((line) => {
+    const named = splitProductSpec(stripProductLineNoise(line.name));
+    const peeled = peelSku(named.name, line.sku);
+    return {
+      ...line,
+      name: peeled.name,
+      sku: peeled.sku,
+      spec: line.spec || named.spec,
+    };
+  });
+  const lineAmounts = cleanedLines.map((line) => Number.parseFloat(line.amount || "0")).filter(Number.isFinite);
+  const stated = Number.parseFloat(meta.statedTotal || "0");
+  const vatMode = inferVatModeFromMarkdown(markdown, lineAmounts, stated);
   return {
-    lines: lines.map((line) => {
-      const named = splitProductSpec(line.name);
-      const peeled = peelSku(named.name, line.sku);
-      return {
-        ...line,
-        name: peeled.name,
-        sku: peeled.sku,
-        spec: line.spec || named.spec,
-      };
-    }),
+    lines: cleanedLines,
     warnings,
     payments,
-    meta: { ...meta, ...filledFacts, termsNote: termsNote || meta.termsNote },
+    meta: { ...meta, ...filledFacts, termsNote: termsNote || meta.termsNote, vatMode },
   };
 }
 
@@ -228,6 +262,11 @@ export function parseProcurementMarkdown(markdown: string): {
   if (visionBlock.lines.length > 0) {
     meta = { ...meta, ...visionBlock.meta, supplierName: visionBlock.meta.supplierName || meta.supplierName, docNumber: visionBlock.meta.docNumber || meta.docNumber, statedTotal: visionBlock.meta.statedTotal || meta.statedTotal };
     return finishParse(markdown, visionBlock.lines, meta, []);
+  }
+
+  const englishStack = parseEnglishStackedQuoteLines(markdown);
+  if (englishStack.length > 0) {
+    return finishParse(markdown, englishStack, meta, []);
   }
 
   const numbered = parseLooseNumberedRows(markdown);

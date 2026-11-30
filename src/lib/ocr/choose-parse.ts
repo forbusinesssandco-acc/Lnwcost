@@ -4,8 +4,14 @@ import type { DraftLine, DraftPayment } from "@/types/procurement";
 
 export type ProcurementParse = ReturnType<typeof parseProcurementMarkdown>;
 
+function pricedLines(parsed: ProcurementParse) {
+  return parsed.lines.filter(
+    (line) => line.name.trim().length >= 2 && moneyAmount(line.amount) > 0 && !/^THB$/i.test(line.amount.trim()),
+  );
+}
+
 function scoreParse(parsed: ProcurementParse): number {
-  const priced = parsed.lines.filter((line) => line.name.trim().length >= 2 && moneyAmount(line.amount) > 0);
+  const priced = pricedLines(parsed);
   let score = priced.length * 10;
   const total = moneyAmount(parsed.meta.statedTotal);
   if (total > 0 && priced.length > 0) {
@@ -20,7 +26,7 @@ function scoreParse(parsed: ProcurementParse): number {
   return score;
 }
 
-function mergeMeta(primary: ProcurementMeta, secondary: ProcurementMeta): ProcurementMeta {
+function mergeMeta(primary: ProcurementMeta, secondary: ProcurementMeta, lines: DraftLine[]): ProcurementMeta {
   const meta: ProcurementMeta = { ...primary };
   for (const key of Object.keys(secondary) as (keyof ProcurementMeta)[]) {
     const value = secondary[key];
@@ -30,6 +36,12 @@ function mergeMeta(primary: ProcurementMeta, secondary: ProcurementMeta): Procur
       (meta[key] as string) = value;
     }
   }
+  const sum = lines.reduce((total, line) => total + moneyAmount(line.amount), 0);
+  if (sum > 0) {
+    const primaryErr = Math.abs(sum - moneyAmount(meta.statedTotal));
+    const secondaryErr = Math.abs(sum - moneyAmount(secondary.statedTotal));
+    if (secondary.statedTotal.trim() && secondaryErr < primaryErr) meta.statedTotal = secondary.statedTotal;
+  }
   if (meta.docType === "bill" && secondary.docType === "quote") meta.docType = "quote";
   return meta;
 }
@@ -37,15 +49,15 @@ function mergeMeta(primary: ProcurementMeta, secondary: ProcurementMeta): Procur
 function withFallback(primary: ProcurementParse, secondary: ProcurementParse): ProcurementParse {
   const payments: DraftPayment[] = primary.payments.length > 0 ? primary.payments : secondary.payments;
   const lines: DraftLine[] = primary.lines;
-  return { ...primary, lines, payments, meta: mergeMeta(primary.meta, secondary.meta) };
+  return { ...primary, lines, payments, meta: mergeMeta(primary.meta, secondary.meta, lines) };
 }
 
 /** Prefer the parse that matches a file-style table, and keep header fields from the other read. */
 export function chooseProcurementParse(text: string, layoutMarkdown: string): ProcurementParse {
   const plain = parseProcurementMarkdown(text);
   const layout = layoutMarkdown.trim() ? parseProcurementMarkdown(layoutMarkdown) : null;
-  if (!layout || layout.lines.length === 0) return plain;
-  if (plain.lines.length === 0) return withFallback(layout, plain);
+  if (!layout || pricedLines(layout).length === 0) return plain;
+  if (pricedLines(plain).length === 0) return withFallback(layout, plain);
   const layoutScore = scoreParse(layout);
   const plainScore = scoreParse(plain);
   if (layoutScore >= plainScore) return withFallback(layout, plain);

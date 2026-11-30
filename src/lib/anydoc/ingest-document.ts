@@ -46,5 +46,6 @@ function applyConvertedPart(
   if (data.docDate) draft.docDate = data.docDate;
   if (data.statedTotal) draft.statedTotal = data.statedTotal;
   if (data.docType) draft.docType = data.docType;
+  if (data.vatMode) draft.vatMode = data.vatMode;
   assignDocumentFacts(draft, data);
 }

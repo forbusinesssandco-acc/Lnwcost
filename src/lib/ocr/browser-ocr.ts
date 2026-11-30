@@ -55,6 +55,7 @@ export function applyOcrText(draft: DraftDocument, text: string): boolean {
   if (parsed.meta.docDate) draft.docDate = parsed.meta.docDate;
   if (parsed.meta.docType) draft.docType = parsed.meta.docType;
   if (receiptWins) draft.vatMode = "none";
+  else if (parsed.meta.vatMode) draft.vatMode = parsed.meta.vatMode;
   if (statedTotal !== "0") draft.statedTotal = statedTotal;
   if (receipt.supplierAddress) draft.sellerAddress = receipt.supplierAddress;
   draft.lines = lines;

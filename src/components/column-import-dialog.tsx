@@ -124,6 +124,8 @@ export function ColumnImportDialog({
   const titleId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const importPercentRef = useRef(0);
+  const importAbortRef = useRef<AbortController | null>(null);
+  const importCancellingRef = useRef(false);
   const [step, setStep] = useState<Step>("source");
   const [kind, setKind] = useState<SourceKind>("sheet");
   const [sheetInput, setSheetInput] = useState("");
@@ -172,6 +174,8 @@ export function ColumnImportDialog({
     setDuplicateOpen(false);
     setImportProgress(null);
     importPercentRef.current = 0;
+    importAbortRef.current = null;
+    importCancellingRef.current = false;
   }, [open, activeSpreadsheetId, linkedSheets]);
 
   useEffect(() => {
@@ -409,8 +413,27 @@ export function ColumnImportDialog({
     importPercentRef.current = 0;
   }
 
-  async function postImport(form: FormData): Promise<FullImportResponse & { ok: boolean; status: number }> {
-    const response = await fetch("/api/import/full", { method: "POST", body: form });
+  function cancelImportProgress() {
+    if (!pending || !importProgress || importProgress.status !== "processing" || importCancellingRef.current) return;
+    importCancellingRef.current = true;
+    importAbortRef.current?.abort();
+    setImportProgress((prev) =>
+      prev ? { ...prev, status: "cancelling", step: "กำลังยกเลิก", creepCap: undefined } : prev,
+    );
+  }
+
+  function handleImportReverseComplete() {
+    importCancellingRef.current = false;
+    importAbortRef.current = null;
+    clearImportProgress();
+    setPending(false);
+  }
+
+  async function postImport(
+    form: FormData,
+    signal?: AbortSignal,
+  ): Promise<FullImportResponse & { ok: boolean; status: number }> {
+    const response = await fetch("/api/import/full", { method: "POST", body: form, signal });
     const data = (await response.json()) as FullImportResponse;
     return { ...data, ok: response.ok, status: response.status };
   }
@@ -418,6 +441,9 @@ export function ColumnImportDialog({
   async function runImport() {
     setPending(true);
     setError("");
+    importAbortRef.current = new AbortController();
+    const signal = importAbortRef.current.signal;
+    importCancellingRef.current = false;
     try {
       let spreadsheetId = destMode === "merge" ? destSpreadsheetId : "";
       let sheetTitle = destTitle;
@@ -431,7 +457,8 @@ export function ColumnImportDialog({
 
       if (kind === "sheet") {
         setMergeProgress(0, 1, "ชีตต้นทาง", "processing", 2, "อ่านชีตต้นทาง");
-        const data = await withImportCreep(94, () => postImport(buildImportForm(null)));
+        const data = await withImportCreep(94, () => postImport(buildImportForm(null), signal));
+        if (signal.aborted) return;
         if (!data.ok || !data.spreadsheetId) {
           setError(data.error ?? data.blocked?.[0] ?? "นำเข้าไม่สำเร็จ");
           clearImportProgress();
@@ -451,6 +478,7 @@ export function ColumnImportDialog({
         const total = files.length;
         progressTotal = total;
         for (let index = 0; index < files.length; index++) {
+          if (signal.aborted) return;
           const file = files[index]!;
           progressFileName = file.name;
           progressIndex = index;
@@ -458,7 +486,10 @@ export function ColumnImportDialog({
           const sliceEnd = ((index + 1) / total) * 82;
           const creepCap = Math.max(sliceStart + 6, sliceEnd - 3);
           setMergeProgress(index, total, file.name, "processing", Math.max(2, sliceStart + 1), "วิเคราะห์ไฟล์และบันทึกชีต");
-          const data = await withImportCreep(creepCap, () => postImport(buildImportForm(file, spreadsheetId || undefined)));
+          const data = await withImportCreep(creepCap, () =>
+            postImport(buildImportForm(file, spreadsheetId || undefined), signal),
+          );
+          if (signal.aborted) return;
           if (!data.ok || !data.spreadsheetId) {
             setError(data.error ?? data.blocked?.[0] ?? "นำเข้าไม่สำเร็จ");
             setImportProgress((prev) => (prev ? { ...prev, status: "error", creepCap: undefined } : prev));
@@ -480,6 +511,7 @@ export function ColumnImportDialog({
 
       const driveQueue = files.filter((item) => savedNames.has(item.name) && item.size <= 4 * 1024 * 1024);
       for (let index = 0; index < driveQueue.length; index++) {
+        if (signal.aborted) return;
         const file = driveQueue[index]!;
         progressFileName = file.name;
         progressIndex = index;
@@ -490,8 +522,9 @@ export function ColumnImportDialog({
         await withImportCreep(Math.min(98, sliceEnd - 1), async () => {
           const upload = new FormData();
           upload.set("file", file);
-          await fetch("/api/drive/upload", { method: "POST", body: upload });
+          await fetch("/api/drive/upload", { method: "POST", body: upload, signal });
         });
+        if (signal.aborted) return;
         setMergeProgress(index, progressTotal, file.name, "done", Math.min(99, sliceEnd), "เก็บไฟล์ใน Drive แล้ว");
       }
 
@@ -505,12 +538,16 @@ export function ColumnImportDialog({
         written,
         skipped,
       });
-    } catch {
+    } catch (error) {
+      if (signal.aborted) return;
       setError("นำเข้าไม่สำเร็จ");
       setImportProgress((prev) => (prev ? { ...prev, status: "error" } : prev));
       clearImportProgress();
     } finally {
-      setPending(false);
+      if (!importCancellingRef.current) {
+        setPending(false);
+        importAbortRef.current = null;
+      }
     }
   }
 
@@ -780,6 +817,8 @@ export function ColumnImportDialog({
             lead={importProgressLead}
             plain
             progressLabel={destMode === "merge" && linkedSheets.length > 0 ? "ความคืบหน้าการรวมข้อมูล" : "ความคืบหน้าการนำเข้า"}
+            onCancel={pending && importProgress.status === "processing" ? cancelImportProgress : undefined}
+            onReverseComplete={handleImportReverseComplete}
           />
         ) : null}
 

@@ -44,5 +44,18 @@ export function useSmoothPercent() {
     setDisplay(null);
   }, []);
 
-  return { display, aim, start, clear };
+  const retreat = useCallback(
+    (settled?: () => void) => {
+      activeRef.current = true;
+      if (reduceMotion) {
+        ctrl.current.snap(0);
+        settled?.();
+        return;
+      }
+      ctrl.current.aim(0, true, settled);
+    },
+    [reduceMotion],
+  );
+
+  return { display, aim, start, clear, retreat };
 }

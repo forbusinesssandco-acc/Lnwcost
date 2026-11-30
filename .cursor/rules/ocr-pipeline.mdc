@@ -1,0 +1,22 @@
+---
+description: Keep docs/OCR.md in sync whenever capture ingest or procurement parsing changes
+globs:
+  - src/lib/ocr/**
+  - src/lib/parse/**
+  - src/lib/anydoc/**
+  - src/app/api/ocr/**
+  - src/app/api/extract/**
+  - src/app/api/convert/**
+  - src/lib/capture-ingest.ts
+alwaysApply: false
+---
+
+# OCR pipeline doc (mandatory)
+
+เมื่อแก้ logic อ่านเอกสารจับ (OCR, anydoc, `parseProcurementMarkdown`, VAT/ชื่อซัพพลายเออร์/บรรทัดรายการ):
+
+1. อ่าน `docs/OCR.md` ก่อนแก้ — อย่าข้ามขั้นที่มีอยู่โดยไม่ตั้งใจ
+2. **หลัง diff เสร็จ** — อัปเดต `docs/OCR.md` ให้ตรง pipeline จริง (เส้นทางไฟล์, ลำดับ parser, ไฟล์เทสต์)
+3. เพิ่มหรือแก้เทสต์ใน `src/lib/parse/` หรือ `src/lib/ocr/` เมื่อพฤติกรรมใหม่ไม่ trivial
+
+ไม่ถืองาน OCR ว่าเสร็จถ้าเอกสารกับเทสต์อัปเดตแล้วแต่ `docs/OCR.md` ยังไม่ตรงโค้ด

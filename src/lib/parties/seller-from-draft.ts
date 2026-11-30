@@ -1,6 +1,11 @@
 import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { matchesCompany, type CompanyIdentity } from "@/lib/companies/own-party";
-import { cleanPartyAddress } from "@/lib/parse/document-facts";
+import {
+  cleanPartyAddress,
+  normalizeThaiPartyOcr,
+  normalizeThaiPersonOcr,
+  stripSalesDepartmentLabel,
+} from "@/lib/parse/document-facts";
 import type { DraftDocument } from "@/types/procurement";
 
 export type SellerParty = {
@@ -8,6 +13,7 @@ export type SellerParty = {
   address: string;
   taxId: string;
   phone: string;
+  phoneAlt: string;
   contact: string;
 };
 
@@ -17,7 +23,7 @@ export function contactPersonOnly(raw: string): string {
   if (!text) return "";
   text = text.split(/\s*(?:ระยะเวลาจัดส่ง|วันที่กำหนดส่ง|กำหนดส่ง|เงื่อนไข(?:การ)?ชำระ(?:เงิน)?)\s*[:：]?/)[0] ?? "";
   text = text.replace(/[:：,.\s]+$/, "").trim();
-  if (/^(?:จัดส่ง|ชำระ|เครดิต|หลังได้รับ)/.test(text)) return "";
+  if (/^(?:จัดส่ง|ชำระ|เครดิต|หลังได้รับ|ฝ่ายขาย|ฝ่\s*ายขาย)/.test(text)) return "";
   return text.slice(0, 80);
 }
 
@@ -42,8 +48,15 @@ export function resolveSellerParty(draft: DraftDocument, fileName?: string, comp
 
   let address = cleanPartyAddress(draft.sellerAddress?.trim() ?? "");
   let taxId = draft.sellerTaxId?.trim() ?? "";
-  let phone = draft.sellerPhone?.trim() || draft.sellerMobile?.trim() || "";
-  const contact = contactPersonOnly(draft.salesperson ?? "");
+  let phone = draft.sellerPhone?.trim() ?? "";
+  let phoneAlt = draft.sellerMobile?.trim() ?? "";
+  if (!phone && phoneAlt) {
+    phone = phoneAlt;
+    phoneAlt = "";
+  }
+  const contact = contactPersonOnly(
+    stripSalesDepartmentLabel(normalizeThaiPersonOcr(draft.salesperson ?? "")),
+  );
 
   if (!name) {
     for (const payment of draft.payments ?? []) {
@@ -68,7 +81,14 @@ export function resolveSellerParty(draft: DraftDocument, fileName?: string, comp
 
   if (companies.length && taxId && matchesCompany("", taxId, companies)) taxId = "";
 
-  return { name, address, taxId, phone, contact };
+  return {
+    name: normalizeThaiPartyOcr(name),
+    address,
+    taxId,
+    phone,
+    phoneAlt,
+    contact,
+  };
 }
 
 export function displaySellerName(party: SellerParty): string {

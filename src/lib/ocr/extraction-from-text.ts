@@ -11,7 +11,7 @@ export function extractionFromParsed(parsed: ProcurementParse): Extraction | nul
     docType: parsed.meta.docType,
     docNumber: parsed.meta.docNumber,
     docDate: parsed.meta.docDate,
-    vatMode: "exclusive",
+    vatMode: parsed.meta.vatMode,
     billDiscount: "0",
     statedTotal: parsed.meta.statedTotal,
     ...presentDocumentFields(parsed.meta, parsed.payments),
