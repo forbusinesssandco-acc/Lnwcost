@@ -1,4 +1,5 @@
 import { Decimal, money, tryDec } from "@/lib/money";
+import { QUICK_COMPARE_ARCHIVE_NOTE, QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
 
 export type QuickCompareRowInput = {
   id: string;
@@ -7,11 +8,7 @@ export type QuickCompareRowInput = {
   quantity: string;
 };
 
-/** แผงนำเข้าจากโหมดเทียบเร็ว — ยอดรวมที่ผู้ใช้กรอกไม่ผ่าน VAT */
-export const QUICK_COMPARE_ARCHIVE_NOTE = "จากเทียบเร็ว";
-
-/** เทียบเร็ว — ผู้ใช้กรอกราคายังไม่รวม VAT; หน้าหลักแสดงยอดบวก VAT 7% แล้ว */
-export const QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT = "จากเทียบเร็ว (บวก VAT)";
+export { QUICK_COMPARE_ARCHIVE_NOTE, QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
 
 const QUICK_COMPARE_VAT_MULT = new Decimal(107).div(100);
 

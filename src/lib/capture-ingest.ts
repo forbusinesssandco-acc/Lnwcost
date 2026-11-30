@@ -1,5 +1,8 @@
 import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
-import { applyOcrText, recognizeImageLocally } from "@/lib/ocr/browser-ocr";
+
+async function localOcr() {
+  return import("@/lib/ocr/browser-ocr");
+}
 import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { assignDocumentFacts, emptyDraft, readLine } from "@/lib/draft";
@@ -79,7 +82,7 @@ export async function ingestCaptureFile(
         signal,
       });
       const data = (await response.json().catch(() => ({}))) as { text?: string };
-      if (response.ok && data.text && applyOcrText(draft, data.text)) {
+      if (response.ok && data.text && (await localOcr()).applyOcrText(draft, data.text)) {
         draft.note = draft.lines.length > 0 ? "อ่านด้วย PaddleOCR" : draft.note;
         readImage = true;
       }
@@ -98,7 +101,7 @@ export async function ingestCaptureFile(
         signal,
       });
       const data = (await response.json().catch(() => ({}))) as { text?: string };
-      if (response.ok && data.text && applyOcrText(draft, data.text)) {
+      if (response.ok && data.text && (await localOcr()).applyOcrText(draft, data.text)) {
         draft.note = draft.lines.length > 0 ? "อ่านด้วย Vision" : draft.note;
         readImage = true;
       }
@@ -110,7 +113,8 @@ export async function ingestCaptureFile(
   if (image && !readImage && typeof window !== "undefined") {
     step("อ่านข้อความในเครื่อง");
     try {
-      readImage = applyOcrText(draft, await recognizeImageLocally(blob));
+      const ocr = await localOcr();
+      readImage = ocr.applyOcrText(draft, await ocr.recognizeImageLocally(blob));
     } catch {
       draft.note = "อ่านในเครื่องไม่สำเร็จ";
     }

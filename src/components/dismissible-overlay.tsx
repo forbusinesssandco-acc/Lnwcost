@@ -6,6 +6,11 @@ import { createPortal } from "react-dom";
 import { lnwSpringOverlay } from "@/components/motion-provider";
 import { focusRing } from "@/components/ui";
 
+/** Panel width tokens — use on `contentClassName`; do not pair with `max-w-full` on the same node. */
+export const lnwOverlayPanelNarrow = "mx-auto w-full max-w-[min(22rem,calc(100%-0.5rem))]";
+export const lnwOverlayPanelDefault = "mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]";
+export const lnwOverlayPanelWide = "mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]";
+
 type DismissibleOverlayProps = {
   open: boolean;
   onDismiss: () => void;
@@ -79,7 +84,8 @@ export function DismissibleOverlay({
             onClick={onDismiss}
           />
           <motion.div
-            className={`relative z-10 min-w-0 max-w-full outline-none ${contentClassName || "w-full"}`}
+            data-lnw-overlay-panel=""
+            className={`lnw-overlay-panel relative z-10 min-w-0 outline-none ${contentClassName || lnwOverlayPanelDefault}`}
             initial={panelEnter}
             animate={panelAnimate}
             exit={panelExit}

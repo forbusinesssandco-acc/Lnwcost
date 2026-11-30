@@ -3,18 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
-import { CameraCaptureOverlay } from "@/components/camera-capture-overlay";
+import dynamic from "next/dynamic";
 import { UiIcons } from "@/components/icons";
 import { IconActionButton } from "@/components/ui";
 import { selectedFiles } from "@/lib/capture-file-picker";
-import {
-  captureBatchMessage,
-  ingestCaptureFile,
-  ingestCaptureFiles,
-  type CaptureBatchProgress,
-} from "@/lib/capture-ingest";
+import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import type { SourceKind } from "@/types/procurement";
+
+const CameraCaptureOverlay = dynamic(
+  () => import("@/components/camera-capture-overlay").then((m) => ({ default: m.CameraCaptureOverlay })),
+  { ssr: false },
+);
 
 export function HomeUploadAction({
   onError,
@@ -63,6 +63,7 @@ export function HomeUploadAction({
     });
     let cancelled = false;
     try {
+      const { captureBatchMessage, ingestCaptureFiles } = await import("@/lib/capture-ingest");
       const batch = await ingestCaptureFiles(
         files,
         {
@@ -106,7 +107,7 @@ export function HomeUploadAction({
         name="lnw-home-capture-upload"
         className="sr-only"
         tabIndex={-1}
-        aria-hidden
+        aria-label="เลือกไฟล์เพื่อนำเข้า"
         type="file"
         multiple
         accept={`image/*,${ANYDOC_ACCEPT}`}
@@ -121,6 +122,7 @@ export function HomeUploadAction({
         iconClassName="text-emerald"
         label="อัปโหลด"
         className="home-bento-action-btn"
+        aria-controls={uploadFileInputId}
         onClick={() => fileRef.current?.click()}
       />
     </>
@@ -141,6 +143,7 @@ export function HomeCameraAction({
   async function take(file: File, source: SourceKind) {
     setBusy(true);
     try {
+      const { ingestCaptureFile } = await import("@/lib/capture-ingest");
       const result = await ingestCaptureFile(file, source, {
         accountId: app.accountId,
         online: app.online,
@@ -167,12 +170,14 @@ export function HomeCameraAction({
         className="home-bento-action-btn"
         onClick={() => setCameraOpen(true)}
       />
-      <CameraCaptureOverlay
-        open={cameraOpen}
-        onDismiss={() => setCameraOpen(false)}
-        onError={onError}
-        onCapture={(file) => take(file, "camera")}
-      />
+      {cameraOpen ? (
+        <CameraCaptureOverlay
+          open={cameraOpen}
+          onDismiss={() => setCameraOpen(false)}
+          onError={onError}
+          onCapture={(file) => take(file, "camera")}
+        />
+      ) : null}
     </>
   );
 }

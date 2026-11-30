@@ -73,7 +73,6 @@
 }
 
 html {
-  overflow-x: clip;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -85,7 +84,6 @@ body {
 }
 
 body {
-  overflow-x: clip;
   color: var(--ink);
   font-family: var(--font-sarabun), sans-serif;
   font-weight: 400;
@@ -96,6 +94,43 @@ body {
 #content {
   min-width: 0;
   max-width: 100%;
+}
+
+.shell-frame {
+  overflow-x: clip;
+}
+
+/* Account chip — sibling of .shell-frame on <body>; must not scroll with main. */
+.shell-account-fixed {
+  position: fixed !important;
+  z-index: 80;
+  top: max(var(--shell-rail-inset), env(safe-area-inset-top, 0px)) !important;
+  right: max(var(--content-margin-end), env(safe-area-inset-right, 0px)) !important;
+  left: auto !important;
+  bottom: auto !important;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  pointer-events: none;
+  transform: none !important;
+}
+
+@media (min-width: 768px) {
+  .shell-account-fixed {
+    max-width: min(22rem, calc(100vw - var(--shell-content-pl) - 1rem));
+  }
+}
+
+.shell-frame .account-switch {
+  display: none !important;
+}
+
+@media (min-width: 768px) {
+  .shell-mobile-bar {
+    display: none !important;
+  }
 }
 
 /* —— Glass surface layers (TypeUI) —— */
@@ -553,18 +588,26 @@ select:not([multiple]):not([size]) {
   min-width: 0;
 }
 
-.home-import-stack .home-import-group-heading .lnw-editable-group-name-wrap {
-  display: block;
-  width: 100%;
-  max-inline-size: 100%;
-  height: 2.4rem;
-  min-width: 0;
-  overflow: hidden;
+@media (max-width: 767px) {
+  .home-import-stack .home-import-group-heading .lnw-editable-group-name-wrap {
+    display: block;
+    width: 100%;
+    max-inline-size: 100%;
+    min-width: 0;
+    overflow: visible;
+  }
 }
 
 @media (min-width: 768px) {
+  .home-import-stack .home-import-group-heading .lnw-editable-group-name-wrap {
+    display: inline-flex;
+    width: auto;
+    max-inline-size: min(100%, 22rem);
+    min-width: 0;
+    overflow: visible;
+  }
+
   .home-import-stack .home-import-group-heading .lnw-editable-group-name-face,
-  .home-import-stack .home-import-group-heading .lnw-editable-group-name-sizer,
   .home-import-stack .home-import-group-heading input.lnw-editable-group-name {
     max-width: 100%;
     overflow: hidden;
@@ -581,16 +624,17 @@ select:not([multiple]):not([size]) {
 
 .home-import-stack .lnw-editable-group-name-wrap {
   display: inline-flex;
-  align-items: center;
-  height: 2.4rem;
+  align-items: stretch;
+  min-height: 2.4rem;
 }
 
 .home-import-stack .lnw-editable-group-name-sizer.lnw-editable-group-name {
   margin: 0;
   padding: 0 0.75rem;
-  min-height: 0;
+  min-height: 2.4rem;
   height: auto;
   line-height: 1.3125rem;
+  box-sizing: border-box;
 }
 
 .home-import-stack .lnw-editable-group-name-face,
@@ -643,11 +687,16 @@ select:not([multiple]):not([size]) {
   opacity: 0.78;
 }
 
-.quick-compare-panel .lnw-editable-group-name,
-.home-import-stack .lnw-editable-group-name {
+.quick-compare-panel .lnw-editable-group-name {
   border: 1px solid color-mix(in srgb, var(--glass-edge) 82%, transparent);
   background: color-mix(in srgb, var(--glass-fill-subtle) 72%, transparent);
   box-shadow: 0 3px 12px rgba(58, 82, 120, 0.07);
+}
+
+.home-import-stack .lnw-editable-group-name {
+  border: 1px solid color-mix(in srgb, var(--glass-edge) 82%, transparent);
+  background: transparent;
+  box-shadow: none;
 }
 
 .quick-compare-panel .lnw-editable-group-name-face.glass-chip,
@@ -656,10 +705,14 @@ select:not([multiple]):not([size]) {
 }
 
 .quick-compare-panel .lnw-editable-group-name:focus,
-.quick-compare-panel .lnw-editable-group-name.lnw-editable-group-name--editing,
+.quick-compare-panel .lnw-editable-group-name.lnw-editable-group-name--editing {
+  background: color-mix(in srgb, var(--glass-fill) 85%, transparent);
+  border-color: color-mix(in srgb, var(--glass-edge) 85%, transparent);
+}
+
 .home-import-stack .lnw-editable-group-name:focus,
 .home-import-stack .lnw-editable-group-name.lnw-editable-group-name--editing {
-  background: color-mix(in srgb, var(--glass-fill) 85%, transparent);
+  background: transparent;
   border-color: color-mix(in srgb, var(--glass-edge) 85%, transparent);
 }
 
@@ -900,6 +953,15 @@ select:not([multiple]):not([size]) {
     background-color: var(--tone-neutral-bg);
     box-shadow: 0 4px 14px rgba(58, 82, 120, 0.12);
   }
+}
+
+.shell-account-fixed .account-menu {
+  position: fixed;
+  top: calc(max(var(--shell-rail-inset), env(safe-area-inset-top, 0px)) + var(--touch-min) + 0.35rem);
+  right: max(var(--content-margin-end), env(safe-area-inset-right, 0px));
+  left: auto;
+  z-index: 90;
+  margin-top: 0;
 }
 
 .account-switch {
@@ -1524,6 +1586,16 @@ nav.mobile-shell-nav.glass-pill.glass-pill-shrunk {
 body:has([data-lnw-overlay]) .site-legal-footer {
   visibility: hidden;
   pointer-events: none;
+}
+
+/* Overlay panel — flex child must not grow past contentClassName max-width (Tailwind max-w-full fights min()). */
+[data-lnw-overlay] > .lnw-overlay-panel,
+[data-lnw-overlay] > [data-lnw-overlay-panel] {
+  flex: 0 1 auto;
+  align-self: center;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 /* App notice / confirm dialogs (shared shell) */

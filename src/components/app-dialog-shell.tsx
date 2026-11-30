@@ -24,7 +24,7 @@ export function AppDialogShell({
   className?: string;
 }) {
   return (
-    <div className={`app-dialog-shell glass-card flex flex-col gap-4 rounded-3xl px-4 py-4 sm:gap-5 sm:px-5 sm:py-5 ${className}`}>
+    <div className={`app-dialog-shell glass-card flex w-full min-w-0 flex-col gap-4 rounded-3xl px-4 py-4 sm:gap-5 sm:px-5 sm:py-5 ${className}`}>
       <div className="flex flex-col items-center gap-3 text-center">
         {icon ? (
           <span

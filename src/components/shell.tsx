@@ -22,6 +22,16 @@ function subscribeScroll(onChange: () => void) {
   return () => window.removeEventListener("scroll", onChange);
 }
 
+function subscribeMobileMq(onChange: () => void) {
+  const mq = window.matchMedia("(max-width: 767px)");
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
+function readMobileMq() {
+  return window.matchMedia("(max-width: 767px)").matches;
+}
+
 function useNavShrunk() {
   return useSyncExternalStore(subscribeScroll, () => window.scrollY > 12, () => false);
 }
@@ -162,11 +172,22 @@ function ShellAccountAccess({
   );
 }
 
-function MobileBar({ brand: name, account, signedIn }: { brand: string; account: string; signedIn: boolean }) {
+function AccountChrome({ signedIn, account }: { signedIn: boolean; account: string }) {
+  const compact = useSyncExternalStore(subscribeMobileMq, readMobileMq, () => false);
+
   return (
-    <div className="glass relative z-[60] mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
+    <div className="shell-account-fixed pointer-events-none" role="banner" aria-label="บัญชี">
+      <div className="pointer-events-auto">
+        <ShellAccountAccess signedIn={signedIn} account={account} compact={compact} />
+      </div>
+    </div>
+  );
+}
+
+function MobileBar({ brand: name }: { brand: string }) {
+  return (
+    <div className="shell-mobile-bar glass relative z-[10] mb-4 flex min-h-11 items-center gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
       <p className="min-w-0 truncate font-normal text-emerald">{name}</p>
-      <ShellAccountAccess signedIn={signedIn} account={account} compact />
     </div>
   );
 }
@@ -214,49 +235,45 @@ function Frame({ children }: { children: ReactNode }) {
   const account = app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
 
   return (
-    <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
-      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
-        ข้ามไปเนื้อหา
-      </a>
-      <aside
-        className="glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
-        style={{ left: "var(--shell-rail-inset)" }}
-      >
-        <p className="px-1.5 py-2.5 text-base font-normal text-emerald">{brand.name}</p>
-        <nav className="flex flex-1 flex-col gap-0.5" aria-label="หลัก">
-          <NavLinks compact />
-        </nav>
-      </aside>
-      <header
-        className="pointer-events-none fixed top-4 z-[60] hidden items-center justify-end px-4 md:flex"
-        style={{ left: "var(--shell-content-pl)", right: "var(--content-margin-end)" }}
-      >
-        <span className="pointer-events-auto">
-          <ShellAccountAccess signedIn={app.signedIn} account={account} />
-        </span>
-      </header>
-      <main
-        id="content"
-        className="mx-auto min-h-dvh w-full min-w-0 max-w-6xl px-3 pt-4 pb-52 md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-5 md:pt-[var(--shell-account-clearance)] md:pb-40"
-      >
-        <RouteMotion>
-        <MobileBar brand={brand.name} account={account} signedIn={app.signedIn} />
-        {app.signedIn && app.localCount > 0 ? (
-          <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
-            <p className="text-sm">คิวยังไม่ผูกบัญชี</p>
-            <button
-              type="button"
-              className={`glass-btn glass-btn-emphasis spring flex min-h-[3.5rem] min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-[1.25rem] px-2 touch-manipulation ${focusRing}`}
-              onClick={() => void app.moveLocalQueue()}
-            >
-              <NavRouteIcon href="/" />
-              <span className="text-[10px] text-muted">ย้ายคิว</span>
-            </button>
-          </div>
-        ) : null}
-        {children}
-        </RouteMotion>
-      </main>
+    <>
+      <AccountChrome signedIn={app.signedIn} account={account} />
+      <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
+        <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
+          ข้ามไปเนื้อหา
+        </a>
+        <aside
+          className="glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
+          style={{ left: "var(--shell-rail-inset)" }}
+        >
+          <p className="px-1.5 py-2.5 text-base font-normal text-emerald">{brand.name}</p>
+          <nav className="flex flex-1 flex-col gap-0.5" aria-label="หลัก">
+            <NavLinks compact />
+          </nav>
+        </aside>
+        <main
+          id="content"
+          className="mx-auto min-h-dvh w-full min-w-0 max-w-6xl px-3 pb-52 pt-[var(--shell-account-clearance)] md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-5 md:pb-40"
+        >
+          <AppMotion>
+            <RouteMotion>
+              <MobileBar brand={brand.name} />
+              {app.signedIn && app.localCount > 0 ? (
+                <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
+                  <p className="text-sm">คิวยังไม่ผูกบัญชี</p>
+                  <button
+                    type="button"
+                    className={`glass-btn glass-btn-emphasis spring flex min-h-[3.5rem] min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-[1.25rem] px-2 touch-manipulation ${focusRing}`}
+                    onClick={() => void app.moveLocalQueue()}
+                  >
+                    <NavRouteIcon href="/" />
+                    <span className="text-[10px] text-muted">ย้ายคิว</span>
+                  </button>
+                </div>
+              ) : null}
+              {children}
+            </RouteMotion>
+          </AppMotion>
+        </main>
       <LayoutGroup id="mobile-nav">
         <nav
           className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-3 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
@@ -266,16 +283,15 @@ function Frame({ children }: { children: ReactNode }) {
           <NavLinks pill />
         </nav>
       </LayoutGroup>
-    </div>
+      </div>
+    </>
   );
 }
 
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <AppProvider>
-      <AppMotion>
-        <Frame>{children}</Frame>
-      </AppMotion>
+      <Frame>{children}</Frame>
     </AppProvider>
   );
 }

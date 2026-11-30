@@ -28,10 +28,21 @@ import {
   type QuickCompareRowInput,
 } from "@/lib/quick-compare";
 import { formatBaht, formatQtyAmount, formatQtyFieldInput } from "@/utils/format";
+import {
+  QUICK_COMPARE_OPEN_KEY,
+  defaultQuickCompareRows,
+  loadStoredQuickCompareSession,
+  saveQuickCompareSession,
+  type QuickCompareSession,
+} from "@/components/quick-price-compare-session";
 
-const STORAGE_KEY = "lnwcost:quick-compare:v2";
-const STORAGE_KEY_LEGACY = "lnwcost:quick-compare:v1";
-const OPEN_KEY = "lnwcost:quick-compare:open";
+export {
+  QuickCompareOpenIcon,
+  defaultQuickCompareRows,
+  resetQuickCompareVatToggleInSession,
+  saveQuickCompareSession,
+  useQuickCompareOpenState,
+} from "@/components/quick-price-compare-session";
 
 const QC_FIELD_ORDER = ["name", "price", "qty"] as const;
 
@@ -82,6 +93,8 @@ function optionLetter(index: number): string {
   return String(index);
 }
 
+const qcNumField = "num min-h-10 text-right text-sm";
+
 function newRow(index: number): QuickCompareRowInput {
   return {
     id: crypto.randomUUID(),
@@ -89,103 +102,6 @@ function newRow(index: number): QuickCompareRowInput {
     totalPrice: "",
     quantity: "",
   };
-}
-
-function defaultRows(): QuickCompareRowInput[] {
-  return [newRow(1), newRow(2), newRow(3)];
-}
-
-/** ชื่อเริ่มต้นเก่า "ตัวเลือก 1" → A, "ตัวเลือก 2" → B, … */
-function migrateLegacyRowName(name: string, rowIndex: number): string {
-  const trimmed = name.trim();
-  const numbered = trimmed.match(/^ตัวเลือก\s*(\d+)$/);
-  if (numbered) {
-    const n = Number.parseInt(numbered[1]!, 10);
-    if (n >= 1 && n <= 26) return optionLetter(n);
-  }
-  if (trimmed === "") return optionLetter(rowIndex);
-  return name;
-}
-
-type QuickCompareSession = {
-  rows: QuickCompareRowInput[];
-  groupName: string;
-  addVatOnPromote?: boolean;
-};
-
-function parseRowsPayload(data: unknown): QuickCompareRowInput[] | null {
-  if (!Array.isArray(data)) return null;
-  const rows = data
-    .map((item, index) => {
-      if (!item || typeof item !== "object") return null;
-      const row = item as Record<string, unknown>;
-      if (typeof row.id !== "string") return null;
-      const nameRaw = typeof row.name === "string" ? row.name : "";
-      return {
-        id: row.id,
-        name: migrateLegacyRowName(nameRaw, index + 1),
-        totalPrice: typeof row.totalPrice === "string" ? row.totalPrice : "",
-        quantity: typeof row.quantity === "string" ? row.quantity : "",
-      } satisfies QuickCompareRowInput;
-    })
-    .filter((row): row is QuickCompareRowInput => row !== null);
-  return rows.length > 0 ? rows : null;
-}
-
-function parseStoredSession(raw: string): QuickCompareSession | null {
-  try {
-    const data = JSON.parse(raw) as unknown;
-    if (Array.isArray(data)) {
-      const rows = parseRowsPayload(data);
-      return rows ? { rows, groupName: "", addVatOnPromote: false } : null;
-    }
-    if (data && typeof data === "object") {
-      const record = data as { rows?: unknown; groupName?: unknown; addVatOnPromote?: unknown };
-      const rows = parseRowsPayload(record.rows);
-      if (!rows) return null;
-      const groupName = typeof record.groupName === "string" ? record.groupName : "";
-      const addVatOnPromote = record.addVatOnPromote === true;
-      return { rows, groupName, addVatOnPromote };
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-export function saveQuickCompareSession(session: QuickCompareSession) {
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-}
-
-/** เปิดเทียบเร็วใหม่จากไอคอน — VAT ปิดจนกว่าผู้ใช้จะกดเอง */
-export function resetQuickCompareVatToggleInSession() {
-  const parsed = loadStoredSession();
-  if (!parsed) return;
-  saveQuickCompareSession({ ...parsed, addVatOnPromote: false });
-}
-
-function saveStoredSession(session: QuickCompareSession) {
-  saveQuickCompareSession(session);
-}
-
-export function defaultQuickCompareRows(): QuickCompareRowInput[] {
-  return defaultRows();
-}
-
-const qcNumField = "num min-h-10 text-right text-sm";
-
-function loadStoredSession(): QuickCompareSession | null {
-  const current = sessionStorage.getItem(STORAGE_KEY);
-  if (current) {
-    const parsed = parseStoredSession(current);
-    if (parsed) return parsed;
-  }
-  const legacy = sessionStorage.getItem(STORAGE_KEY_LEGACY);
-  if (!legacy) return null;
-  const parsed = parseStoredSession(legacy);
-  if (!parsed) return null;
-  sessionStorage.removeItem(STORAGE_KEY_LEGACY);
-  return parsed;
 }
 
 type QuickPriceCompareProps = {
@@ -202,23 +118,6 @@ type QuickPriceCompareProps = {
   /** ให้ overlay ภายนอกปิดผ่านเส้นทางเดียวกับปุ่มหุบ */
   closeRef?: { current: () => void };
 };
-
-export function useQuickCompareOpenState() {
-  const [open, setOpen] = useState(false);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    setOpen(sessionStorage.getItem(OPEN_KEY) === "1");
-    setReady(true);
-  }, []);
-
-  const setOpenPersisted = useCallback((next: boolean) => {
-    setOpen(next);
-    sessionStorage.setItem(OPEN_KEY, next ? "1" : "0");
-  }, []);
-
-  return { open, setOpen: setOpenPersisted, ready };
-}
 
 type CopyVisualPhase = "idle" | "check" | "revert";
 
@@ -252,7 +151,7 @@ export function QuickPriceCompare({
   onPromoteRows,
   closeRef,
 }: QuickPriceCompareProps = {}) {
-  const [rows, setRows] = useState<QuickCompareRowInput[]>(defaultRows);
+  const [rows, setRows] = useState<QuickCompareRowInput[]>(defaultQuickCompareRows);
   const [groupName, setGroupName] = useState("");
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [groupNameEditing, setGroupNameEditing] = useState(false);
@@ -273,7 +172,7 @@ export function QuickPriceCompare({
 
   const open = openProp ?? openInternal;
   const applyStoredSession = useCallback(() => {
-    const parsed = loadStoredSession();
+    const parsed = loadStoredQuickCompareSession();
     if (parsed) {
       setRows(parsed.rows);
       setGroupName(parsed.groupName);
@@ -284,7 +183,7 @@ export function QuickPriceCompare({
 
   useEffect(() => {
     applyStoredSession();
-    if (openProp === undefined) setOpenInternal(sessionStorage.getItem(OPEN_KEY) === "1");
+    if (openProp === undefined) setOpenInternal(sessionStorage.getItem(QUICK_COMPARE_OPEN_KEY) === "1");
     setReady(true);
   }, [applyStoredSession, openProp]);
 
@@ -295,7 +194,7 @@ export function QuickPriceCompare({
 
   useEffect(() => {
     if (!ready) return;
-    saveStoredSession({ rows, groupName });
+    saveQuickCompareSession({ rows, groupName });
   }, [groupName, rows, ready]);
 
   useEffect(() => {
@@ -313,12 +212,12 @@ export function QuickPriceCompare({
     void Promise.resolve(
       onPromoteRows(current, name, { addVatOnPromote: addVatOnPromoteRef.current }),
     ).then(() => {
-      const fresh = defaultRows();
+      const fresh = defaultQuickCompareRows();
       setRows(fresh);
       setGroupName("");
       setGroupNameDraft("");
       setAddVatOnPromote(false);
-      saveStoredSession({ rows: fresh, groupName: "", addVatOnPromote: false });
+      saveQuickCompareSession({ rows: fresh, groupName: "", addVatOnPromote: false });
     });
   }, [anchored, onPromoteRows]);
 
@@ -329,7 +228,7 @@ export function QuickPriceCompare({
       if (!next) skipPromoteRef.current = false;
       if (openProp === undefined) setOpenInternal(next);
       onOpenChange?.(next);
-      sessionStorage.setItem(OPEN_KEY, next ? "1" : "0");
+      sessionStorage.setItem(QUICK_COMPARE_OPEN_KEY, next ? "1" : "0");
     },
     [onOpenChange, openInternal, openProp, promoteCurrentRows],
   );
@@ -363,11 +262,11 @@ export function QuickPriceCompare({
   }, []);
 
   const resetRows = useCallback(() => {
-    const fresh = defaultRows();
+    const fresh = defaultQuickCompareRows();
     setRows(fresh);
     setGroupName("");
     setGroupNameDraft("");
-    saveStoredSession({ rows: fresh, groupName: "", addVatOnPromote: false });
+    saveQuickCompareSession({ rows: fresh, groupName: "", addVatOnPromote: false });
   }, []);
 
   function commitGroupName() {
@@ -707,26 +606,5 @@ export function QuickPriceCompare({
     {discardConfirmDialog}
     {removeRowConfirmDialog}
     </>
-  );
-}
-
-export function QuickCompareOpenIcon({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <IconActionButton
-      label="เทียบเร็ว"
-      icon={UiIcons.quickCompare}
-      iconClassName="text-olive"
-      emphasis={open}
-      className="home-bento-action-btn"
-      aria-expanded={open}
-      aria-controls="home-quick-compare"
-      onClick={() => onOpenChange(!open)}
-    />
   );
 }

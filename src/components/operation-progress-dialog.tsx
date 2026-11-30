@@ -1,11 +1,11 @@
 "use client";
 
 import { AppDialogShell } from "@/components/app-dialog-shell";
-import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { DismissibleOverlay, lnwOverlayPanelNarrow } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { Button } from "@/components/ui";
 
-const overlayWidth = "mx-auto w-full max-w-[min(22rem,calc(100%-0.5rem))]";
+const overlayWidth = lnwOverlayPanelNarrow;
 
 export function OperationProgressDialog({
   open,

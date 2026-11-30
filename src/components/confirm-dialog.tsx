@@ -2,7 +2,11 @@
 
 import { useId, type ReactNode } from "react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
-import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import {
+  DismissibleOverlay,
+  lnwOverlayPanelNarrow,
+  lnwOverlayPanelWide,
+} from "@/components/dismissible-overlay";
 import { LucideGlyph, NoticeIcons, UiIcons, type LucideIcon } from "@/components/icons";
 import { Button } from "@/components/ui";
 import { type NoticeKind } from "@/lib/notice-kind";
@@ -18,8 +22,8 @@ const noticeIconTone: Record<NoticeKind, string> = {
   error: "app-dialog-icon--error",
 };
 
-const defaultOverlayWidth = "mx-auto w-full max-w-[min(22rem,calc(100%-0.5rem))]";
-const wideOverlayWidth = "mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]";
+const defaultOverlayWidth = lnwOverlayPanelNarrow;
+const wideOverlayWidth = lnwOverlayPanelWide;
 
 export function ConfirmDialog({
   open,

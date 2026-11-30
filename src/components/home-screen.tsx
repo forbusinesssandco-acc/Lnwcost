@@ -1,26 +1,35 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { HomeImportProgress } from "@/components/home-import-progress";
-import { HomeImportStack } from "@/components/home-import-stack";
 import { HomeCameraAction, HomeUploadAction } from "@/components/home-upload-action";
 import { useApp } from "@/components/app-state";
 import {
   QuickCompareOpenIcon,
-  QuickPriceCompare,
   defaultQuickCompareRows,
   resetQuickCompareVatToggleInSession,
   saveQuickCompareSession,
   useQuickCompareOpenState,
-} from "@/components/quick-price-compare";
+} from "@/components/quick-price-compare-session";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { BillingNoteEditor, PoEditor, QuoteEditor, ReceiptEditor, TaxInvoiceEditor } from "@/components/po-editor";
+const HomeSalesDocEditors = dynamic(
+  () => import("@/components/home-sales-doc-editors").then((m) => ({ default: m.HomeSalesDocEditors })),
+  { ssr: false },
+);
+const HomeImportStack = dynamic(
+  () => import("@/components/home-import-stack").then((m) => ({ default: m.HomeImportStack })),
+  { ssr: false },
+);
+const QuickPriceCompare = dynamic(
+  () => import("@/components/quick-price-compare").then((m) => ({ default: m.QuickPriceCompare })),
+  { ssr: false },
+);
 import { UiIcons } from "@/components/icons";
 import { BentoTile, Card, EmptyState, IconActionButton, PageHeader, SectionHead } from "@/components/ui";
 import { blankBillingLaunch, blankPoLaunch, blankQuoteLaunch, blankReceiptLaunch, blankTaxInvoiceLaunch } from "@/lib/po/blank";
-import { ensureCompanies } from "@/lib/companies/store";
 import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
@@ -30,12 +39,7 @@ import {
   serializeHomeImportSession,
   type HomeImportStackRecord,
 } from "@/lib/home-import-session";
-import {
-  archiveQuickCompareToQueue,
-  loadQuickCompareRowsFromQueue,
-} from "@/lib/quick-compare-queue";
-import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare";
-import { deleteQueueItem, getQueueItem } from "@/lib/offline/db";
+import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
 import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
 export function HomeScreen() {
@@ -81,6 +85,8 @@ export function HomeScreen() {
 
   const openQuickCompareForStack = useCallback(
     async (stack: HomeImportStackRecord) => {
+      const { loadQuickCompareRowsFromQueue } = await import("@/lib/quick-compare-queue");
+      const { getQueueItem } = await import("@/lib/offline/db");
       const loaded = await loadQuickCompareRowsFromQueue(stack.queueIds);
       const rows = loaded.length > 0 ? loaded : defaultQuickCompareRows();
       const head = stack.queueIds[0] ? await getQueueItem(stack.queueIds[0]) : null;
@@ -95,7 +101,7 @@ export function HomeScreen() {
 
   const openBlankSalesDoc = useCallback(
     (open: () => void) => {
-      void ensureCompanies().then((rows) => {
+      void import("@/lib/companies/store").then(({ ensureCompanies }) => ensureCompanies()).then((rows) => {
         if (rows.length === 0) {
           router.push("/settings?company=required");
           return;
@@ -108,6 +114,7 @@ export function HomeScreen() {
 
   const promoteQuickCompare = useCallback(
     async (rows: QuickCompareRowInput[], groupName: string, options: { addVatOnPromote: boolean }) => {
+      const { archiveQuickCompareToQueue } = await import("@/lib/quick-compare-queue");
       const ids = await archiveQuickCompareToQueue(rows, app.accountId, {
         addVat: options.addVatOnPromote,
       });
@@ -117,6 +124,7 @@ export function HomeScreen() {
       const previousIds = quickCompareEditQueueIdsRef.current;
 
       if (editingId) {
+        const { deleteQueueItem } = await import("@/lib/offline/db");
         for (const id of previousIds) await deleteQueueItem(id);
         setImportStacks((current) =>
           current.map((stack) =>
@@ -138,6 +146,9 @@ export function HomeScreen() {
   const stackCount = importStacks.length;
   const showEmptyStacks =
     importQueueReady && stackCount === 0 && importJobs.length === 0 && !uploadMessage;
+  const salesDocOpen = Boolean(
+    poLaunch || quoteLaunch || taxInvoiceLaunch || billingLaunch || receiptLaunch,
+  );
 
   return (
     <div className="bento-home pb-6 md:pb-8">
@@ -188,35 +199,35 @@ export function HomeScreen() {
             icon={UiIcons.docPo}
             iconClassName="home-doc-icon home-doc-icon--po"
             label="ใบสั่งซื้อ"
-            className="home-bento-action-btn home-doc-action-btn"
+            className="home-doc-action-btn"
             onClick={() => openBlankSalesDoc(() => setPoLaunch(blankPoLaunch()))}
           />
           <IconActionButton
             icon={UiIcons.docQuote}
             iconClassName="home-doc-icon home-doc-icon--quote"
             label="ใบเสนอราคา"
-            className="home-bento-action-btn home-doc-action-btn"
+            className="home-doc-action-btn"
             onClick={() => openBlankSalesDoc(() => setQuoteLaunch(blankQuoteLaunch()))}
           />
           <IconActionButton
             icon={UiIcons.docTaxInvoice}
             iconClassName="home-doc-icon home-doc-icon--inv"
             label="ใบกำกับภาษี/ใบส่งสินค้า"
-            className="home-bento-action-btn home-doc-action-btn"
+            className="home-doc-action-btn"
             onClick={() => openBlankSalesDoc(() => setTaxInvoiceLaunch(blankTaxInvoiceLaunch()))}
           />
           <IconActionButton
             icon={UiIcons.docBilling}
             iconClassName="home-doc-icon home-doc-icon--bn"
             label="ใบวางบิล/ใบแจ้งหนี้"
-            className="home-bento-action-btn home-doc-action-btn"
+            className="home-doc-action-btn"
             onClick={() => openBlankSalesDoc(() => setBillingLaunch(blankBillingLaunch()))}
           />
           <IconActionButton
             icon={UiIcons.docReceipt}
             iconClassName="home-doc-icon home-doc-icon--rcpt"
             label="ใบเสร็จรับเงิน"
-            className="home-bento-action-btn home-doc-action-btn"
+            className="home-doc-action-btn"
             onClick={() => openBlankSalesDoc(() => setReceiptLaunch(blankReceiptLaunch()))}
           />
         </div>
@@ -298,26 +309,40 @@ export function HomeScreen() {
           ))
         : null}
 
-      <DismissibleOverlay
-        open={quickCompare.open}
-        onDismiss={() => closeQuickCompareRef.current()}
-        contentClassName="mx-auto w-fit max-w-[calc(100%-0.5rem)]"
-      >
-        <div className="glass-card quick-compare-shell w-fit max-w-full rounded-3xl p-3 md:p-4">
-          <QuickPriceCompare
-            anchored
-            open={quickCompare.open}
-            onOpenChange={quickCompare.setOpen}
-            onPromoteRows={promoteQuickCompare}
-            closeRef={closeQuickCompareRef}
-          />
-        </div>
-      </DismissibleOverlay>
-      <PoEditor launch={poLaunch} onClose={() => setPoLaunch(null)} />
-      <QuoteEditor launch={quoteLaunch} onClose={() => setQuoteLaunch(null)} />
-      <TaxInvoiceEditor launch={taxInvoiceLaunch} onClose={() => setTaxInvoiceLaunch(null)} />
-      <BillingNoteEditor launch={billingLaunch} onClose={() => setBillingLaunch(null)} />
-      <ReceiptEditor launch={receiptLaunch} onClose={() => setReceiptLaunch(null)} />
+      {quickCompare.open ? (
+        <DismissibleOverlay
+          open={quickCompare.open}
+          onDismiss={() => closeQuickCompareRef.current()}
+          contentClassName="mx-auto w-fit max-w-[calc(100%-0.5rem)]"
+        >
+          <div
+            id="home-quick-compare"
+            className="glass-card quick-compare-shell w-fit max-w-full rounded-3xl p-3 md:p-4"
+          >
+            <QuickPriceCompare
+              anchored
+              open={quickCompare.open}
+              onOpenChange={quickCompare.setOpen}
+              onPromoteRows={promoteQuickCompare}
+              closeRef={closeQuickCompareRef}
+            />
+          </div>
+        </DismissibleOverlay>
+      ) : null}
+      {salesDocOpen ? (
+        <HomeSalesDocEditors
+          poLaunch={poLaunch}
+          quoteLaunch={quoteLaunch}
+          taxInvoiceLaunch={taxInvoiceLaunch}
+          billingLaunch={billingLaunch}
+          receiptLaunch={receiptLaunch}
+          onPoClose={() => setPoLaunch(null)}
+          onQuoteClose={() => setQuoteLaunch(null)}
+          onTaxInvoiceClose={() => setTaxInvoiceLaunch(null)}
+          onBillingClose={() => setBillingLaunch(null)}
+          onReceiptClose={() => setReceiptLaunch(null)}
+        />
+      ) : null}
     </div>
   );
 }

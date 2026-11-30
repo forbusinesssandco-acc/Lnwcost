@@ -1,11 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout, motion } from "@/components/motion-provider";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
-import { PoEditor } from "@/components/po-editor";
+const LazyPoEditor = dynamic(
+  () => import("@/components/po-editor").then((m) => ({ default: m.PoEditor })),
+  { ssr: false },
+);
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
@@ -46,11 +50,11 @@ import {
 import { priceBill } from "@/lib/pricing-engine";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
 import {
-  QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT,
   quickCompareArchiveTotal,
   quickComparePreVatFromGross,
 } from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
+import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
 import { isUnknownSupplierName } from "@/constants/supplier-display";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
@@ -75,7 +79,6 @@ import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
 import { mergeVendorFields } from "@/lib/import/merge-vendor-fields";
-import { pdfPlainText } from "@/lib/pdf/client-render";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
@@ -212,6 +215,7 @@ async function refillMissingVendor(
   if (!file) return item;
   const bytes = await file.arrayBuffer();
   let draft = detachOwnCompany(item.draft, companies);
+  const { pdfPlainText } = await import("@/lib/pdf/client-render");
   const plain = await pdfPlainText(bytes.slice(0)).catch(() => "");
   if (plain.trim()) {
     const parsed = parseProcurementMarkdown(plain);
@@ -1698,6 +1702,8 @@ export function HomeImportStack({
         id={stackAddFileInputId}
         name="lnw-home-import-stack-add"
         className="sr-only"
+        tabIndex={-1}
+        aria-label="เลือกไฟล์เพื่อเพิ่มในกลุ่มนำเข้า"
         type="file"
         multiple
         accept={`image/*,${ANYDOC_ACCEPT}`}
@@ -1739,8 +1745,8 @@ export function HomeImportStack({
           <span className="sr-only">แผงนำเข้า แตะเพื่อขยาย</span>
         )}
         <div className="pointer-events-none relative flex flex-col gap-2 rounded-2xl md:min-h-11 md:flex-row md:items-center md:justify-between md:gap-2">
-          <div className="pointer-events-none relative z-10 flex min-h-11 min-w-0 w-full items-center md:flex-1">
-            <div className="home-import-group-heading grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-2">
+          <div className="pointer-events-none relative z-10 flex min-h-11 min-w-0 w-full items-center md:w-auto md:shrink-0">
+            <div className="home-import-group-heading grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-2 md:w-auto md:grid-cols-[auto_max-content_auto]">
               <LucideGlyph
                 icon={stackSourceIcon(source)}
                 size={18}
@@ -2229,11 +2235,13 @@ export function HomeImportStack({
       confirmLabel="รับทราบ"
       tone="notice"
     />
-    <PoEditor
-      launch={poLaunch}
-      onClose={() => setPoLaunch(null)}
-      onOrdered={() => void refreshPurchasedPresence(true)}
-    />
+    {poLaunch ? (
+      <LazyPoEditor
+        launch={poLaunch}
+        onClose={() => setPoLaunch(null)}
+        onOrdered={() => void refreshPurchasedPresence(true)}
+      />
+    ) : null}
     </>
   );
 }
