@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AppProvider, useApp } from "@/components/app-state";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -172,15 +173,27 @@ function ShellAccountAccess({
   );
 }
 
+function shellChromeRoot() {
+  return document.getElementById("lnw-shell-chrome-root") ?? document.body;
+}
+
 function AccountChrome({ signedIn, account }: { signedIn: boolean; account: string }) {
+  const [mounted, setMounted] = useState(false);
   const compact = useSyncExternalStore(subscribeMobileMq, readMobileMq, () => false);
 
-  return (
-    <div className="shell-account-fixed pointer-events-none" role="banner" aria-label="บัญชี">
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <header className="shell-account-fixed pointer-events-none" role="banner" aria-label="บัญชี">
       <div className="pointer-events-auto">
         <ShellAccountAccess signedIn={signedIn} account={account} compact={compact} />
       </div>
-    </div>
+    </header>,
+    shellChromeRoot(),
   );
 }
 

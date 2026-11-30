@@ -100,21 +100,31 @@ body {
   overflow-x: clip;
 }
 
-/* Account chip — sibling of .shell-frame on <body>; must not scroll with main. */
-.shell-account-fixed {
+/* Viewport chrome layer — account portals here (outside .shell-frame scroll). */
+.lnw-shell-chrome-root {
   position: fixed !important;
+  inset: 0 !important;
   z-index: 80;
-  top: max(var(--shell-rail-inset), env(safe-area-inset-top, 0px)) !important;
-  right: max(var(--content-margin-end), env(safe-area-inset-right, 0px)) !important;
-  left: auto !important;
-  bottom: auto !important;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  pointer-events: none;
+  contain: none;
+}
+
+.shell-account-fixed {
+  position: absolute;
+  top: max(var(--shell-rail-inset), env(safe-area-inset-top, 0px));
+  right: max(var(--content-margin-end), env(safe-area-inset-right, 0px));
+  left: auto;
+  bottom: auto;
   width: max-content;
   max-width: min(22rem, calc(100vw - 1.5rem));
   margin: 0;
   padding: 0;
   overflow: visible;
   pointer-events: none;
-  transform: none !important;
 }
 
 @media (min-width: 768px) {
@@ -123,6 +133,7 @@ body {
   }
 }
 
+/* Single account chrome — only inside #lnw-shell-chrome-root. */
 .shell-frame .account-switch {
   display: none !important;
 }
