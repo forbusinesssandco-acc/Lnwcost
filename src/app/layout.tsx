@@ -72,7 +72,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="th" className={`${sarabun.variable} ${inter.variable} h-full`}>
       <body className="min-h-full antialiased">
-        <div id="lnw-shell-chrome-root" className="lnw-shell-chrome-root" />
         <Shell>{children}</Shell>
         <ServiceWorkerRegister />
       </body>

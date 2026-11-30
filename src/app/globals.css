@@ -100,41 +100,26 @@ body {
   overflow-x: clip;
 }
 
-/* Viewport chrome layer — account portals here (outside .shell-frame scroll). */
-.lnw-shell-chrome-root {
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 80;
+/* Account dock — fixed like .glass-chrome rail; not inside #content / RouteMotion. */
+.shell-account-dock {
   margin: 0;
   padding: 0;
   border: 0;
-  overflow: visible;
-  pointer-events: none;
-  contain: none;
-}
-
-.shell-account-fixed {
-  position: absolute;
-  top: max(var(--shell-rail-inset), env(safe-area-inset-top, 0px));
-  right: max(var(--content-margin-end), env(safe-area-inset-right, 0px));
-  left: auto;
-  bottom: auto;
   width: max-content;
   max-width: min(22rem, calc(100vw - 1.5rem));
-  margin: 0;
-  padding: 0;
   overflow: visible;
   pointer-events: none;
+  background: transparent;
 }
 
 @media (min-width: 768px) {
-  .shell-account-fixed {
+  .shell-account-dock {
     max-width: min(22rem, calc(100vw - var(--shell-content-pl) - 1rem));
   }
 }
 
-/* Single account chrome — only inside #lnw-shell-chrome-root. */
-.shell-frame .account-switch {
+/* Never render account in scrollable main (e.g. old MobileBar). */
+#content .account-switch {
   display: none !important;
 }
 
@@ -966,7 +951,7 @@ select:not([multiple]):not([size]) {
   }
 }
 
-.shell-account-fixed .account-menu {
+.shell-account-dock .account-menu {
   position: fixed;
   top: calc(max(var(--shell-rail-inset), env(safe-area-inset-top, 0px)) + var(--touch-min) + 0.35rem);
   right: max(var(--content-margin-end), env(safe-area-inset-right, 0px));

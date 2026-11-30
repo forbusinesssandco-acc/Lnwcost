@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { AppProvider, useApp } from "@/components/app-state";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -173,27 +172,25 @@ function ShellAccountAccess({
   );
 }
 
-function shellChromeRoot() {
-  return document.getElementById("lnw-shell-chrome-root") ?? document.body;
-}
-
-function AccountChrome({ signedIn, account }: { signedIn: boolean; account: string }) {
-  const [mounted, setMounted] = useState(false);
+function AccountDock({ signedIn, account }: { signedIn: boolean; account: string }) {
   const compact = useSyncExternalStore(subscribeMobileMq, readMobileMq, () => false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted) return null;
-
-  return createPortal(
-    <header className="shell-account-fixed pointer-events-none" role="banner" aria-label="บัญชี">
-      <div className="pointer-events-auto">
+  return (
+    <aside
+      className="shell-account-dock pointer-events-none fixed z-[80]"
+      role="banner"
+      aria-label="บัญชี"
+      style={{
+        top: "max(var(--shell-rail-inset), env(safe-area-inset-top, 0px))",
+        right: "max(var(--content-margin-end), env(safe-area-inset-right, 0px))",
+        left: "auto",
+        bottom: "auto",
+      }}
+    >
+      <div className="pointer-events-auto min-w-0">
         <ShellAccountAccess signedIn={signedIn} account={account} compact={compact} />
       </div>
-    </header>,
-    shellChromeRoot(),
+    </aside>
   );
 }
 
@@ -248,16 +245,15 @@ function Frame({ children }: { children: ReactNode }) {
   const account = app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
 
   return (
-    <>
-      <AccountChrome signedIn={app.signedIn} account={account} />
-      <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
-        <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
-          ข้ามไปเนื้อหา
-        </a>
-        <aside
-          className="glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
-          style={{ left: "var(--shell-rail-inset)" }}
-        >
+    <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
+      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
+        ข้ามไปเนื้อหา
+      </a>
+      <AccountDock signedIn={app.signedIn} account={account} />
+      <aside
+        className="glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
+        style={{ left: "var(--shell-rail-inset)" }}
+      >
           <p className="px-1.5 py-2.5 text-base font-normal text-emerald">{brand.name}</p>
           <nav className="flex flex-1 flex-col gap-0.5" aria-label="หลัก">
             <NavLinks compact />
@@ -296,8 +292,7 @@ function Frame({ children }: { children: ReactNode }) {
           <NavLinks pill />
         </nav>
       </LayoutGroup>
-      </div>
-    </>
+    </div>
   );
 }
 
