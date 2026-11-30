@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout, motion } from "@/components/motion-provider";
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
 import { PoEditor } from "@/components/po-editor";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -617,6 +617,7 @@ export function HomeImportStack({
 }) {
   const app = useApp();
   const router = useRouter();
+  const stackAddFileInputId = useId();
   const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
   const addFileRef = useRef<HTMLInputElement>(null);
   const [addingFiles, setAddingFiles] = useState(false);
@@ -1694,6 +1695,8 @@ export function HomeImportStack({
     {source === "upload" ? (
       <input
         ref={addFileRef}
+        id={stackAddFileInputId}
+        name="lnw-home-import-stack-add"
         className="sr-only"
         type="file"
         multiple

@@ -582,6 +582,8 @@ export function ColumnImportDialog({
           <div className="space-y-4">
             <input
               ref={fileRef}
+              id="lnw-column-import-file"
+              name="lnw-column-import-file"
               className="sr-only"
               type="file"
               multiple

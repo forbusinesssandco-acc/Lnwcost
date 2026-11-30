@@ -1,7 +1,7 @@
 "use client";
 
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ThaiCalendarPopover } from "@/components/thai-date-picker";
 import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
 import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
@@ -608,6 +608,7 @@ export const EditableGroupNameInput = forwardRef<
   { className = "", wrapperClassName = "", value, placeholder, onFocus, onBlur, onPointerDown, ...props },
   ref,
 ) {
+  const defaultInputId = useId();
   const [live, setLive] = useState(false);
   const text = typeof value === "string" ? value : String(value ?? "");
   const empty = text.length === 0;
@@ -632,6 +633,8 @@ export const EditableGroupNameInput = forwardRef<
       <input
         ref={ref}
         type="text"
+        id={defaultInputId}
+        name="lnw-editable-group-name"
         value={value}
         placeholder={live ? placeholder : ""}
         className={`${fieldClass}${live ? " lnw-editable-group-name--live" : " lnw-editable-group-name--idle"}`}

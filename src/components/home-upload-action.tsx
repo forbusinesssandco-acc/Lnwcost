@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { CameraCaptureOverlay } from "@/components/camera-capture-overlay";
 import { UiIcons } from "@/components/icons";
@@ -28,6 +28,7 @@ export function HomeUploadAction({
   onRegisterCancel?: (jobId: string, cancel: () => void) => void;
 }) {
   const app = useApp();
+  const uploadFileInputId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const jobSeq = useRef(0);
   const jobProgressRef = useRef(new Map<string, CaptureBatchProgress>());
@@ -101,6 +102,8 @@ export function HomeUploadAction({
     <>
       <input
         ref={fileRef}
+        id={uploadFileInputId}
+        name="lnw-home-capture-upload"
         className="sr-only"
         tabIndex={-1}
         aria-hidden
