@@ -5,7 +5,7 @@ import { useId, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import dynamic from "next/dynamic";
 import { UiIcons } from "@/components/icons";
-import { IconActionButton } from "@/components/ui";
+import { IconActionButton } from "@/components/ui-surface";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";

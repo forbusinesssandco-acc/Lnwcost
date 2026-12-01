@@ -1,5 +1,5 @@
 import type { LinkedSheet } from "@/lib/linked-sheets";
-import { parseSpreadsheetId } from "@/lib/sheets/ids";
+import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
 import { defaultSheetBase } from "@/lib/sheet-title";
 
 const LEGACY_FOLDER_NAME = "Lnwcost";

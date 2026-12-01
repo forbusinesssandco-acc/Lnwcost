@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { UiIcons } from "@/components/icons";
-import { IconActionButton } from "@/components/ui";
+import { IconActionButton } from "@/components/ui-surface";
 import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
 const STORAGE_KEY = "lnwcost:quick-compare:v2";
