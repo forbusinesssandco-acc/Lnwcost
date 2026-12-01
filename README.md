@@ -39,10 +39,14 @@
 
 | หน้า | งาน |
 |------|-----|
-| `/` | นำเข้าเอกสาร เทียบราคาเร็ว เริ่ม PO / ใบเสนอราคา |
+| `/` | นำเข้าเอกสาร เทียบราคาเร็ว เริ่มเอกสารออก (PO / ใบเสนอราคา ฯลฯ) |
+| `/documents` | รายการ PDF ที่ออกเอง (ชีต + Google Drive) |
 | `/review` | แก้บรรทัดและ VAT ก่อนซิงก์ชีต |
 | `/history` | ดูประวัติราคาต่อหน่วยจากชีต |
+| `/suppliers` | รายชื่อซัพพลายเออร์จากชีต |
 | `/settings` | บริษัทของเรา ความยินยอม OCR ลิงก์ชีต |
+
+แถบนำทางหลัก (มือถือ/เดสก์ท็อป) มี `/`, `/documents`, `/settings` — หน้าอื่นเปิดจากลิงก์ตรงหรือขั้นตอนงาน
 
 บนมือถือมีแถบนำทางด้านล่าง บนคอมมีแถบด้านข้าง — ปุ่มและพื้นที่กดออกแบบให้แตะง่าย (ขนาดสัมผัสอย่างน้อย 44×44 px)
 
@@ -106,9 +110,11 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 — deploy บน 
 
 | เอกสาร | เนื้อหา |
 |--------|---------|
-| [`docs/SPEC.md`](docs/SPEC.md) | สเปกผลิตภัณฑ์ |
+| [`AGENTS.md`](AGENTS.md) | คู่มือ AI agent / Cursor (อ่านก่อนแก้โค้ด) |
 | [`CONTEXT.md`](CONTEXT.md) | คำศัพท์โดเมน |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | สถาปัตยกรรม |
+| [`docs/SPEC.md`](docs/SPEC.md) | สเปกผลิตภัณฑ์ |
+| [`docs/OCR.md`](docs/OCR.md) | ท่อจับ/OCR |
 | [`PRODUCT.md`](PRODUCT.md) / [`DESIGN.md`](DESIGN.md) | ผลิตภัณฑ์และดีไซน์ (Impeccable) |
 
 ## Design workflow (Impeccable)

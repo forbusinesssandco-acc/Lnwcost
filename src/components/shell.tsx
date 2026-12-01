@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
+import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { brand } from "@/config/brand";
 import { scheduleAfterPaint } from "@/lib/idle";
 
@@ -61,6 +62,7 @@ function ShellAccountAccess({
   const [logoutPending, setLogoutPending] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!open) return;
@@ -107,12 +109,18 @@ function ShellAccountAccess({
         </span>
         <span className={`account-switch-mail truncate text-muted ${compact ? "text-xs" : "text-sm"}`}>{account}</span>
       </button>
-      {open ? (
-        <div
-          id={menuId}
-          role="menu"
-          className="account-menu absolute top-full right-0 z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] space-y-1 rounded-2xl p-2"
-        >
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            key="account-menu"
+            id={menuId}
+            role="menu"
+            initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
+            transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
+            className="account-menu absolute top-full right-0 z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] space-y-1 rounded-2xl p-2"
+          >
           {choices.map((choice) => {
             const label = choice.name?.trim() || choice.email;
             const current = choice.sub === app.accountId;
@@ -163,8 +171,9 @@ function ShellAccountAccess({
             ออกจากระบบ
           </button>
           {note ? <p className="px-3 py-1 text-xs text-muted">{note}</p> : null}
-        </div>
-      ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       <ConfirmDialog
         open={confirmLogout}
         onDismiss={() => {

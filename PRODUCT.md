@@ -47,10 +47,11 @@ Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; la
 
 | Route | Job |
 |-------|-----|
-| `/` | Capture, import stacks, quick compare, start blank PO/PQT |
+| `/` | Capture, import stacks, quick compare, start blank PO/PQT/inv/bn/rcpt |
+| `/documents` | List issued PDFs (sheet rows + Drive links); cancel with confirm |
 | `/review` | Edit lines and VAT before sheet sync |
-| `/history` | Unit-price history from sheet |
-| `/suppliers` | Supplier directory from sheet |
+| `/history` | Unit-price history from sheet (no shell nav; direct URL) |
+| `/suppliers` | Supplier directory from sheet (no shell nav; direct URL) |
 | `/settings` | Account, linked sheets, Drive folders, companies, column import |
 
 Domain vocabulary for agents: `CONTEXT.md`. Technical map: `docs/ARCHITECTURE.md`.

@@ -30,6 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# local Lighthouse reports (regenerate with npm run perf:routes)
+.lighthouse/
+
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example

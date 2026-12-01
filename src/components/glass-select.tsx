@@ -1,7 +1,9 @@
 "use client";
 
+import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { lnwSpringLayout, motion } from "@/components/motion-provider";
 import { sheetSuggestAreaClass } from "@/components/sheet-suggest";
 import { focusRing } from "@/components/ui";
 
@@ -51,6 +53,7 @@ export function GlassSelect({
   const [menuAt, setMenuAt] = useState<{ top: number; left: number; width: number } | null>(null);
   const rootRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
+  const reduceMotion = useReducedMotion();
 
   const selected = options.find((option) => option.value === value);
   const compactChip = className.includes("doc-rule-compact");
@@ -164,11 +167,23 @@ export function GlassSelect({
           {selected?.label ?? placeholder}
         </span>
       </button>
-      {portalReady && open && menuAt && listbox
+      {portalReady
         ? createPortal(
-            <div className="fixed z-[140]" style={{ top: menuAt.top, left: menuAt.left, width: menuAt.width }}>
-              {listbox}
-            </div>,
+            <AnimatePresence>
+              {open && menuAt && listbox ? (
+                <motion.div
+                  key="glass-select-menu"
+                  className="fixed z-[140]"
+                  style={{ top: menuAt.top, left: menuAt.left, width: menuAt.width }}
+                  initial={reduceMotion ? false : { opacity: 0, y: -4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+                  transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
+                >
+                  {listbox}
+                </motion.div>
+              ) : null}
+            </AnimatePresence>,
             document.body,
           )
         : null}

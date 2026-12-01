@@ -193,7 +193,7 @@ White canvas with slate, olive, and amber brand marks; ink-like text on glass, n
 
 **Density:** card padding `p-4`; controls `min-h-12` (48px) with `--touch-min: 44px` on nav icons. Main routes use full-width tiles on small screens.
 
-**Motion:** Framer via `AppMotion` / `motion-provider.tsx` — `MotionConfig reducedMotion="user"`. **Route:** `RouteMotion` (spring ~420/38, fade + 6px slide). **Mobile nav:** `LayoutGroup` + `layoutId="liquid-nav-blob"` (spring ~380/32). **Overlays:** `DismissibleOverlay` + `AnimatePresence` (spring ~460/36 on panel). **Buttons:** hover scale stays CSS (`--icon-hover-scale` 1.14; dense 1.22).
+**Motion:** Framer via `AppMotion` / `motion-provider.tsx` — `MotionConfig reducedMotion="user"`. **Route:** `RouteMotion` (spring ~560/46, fade + 4px slide). **Mobile nav:** `LayoutGroup` + `layoutId="liquid-nav-blob"` (spring ~520/44). **Overlays:** `DismissibleOverlay` + `AnimatePresence` (scrim ~160ms ease-out; panel spring ~580/48). **Buttons:** hover scale stays CSS (`--icon-hover-scale` 1.14; dense 1.22).
 
 ## Elevation & Depth
 

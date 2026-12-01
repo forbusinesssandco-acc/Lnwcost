@@ -17,6 +17,53 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Scaffold renames:** `docs/ROUTE_MAP.md`.
 - **Pilot:** 4 Engineering Solution flows; all features free during pilot (`docs/SPEC.md` `[^g21]`–`[^g22]`).
 
+## Agent onboarding (Cursor / Composer)
+
+**Read order** (domain → product → code map → contracts):
+
+1. `CONTEXT.md` — naming (captured quote vs issued PQT, supplier vs company, ซัพพลายเออร์ in UI)
+2. `PRODUCT.md` + `DESIGN.md` — users, voice, glass UI constraints
+3. `docs/ARCHITECTURE.md` — routes, stores, API index, module entry points
+4. `docs/SPEC.md` — behavior contract; grill footnotes `[^g*]` override main text on conflict
+5. `docs/OCR.md` — mandatory with any capture/parse/OCR change (rule `ocr-pipeline.mdc`)
+
+**Repository layout**
+
+| Path | เก็บอะไร |
+|------|----------|
+| `src/app/` | App Router pages (`page.tsx`) + `api/**/route.ts` |
+| `src/components/` | `*-screen.tsx`, `shell.tsx`, `ui.tsx`, overlays, editors |
+| `src/lib/` | Domain logic: `pricing-engine`, `sheets/`, `po/`, `parse/`, `ocr/`, `offline/`, `import/` |
+| `src/hooks/` | Client hooks (thin; sheets session) |
+| `src/types/` | `procurement.ts`, shared types |
+| `src/constants/` | `sheets.ts` tab/column names, `supplier-display.ts` |
+| `design-system/lnwcost/` | Tokens + `MASTER.md` |
+| `.cursor/rules/` | Always-on or glob-scoped agent rules (see below) |
+| `.cursor/skills/` | Project skill junctions; upstream copies in `.agents/skills/` |
+
+**Shell navigation** (`src/components/shell.tsx`): แถบหลักมีเฉพาะ `/`, `/documents`, `/settings`. Routes อื่นที่ ship แล้วแต่ไม่มีในแถบ: `/review`, `/history`, `/suppliers`, `/privacy`, `/terms`.
+
+**Cursor rules** (`.cursor/rules/`)
+
+| Rule | ใช้เมื่อ |
+|------|---------|
+| `ponytail.mdc` | ทุกงาน — diff สั้นที่สุดที่ครบ |
+| `impeccable.mdc` | UI ใน `src/**` |
+| `ui-ux-pro-max.mdc` | UI tokens, Lucide, glass buttons |
+| `confirm-before-delete.mdc` | ลบ/ถอนข้อมูลถาวร → `ConfirmDialog` |
+| `humanizer-copy.mdc` | ข้อความผู้ใช้ใน `src/` |
+| `notice-overlay-copy.mdc` | โมดัล/แบนเนอร์/แจ้งเตือน |
+| `ocr-pipeline.mdc` | capture/parse/OCR |
+| `responsive-design-lnwcost.mdc` | breakpoint/overflow/mobile |
+| `hallmark-lnwcost.mdc` | audit/sloplint (ไม่แทน Impeccable บน Operate) |
+| `stageshow-lnwcost.mdc` | marketing art เท่านั้น |
+
+**Ponytail skills** (optional prompts): `.agents/skills/ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-gain`, `ponytail-help`.
+
+**Env** (see `.env.example`): `GOOGLE_*`, `SESSION_SECRET` required; `DATABASE_URL` optional; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` optional for OCR/AI.
+
+**Quality before done:** `npm test`, `npm run lint`, `npm run impeccable:detect` (UI changes).
+
 ## UI/UX (Impeccable + ui-ux-pro-max)
 
 - **Impeccable (mandatory for frontend):** skill at `.cursor/skills/impeccable` (also `.agents/skills/impeccable`). Rule: `.cursor/rules/impeccable.mdc`. Context: `PRODUCT.md`, `DESIGN.md`, `.impeccable/surfaces/*` (one brief per route). Hooks: `.cursor/hooks.json`. Config: `.impeccable/config.json` (`buildPath: code`, design-system detector on). Live: `.impeccable/live/config.json`. Session: `.\.cursor\skills\impeccable\scripts\impeccable.cmd context --target <page>`. Pinned shortcuts: `/audit`, `/critique`. CI runs `npm test` + `npx impeccable detect src/`.

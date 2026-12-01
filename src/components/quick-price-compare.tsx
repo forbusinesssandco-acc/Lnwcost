@@ -577,7 +577,7 @@ export function QuickPriceCompare({
           <LucideGlyph
             icon={UiIcons.chevronDown}
             size={22}
-            className={`mt-0.5 shrink-0 text-ink transition-transform ${open ? "rotate-180" : ""}`}
+            className={`mt-0.5 shrink-0 text-ink transition-transform duration-[var(--motion-pop-ms)] [transition-timing-function:var(--motion-ease-out)] ${open ? "rotate-180" : ""}`}
           />
           <span className="min-w-0">
             <SectionHead icon={UiIcons.quickCompare} title="เทียบเร็ว" />

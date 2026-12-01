@@ -179,7 +179,7 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 
 | ชุดเทสต์ | ครอบคลุม |
 |---------|-----------|
-| `procurement-markdown.test.ts` | Swift (อังกฤษ+D/E), สหรุ่ง (pipe ไทย), หลายใบในไฟล์เดียว, PO label, **`fixtures/oriental-motor-vision.txt`**, Cover Science PDF (เมื่อมีไฟล์แนบ) |
+| `procurement-markdown.test.ts` | Swift (อังกฤษ+D/E), สหรุ่ง (pipe ไทย), หลายใบในไฟล์เดียว, PO label, **`src/lib/parse/fixtures/oriental-motor-vision.txt`**, Cover Science PDF (เมื่อมีไฟล์แนบ) |
 | `document-facts.test.ts` | ที่อยู่, suffix จำกัด, ชื่อบุคคล, ฝ่ายขาย |
 | `vat-mode.test.ts` | logic VAT |
 | `choose-parse.test.ts` | merge plain + layout |

@@ -427,7 +427,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                 </div>
                 <Field label="ที่อยู่">
                   <textarea
-                    className={`${fieldClass} !min-h-0 resize-y`}
+                    className={`${fieldClass} !min-h-0 resize-none`}
                     rows={2}
                     value={draft.address}
                     onChange={(event) => patch({ address: event.target.value })}

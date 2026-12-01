@@ -1123,7 +1123,7 @@ function PoForm({
                 id="po-seller-address"
                 name={customerParty ? "customer_street_address" : "vendor_street_address"}
                 autoComplete="street-address"
-                className={`${sheetSuggestAreaClass} min-h-0 resize-y leading-relaxed`}
+                className={`${sheetSuggestAreaClass} min-h-0 resize-none leading-relaxed`}
                 rows={Math.min(8, Math.max(2, sellerAddress.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(line.length / 32)), 0)))}
                 value={sellerAddress}
                 onChange={(event) => setSellerAddress(event.target.value)}

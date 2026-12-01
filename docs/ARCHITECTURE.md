@@ -10,16 +10,19 @@
 
 ## Routes (shipped)
 
-| Path | บทบาท |
-|------|--------|
-| `/` | จับเอกสาร, import stacks, quick compare, เปิด blank PO/PQT |
-| `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว) |
-| `/history` | ประวัติราคาต่อหน่วยจากชีต |
-| `/suppliers` | รายชื่อผู้ขายจากชีต |
-| `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท |
-| `/privacy`, `/terms` | ข้อความกฎหมาย (Read mode) |
+| Path | บทบาท | ในแถบนำทาง (`shell.tsx`) |
+|------|--------|---------------------------|
+| `/` | จับเอกสาร, import stacks, quick compare, เปิด blank PO/PQT/inv/bn/rcpt | ใช่ |
+| `/documents` | รายการเอกสารที่ออกเอง (ชีต + Drive) — `IssuedDocumentsScreen` | ใช่ |
+| `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท | ใช่ |
+| `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว) | ไม่ |
+| `/history` | ประวัติราคาต่อหน่วยจากชีต (`HistoryScreen`) | ไม่ |
+| `/suppliers` | รายชื่อผู้ขายจากชีต (`SuppliersScreen`) | ไม่ |
+| `/privacy`, `/terms` | ข้อความกฎหมาย (Read mode) | ไม่ |
 
 เส้นทาง scaffold เดิม (`/capture`, `/compare`, `/queue`) ไม่ใช้แล้ว — ฟลูว์รวมที่ `/` ดู `.impeccable/surfaces/src-app-page-tsx.md`
+
+หน้าจอหลักแต่ละ route อยู่ที่ `src/app/<route>/page.tsx` → `src/components/*-screen.tsx` (ยกเว้น `/` ใช้ `HomeScreen` ใน `home-screen.tsx`)
 
 ## Client state
 
@@ -40,9 +43,32 @@
 - **Sheets API:** `src/lib/sheets/google.ts`, `heal.ts`, `rows.ts`, `mutate.ts` — self-heal แท็บ/คอลัมน์ตาม `REQUIRED_TABS`
 - **Ingest:** `POST /api/extract` (รูป+consent), `POST /api/convert/document` (anydoc), client `parseTabular` สำหรับ xlsx/csv
 - **OCR:** Vision/Paddle/Tesseract ตาม env และ consent — ไม่เก็บรูปถาวรบนเซิร์ฟเวอร์
-- **Drive:** อัปโหลด PO/PQT PDF (`src/app/api/drive/*`)
+- **Drive:** อัปโหลด/คัดลอก/ดาวน์โหลด PDF (`src/app/api/drive/*`)
 - **Import:** `POST /api/import/preview|commit|full` — นำเข้าคอลัมน์จากชีต/ไฟล์ใน settings
-- **Sync:** `POST /api/sheets/sync` และ endpoints เฉพาะ (companies, catalog, purchase, issued-doc, ฯลฯ)
+- **Sync:** `POST /api/sheets/sync` และ endpoints เฉพาะด้านล่าง
+- **User meta (optional Postgres):** `POST /api/user/spreadsheet` — ชีตเริ่มต้นต่อ user
+- **Admin:** `POST /api/admin/abuse` — รายงาน abuse (มี guard)
+
+### API routes (index)
+
+| Prefix | บทบาท |
+|--------|--------|
+| `/api/auth/*` | OAuth, session, switch account, logout |
+| `/api/sheets/sync` | ซิงก์ captured quote/bill + lines |
+| `/api/sheets/companies` | บริษัทของเรา ↔ ชีต |
+| `/api/sheets/purchase` | บันทึก PO ที่ออก |
+| `/api/sheets/issued-doc` | push เอกสารออกทีละฉบับ |
+| `/api/sheets/issued-docs` | อ่านรายการ + ยกเลิกเอกสารออก (ลบ Drive + แถว) |
+| `/api/sheets/history` | price history / ownership views |
+| `/api/sheets/suppliers` | แถว suppliers จากชีต |
+| `/api/sheets/catalog` | catalog สำหรับ PO/PQT |
+| `/api/sheets/connect`, `create`, `rename`, `schema`, `export`, `delete`, `files`, `file` | จัดการสเปรดชีต |
+| `/api/drive/*` | โฟลเดอร์, อัปโหลด, ไฟล์ |
+| `/api/import/*` | column import preview/commit/full |
+| `/api/extract` | server OCR/AI extract (consent) |
+| `/api/ocr/vision`, `/api/ocr/paddle` | OCR backends |
+| `/api/convert/document`, `/api/convert/pdf` | anydoc + PDF แปลง |
+| `/api/excel/export` | alias export (ดู `docs/ROUTE_MAP.md`) |
 
 รายการ route เต็ม: `src/app/api/**/route.ts`. แผน rename scaffold: `docs/ROUTE_MAP.md`.
 
@@ -53,7 +79,9 @@
 | ราคา VAT ของแถว | `src/lib/pricing-engine.ts` (+ tests) |
 | แบบร่างเอกสาร | `src/types/procurement.ts`, `src/lib/draft-schema.ts` |
 | จับไฟล์ | `src/lib/capture-ingest.ts`, `home-import-stack.tsx` |
-| ออก PO/PQT | `src/lib/po/*`, `src/components/po-editor.tsx`, `sheets/build-issued-doc.ts` |
+| ออก PO/PQT/inv/bn/rcpt | `src/lib/po/*`, `src/components/po-editor.tsx`, `sheets/build-issued-doc.ts`, `/documents` → `issued-documents-screen.tsx` |
+| นำเข้า/parse | `src/lib/capture-ingest.ts`, `src/lib/parse/*`, `src/lib/anydoc/*` |
+| OCR pipeline | `src/lib/ocr/*`, `docs/OCR.md`, rule `ocr-pipeline.mdc` |
 | บริษัทเรา | `src/lib/companies/*`, `company-settings.tsx` |
 | ชีตแท็บ/หัวคอลัมน์ | `src/constants/sheets.ts` |
 | ลบถาวรใน UI | ต้อง `ConfirmDialog` — `.cursor/rules/confirm-before-delete.mdc` |

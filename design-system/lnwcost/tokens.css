@@ -28,6 +28,9 @@
   --space-2xl: 48px;
   --space-3xl: 64px;
   --touch-min: 44px;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-fade-ms: 160ms;
+  --motion-pop-ms: 180ms;
   --shell-rail-inset: 1rem;
   --shell-rail-width: 11.5rem;
   --shell-rail-gap: 1.25rem;

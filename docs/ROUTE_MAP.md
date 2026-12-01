@@ -15,3 +15,4 @@ Maps the original Lnwcost scaffold names to this repository.
 | `PwaRegister` | `src/components/sw-register.tsx` |
 | `lib/google-sheets.ts` | `src/lib/sheets/google.ts` + `heal.ts` + `rows.ts` |
 | `lib/offline-queue.ts` | `src/lib/offline/db.ts` |
+| Issued-doc queue UI (scaffold names) | `/documents` + `issued-documents-screen.tsx` |

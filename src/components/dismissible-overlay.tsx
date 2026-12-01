@@ -3,7 +3,7 @@
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { lnwSpringOverlay } from "@/components/motion-provider";
+import { lnwFadeScrim, lnwSpringOverlay } from "@/components/motion-provider";
 import { focusRing } from "@/components/ui";
 
 /** Panel width tokens — use on `contentClassName`; do not pair with `max-w-full` on the same node. */
@@ -64,9 +64,9 @@ export function DismissibleOverlay({
       ? "items-end justify-center pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-0"
       : "items-center justify-center max-md:pb-[calc(5.75rem+0.5rem+env(safe-area-inset-bottom,0px))]";
 
-  const panelEnter = reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.97, y: 10 };
+  const panelEnter = reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.985, y: 6 };
   const panelAnimate = { opacity: 1, scale: 1, y: 0 };
-  const panelExit = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 8 };
+  const panelExit = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.99, y: 4 };
 
   return createPortal(
     <AnimatePresence>
@@ -78,7 +78,7 @@ export function DismissibleOverlay({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: reduce ? 0 : 0.22, ease: "easeOut" }}
+          transition={reduce ? { duration: 0 } : lnwFadeScrim}
         >
           <m.button
             type="button"
@@ -87,7 +87,7 @@ export function DismissibleOverlay({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reduce ? 0 : 0.2 }}
+            transition={reduce ? { duration: 0 } : lnwFadeScrim}
             onClick={() => {
               if (dismissOnScrim) onDismiss();
             }}

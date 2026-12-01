@@ -32,6 +32,7 @@ Every UI-related task in this repo **must** follow the **impeccable** skill (`.c
 | Route | Brief | Mode |
 |-------|-------|------|
 | `/` | `.impeccable/surfaces/src-app-page-tsx.md` | Operate |
+| `/documents` | `src-app-documents-page-tsx.md` | Operate |
 | `/review` | `src-app-review-page-tsx.md` | Operate |
 | `/settings` | `src-app-settings-page-tsx.md` | Operate |
 | `/privacy`, `/terms` | `src-app-privacy-page-tsx.md` (+ terms) | Read |

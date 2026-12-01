@@ -14,25 +14,33 @@ import { useRef, type ReactNode } from "react";
 const loadMotionFeatures = () => import("@/lib/motion-features").then((mod) => mod.default);
 
 /** Shared motion — layout / route / overlay only; button hover stays CSS (`--icon-hover-scale`). */
+export const lnwEaseOut: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+/** Backdrop opacity — tween avoids spring overshoot on scrims. */
+export const lnwFadeScrim: Transition = {
+  duration: 0.16,
+  ease: lnwEaseOut,
+};
+
 export const lnwSpringLayout: Transition = {
   type: "spring",
-  stiffness: 380,
-  damping: 32,
-  mass: 0.85,
+  stiffness: 520,
+  damping: 44,
+  mass: 0.72,
 };
 
 export const lnwSpringRoute: Transition = {
   type: "spring",
-  stiffness: 420,
-  damping: 38,
-  mass: 0.9,
+  stiffness: 560,
+  damping: 46,
+  mass: 0.75,
 };
 
 export const lnwSpringOverlay: Transition = {
   type: "spring",
-  stiffness: 460,
-  damping: 36,
-  mass: 0.88,
+  stiffness: 580,
+  damping: 48,
+  mass: 0.7,
 };
 
 export function AppMotion({ children }: { children: ReactNode }) {
@@ -54,7 +62,7 @@ export function RouteMotion({ children }: { children: ReactNode }) {
   return (
     <m.div
       key={pathname}
-      initial={reduce || firstPaint ? false : { opacity: 0, y: 6 }}
+      initial={reduce || firstPaint ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduce ? { duration: 0 } : lnwSpringRoute}
     >

@@ -37,6 +37,9 @@ _Avoid_: Unit price ดิบบนเอกสาร (printed unit price)
 **Supplier (ผู้ขาย)**:
 คู่ค้าที่ขายให้เรา — แท็บ `suppliers` ในชีต สร้าง/อัปเดตจากเอกสารที่จับ
 
+**Supplier label (UI/PDF เท่านั้น)**:
+แสดงคำว่า **ซัพพลายเออร์** แทน คู่ค้า/ลูกค้า/ผู้ขาย — `SUPPLIER_LABEL` ใน `src/constants/supplier-display.ts` (ไม่เปลี่ยนชื่อแท็บ/API `customers`/`suppliers`)
+
 **Customer (ลูกค้า)**:
 คู่ค้าที่เราขายให้ — แท็บ `customers` เกี่ยวกับใบเสนอราคาที่ออกเอง (PQT)
 
@@ -53,6 +56,12 @@ _Avoid_: Captured bill
 **PQT / Sales document (ใบเสนอราคาขาย)**:
 เอกสารที่เราออกให้ลูกค้า แท็บ `sales_documents` / `sales_document_lines`
 _Avoid_: Captured quote จากผู้ขาย
+
+**Issued doc kinds (`doc_kind`)**:
+`po` | `pqt` | `inv` | `bn` | `rcpt` — ป้ายใน UI จาก `ISSUED_DOC_KIND_LABEL` ใน `src/lib/po/issued-doc-labels.ts`
+
+**Issued documents screen (`/documents`)**:
+รายการเอกสารที่ออกเองจากชีต + ลิงก์ Google Drive; ยกเลิกผ่าน `ConfirmDialog` + API `issued-docs`
 
 ## Workflow on home
 
