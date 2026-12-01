@@ -11,8 +11,9 @@ import {
   nextQtSequence,
   nextRfSequence,
 } from "@/lib/po/number";
+import type { IssuedDocKind } from "@/constants/sheets";
 
-export type { IssuedDocKind } from "@/constants/sheets";
+export type { IssuedDocKind };
 
 export type SalesDocEditorMode = "po" | "quote" | "tax-invoice" | "billing" | "receipt";
 

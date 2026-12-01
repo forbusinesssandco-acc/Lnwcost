@@ -249,7 +249,7 @@ function normalizePhoneLabel(raw: string): string {
   const dashed = t.match(/(0-\d{3,4}-\d{3,4}|0\d{1,2}-\d{3,4}-\d{4,})/)?.[1];
   if (dashed) return dashed;
   if (/\+66/.test(t)) {
-    let rest = t.replace(/^\+66[\s.-]*/, "").replace(/^\(0\)/, "").replace(/[^\d]/g, "");
+    const rest = t.replace(/^\+66[\s.-]*/, "").replace(/^\(0\)/, "").replace(/[^\d]/g, "");
     const local = `0${rest}`;
     if (local.length >= 9) {
       return `${local.slice(0, 2)}-${local.slice(2, 5)}-${local.slice(5)}`;

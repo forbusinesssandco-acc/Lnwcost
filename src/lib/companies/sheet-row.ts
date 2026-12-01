@@ -24,8 +24,8 @@ function textField(raw: string | undefined): string {
 
 export type CompanySheetRowPatch = Pick<
   CompanyRecord,
-  "id" | "legalName" | "taxId" | "address" | "phone" | "email" | "branch" | "buyerName" | "docNumberRules" | "createdAt"
->;
+  "id" | "legalName" | "taxId" | "address" | "phone" | "email" | "branch" | "buyerName" | "docNumberRules"
+> & { createdAt?: string };
 
 /** แปลงแถวชีต companies เป็นค่าบริษัท — คืน null ถ้าไม่มีชื่อ */
 export function companySheetRowPatch(row: Record<string, string>): CompanySheetRowPatch | null {
