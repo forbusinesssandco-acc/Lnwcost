@@ -1,4 +1,4 @@
-const CACHE = "lnwcost-shell-v4";
+const CACHE = "lnwcost-shell-v5";
 const SHELL = ["/", "/review", "/history", "/settings", "/privacy", "/terms"];
 const PRECACHE = [
   ...SHELL,
@@ -37,12 +37,13 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
-    url.pathname === "/og.png"
+    url.pathname === "/og.png" ||
+    url.pathname.startsWith("/brand/")
   ) {
     event.respondWith(cacheFirst(request));
     return;
   }
-  if (request.mode === "navigate") event.respondWith(networkFirst(request));
+  // Document navigations stay on the network so the bfcache can restore HTML.
 });
 
 async function cacheFirst(request) {
@@ -56,16 +57,3 @@ async function cacheFirst(request) {
   return response;
 }
 
-async function networkFirst(request) {
-  try {
-    const response = await fetch(request);
-    if (response.ok) {
-      const cache = await caches.open(CACHE);
-      await cache.put(request, response.clone());
-    }
-    return response;
-  } catch {
-    const cached = await caches.match(request);
-    return cached || caches.match("/");
-  }
-}

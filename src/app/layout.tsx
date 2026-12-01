@@ -10,6 +10,8 @@ const sarabun = Sarabun({
   weight: ["400"],
   variable: "--font-sarabun",
   display: "swap",
+  preload: true,
+  adjustFontFallback: true,
 });
 
 const inter = Inter({
@@ -17,6 +19,8 @@ const inter = Inter({
   weight: ["400"],
   variable: "--font-inter",
   display: "swap",
+  preload: true,
+  adjustFontFallback: true,
 });
 
 const base = brandUrl();
