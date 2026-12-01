@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
+    inlineCss: true,
     optimizePackageImports: ["lucide-react", "framer-motion", "simple-icons"],
   },
   poweredByHeader: false,

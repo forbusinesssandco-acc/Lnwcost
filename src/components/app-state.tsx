@@ -1,9 +1,6 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
-import { isAnydocFileName } from "@/lib/anydoc/formats-client";
-import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
-import { assignDocumentFacts, readLine } from "@/lib/draft";
 import { bufferToBase64 } from "@/lib/hash";
 import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
 import type { AiConsent, DraftDocument } from "@/types/procurement";
@@ -133,9 +130,16 @@ function loadSession(): Promise<void> {
   return sessionRequest;
 }
 
+function scheduleAfterPaint(task: () => void) {
+  if (typeof window === "undefined") return;
+  const idle = window.requestIdleCallback;
+  if (idle) idle(task, { timeout: 1200 });
+  else window.setTimeout(task, 1);
+}
+
 function subscribeSession(listener: Listener) {
   sessionListeners.add(listener);
-  void loadSession();
+  scheduleAfterPaint(() => void loadSession());
   return () => sessionListeners.delete(listener);
 }
 
@@ -252,6 +256,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       const queued = await listQueue(accountId);
       let changed = false;
+      const { isAnydocFileName } = await import("@/lib/anydoc/formats-client");
+      const { fillDraftFromAnydoc } = await import("@/lib/anydoc/ingest-document");
       for (const item of queued) {
         if (cancelled || !item.blob || item.draft.lines.length > 0) continue;
         if (!isAnydocFileName(item.fileName) || !item.draft.note.includes("ออฟไลน์")) continue;
@@ -272,6 +278,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!online || !prefs.consent.ocr) return;
     let cancelled = false;
     void (async () => {
+      const { assignDocumentFacts, readLine } = await import("@/lib/draft");
       const queued = await listQueue(accountId);
       let changed = false;
       for (const item of queued) {

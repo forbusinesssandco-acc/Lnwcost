@@ -4,9 +4,16 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { HomeImportProgress } from "@/components/home-import-progress";
-import { HomeCameraAction, HomeUploadAction } from "@/components/home-upload-action";
 import { useApp } from "@/components/app-state";
+const HomeImportProgress = dynamic(
+  () => import("@/components/home-import-progress").then((m) => ({ default: m.HomeImportProgress })),
+);
+const HomeUploadAction = dynamic(
+  () => import("@/components/home-upload-action").then((m) => ({ default: m.HomeUploadAction })),
+);
+const HomeCameraAction = dynamic(
+  () => import("@/components/home-upload-action").then((m) => ({ default: m.HomeCameraAction })),
+);
 import {
   QuickCompareOpenIcon,
   defaultQuickCompareRows,
@@ -31,7 +38,7 @@ const QuickPriceCompare = dynamic(
   { ssr: false },
 );
 import { UiIcons } from "@/components/icons";
-import { BentoTile, Card, EmptyState, IconActionButton, PageHeader, SectionHead } from "@/components/ui";
+import { BentoTile, Card, EmptyState, IconActionButton, SectionHead } from "@/components/ui-surface";
 import { blankBillingLaunch, blankPoLaunch, blankQuoteLaunch, blankReceiptLaunch, blankTaxInvoiceLaunch } from "@/lib/po/blank";
 import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
@@ -154,11 +161,7 @@ export function HomeScreen() {
   );
 
   return (
-    <div className="bento-home pb-6 md:pb-8">
-      <BentoTile plain span="bento-span-6">
-        <PageHeader title="หน้าหลัก" icon={UiIcons.home} />
-      </BentoTile>
-
+    <>
       <BentoTile span="bento-span-6" className="home-workspace-panel">
         <SectionHead icon={UiIcons.importFromFiles} title="เริ่มจากเอกสาร" />
         <div className="home-primary-actions">
@@ -346,6 +349,6 @@ export function HomeScreen() {
           onReceiptClose={() => setReceiptLaunch(null)}
         />
       ) : null}
-    </div>
+    </>
   );
 }
