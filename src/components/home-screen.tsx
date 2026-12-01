@@ -165,7 +165,6 @@ export function HomeScreen() {
   return (
     <>
       <BentoTile span="bento-span-6" className="home-workspace-panel">
-        <SectionHead icon={UiIcons.importFromFiles} title="เริ่มจากเอกสาร" />
         <div className="home-primary-actions">
           <HomeUploadAction
             onError={setUploadMessage}

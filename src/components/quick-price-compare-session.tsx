@@ -139,7 +139,7 @@ export function QuickCompareOpenIcon({
 }) {
   return (
     <IconActionButton
-      label="เทียบเร็ว"
+      label="เทียบราคา"
       icon={UiIcons.quickCompare}
       iconClassName="text-olive"
       emphasis={open}
