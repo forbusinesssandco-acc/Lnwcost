@@ -16,7 +16,6 @@ import { AppProvider, useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
-import { GlassHint } from "@/components/glass-hint";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
 import { scheduleAfterPaint } from "@/lib/idle";
@@ -81,15 +80,13 @@ function ShellAccountAccess({
 
   if (!signedIn) {
     return (
-      <GlassHint hint="เข้าสู่ระบบ">
-        <a
-          href="/api/auth/google"
-          aria-label="เข้าสู่ระบบ"
-          className={`glass-btn glass-btn-quiet spring flex size-11 items-center justify-center rounded-2xl touch-manipulation ${focusRing}`}
-        >
-          <LucideGlyph icon={UiIcons.signIn} size={22} className="text-ink" />
-        </a>
-      </GlassHint>
+      <a
+        href="/api/auth/google"
+        className={`glass-btn glass-btn-emphasis spring flex min-h-11 items-center justify-center gap-2 rounded-2xl px-3 text-sm touch-manipulation ${focusRing}`}
+      >
+        <LucideGlyph icon={UiIcons.signIn} size={22} className="shrink-0 text-ink" />
+        <span className="glass-btn-label whitespace-nowrap text-ink">เข้าสู่ระบบ</span>
+      </a>
     );
   }
 

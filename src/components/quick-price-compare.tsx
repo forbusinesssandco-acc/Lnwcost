@@ -326,7 +326,7 @@ export function QuickPriceCompare({
         const line = outcome.lines.find((item) => item.id === row.id);
         const multiCompare = outcome.lines.length >= 2;
         return (
-          <li key={row.id} className="w-full min-w-0 max-w-full px-3 sm:px-3">
+          <li key={row.id} className="w-full min-w-0 max-w-full px-0 sm:px-3">
             <div className={`quick-compare-row flex w-full min-w-0 max-w-full flex-col gap-3 ${QC_GRID}`}>
               <TextInput
                 id={`qc-${row.id}-name`}
@@ -401,7 +401,7 @@ export function QuickPriceCompare({
               >
                 <QuickCompareLineBadge line={line} multi={multiCompare} />
               </QuickCompareReadout>
-              <div className="flex shrink-0 items-center justify-center gap-1 sm:col-start-6 sm:self-center">
+              <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:col-start-6 sm:w-auto sm:justify-center sm:self-center">
                 <button
                   type="button"
                   className={`${qcIconBtn} ${focusRing}`}
@@ -557,7 +557,7 @@ export function QuickPriceCompare({
   if (anchored) {
     return (
       <>
-        <div className="space-y-3">{panel}</div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
         {discardConfirmDialog}
         {removeRowConfirmDialog}
       </>

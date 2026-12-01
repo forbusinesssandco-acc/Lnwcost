@@ -19,12 +19,12 @@ export function QuickCompareDialogShell({
   return (
     <div
       id={id}
-      className={`quick-compare-dialog quick-compare-panel flex w-full min-w-0 max-w-full flex-col overflow-hidden ${className}`.trim()}
+      className={`quick-compare-dialog quick-compare-panel flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden ${className}`.trim()}
     >
       <header className="quick-compare-dialog-header shrink-0 border-b border-[var(--line)] pb-3">
         {header}
       </header>
-      <div className="quick-compare-dialog-body min-w-0 overflow-x-auto overflow-y-visible py-3">
+      <div className="quick-compare-dialog-body min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain py-3 max-md:overflow-x-hidden">
         {children}
       </div>
       {footer ? (

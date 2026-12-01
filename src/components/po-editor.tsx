@@ -1036,7 +1036,7 @@ function PoForm({
         role="dialog"
         aria-modal="true"
         aria-label={modeConfig.title}
-        className="po-editor-shell relative glass-card flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:px-5 lg:px-6"
+        className="po-editor-shell relative glass-card flex max-h-[calc(100dvh-1.5rem-5.75rem-env(safe-area-inset-bottom,0px))] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:max-h-[calc(100dvh-2rem)] sm:px-5 lg:px-6"
       >
         <div className="absolute top-3 right-3 z-20 sm:top-4 sm:right-5">
           <GlassHintIconButton hint="ปิด" ariaLabel="ปิด" disabled={busy !== ""} onClick={onClose}>
@@ -1044,10 +1044,7 @@ function PoForm({
           </GlassHintIconButton>
         </div>
         <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3 pr-11">
-          <PageHeader
-            title={modeConfig.title}
-            icon={customerParty && mode !== "tax-invoice" && mode !== "receipt" ? UiIcons.fileQuote : UiIcons.filePdf}
-          />
+          <PageHeader title={modeConfig.title} />
           {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
         <div className="po-editor-scroll po-editor-body mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">

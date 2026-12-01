@@ -21,6 +21,7 @@ import {
   saveQuickCompareSession,
   useQuickCompareOpenState,
 } from "@/components/quick-price-compare-session";
+import { lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 const DismissibleOverlay = dynamic(
   () => import("@/components/dismissible-overlay").then((m) => ({ default: m.DismissibleOverlay })),
   { ssr: false },
@@ -320,11 +321,11 @@ export function HomeScreen() {
         <DismissibleOverlay
           open={quickCompare.open}
           onDismiss={() => closeQuickCompareRef.current()}
-          contentClassName="mx-auto w-fit max-w-[calc(100%-0.5rem)]"
+          contentClassName={lnwOverlayPanelFit}
         >
           <div
             id="home-quick-compare"
-            className="glass-card quick-compare-shell w-fit max-w-full rounded-3xl p-3 md:p-4"
+            className="glass-card quick-compare-shell flex w-full min-w-0 max-w-full min-h-0 max-md:max-h-[calc(100dvh-1.5rem-5.75rem-env(safe-area-inset-bottom,0px))] max-md:flex-col max-md:overflow-hidden rounded-3xl p-0 sm:w-fit sm:p-3 md:p-4"
           >
             <QuickPriceCompare
               anchored

@@ -1,6 +1,6 @@
 import {
   AlertTriangle,
-  Banknote,
+  BadgeDollarSign,
   Building2,
   Camera,
   CaseSensitive,
@@ -11,7 +11,9 @@ import {
   ChevronRight,
   ChevronUp,
   ClipboardList,
+  ClipboardPen,
   CircleCheck,
+  CircleDollarSign,
   CircleUser,
   CircleX,
   CloudCheck,
@@ -21,11 +23,12 @@ import {
   Eraser,
   FilePlus,
   FileSpreadsheet,
+  FileStack,
   FileText,
   FileUp,
-  Files,
+  FolderInput,
   GitCompareArrows,
-  Home,
+  LayoutDashboard,
   Image,
   Info,
   Layers,
@@ -37,17 +40,16 @@ import {
   Minus,
   Pencil,
   Plus,
-  Receipt,
+  PackageCheck,
+  ReceiptText,
   RefreshCw,
   RotateCcw,
   ScrollText,
-  Settings,
+  Settings2,
   Sheet,
   ShoppingCart,
   Trash2,
-  Truck,
   Upload,
-  Users,
   X,
   ZoomIn,
   createLucideIcon,
@@ -80,17 +82,20 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
 }
 
 const NAV_ICONS: Record<string, LucideIcon> = {
-  "/": Home,
-  "/documents": FileText,
-  "/settings": Settings,
-  "/review": FileText,
+  "/": LayoutDashboard,
+  "/documents": FileStack,
+  "/settings": Settings2,
+  "/review": ClipboardList,
   "/history": FileSpreadsheet,
-  "/suppliers": Users,
+  "/suppliers": Building2,
 };
 
+export function navRouteIcon(href: string): LucideIcon {
+  return NAV_ICONS[href] ?? ListTree;
+}
+
 export function NavRouteIcon({ href }: { href: string }) {
-  const Icon = NAV_ICONS[href] ?? ListTree;
-  return <LucideGlyph icon={Icon} size={22} />;
+  return <LucideGlyph icon={navRouteIcon(href)} size={22} />;
 }
 
 /**
@@ -163,15 +168,17 @@ export const UiIcons = {
   building: Building2,
   camera: Camera,
   chevronUp: ChevronUp,
-  docBilling: Banknote,
-  docPo: ClipboardList,
+  docBilling: CircleDollarSign,
+  docPo: ClipboardPen,
   /** รูปแบบเอกสาร (เลขที่/สูตร) */
   docNumber: CaseSensitive,
-  docQuote: ScrollText,
-  docReceipt: Receipt,
-  docTaxInvoice: Truck,
-  home: Home,
-  importFromFiles: Files,
+  docQuote: BadgeDollarSign,
+  docReceipt: ReceiptText,
+  docTaxInvoice: PackageCheck,
+  /** ไอคอนหลักของ route — ตรงกับ `NAV_ICONS` */
+  home: LayoutDashboard,
+  documents: FileStack,
+  importFromFiles: FolderInput,
   pendingStacks: Layers,
   quickCompare: GitCompareArrows,
   /** อัปโหลดบิล — นำเข้าเอกสาร (เมนู / CTA) */
@@ -202,13 +209,13 @@ export const UiIcons = {
   pencil: Pencil,
   plus: Plus,
   refresh: RefreshCw,
-  review: FileText,
+  review: ClipboardList,
   rotateCcw: RotateCcw,
-  settings: Settings,
+  settings: Settings2,
   sheetList: List,
   shoppingCart: ShoppingCart,
   signOut: LogOut,
-  suppliers: Users,
+  suppliers: Building2,
   trash: Trash2,
   driveFolder: DriveLineIcon,
   /** เลือกไฟล์จากเครื่อง — PDF รูป ตาราง */

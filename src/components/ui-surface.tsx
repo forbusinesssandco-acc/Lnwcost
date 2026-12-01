@@ -34,16 +34,18 @@ export function SectionHead({
   hint,
   titleId,
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   title: string;
   hint?: string;
   titleId?: string;
 }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="inline-flex shrink-0 text-ink" aria-hidden>
-        <LucideGlyph icon={icon} size={22} />
-      </span>
+      {icon ? (
+        <span className="inline-flex shrink-0 text-ink" aria-hidden>
+          <LucideGlyph icon={icon} size={22} />
+        </span>
+      ) : null}
       <div className="min-w-0">
         <h2 id={titleId} className="truncate font-normal">
           {title}

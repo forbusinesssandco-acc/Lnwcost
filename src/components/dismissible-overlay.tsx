@@ -10,6 +10,9 @@ import { focusRing } from "@/components/ui";
 export const lnwOverlayPanelNarrow = "mx-auto w-full max-w-[min(22rem,calc(100%-0.5rem))]";
 export const lnwOverlayPanelDefault = "mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]";
 export const lnwOverlayPanelWide = "mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]";
+/** Content-width shell — needs `lnw-overlay-panel--fit` (globals) so overlay flex centering wins over panel `width: 100%`. */
+export const lnwOverlayPanelFit =
+  "lnw-overlay-panel--fit mx-auto w-fit max-w-[calc(100%-0.5rem)]";
 
 type DismissibleOverlayProps = {
   open: boolean;
@@ -59,7 +62,7 @@ export function DismissibleOverlay({
   const alignClass =
     align === "bottom"
       ? "items-end justify-center pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-0"
-      : "items-center justify-center";
+      : "items-center justify-center max-md:pb-[calc(5.75rem+0.5rem+env(safe-area-inset-bottom,0px))]";
 
   const panelEnter = reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.97, y: 10 };
   const panelAnimate = { opacity: 1, scale: 1, y: 0 };

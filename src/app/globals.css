@@ -1674,6 +1674,22 @@ body:has([data-lnw-overlay]) .site-legal-footer {
   box-sizing: border-box;
 }
 
+[data-lnw-overlay] > .lnw-overlay-panel.lnw-overlay-panel--fit,
+[data-lnw-overlay] > [data-lnw-overlay-panel].lnw-overlay-panel--fit {
+  width: fit-content;
+}
+
+@media (max-width: 767px) {
+  [data-lnw-overlay] > .lnw-overlay-panel.lnw-overlay-panel--fit,
+  [data-lnw-overlay] > [data-lnw-overlay-panel].lnw-overlay-panel--fit {
+    width: 100%;
+  }
+
+  .quick-compare-dialog-body {
+    padding-inline: 0.75rem;
+  }
+}
+
 /* App notice / confirm dialogs (shared shell) */
 .app-dialog-shell {
   box-shadow:

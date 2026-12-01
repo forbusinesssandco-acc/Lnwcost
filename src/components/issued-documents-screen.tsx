@@ -194,11 +194,11 @@ export function IssuedDocumentsScreen() {
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="space-y-4">
-        <PageHeader title="เอกสารที่สร้าง" hint="อ่านจากชีตและ Drive" icon={UiIcons.filePdf} />
+        <PageHeader title="เอกสารที่สร้าง" hint="อ่านจากชีตและ Drive" icon={UiIcons.documents} />
         <EmptyState
           title="ยังไม่พร้อมดูรายการ"
           description="ล็อกอินและเชื่อม Google Sheet ในตั้งค่าก่อน"
-          action={<PrimaryCtaLink href="/settings">ไปตั้งค่า</PrimaryCtaLink>}
+          action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ไปตั้งค่า</PrimaryCtaLink>}
         />
       </div>
     );
@@ -207,7 +207,7 @@ export function IssuedDocumentsScreen() {
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
-        <PageHeader title="เอกสารที่สร้าง" hint="บันทึกผ่านระบบเท่านั้น" icon={UiIcons.filePdf} />
+        <PageHeader title="เอกสารที่สร้าง" hint="บันทึกผ่านระบบเท่านั้น" icon={UiIcons.documents} />
         <GlassHintIconButton
           hint="รีเฟรช"
           ariaLabel="รีเฟรชรายการเอกสาร"
