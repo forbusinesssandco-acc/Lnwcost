@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { lnwSpringOverlay } from "@/components/motion-provider";
@@ -64,7 +64,7 @@ export function DismissibleOverlay({
   return createPortal(
     <AnimatePresence>
       {open ? (
-        <motion.div
+        <m.div
           key="lnw-overlay"
           data-lnw-overlay=""
           className={`fixed inset-0 ${zIndexClass} flex p-2 sm:p-4 ${alignClass}`}
@@ -73,7 +73,7 @@ export function DismissibleOverlay({
           exit={{ opacity: 0 }}
           transition={{ duration: reduce ? 0 : 0.22, ease: "easeOut" }}
         >
-          <motion.button
+          <m.button
             type="button"
             aria-label="หุบ"
             className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
@@ -83,7 +83,7 @@ export function DismissibleOverlay({
             transition={{ duration: reduce ? 0 : 0.2 }}
             onClick={onDismiss}
           />
-          <motion.div
+          <m.div
             data-lnw-overlay-panel=""
             className={`lnw-overlay-panel relative z-10 min-w-0 outline-none ${contentClassName || lnwOverlayPanelDefault}`}
             initial={panelEnter}
@@ -92,8 +92,8 @@ export function DismissibleOverlay({
             transition={reduce ? { duration: 0 } : lnwSpringOverlay}
           >
             {children}
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       ) : null}
     </AnimatePresence>,
     document.body,

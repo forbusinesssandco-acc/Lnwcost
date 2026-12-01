@@ -2,13 +2,16 @@
 
 import {
   LayoutGroup,
+  LazyMotion,
   MotionConfig,
-  motion,
+  m,
   useReducedMotion,
   type Transition,
 } from "framer-motion";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+
+const loadMotionFeatures = () => import("@/lib/motion-features").then((mod) => mod.default);
 
 /** Shared motion — layout / route / overlay only; button hover stays CSS (`--icon-hover-scale`). */
 export const lnwSpringLayout: Transition = {
@@ -34,9 +37,11 @@ export const lnwSpringOverlay: Transition = {
 
 export function AppMotion({ children }: { children: ReactNode }) {
   return (
-    <MotionConfig reducedMotion="user" transition={lnwSpringLayout}>
-      {children}
-    </MotionConfig>
+    <LazyMotion features={loadMotionFeatures} strict>
+      <MotionConfig reducedMotion="user" transition={lnwSpringLayout}>
+        {children}
+      </MotionConfig>
+    </LazyMotion>
   );
 }
 
@@ -44,15 +49,15 @@ export function RouteMotion({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
   return (
-    <motion.div
+    <m.div
       key={pathname}
       initial={reduce ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduce ? { duration: 0 } : lnwSpringRoute}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
-export { LayoutGroup, motion };
+export { LayoutGroup, m as motion };

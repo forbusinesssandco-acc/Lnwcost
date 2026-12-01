@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, useReducedMotion } from "framer-motion";
+import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout, motion } from "@/components/motion-provider";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
@@ -580,13 +580,13 @@ function ImportStackSheetUnsyncButton({
             <span className="sheet-sync-wave sheet-sync-wave--delay" aria-hidden />
           </>
         ) : null}
-        <motion.span
+        <m.span
           className={`relative z-[1] inline-flex${unsyncing && unsyncPercent != null ? " invisible" : ""}`}
           animate={reduceMotion || (unsyncing && unsyncPercent != null) ? false : { scale: unsyncing ? 1.06 : 1 }}
           transition={lnwSpringLayout}
         >
           <LucideGlyph icon={UiIcons.cloudOff} size={17} className="text-[var(--color-destructive)]" />
-        </motion.span>
+        </m.span>
         {unsyncing && unsyncPercent != null ? (
           <span className="num op-progress-pct--destructive pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[11px] leading-none tracking-tight tabular-nums">
             {Math.round(unsyncPercent)}%
@@ -1798,7 +1798,7 @@ export function HomeImportStack({
 
       <AnimatePresence initial={false}>
         {expanded ? (
-          <motion.div
+          <m.div
             id={stackPanelId}
             key="home-import-stack-panel"
             initial={reduceMotion ? false : { height: 0, opacity: 0 }}
@@ -1972,7 +1972,7 @@ export function HomeImportStack({
         <p className="text-sm text-muted">ยังอ่านรายการไม่ได้ ขยายตัวอย่างหรือกรอกในคิว</p>
       ) : null}
       </div>
-          </motion.div>
+          </m.div>
         ) : null}
       </AnimatePresence>
       </div>

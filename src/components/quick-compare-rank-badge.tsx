@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import {
   QuickCompareReadout,
   QuickCompareRankLabel,
@@ -90,7 +90,7 @@ export function QuickCompareRankBadge({
         </button>
         <AnimatePresence initial={false}>
           {menuOpen ? (
-            <motion.div
+            <m.div
               role="listbox"
               aria-label="เลือกอันดับเปรียบเทียบ"
               initial={reduceMotion ? false : { opacity: 0, y: -4 }}
@@ -117,7 +117,7 @@ export function QuickCompareRankBadge({
                   </button>
                 ))}
               </div>
-            </motion.div>
+            </m.div>
           ) : null}
         </AnimatePresence>
       </div>

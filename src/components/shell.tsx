@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { AppProvider, useApp } from "@/components/app-state";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -174,24 +183,22 @@ function ShellAccountAccess({
 
 function AccountDock({ signedIn, account }: { signedIn: boolean; account: string }) {
   const compact = useSyncExternalStore(subscribeMobileMq, readMobileMq, () => false);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
-  return (
-    <aside
-      className="shell-account-dock pointer-events-none fixed z-[80]"
-      role="banner"
-      aria-label="บัญชี"
-      style={{
-        top: "max(var(--shell-rail-inset), env(safe-area-inset-top, 0px))",
-        right: "max(var(--content-margin-end), env(safe-area-inset-right, 0px))",
-        left: "auto",
-        bottom: "auto",
-      }}
-    >
+  useLayoutEffect(() => {
+    setPortalTarget(document.body);
+  }, []);
+
+  const dock = (
+    <aside className="shell-account-dock pointer-events-none" role="banner" aria-label="บัญชี">
       <div className="pointer-events-auto min-w-0">
         <ShellAccountAccess signedIn={signedIn} account={account} compact={compact} />
       </div>
     </aside>
   );
+
+  if (portalTarget) return createPortal(dock, portalTarget);
+  return dock;
 }
 
 function MobileBar({ brand: name }: { brand: string }) {

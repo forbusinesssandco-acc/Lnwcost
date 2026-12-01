@@ -100,8 +100,14 @@ body {
   overflow-x: clip;
 }
 
-/* Account dock — fixed like .glass-chrome rail; not inside #content / RouteMotion. */
+/* Account dock — viewport-fixed; portaled to body (shell.tsx) so shell-frame overflow cannot scroll it. */
 .shell-account-dock {
+  position: fixed;
+  z-index: 80;
+  top: max(var(--shell-rail-inset), env(safe-area-inset-top, 0px));
+  right: max(var(--content-margin-end), env(safe-area-inset-right, 0px));
+  left: auto;
+  bottom: auto;
   margin: 0;
   padding: 0;
   border: 0;
