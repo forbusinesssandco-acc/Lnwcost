@@ -11,7 +11,8 @@
     "impeccable:detect": "npx impeccable detect src/",
     "impeccable:detect:live": "npx impeccable detect http://localhost:3000",
     "hallmark:sloplint": "node .agents/skills/hallmark/scripts/sloplint.mjs --scope app --genre modern-minimal --render --url http://localhost:3000/ --url http://localhost:3000/review --url http://localhost:3000/settings",
-    "perf:serve": "npm run build && next start"
+    "perf:serve": "npm run build && next start",
+    "perf:routes": "node scripts/report-first-load.mjs"
   },
   "dependencies": {
     "@firecrawl/anydoc": "^0.2.5",

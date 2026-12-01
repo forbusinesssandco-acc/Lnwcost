@@ -9,7 +9,7 @@ import {
   type Transition,
 } from "framer-motion";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 const loadMotionFeatures = () => import("@/lib/motion-features").then((mod) => mod.default);
 
@@ -48,10 +48,13 @@ export function AppMotion({ children }: { children: ReactNode }) {
 export function RouteMotion({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
+  const entered = useRef(new Set<string>());
+  const firstPaint = !entered.current.has(pathname);
+  if (firstPaint) entered.current.add(pathname);
   return (
     <m.div
       key={pathname}
-      initial={reduce ? false : { opacity: 0, y: 6 }}
+      initial={reduce || firstPaint ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduce ? { duration: 0 } : lnwSpringRoute}
     >

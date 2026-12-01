@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { bufferToBase64 } from "@/lib/hash";
+import { scheduleAfterPaint } from "@/lib/idle";
 import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
 import type { AiConsent, DraftDocument } from "@/types/procurement";
 import { EMPTY_CONSENT } from "@/types/procurement";
@@ -130,13 +131,6 @@ function loadSession(): Promise<void> {
   return sessionRequest;
 }
 
-function scheduleAfterPaint(task: () => void) {
-  if (typeof window === "undefined") return;
-  const idle = window.requestIdleCallback;
-  if (idle) idle(task, { timeout: 1200 });
-  else window.setTimeout(task, 1);
-}
-
 function subscribeSession(listener: Listener) {
   sessionListeners.add(listener);
   scheduleAfterPaint(() => void loadSession());
@@ -247,13 +241,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const visibleQueue = queue.key === accountId ? queue : { key: accountId, items: [], localCount: 0 };
 
   useEffect(() => {
-    void refreshQueue(accountId, Boolean(session.sub));
+    scheduleAfterPaint(() => void refreshQueue(accountId, Boolean(session.sub)));
   }, [accountId, session.sub]);
 
   useEffect(() => {
     if (!online) return;
     let cancelled = false;
-    void (async () => {
+    const run = () => void (async () => {
       const queued = await listQueue(accountId);
       let changed = false;
       const { isAnydocFileName } = await import("@/lib/anydoc/formats-client");
@@ -269,6 +263,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (!cancelled && changed) await refreshQueue(accountId, Boolean(session.sub));
     })();
+    scheduleAfterPaint(run);
     return () => {
       cancelled = true;
     };
@@ -277,7 +272,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!online || !prefs.consent.ocr) return;
     let cancelled = false;
-    void (async () => {
+    const run = () => void (async () => {
       const { assignDocumentFacts, readLine } = await import("@/lib/draft");
       const queued = await listQueue(accountId);
       let changed = false;
@@ -327,6 +322,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (!cancelled && changed) await refreshQueue(accountId, Boolean(session.sub));
     })();
+    scheduleAfterPaint(run);
     return () => {
       cancelled = true;
     };

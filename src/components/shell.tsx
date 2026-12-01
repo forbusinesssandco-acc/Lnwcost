@@ -14,11 +14,17 @@ import {
 import { createPortal } from "react-dom";
 import { AppProvider, useApp } from "@/components/app-state";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { focusRing } from "@/components/ui";
+import dynamic from "next/dynamic";
+import { focusRing } from "@/components/ui-surface";
+
+const ConfirmDialog = dynamic(
+  () => import("@/components/confirm-dialog").then((m) => ({ default: m.ConfirmDialog })),
+  { ssr: false },
+);
 import { GlassHint } from "@/components/glass-hint";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
+import { scheduleAfterPaint } from "@/lib/idle";
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
@@ -201,6 +207,34 @@ function AccountDock({ signedIn, account }: { signedIn: boolean; account: string
   return dock;
 }
 
+function ShellMainBody({
+  app,
+  children,
+}: {
+  app: ReturnType<typeof useApp>;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <MobileBar brand={brand.name} />
+      {app.signedIn && app.localCount > 0 ? (
+        <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
+          <p className="text-sm">คิวยังไม่ผูกบัญชี</p>
+          <button
+            type="button"
+            className={`glass-btn glass-btn-emphasis spring flex min-h-[3.5rem] min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-[1.25rem] px-2 touch-manipulation ${focusRing}`}
+            onClick={() => void app.moveLocalQueue()}
+          >
+            <NavRouteIcon href="/" />
+            <span className="text-[10px] text-muted">ย้ายคิว</span>
+          </button>
+        </div>
+      ) : null}
+      {children}
+    </>
+  );
+}
+
 function MobileBar({ brand: name }: { brand: string }) {
   return (
     <div className="shell-mobile-bar glass relative z-[10] mb-4 flex min-h-11 items-center gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
@@ -209,7 +243,15 @@ function MobileBar({ brand: name }: { brand: string }) {
   );
 }
 
-function NavLinks({ pill = false, compact = false }: { pill?: boolean; compact?: boolean }) {
+function NavLinks({
+  pill = false,
+  compact = false,
+  motionReady = true,
+}: {
+  pill?: boolean;
+  compact?: boolean;
+  motionReady?: boolean;
+}) {
   const pathname = usePathname();
   const currentPath = useSyncExternalStore(
     () => () => {},
@@ -228,12 +270,16 @@ function NavLinks({ pill = false, compact = false }: { pill?: boolean; compact?:
             className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] w-full min-w-0 justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
           >
             {pill && active ? (
-              <motion.span
-                layoutId="liquid-nav-blob"
-                className="liquid-glass-blob"
-                transition={lnwSpringLayout}
-                aria-hidden
-              />
+              motionReady ? (
+                <motion.span
+                  layoutId="liquid-nav-blob"
+                  className="liquid-glass-blob"
+                  transition={lnwSpringLayout}
+                  aria-hidden
+                />
+              ) : (
+                <span className="liquid-glass-blob" aria-hidden />
+              )
             ) : null}
             <span className="relative z-[1] inline-flex">
               <NavRouteIcon href={link.href} />
@@ -249,7 +295,12 @@ function NavLinks({ pill = false, compact = false }: { pill?: boolean; compact?:
 function Frame({ children }: { children: ReactNode }) {
   const shrunk = useNavShrunk();
   const app = useApp();
+  const [motionReady, setMotionReady] = useState(false);
   const account = app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
+
+  useEffect(() => {
+    scheduleAfterPaint(() => setMotionReady(true));
+  }, []);
 
   return (
     <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
@@ -270,35 +321,35 @@ function Frame({ children }: { children: ReactNode }) {
           id="content"
           className="mx-auto min-h-dvh w-full min-w-0 max-w-6xl px-3 pb-52 pt-[var(--shell-account-clearance)] md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-5 md:pb-40"
         >
-          <AppMotion>
-            <RouteMotion>
-              <MobileBar brand={brand.name} />
-              {app.signedIn && app.localCount > 0 ? (
-                <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
-                  <p className="text-sm">คิวยังไม่ผูกบัญชี</p>
-                  <button
-                    type="button"
-                    className={`glass-btn glass-btn-emphasis spring flex min-h-[3.5rem] min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-[1.25rem] px-2 touch-manipulation ${focusRing}`}
-                    onClick={() => void app.moveLocalQueue()}
-                  >
-                    <NavRouteIcon href="/" />
-                    <span className="text-[10px] text-muted">ย้ายคิว</span>
-                  </button>
-                </div>
-              ) : null}
-              {children}
-            </RouteMotion>
-          </AppMotion>
+          {motionReady ? (
+            <AppMotion>
+              <RouteMotion>
+                <ShellMainBody app={app}>{children}</ShellMainBody>
+              </RouteMotion>
+            </AppMotion>
+          ) : (
+            <ShellMainBody app={app}>{children}</ShellMainBody>
+          )}
         </main>
-      <LayoutGroup id="mobile-nav">
+      {motionReady ? (
+        <LayoutGroup id="mobile-nav">
+          <nav
+            className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-3 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+            aria-label="หลัก"
+            aria-live="polite"
+          >
+            <NavLinks pill motionReady />
+          </nav>
+        </LayoutGroup>
+      ) : (
         <nav
           className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-3 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
           aria-label="หลัก"
           aria-live="polite"
         >
-          <NavLinks pill />
+          <NavLinks pill motionReady={false} />
         </nav>
-      </LayoutGroup>
+      )}
     </div>
   );
 }
