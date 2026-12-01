@@ -333,15 +333,47 @@ export function applySupplierRecords(grids: Record<string, TabGrid>, records: Re
   }
 }
 
+function companySheetRowKey(row: Record<string, string>): string {
+  const id = (row.company_id ?? "").trim();
+  if (id) return id;
+  const tax = (row.tax_id ?? "").replace(/\D/g, "");
+  if (tax.length === 13) return `tax:${tax}`;
+  const name = (row.company_name ?? "").trim().toLowerCase();
+  return name ? `name:${name}` : "";
+}
+
+function findCompanySheetRow(
+  rows: Record<string, string>[],
+  record: Record<string, string>,
+): Record<string, string> | undefined {
+  const id = record.company_id?.trim() ?? "";
+  if (id) {
+    const byId = rows.find((row) => (row.company_id ?? "").trim() === id);
+    if (byId) return byId;
+  }
+  const name = (record.company_name ?? "").trim().toLowerCase();
+  const tax = (record.tax_id ?? "").replace(/\D/g, "");
+  return rows.find((row) => {
+    if ((row.company_id ?? "").trim()) return false;
+    if (name && (row.company_name ?? "").trim().toLowerCase() === name) return true;
+    if (tax.length === 13 && (row.tax_id ?? "").replace(/\D/g, "") === tax) return true;
+    return false;
+  });
+}
+
 export function applyCompanies(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
   const companies = grids[TAB_NAMES.companies] ?? { headers: [], rows: [] };
   grids[TAB_NAMES.companies] = companies;
   if (companies.headers.length === 0) return;
-  const existingRows = companies.rows.map((row) => rowObject(companies.headers, row));
-  for (const record of records) {
+  for (let rowIndex = 0; rowIndex < records.length; rowIndex += 1) {
+    const record = records[rowIndex]!;
     const key = record.company_id?.trim() ?? "";
     if (!key) continue;
-    const previous = existingRows.find((row) => (row.company_id ?? "").trim() === key);
+    const existingRows = companies.rows.map((row) => rowObject(companies.headers, row));
+    const previous = findCompanySheetRow(existingRows, record);
+    const previousIndex = previous
+      ? existingRows.findIndex((row) => row === previous)
+      : existingRows.findIndex((row) => (row.company_id ?? "").trim() === key);
     const merged = { ...record };
     if (previous) {
       for (const field of ["tax_id", "address", "phone", "email", "website", "note", "company_name"] as const) {
@@ -349,7 +381,13 @@ export function applyCompanies(grids: Record<string, TabGrid>, records: Record<s
       }
       if (!merged.created_at?.trim() && previous.created_at?.trim()) merged.created_at = previous.created_at;
     }
-    upsert(companies, [merged], (row) => row.company_id ?? "");
+    if (previousIndex >= 0) {
+      const current = existingRows[previousIndex] ?? {};
+      const cells = cellsFor(companies.headers, { ...current, ...merged });
+      companies.rows[previousIndex] = cells;
+      continue;
+    }
+    upsert(companies, [merged], companySheetRowKey);
   }
 }
 

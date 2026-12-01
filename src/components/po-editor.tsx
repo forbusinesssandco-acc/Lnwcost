@@ -29,21 +29,29 @@ import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { poTotals } from "@/lib/po/money";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
+import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import {
-  ensureCompanies,
   listIssuedPos,
   listIssuedQuotes,
-  purgeUnsavedIssuedDocs,
   rememberIssuedPo,
   rememberIssuedQuote,
+  saveCompany,
+  purgeUnsavedIssuedDocs,
   type CompanyRecord,
 } from "@/lib/companies/store";
+import {
+  allocateCompanyDocNumber,
+  collectIssuedNumbersForKind,
+  companyDocNumberRules,
+} from "@/lib/companies/issued-numbers";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { joinPartyPhones } from "@/lib/parties/format-phones";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { normalizeFlexibleDate } from "@/lib/dates";
 import { buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
-import { issuedNumbersForDocSequence } from "@/lib/po/number";
+import {
+  consumeNextSeqOnceRule,
+} from "@/lib/po/doc-number-rules";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
@@ -424,7 +432,7 @@ function PoForm({
 
   useEffect(() => {
     let cancelled = false;
-    void ensureCompanies().then((rows) => {
+    void ensureCompaniesWithSheet(app.spreadsheetId).then((rows) => {
       if (cancelled) return;
       setCompanies(rows);
       const preferred = rows.find((row) => row.isDefault) ?? rows[0];
@@ -434,7 +442,7 @@ function PoForm({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [app.spreadsheetId]);
 
   useEffect(() => {
     if (!app.signedIn) return;
@@ -510,17 +518,31 @@ function PoForm({
     if (!launch || !company || numberTouched || !isoDate) return;
     let cancelled = false;
     void (async () => {
-      await purgeUnsavedIssuedDocs(company.id);
+      const kind = modeConfig.issuedDocKind;
+      await purgeUnsavedIssuedDocs(company.id, kind);
       if (cancelled) return;
-      const rows = customerParty ? await listIssuedQuotes(company.id) : await listIssuedPos(company.id);
+      const numbers = await collectIssuedNumbersForKind(company.id, kind, {
+        spreadsheetId: app.signedIn ? app.spreadsheetId : undefined,
+      });
       if (cancelled) return;
-      const numbers = issuedNumbersForDocSequence(rows);
-      setNumber(modeConfig.formatNumber(isoDate, modeConfig.nextSequence(numbers, isoDate)));
+      const rules = companyDocNumberRules(company);
+      const rule = rules[kind];
+      const hadOnce = Boolean(rule.nextSeqOnce && rule.nextSeqOnce.date === isoDate);
+      setNumber(allocateCompanyDocNumber(company, kind, numbers, isoDate));
+      if (hadOnce) {
+        const nextRule = consumeNextSeqOnceRule(rule, isoDate);
+        if (nextRule !== rule) {
+          const docNumberRules = { ...rules, [kind]: nextRule };
+          const patched = { ...company, docNumberRules, updatedAt: new Date().toISOString() };
+          await saveCompany(patched);
+          setCompanies((rows) => rows.map((row) => (row.id === patched.id ? patched : row)));
+        }
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [launch, company, docDate, numberTouched, customerParty, modeConfig]);
+  }, [launch, company, docDate, numberTouched, modeConfig, app.signedIn, app.spreadsheetId]);
 
   useEffect(() => {
     if (!launch || !companyForPdf) return;
@@ -614,6 +636,7 @@ function PoForm({
       await rememberIssuedQuote({
         id: `${company.id}:${number.trim()}`,
         companyId: company.id,
+        kind: modeConfig.issuedDocKind,
         number: number.trim(),
         docDate,
         customerName: sellerName.trim(),
@@ -681,7 +704,7 @@ function PoForm({
     if (!spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
     const document = issuedSheetDocument(driveUrl);
     if (!document) return { ok: false, error: "ข้อมูลบริษัทไม่ครบ" };
-    const rows = await ensureCompanies();
+    const rows = await ensureCompaniesWithSheet(spreadsheetId);
     await pushCompaniesToSheet(spreadsheetId, rows);
     return pushIssuedDocToSheet(spreadsheetId, document);
   }

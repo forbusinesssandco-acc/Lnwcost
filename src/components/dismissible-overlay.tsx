@@ -19,6 +19,7 @@ type DismissibleOverlayProps = {
   contentClassName?: string;
   align?: "center" | "bottom";
   zIndexClass?: string;
+  dismissOnEscape?: boolean;
 };
 
 export function DismissibleOverlay({
@@ -28,6 +29,7 @@ export function DismissibleOverlay({
   contentClassName = "",
   align = "center",
   zIndexClass = "z-[100]",
+  dismissOnEscape = true,
 }: DismissibleOverlayProps) {
   const [mounted, setMounted] = useState(false);
   const reduce = useReducedMotion();
@@ -41,14 +43,14 @@ export function DismissibleOverlay({
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onDismiss();
+      if (event.key === "Escape" && dismissOnEscape) onDismiss();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [onDismiss, open]);
+  }, [dismissOnEscape, onDismiss, open]);
 
   if (!mounted) return null;
 

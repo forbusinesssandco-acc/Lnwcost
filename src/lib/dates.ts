@@ -116,6 +116,12 @@ export function monthDayGrid(civilYear: number, month: number): (number | null)[
   return cells;
 }
 
+/** วันนี้ตามปฏิทินเครื่องผู้ใช้ (ไม่ใช้ UTC จาก toISOString) */
+export function localCalendarIsoDate(date = new Date()): string {
+  const raw = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return normalizeFlexibleDate(raw) || raw;
+}
+
 /** Thai display form. Stored values stay civil ISO; the year shown is always พ.ศ. (DD-MM-BBBB). */
 export function formatDisplayDate(value: string): string {
   const parsed = normalizeFlexibleDate(value);

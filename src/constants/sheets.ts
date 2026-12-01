@@ -170,6 +170,7 @@ export const COMPANY_HEADERS = [
   "email",
   "website",
   "note",
+  "doc_number_rules",
   "created_at",
 ] as const;
 

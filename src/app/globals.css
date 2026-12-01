@@ -497,6 +497,72 @@ input.glass-chip.thai-date-field--compact {
   font-size: 0.875rem;
 }
 
+/* เลขที่เอกสารใน modal บริษัท — ไม่ใช้ min-height 3rem ของ glass-chip */
+input.glass-chip.doc-rule-compact,
+select.glass-chip.doc-rule-compact,
+button.glass-chip.glass-combobox-field.doc-rule-compact,
+span.glass-chip.doc-rule-compact {
+  box-sizing: border-box;
+  min-height: 0;
+  height: 2.25rem;
+  padding-block: 0;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+span.glass-chip.doc-rule-compact {
+  display: inline-flex;
+  align-items: center;
+}
+
+input.glass-chip.doc-rule-compact {
+  border-radius: 0.75rem;
+  padding-inline: 0.5rem;
+}
+
+/* สูตรเลขที่ — อักขระพิเศษ + token อ่านชัด (LTR) */
+input.glass-chip.doc-rule-formula,
+.doc-rule-formula-display,
+.doc-rule-formula.glass-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    monospace;
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+
+.doc-rule-formula.glass-chip {
+  display: block;
+  min-height: 3rem;
+  padding-block: 0.875rem;
+  line-height: 1.25rem;
+  caret-color: var(--emerald);
+}
+
+.doc-rule-formula-token {
+  display: inline-block;
+  border: none;
+  border-radius: 9999px;
+  padding: 0.25rem 0.625rem;
+  background-color: color-mix(in srgb, var(--pastel-mint) 88%, var(--ink) 6%);
+  color: var(--ink);
+  box-shadow: none;
+  vertical-align: middle;
+}
+
+.doc-rule-formula-gap {
+  display: inline-block;
+  min-width: 1ch;
+  user-select: none;
+}
+
+button.glass-chip.glass-combobox-field.doc-rule-compact {
+  border-radius: 0.75rem;
+  padding-inline: 0.5rem 1.625rem;
+  background-position: right 0.35rem center;
+  background-size: 0.875rem 0.875rem;
+}
+
 /* Combobox fields — same chevron inset as native select */
 input.glass-chip.glass-combobox-field,
 button.glass-chip.glass-combobox-field {

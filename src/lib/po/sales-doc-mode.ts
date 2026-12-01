@@ -12,9 +12,9 @@ import {
   nextRfSequence,
 } from "@/lib/po/number";
 
-export type SalesDocEditorMode = "po" | "quote" | "tax-invoice" | "billing" | "receipt";
+export type { IssuedDocKind } from "@/constants/sheets";
 
-export type IssuedDocKind = "po" | "pqt" | "inv" | "bn" | "rcpt";
+export type SalesDocEditorMode = "po" | "quote" | "tax-invoice" | "billing" | "receipt";
 
 export function isCustomerSalesMode(mode: SalesDocEditorMode): boolean {
   return mode !== "po";

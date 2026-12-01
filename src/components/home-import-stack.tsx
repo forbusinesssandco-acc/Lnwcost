@@ -82,7 +82,7 @@ import { mergeVendorFields } from "@/lib/import/merge-vendor-fields";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
-import { ensureCompanies } from "@/lib/companies/store";
+import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import type { PoLaunch } from "@/lib/po/types";
 import { defaultCompany } from "@/lib/purchase/documents";
@@ -822,7 +822,7 @@ export function HomeImportStack({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const rows = await ensureCompanies();
+      const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
       const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
       const next: QuoteView[] = [];
       for (const id of queueIds) {
@@ -1058,7 +1058,7 @@ export function HomeImportStack({
   }
 
   async function quoteWithResolvedSeller(quote: QuoteView): Promise<QuoteView> {
-    const companies = await ensureCompanies();
+    const companies = await ensureCompaniesWithSheet(app.spreadsheetId);
     const identities = companies.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
     const item = await getQueueItem(quote.id);
     if (!item) return quote;
@@ -1126,7 +1126,7 @@ export function HomeImportStack({
     qtyMap: Record<string, string>,
     buyerName?: string,
   ) {
-    const rows = await ensureCompanies();
+    const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
     if (rows.length === 0) {
       router.push("/settings?company=required");
       return;
@@ -1383,7 +1383,7 @@ export function HomeImportStack({
         showSyncMessage("บันทึกครบแล้ว");
         return;
       }
-      const companies = await ensureCompanies();
+      const companies = await ensureCompaniesWithSheet(app.spreadsheetId);
       await pushCompaniesToSheet(spreadsheetId, companies);
       const skipped: string[] = [];
       for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {

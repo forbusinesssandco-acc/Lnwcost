@@ -30,6 +30,8 @@ export function GlassSelect({
   id,
   placeholder = "เลือก…",
   "aria-label": ariaLabel,
+  className = "",
+  menuMinWidth,
 }: {
   value: string;
   options: GlassSelectOption[];
@@ -38,6 +40,9 @@ export function GlassSelect({
   id?: string;
   placeholder?: string;
   "aria-label"?: string;
+  className?: string;
+  /** ความกว้างขั้นต่ำของเมนู (px) — ไม่บีบข้อความตามความกว้างปุ่ม */
+  menuMinWidth?: number;
 }) {
   const autoId = useId();
   const listboxId = `${id ?? autoId}-listbox`;
@@ -48,6 +53,7 @@ export function GlassSelect({
   const menuRef = useRef<HTMLUListElement>(null);
 
   const selected = options.find((option) => option.value === value);
+  const compactChip = className.includes("doc-rule-compact");
 
   const alignMenu = useCallback(() => {
     const anchor = rootRef.current;
@@ -60,12 +66,13 @@ export function GlassSelect({
     const spaceAbove = rect.top - 8;
     const openAbove = height > spaceBelow && spaceAbove >= height;
     const top = openAbove ? Math.max(8, rect.top - height - gap) : rect.bottom + gap;
+    const width = Math.round(Math.max(rect.width, menuMinWidth ?? 0));
     setMenuAt({
       top: Math.round(top),
       left: Math.round(rect.left),
-      width: Math.round(rect.width),
+      width,
     });
-  }, [options.length]);
+  }, [menuMinWidth, options.length]);
 
   useEffect(() => {
     setPortalReady(true);
@@ -130,7 +137,7 @@ export function GlassSelect({
                 setOpen(false);
               }}
             >
-              <span className="truncate">{option.label}</span>
+              <span className="whitespace-nowrap">{option.label}</span>
               {option.detail ? <span className="text-xs text-muted">{option.detail}</span> : null}
             </button>
           </li>
@@ -150,10 +157,12 @@ export function GlassSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        className={`${sheetSuggestAreaClass} glass-combobox-field w-full cursor-pointer truncate text-left ${focusRing}`}
+        className={`${sheetSuggestAreaClass} glass-combobox-field w-full cursor-pointer text-left ${compactChip ? "whitespace-nowrap" : "truncate"} ${focusRing} ${className}`}
         onClick={() => (open ? setOpen(false) : reveal())}
       >
-        <span className="block truncate text-sm">{selected?.label ?? placeholder}</span>
+        <span className={`block text-sm ${compactChip ? "whitespace-nowrap" : "truncate"}`}>
+          {selected?.label ?? placeholder}
+        </span>
       </button>
       {portalReady && open && menuAt && listbox
         ? createPortal(

@@ -3,6 +3,7 @@ import {
   Banknote,
   Building2,
   Camera,
+  CaseSensitive,
   ChartNoAxesColumn,
   Check,
   ChevronDown,
@@ -164,6 +165,8 @@ export const UiIcons = {
   chevronUp: ChevronUp,
   docBilling: Banknote,
   docPo: ClipboardList,
+  /** รูปแบบเอกสาร (เลขที่/สูตร) */
+  docNumber: CaseSensitive,
   docQuote: ScrollText,
   docReceipt: Receipt,
   docTaxInvoice: Truck,

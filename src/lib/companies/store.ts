@@ -1,5 +1,9 @@
+import { companySheetRowPatch, type CompanySheetRowPatch } from "@/lib/companies/sheet-row";
 import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
 import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
+import type { CompanyDocNumberRules } from "@/lib/po/doc-number-rules";
+import { defaultCompanyDocNumberRules } from "@/lib/po/doc-number-rules";
+import type { IssuedDocKind } from "@/lib/po/sales-doc-mode";
 
 export type CompanyRecord = {
   id: string;
@@ -14,6 +18,7 @@ export type CompanyRecord = {
   logo?: Blob;
   /** ลายเซ็นผู้สั่งซื้อบนใบ PO */
   signature?: Blob;
+  docNumberRules?: CompanyDocNumberRules;
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
@@ -33,6 +38,7 @@ export type IssuedPoRecord = {
 export type IssuedQuoteRecord = {
   id: string;
   companyId: string;
+  kind?: IssuedDocKind;
   number: string;
   docDate: string;
   customerName: string;
@@ -62,11 +68,18 @@ function byName(left: CompanyRecord, right: CompanyRecord): number {
   return left.legalName.localeCompare(right.legalName, "th");
 }
 
+function hydrateCompany(record: CompanyRecord): CompanyRecord {
+  return {
+    ...record,
+    docNumberRules: record.docNumberRules ?? defaultCompanyDocNumberRules(),
+  };
+}
+
 export async function listCompanies(): Promise<CompanyRecord[]> {
   const db = await openAppDb();
   const rows = await requestToPromise(db.transaction(COMPANY_STORE).objectStore(COMPANY_STORE).getAll());
   db.close();
-  return (rows as CompanyRecord[]).sort(byName);
+  return (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
 }
 
 export async function saveCompany(record: CompanyRecord): Promise<void> {
@@ -150,6 +163,80 @@ export function ensureCompanies(): Promise<CompanyRecord[]> {
   return boot.then(() => listCompanies());
 }
 
+function taxDigits(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+function findCompanyForSheetPatch(local: CompanyRecord[], patch: CompanySheetRowPatch): CompanyRecord | undefined {
+  const id = patch.id?.trim();
+  if (id) {
+    const byId = local.find((row) => row.id === id);
+    if (byId) return byId;
+  }
+  const tax = taxDigits(patch.taxId);
+  if (tax.length === 13) {
+    const matches = local.filter((row) => taxDigits(row.taxId) === tax);
+    if (matches.length === 1) return matches[0];
+  }
+  const matches = local.filter((row) => row.legalName.trim() === patch.legalName.trim());
+  if (matches.length === 1) return matches[0];
+  return undefined;
+}
+
+function applyNonemptyScalars(local: CompanyRecord, patch: CompanySheetRowPatch): CompanyRecord {
+  return {
+    ...local,
+    legalName: patch.legalName.trim() || local.legalName,
+    taxId: patch.taxId.trim() || local.taxId,
+    address: patch.address.trim() || local.address,
+    phone: patch.phone.trim() || local.phone,
+    email: patch.email.trim() || local.email,
+    branch: patch.branch.trim() || local.branch,
+    buyerName: patch.buyerName.trim() || local.buyerName,
+    createdAt: patch.createdAt?.trim() || local.createdAt,
+  };
+}
+
+/** ผสานแถวชีต — เน้น docNumberRules ให้ตรงข้ามเครื่อง */
+export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]): Promise<number> {
+  const local = await listCompanies();
+  const now = new Date().toISOString();
+  let merged = 0;
+  for (const row of rows) {
+    const patch = companySheetRowPatch(row);
+    if (!patch) continue;
+    const existing = findCompanyForSheetPatch(local, patch);
+    if (existing) {
+      const next = applyNonemptyScalars(existing, patch);
+      if (patch.docNumberRules) next.docNumberRules = patch.docNumberRules;
+      next.updatedAt = now;
+      await saveCompany(next);
+      merged += 1;
+      continue;
+    }
+    if (!patch.id.trim()) continue;
+    const imported: CompanyRecord = {
+      ...emptyCompany(),
+      id: patch.id.trim(),
+      legalName: patch.legalName,
+      taxId: patch.taxId,
+      address: patch.address,
+      phone: patch.phone,
+      email: patch.email,
+      branch: patch.branch || "สำนักงานใหญ่",
+      buyerName: patch.buyerName,
+      docNumberRules: patch.docNumberRules ?? defaultCompanyDocNumberRules(),
+      isDefault: local.length === 0,
+      createdAt: patch.createdAt ?? now,
+      updatedAt: now,
+    };
+    await saveCompany(imported);
+    local.push(imported);
+    merged += 1;
+  }
+  return merged;
+}
+
 export function emptyCompany(): CompanyRecord {
   const now = new Date().toISOString();
   return {
@@ -162,6 +249,7 @@ export function emptyCompany(): CompanyRecord {
     email: "",
     paymentTerms: "",
     buyerName: "",
+    docNumberRules: defaultCompanyDocNumberRules(),
     isDefault: false,
     createdAt: now,
     updatedAt: now,
@@ -219,11 +307,15 @@ export async function forgetIssuedQuote(id: string): Promise<void> {
 }
 
 /** ดาวน์โหลดอย่างเดียวไม่นับเลข — ล้างคิวเลขที่ร่างในเครื่อง */
-export async function purgeUnsavedIssuedDocs(companyId: string): Promise<void> {
-  for (const row of await listIssuedQuotes(companyId)) {
-    if (!row.driveFileId?.trim()) await forgetIssuedQuote(row.id);
+export async function purgeUnsavedIssuedDocs(companyId: string, kind: IssuedDocKind): Promise<void> {
+  if (kind === "po") {
+    for (const row of await listIssuedPos(companyId)) {
+      if (!row.driveFileId?.trim()) await forgetIssuedPo(row.id);
+    }
+    return;
   }
-  for (const row of await listIssuedPos(companyId)) {
-    if (!row.driveFileId?.trim()) await forgetIssuedPo(row.id);
+  for (const row of await listIssuedQuotes(companyId)) {
+    const rowKind = row.kind ?? "pqt";
+    if (rowKind === kind && !row.driveFileId?.trim()) await forgetIssuedQuote(row.id);
   }
 }

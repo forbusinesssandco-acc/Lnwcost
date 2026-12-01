@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { AppDialogShell } from "@/components/app-dialog-shell";
+import {
+  companyDraftHasChanges,
+  diffCompanyDraft,
+  snapshotFromCompany,
+  type CompanyFieldChange,
+} from "@/lib/companies/company-draft-diff";
 import { useApp } from "@/components/app-state";
+import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -12,10 +20,14 @@ import { BentoTile, Button, Field, PageHeader, SectionHead, TextInput, focusRing
 import {
   deleteCompany,
   emptyCompany,
-  ensureCompanies,
   saveCompany,
   type CompanyRecord,
 } from "@/lib/companies/store";
+import {
+  CompanyDocNumberRulesEntry,
+  CompanyDocNumberRulesModal,
+} from "@/components/company-doc-number-rules";
+import { validateCompanyDocNumberRules, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 
 const fieldClass =
   "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
@@ -198,24 +210,60 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [logoAlert, setLogoAlert] = useState<string | null>(null);
+  const [docRulesError, setDocRulesError] = useState<string | null>(null);
+  const [docRulesOpen, setDocRulesOpen] = useState(false);
+  const [unsavedOpen, setUnsavedOpen] = useState(false);
+  const [unsavedChanges, setUnsavedChanges] = useState<CompanyFieldChange[]>([]);
+  const draftBaselineRef = useRef<ReturnType<typeof snapshotFromCompany> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void ensureCompanies().then((rows) => {
+    void ensureCompaniesWithSheet(app.spreadsheetId).then((rows) => {
       if (!cancelled) setCompanies(rows);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [app.spreadsheetId]);
 
   useEffect(() => {
     if (!needCompany || companies.length > 0 || draft) return;
     const next = emptyCompany();
     next.isDefault = true;
-    setDraft(next);
-    setFresh(true);
+    openCompanyDraft(next, true);
   }, [companies.length, draft, needCompany]);
+
+  function openCompanyDraft(next: CompanyRecord, asFresh: boolean) {
+    const hydrated = { ...next, docNumberRules: withDefaultDocNumberRules(next.docNumberRules) };
+    draftBaselineRef.current = snapshotFromCompany(hydrated);
+    setDraft(hydrated);
+    setFresh(asFresh);
+    setNote("");
+    setDocRulesError(null);
+    setUnsavedOpen(false);
+    setUnsavedChanges([]);
+  }
+
+  function closeCompanyDraft() {
+    setDraft(null);
+    setFresh(false);
+    setDocRulesOpen(false);
+    setNote("");
+    setUnsavedOpen(false);
+    setUnsavedChanges([]);
+    draftBaselineRef.current = null;
+  }
+
+  function requestCloseCompanyDraft() {
+    if (!draft || saving) return;
+    const baseline = draftBaselineRef.current;
+    if (!baseline || !companyDraftHasChanges(draft, baseline)) {
+      closeCompanyDraft();
+      return;
+    }
+    setUnsavedChanges(diffCompanyDraft(baseline, snapshotFromCompany(draft)));
+    setUnsavedOpen(true);
+  }
 
   function patch(partial: Partial<CompanyRecord>) {
     setDraft((current) => (current ? { ...current, ...partial } : current));
@@ -226,6 +274,12 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
     const legalName = draft.legalName.trim();
     if (!legalName) {
       setNote("ใส่ชื่อบริษัท");
+      return;
+    }
+    const docNumberRules = withDefaultDocNumberRules(draft.docNumberRules);
+    const rulesErr = validateCompanyDocNumberRules(docNumberRules);
+    if (rulesErr) {
+      setNote(rulesErr);
       return;
     }
     setSaving(true);
@@ -240,6 +294,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
         email: draft.email.trim(),
         paymentTerms: draft.paymentTerms.trim(),
         buyerName: draft.buyerName.trim(),
+        docNumberRules,
         isDefault: draft.isDefault || companies.length === 0 || (fresh && companies.length === 0),
         updatedAt: new Date().toISOString(),
       };
@@ -248,10 +303,9 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
       if (app.signedIn && app.spreadsheetId) {
         void pushCompaniesToSheet(app.spreadsheetId, [next]);
       }
-      const rows = await ensureCompanies();
+      const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
       setCompanies(rows);
-      setDraft(null);
-      setFresh(false);
+      closeCompanyDraft();
       setNeedCompany(false);
       setNote("บันทึกบริษัทแล้ว");
     } finally {
@@ -262,7 +316,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
   async function remove() {
     if (!removeId) return;
     await deleteCompany(removeId);
-    const rows = await ensureCompanies();
+    const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
     setCompanies(rows);
     setDraft((current) => (current?.id === removeId ? null : current));
     setRemoveId(null);
@@ -279,9 +333,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
           onClick={() => {
             const next = emptyCompany();
             next.isDefault = companies.length === 0;
-            setDraft(next);
-            setFresh(true);
-            setNote("");
+            openCompanyDraft(next, true);
           }}
         >
           <LucideGlyph icon={UiIcons.plus} size={20} className="text-[var(--emerald-ink)]" />
@@ -297,9 +349,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
               type="button"
               className={`settings-company-row h-16 w-full rounded-2xl px-4 py-2 text-start touch-manipulation ${focusRing}`}
               onClick={() => {
-                setDraft(company);
-                setFresh(false);
-                setNote("");
+                openCompanyDraft(company, false);
               }}
             >
               <span className="flex w-full min-w-0 items-center gap-3">
@@ -328,11 +378,9 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
 
       <DismissibleOverlay
         open={draft != null}
+        dismissOnEscape={!unsavedOpen}
         onDismiss={() => {
-          if (!saving) {
-            setDraft(null);
-            setNote("");
-          }
+          if (!saving && !unsavedOpen) requestCloseCompanyDraft();
         }}
         contentClassName="mx-auto w-full max-w-[min(34rem,calc(100%-0.5rem))]"
       >
@@ -359,9 +407,9 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
               ) : null}
               {note ? <p className="glass-chip rounded-2xl px-3 py-2 text-sm">{note}</p> : null}
             </header>
-            <div className="company-form-body po-editor-scroll min-w-0 max-h-[min(56dvh,28rem)] overflow-x-auto overflow-y-auto overscroll-contain py-3">
+            <div className="company-form-body po-editor-scroll min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain py-3">
               <section className="company-form-section space-y-2">
-                <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลบริษัท" />
+                <h2 className="truncate font-normal text-ink">ข้อมูลบริษัท</h2>
                 <Field label="ชื่อบริษัท">
                   <TextInput
                     value={draft.legalName}
@@ -379,8 +427,8 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                 </div>
                 <Field label="ที่อยู่">
                   <textarea
-                    className={fieldClass}
-                    rows={3}
+                    className={`${fieldClass} !min-h-0 resize-y`}
+                    rows={2}
                     value={draft.address}
                     onChange={(event) => patch({ address: event.target.value })}
                   />
@@ -422,6 +470,8 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                   </Field>
                 </div>
               </section>
+              <CompanyDocNumberRulesEntry onOpen={() => setDocRulesOpen(true)} />
+              {docRulesError ? <p className="text-xs text-[var(--tone-negative-ink)]">{docRulesError}</p> : null}
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" />
                 <div className="company-form-assets grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
@@ -445,7 +495,8 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                   />
                 </div>
               </section>
-              <footer className="company-form-footer mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
+            </div>
+            <footer className="company-form-footer flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] px-0 pb-1 pt-3">
                 <div className="flex flex-wrap gap-2">
                   {!fresh && !draft.isDefault ? (
                     <Button
@@ -460,7 +511,8 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                           if (app.signedIn && app.spreadsheetId) {
                             await pushCompaniesToSheet(app.spreadsheetId, [next]);
                           }
-                          setCompanies(await ensureCompanies());
+                          setCompanies(await ensureCompaniesWithSheet(app.spreadsheetId));
+                          draftBaselineRef.current = snapshotFromCompany(next);
                         });
                       }}
                     >
@@ -486,10 +538,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                     variant="cancel"
                     className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm"
                     disabled={saving}
-                    onClick={() => {
-                      setDraft(null);
-                      setNote("");
-                    }}
+                    onClick={requestCloseCompanyDraft}
                   >
                     ปิด
                   </Button>
@@ -497,11 +546,23 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                     {saving ? "กำลังบันทึก…" : "บันทึก"}
                   </Button>
                 </div>
-              </footer>
-            </div>
+            </footer>
           </form>
         ) : null}
       </DismissibleOverlay>
+
+      {draft ? (
+        <CompanyDocNumberRulesModal
+          open={docRulesOpen}
+          onDismiss={() => {
+            setDocRulesOpen(false);
+            setDocRulesError(null);
+          }}
+          rules={withDefaultDocNumberRules(draft.docNumberRules)}
+          onConfirm={(docNumberRules) => patch({ docNumberRules })}
+          onValidationError={setDocRulesError}
+        />
+      ) : null}
 
       {note && !draft && inferNoticeKind(note) === "success" ? (
         <PageFeedback message={note} onDismiss={() => setNote("")} />
@@ -515,6 +576,78 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
         tone="notice"
         noticeKind="error"
       />
+      <DismissibleOverlay
+        open={unsavedOpen}
+        onDismiss={() => setUnsavedOpen(false)}
+        zIndexClass="z-[110]"
+        contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
+      >
+        <div role="alertdialog" aria-modal="true" aria-labelledby="company-unsaved-title">
+          <AppDialogShell
+            titleId="company-unsaved-title"
+            title="บันทึกการเปลี่ยนแปลง?"
+            description={
+              <div className="w-full space-y-2 text-start">
+                <p className="text-sm text-muted">มีการแก้ไขดังนี้</p>
+                <ul className="max-h-[min(40vh,16rem)] space-y-1.5 overflow-y-auto overscroll-contain text-sm">
+                  {unsavedChanges.map((row) => (
+                    <li key={row.label} className="glass-chip rounded-xl px-2.5 py-2">
+                      <p className="text-ink">{row.label}</p>
+                      <p className="mt-0.5 text-muted">
+                        {row.from}
+                        <span className="px-1 text-ink" aria-hidden>
+                          →
+                        </span>
+                        {row.to}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            }
+            descriptionClassName="w-full max-w-none"
+            icon={
+              <LucideGlyph icon={UiIcons.fileSpreadsheet} size={22} className="text-[var(--emerald)]" />
+            }
+            iconToneClass="app-dialog-icon--info"
+            actions={
+              <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-3">
+                <Button
+                  type="button"
+                  variant="cancel"
+                  className="min-h-11 w-full rounded-2xl"
+                  disabled={saving}
+                  onClick={() => setUnsavedOpen(false)}
+                >
+                  กลับไปแก้ไข
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  className="min-h-11 w-full rounded-2xl"
+                  disabled={saving}
+                  onClick={closeCompanyDraft}
+                >
+                  ไม่บันทึก
+                </Button>
+                <Button
+                  type="button"
+                  variant="confirm"
+                  className="min-h-11 w-full rounded-2xl"
+                  disabled={saving}
+                  onClick={() => {
+                    setUnsavedOpen(false);
+                    void persist();
+                  }}
+                >
+                  บันทึก
+                </Button>
+              </div>
+            }
+          />
+        </div>
+      </DismissibleOverlay>
+
       <ConfirmDialog
         open={removeId != null}
         onDismiss={() => setRemoveId(null)}

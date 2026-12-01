@@ -1,5 +1,5 @@
 import type { CompanyRecord } from "@/lib/companies/store";
-import { formatPoNumber, nextPoSequence } from "@/lib/po/number";
+import { allocateCompanyDocNumber } from "@/lib/companies/issued-numbers";
 import type { PoDocumentInput, PoLineInput } from "@/lib/po/types";
 import { formatPurchaseBundleFolderName } from "@/lib/drive/files";
 
@@ -7,8 +7,12 @@ export function defaultCompany(companies: CompanyRecord[]): CompanyRecord | null
   return companies.find((row) => row.isDefault) ?? companies[0] ?? null;
 }
 
-export function reservePoNumber(existingNumbers: string[], purchaseDate: string): string {
-  return formatPoNumber(purchaseDate, nextPoSequence(existingNumbers, purchaseDate));
+export function reservePoNumber(
+  existingNumbers: string[],
+  purchaseDate: string,
+  company?: CompanyRecord | null,
+): string {
+  return allocateCompanyDocNumber(company ?? ({} as CompanyRecord), "po", existingNumbers, purchaseDate);
 }
 
 export function purchaseBundleFolderName(poNumber: string, supplier: string, quoteNumber: string): string {

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { draftSchema } from "@/lib/draft-schema";
-import { formatDisplayDate, monthDayGrid, normalizeFlexibleDate } from "@/lib/dates";
+import { formatDisplayDate, localCalendarIsoDate, monthDayGrid, normalizeFlexibleDate } from "@/lib/dates";
+
+describe("localCalendarIsoDate", () => {
+  it("uses local calendar day, not UTC", () => {
+    expect(localCalendarIsoDate(new Date(2026, 11, 2, 15, 30))).toBe("2026-12-02");
+  });
+});
 
 describe("normalizeFlexibleDate", () => {
   it("keeps a valid ISO date", () => {

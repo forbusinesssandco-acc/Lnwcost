@@ -2,11 +2,29 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
-import { SheetsError, syncCompanyRecords } from "@/lib/sheets/google";
+import { readTable, SheetsError, syncCompanyRecords } from "@/lib/sheets/google";
+import { parseSpreadsheetId } from "@/lib/sheets/ids";
+import { TAB_NAMES } from "@/constants/sheets";
 import { sheetsFailure } from "@/lib/sheets/messages";
+import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { buildCompanySyncRows } from "@/lib/sheets/rows";
-
 const cleaned = (max: number) => z.string().max(max).transform((value) => value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim());
+
+const docNumberRuleSchema = z.object({
+  prefix: z.string().max(20),
+  formula: z.string().max(200),
+  seqPad: z.number().int().min(1).max(4),
+  seqReset: z.literal("day"),
+  seqFloorByDate: z.record(z.string(), z.number()).optional(),
+  nextSeqOnce: z.object({ date: z.string(), value: z.number() }).optional(),
+  legacyHeads: z.array(z.string().max(80)).max(10).optional(),
+});
+
+const docNumberRulesShape = Object.fromEntries(
+  ISSUED_DOC_KINDS.map((kind) => [kind, docNumberRuleSchema]),
+) as Record<IssuedDocKind, typeof docNumberRuleSchema>;
+
+const docNumberRulesSchema = z.object(docNumberRulesShape).optional();
 
 const companySchema = z.object({
   id: z.string().uuid(),
@@ -17,6 +35,7 @@ const companySchema = z.object({
   taxId: cleaned(20),
   email: cleaned(120),
   buyerName: cleaned(120),
+  docNumberRules: docNumberRulesSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -25,6 +44,31 @@ const bodySchema = z.object({
   spreadsheetId: z.string().min(8).max(120),
   companies: z.array(companySchema).min(1).max(40),
 });
+
+export async function GET(request: Request) {
+  const guard = guardRequest(request, "standard", false);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/sheets/companies";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนอ่านชีต" }, { status: 401 });
+  }
+  const spreadsheetId = parseSpreadsheetId(new URL(request.url).searchParams.get("spreadsheetId") ?? "");
+  if (!spreadsheetId) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
+  }
+  try {
+    const rows = await readTable(session.accessToken, spreadsheetId, TAB_NAMES.companies);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({ rows });
+  } catch (error) {
+    const failure = sheetsFailure(error);
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
+  }
+}
 
 export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);

@@ -111,15 +111,17 @@ export function HomeScreen() {
 
   const openBlankSalesDoc = useCallback(
     (open: () => void) => {
-      void import("@/lib/companies/store").then(({ ensureCompanies }) => ensureCompanies()).then((rows) => {
-        if (rows.length === 0) {
-          router.push("/settings?company=required");
-          return;
-        }
-        open();
-      });
+      void import("@/lib/sheets/pull-companies")
+        .then(({ ensureCompaniesWithSheet }) => ensureCompaniesWithSheet(app.spreadsheetId))
+        .then((rows) => {
+          if (rows.length === 0) {
+            router.push("/settings?company=required");
+            return;
+          }
+          open();
+        });
     },
-    [router],
+    [app.spreadsheetId, router],
   );
 
   const promoteQuickCompare = useCallback(

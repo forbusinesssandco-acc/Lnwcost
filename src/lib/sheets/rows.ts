@@ -8,6 +8,7 @@ import {
 } from "@/constants/sheets";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { formatDisplayDate } from "@/lib/dates";
+import { serializeCompanyDocNumberRules, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 import type { PricingResult } from "@/lib/pricing-engine";
 import type { DraftDocument } from "@/types/procurement";
 
@@ -168,7 +169,7 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
 
 type CompanySyncInput = Pick<
   CompanyRecord,
-  "id" | "legalName" | "branch" | "address" | "phone" | "taxId" | "email" | "buyerName" | "createdAt"
+  "id" | "legalName" | "branch" | "address" | "phone" | "taxId" | "email" | "buyerName" | "createdAt" | "docNumberRules"
 >;
 
 export function buildCompanySyncRow(company: CompanySyncInput, now: string): Record<string, string> {
@@ -186,6 +187,7 @@ export function buildCompanySyncRow(company: CompanySyncInput, now: string): Rec
     phone: company.phone.trim(),
     email: company.email.trim(),
     website: "",
+    doc_number_rules: serializeCompanyDocNumberRules(withDefaultDocNumberRules(company.docNumberRules)),
   });
 }
 
