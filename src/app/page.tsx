@@ -1,10 +1,14 @@
-import { Suspense } from "react";
-import { HomeScreen } from "@/components/home-screen";
+import dynamic from "next/dynamic";
 import { brand } from "@/config/brand";
 
 function HomeFallback() {
   return <p className="text-muted">กำลังโหลด…</p>;
 }
+
+const HomeScreen = dynamic(
+  () => import("@/components/home-screen").then((m) => ({ default: m.HomeScreen })),
+  { loading: () => <HomeFallback /> },
+);
 
 export default function Page() {
   const jsonLd = {
@@ -26,9 +30,7 @@ export default function Page() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <Suspense fallback={<HomeFallback />}>
-        <HomeScreen />
-      </Suspense>
+      <HomeScreen />
     </>
   );
 }

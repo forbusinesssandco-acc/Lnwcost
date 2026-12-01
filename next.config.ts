@@ -9,6 +9,9 @@ const contentSecurityPolicy = isProd
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion", "simple-icons"],
+  },
   poweredByHeader: false,
   productionBrowserSourceMaps: browserSourceMaps,
   devIndicators: false,

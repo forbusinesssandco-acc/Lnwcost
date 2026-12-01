@@ -70,10 +70,20 @@ npm run dev
 
 ### Build แบบ production (รวม PWA)
 
+โหมด `npm run dev` ไม่ได้ minify / tree-shake เต็มที่ และไม่ลงทะเบียน Service Worker — วัด Lighthouse หรือ Core Web Vitals ควรใช้ build จริง:
+
 ```bash
 npm run build
 npm start
 ```
+
+หรือรวมในคำสั่งเดียว:
+
+```bash
+npm run perf:serve
+```
+
+หน้าแรก (`src/app/page.tsx`) เป็น static shell (JSON-LD + metadata); โหลด `HomeScreen` แยก chunk และดึง session/ชีตจาก client หลัง paint — ไม่มี fetch บนเซิร์ฟเวอร์ที่หน้าแรก
 
 ### ตรวจคุณภาพ
 
