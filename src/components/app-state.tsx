@@ -74,59 +74,67 @@ type Listener = () => void;
 let sessionState = serverSession;
 const sessionListeners = new Set<Listener>();
 let sessionRequest: Promise<void> | null = null;
+let sessionLoadId = 0;
 
 function emit(listeners: Set<Listener>) {
   listeners.forEach((listener) => listener());
 }
 
-function loadSession(): Promise<void> {
+function loadSession(force = false): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
+  if (force) {
+    sessionLoadId += 1;
+    sessionRequest = null;
+  }
   if (!sessionRequest) {
-    sessionRequest = fetch("/api/auth/session")
-      .then((response) => response.json())
-      .then(
-        async (data: {
+    const loadId = sessionLoadId;
+    sessionRequest = (async () => {
+      try {
+        const response = await fetch("/api/auth/session");
+        const data = (await response.json()) as {
           configured?: boolean;
           dbConfigured?: boolean;
           user?: { sub: string; email: string; name: string; spreadsheetId?: string | null } | null;
           accounts?: AccountChoice[];
-        }) => {
-          const sub = data.user?.sub ?? "";
-          const dbConfigured = Boolean(data.dbConfigured);
-          let spreadsheetId = data.user?.spreadsheetId?.trim() ?? "";
-          if (sub && dbConfigured && !spreadsheetId) {
-            const legacy = localStorage.getItem(`lnwcost:sheet:${sub}`) ?? "";
-            if (legacy) {
-              const response = await fetch("/api/user/spreadsheet", {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ spreadsheetId: legacy }),
-              });
-              if (response.ok) {
-                spreadsheetId = legacy;
-                localStorage.removeItem(`lnwcost:sheet:${sub}`);
-              }
+        };
+        const sub = data.user?.sub ?? "";
+        const dbConfigured = Boolean(data.dbConfigured);
+        let spreadsheetId = data.user?.spreadsheetId?.trim() ?? "";
+        if (sub && dbConfigured && !spreadsheetId) {
+          const legacy = localStorage.getItem(`lnwcost:sheet:${sub}`) ?? "";
+          if (legacy) {
+            const sheetResponse = await fetch("/api/user/spreadsheet", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ spreadsheetId: legacy }),
+            });
+            if (loadId !== sessionLoadId) return;
+            if (sheetResponse.ok) {
+              spreadsheetId = legacy;
+              localStorage.removeItem(`lnwcost:sheet:${sub}`);
             }
-          } else if (sub && !dbConfigured) {
-            spreadsheetId = localStorage.getItem(`lnwcost:sheet:${sub}`) ?? spreadsheetId;
           }
-          sessionState = {
-            ready: true,
-            configured: Boolean(data.configured),
-            dbConfigured,
-            sub,
-            email: data.user?.email ?? "",
-            name: data.user?.name ?? "",
-            spreadsheetId,
-            accounts: data.accounts ?? [],
-          };
-          emit(sessionListeners);
-        },
-      )
-      .catch(() => {
+        } else if (sub && !dbConfigured) {
+          spreadsheetId = localStorage.getItem(`lnwcost:sheet:${sub}`) ?? spreadsheetId;
+        }
+        if (loadId !== sessionLoadId) return;
+        sessionState = {
+          ready: true,
+          configured: Boolean(data.configured),
+          dbConfigured,
+          sub,
+          email: data.user?.email ?? "",
+          name: data.user?.name ?? "",
+          spreadsheetId,
+          accounts: data.accounts ?? [],
+        };
+        emit(sessionListeners);
+      } catch {
+        if (loadId !== sessionLoadId) return;
         sessionState = { ...serverSession, ready: true };
         emit(sessionListeners);
-      });
+      }
+    })();
   }
   return sessionRequest;
 }
@@ -138,8 +146,24 @@ function subscribeSession(listener: Listener) {
 }
 
 async function refreshSession() {
+  await loadSession(true);
+}
+
+function clearSignedInSession() {
+  sessionLoadId += 1;
   sessionRequest = null;
-  await loadSession();
+  const { configured, dbConfigured, accounts } = sessionState;
+  sessionState = {
+    ready: true,
+    configured,
+    dbConfigured,
+    sub: "",
+    email: "",
+    name: "",
+    spreadsheetId: "",
+    accounts,
+  };
+  emit(sessionListeners);
 }
 
 const prefCache = new Map<string, Prefs>();
@@ -369,8 +393,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return null;
       },
       logout: async () => {
-        await fetch("/api/auth/logout", { method: "POST" });
+        try {
+          await fetch("/api/auth/logout", { method: "POST" });
+        } catch {
+          /* offline */
+        }
         await refreshSession();
+        if (sessionState.sub) clearSignedInSession();
       },
     }),
     [accountId, online, prefs.consent, session, visibleQueue.items, visibleQueue.localCount],

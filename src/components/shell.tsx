@@ -13,14 +13,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AppProvider, useApp } from "@/components/app-state";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
-import dynamic from "next/dynamic";
 import { focusRing } from "@/components/ui-surface";
-
-const ConfirmDialog = dynamic(
-  () => import("@/components/confirm-dialog").then((m) => ({ default: m.ConfirmDialog })),
-  { ssr: false },
-);
 import { GlassHint } from "@/components/glass-hint";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { brand } from "@/config/brand";
@@ -64,6 +59,7 @@ function ShellAccountAccess({
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [logoutPending, setLogoutPending] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
@@ -174,13 +170,20 @@ function ShellAccountAccess({
       ) : null}
       <ConfirmDialog
         open={confirmLogout}
-        onDismiss={() => setConfirmLogout(false)}
+        onDismiss={() => {
+          if (!logoutPending) setConfirmLogout(false);
+        }}
         title="ออกจากระบบ?"
         description="ข้อมูลในชีตยังอยู่"
-        confirmLabel="ออกจากระบบ"
+        confirmLabel={logoutPending ? "กำลังออกจากระบบ…" : "ออกจากระบบ"}
+        pending={logoutPending}
+        dismissOnEscape={!logoutPending}
         onConfirm={() => {
-          setConfirmLogout(false);
-          void app.logout();
+          setLogoutPending(true);
+          void app.logout().finally(() => {
+            setLogoutPending(false);
+            setConfirmLogout(false);
+          });
         }}
       />
     </div>
@@ -303,7 +306,15 @@ function Frame({ children }: { children: ReactNode }) {
     scheduleAfterPaint(() => setMotionReady(true));
   }, []);
 
-  return (
+  const mainBody = motionReady ? (
+    <RouteMotion>
+      <ShellMainBody app={app}>{children}</ShellMainBody>
+    </RouteMotion>
+  ) : (
+    <ShellMainBody app={app}>{children}</ShellMainBody>
+  );
+
+  const frame = (
     <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
         ข้ามไปเนื้อหา
@@ -322,15 +333,7 @@ function Frame({ children }: { children: ReactNode }) {
           id="content"
           className="mx-auto min-h-dvh w-full min-w-0 max-w-6xl px-3 pb-52 pt-[var(--shell-account-clearance)] md:ml-0 md:mr-[var(--content-margin-end)] md:max-w-none md:px-5 md:pb-40"
         >
-          {motionReady ? (
-            <AppMotion>
-              <RouteMotion>
-                <ShellMainBody app={app}>{children}</ShellMainBody>
-              </RouteMotion>
-            </AppMotion>
-          ) : (
-            <ShellMainBody app={app}>{children}</ShellMainBody>
-          )}
+          {mainBody}
         </main>
       {motionReady ? (
         <LayoutGroup id="mobile-nav">
@@ -353,6 +356,10 @@ function Frame({ children }: { children: ReactNode }) {
       )}
     </div>
   );
+
+  if (!motionReady) return frame;
+
+  return <AppMotion>{frame}</AppMotion>;
 }
 
 export function Shell({ children }: { children: ReactNode }) {

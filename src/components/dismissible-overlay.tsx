@@ -20,6 +20,7 @@ type DismissibleOverlayProps = {
   align?: "center" | "bottom";
   zIndexClass?: string;
   dismissOnEscape?: boolean;
+  dismissOnScrim?: boolean;
 };
 
 export function DismissibleOverlay({
@@ -30,6 +31,7 @@ export function DismissibleOverlay({
   align = "center",
   zIndexClass = "z-[100]",
   dismissOnEscape = true,
+  dismissOnScrim = true,
 }: DismissibleOverlayProps) {
   const [mounted, setMounted] = useState(false);
   const reduce = useReducedMotion();
@@ -83,7 +85,9 @@ export function DismissibleOverlay({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduce ? 0 : 0.2 }}
-            onClick={onDismiss}
+            onClick={() => {
+              if (dismissOnScrim) onDismiss();
+            }}
           />
           <m.div
             data-lnw-overlay-panel=""

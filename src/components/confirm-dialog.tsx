@@ -38,6 +38,7 @@ export function ConfirmDialog({
   noticeKind = "info",
   pending = false,
   confirmDisabled = false,
+  dismissOnEscape = true,
   contentClassName,
   descriptionClassName,
   wide = false,
@@ -54,6 +55,7 @@ export function ConfirmDialog({
   noticeKind?: NoticeKind;
   pending?: boolean;
   confirmDisabled?: boolean;
+  dismissOnEscape?: boolean;
   contentClassName?: string;
   descriptionClassName?: string;
   wide?: boolean;
@@ -112,7 +114,13 @@ export function ConfirmDialog({
     );
 
   return (
-    <DismissibleOverlay open={open} onDismiss={onDismiss} contentClassName={contentClassName ?? (wide ? wideOverlayWidth : defaultOverlayWidth)}>
+    <DismissibleOverlay
+      open={open}
+      onDismiss={onDismiss}
+      dismissOnEscape={dismissOnEscape && !pending}
+      dismissOnScrim={!pending}
+      contentClassName={contentClassName ?? (wide ? wideOverlayWidth : defaultOverlayWidth)}
+    >
       <div
         role={tone === "notice" ? "dialog" : "alertdialog"}
         aria-modal="true"
