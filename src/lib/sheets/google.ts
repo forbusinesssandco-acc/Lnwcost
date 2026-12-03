@@ -1476,3 +1476,98 @@ export async function cancelIssuedDocument(
   await trashDriveFileAndParentFolder(token, options.driveFileId);
   return { ok: true };
 }
+
+export async function listWorkbookTabTitles(token: string, spreadsheetId: string): Promise<string[]> {
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  return meta.sheets.map((sheet) => sheet.title).filter(Boolean);
+}
+
+export async function readTabValues(token: string, spreadsheetId: string, tab: string): Promise<string[][]> {
+  return readValues(token, spreadsheetId, tab);
+}
+
+export async function appendTabValues(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+  rows: string[][],
+): Promise<void> {
+  if (rows.length === 0) return;
+  const existing = await readValues(token, spreadsheetId, tab);
+  const start = existing.length === 0 ? 1 : existing.length + 1;
+  const endRow = start + rows.length - 1;
+  const width = Math.max(...rows.map((row) => row.length), 1);
+  await writeRanges(token, spreadsheetId, [
+    {
+      range: `${quotedSheet(tab)}!A${start}:${columnLetter(width)}${endRow}`,
+      values: rows,
+    },
+  ]);
+}
+
+export async function ensureWorkbookTabs(token: string, spreadsheetId: string, titles: string[]): Promise<void> {
+  const wanted = [...new Set(titles.map((title) => title.trim()).filter(Boolean))];
+  if (wanted.length === 0) return;
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const present = new Set(meta.sheets.map((sheet) => sheet.title));
+  const missing = wanted.filter((title) => !present.has(title));
+  if (missing.length === 0) return;
+  await googleFetch<{ replies?: { addSheet?: { properties?: { title?: string } } }[] }>(
+    token,
+    `${SHEETS}/${spreadsheetId}:batchUpdate`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        requests: missing.map((title) => ({ addSheet: { properties: { title } } })),
+      }),
+    },
+  );
+}
+
+export async function writeTabHeaderRow(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+  headers: readonly string[],
+): Promise<void> {
+  const existing = await readValues(token, spreadsheetId, tab);
+  const hasHeader = (existing[0] ?? []).some((cell) => cell.trim() !== "");
+  if (hasHeader) return;
+  await writeRanges(token, spreadsheetId, [
+    { range: `${quotedSheet(tab)}!A1`, values: [headers.slice()] },
+  ]);
+}
+
+export async function replaceTabGrid(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+  rows: string[][],
+): Promise<void> {
+  if (rows.length === 0) return;
+  const width = Math.max(...rows.map((row) => row.length), 1);
+  await writeRanges(token, spreadsheetId, [
+    {
+      range: `${quotedSheet(tab)}!A1:${columnLetter(width)}${rows.length}`,
+      values: rows,
+    },
+  ]);
+}
+
+export async function deleteWorkbookTabs(
+  token: string,
+  spreadsheetId: string,
+  tabTitles: string[],
+): Promise<void> {
+  const wanted = new Set(tabTitles.map((title) => title.trim()).filter(Boolean));
+  if (wanted.size === 0) return;
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const sheetIds = meta.sheets.filter((sheet) => wanted.has(sheet.title)).map((sheet) => sheet.sheetId);
+  if (sheetIds.length === 0) return;
+  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+    method: "POST",
+    body: JSON.stringify({
+      requests: sheetIds.map((sheetId) => ({ deleteSheet: { sheetId } })),
+    }),
+  });
+}

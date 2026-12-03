@@ -18,6 +18,7 @@ import { priceBill } from "@/lib/pricing-engine";
 import type { DraftDocument, DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 import { formatBaht } from "@/utils/format";
 import { headerLabelTh } from "@/constants/sheet-labels";
+import { readActiveProjectTab } from "@/lib/projects/active-project";
 import { issueMessages } from "@/utils/pricing-copy";
 
 const units = ["ชิ้น", "ตัว", "กก.", "กรัม", "ลิตร", "มล.", "เมตร", "ชั่วโมง", "นาที", "งาน", "ชุด"];
@@ -131,10 +132,15 @@ export function QuickReviewPanel({
         setMessage("เก็บในเครื่องแล้ว กดบันทึกเมื่อต้องการเขียนขึ้นชีต");
         return;
       }
+      const projectTab = readActiveProjectTab(app.accountId);
       const response = await fetch("/api/sheets/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spreadsheetId: app.spreadsheetId, draft }),
+        body: JSON.stringify({
+          spreadsheetId: app.spreadsheetId,
+          draft,
+          ...(projectTab ? { projectTab } : {}),
+        }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       await putQueueItem({

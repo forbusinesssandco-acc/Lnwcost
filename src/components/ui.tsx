@@ -209,7 +209,7 @@ function thaiCalendarPosition(anchor: DOMRect): { top: number; left: number } {
   return { top, left };
 }
 
-/** Shows DD-MM-YYYY in พ.ศ. `value` and `onChange` stay civil ISO `YYYY-MM-DD` or empty. */
+/** Shows DD{sep}MM{sep}YYYY in พ.ศ. `value` and `onChange` stay civil ISO `YYYY-MM-DD` or empty. */
 export function ThaiDateInput({
   value,
   onChange,
@@ -217,6 +217,7 @@ export function ThaiDateInput({
   compact = false,
   className = "",
   inputClassName = "",
+  displaySeparator = "-",
 }: {
   value: string;
   onChange: (iso: string) => void;
@@ -224,11 +225,13 @@ export function ThaiDateInput({
   compact?: boolean;
   className?: string;
   inputClassName?: string;
+  displaySeparator?: "/" | "-";
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [text, setText] = useState(() => formatDisplayDate(value));
+  const format = useCallback((iso: string) => formatDisplayDate(iso, displaySeparator), [displaySeparator]);
+  const [text, setText] = useState(() => formatDisplayDate(value, displaySeparator));
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
@@ -239,8 +242,8 @@ export function ThaiDateInput({
   }, []);
 
   useEffect(() => {
-    if (!focused) setText(formatDisplayDate(value));
-  }, [focused, value]);
+    if (!focused) setText(format(value));
+  }, [focused, format, value]);
 
   const alignPopover = useCallback(() => {
     const anchor = inputRef.current;
@@ -281,7 +284,7 @@ export function ThaiDateInput({
       <input
         ref={inputRef}
         inputMode="numeric"
-        placeholder="วว-ดด-ปปปป"
+        placeholder={displaySeparator === "/" ? "วว/ดด/ปปปป" : "วว-ดด-ปปปป"}
         autoComplete="off"
         disabled={disabled}
         value={text}
@@ -305,7 +308,7 @@ export function ThaiDateInput({
           setFocused(false);
           const iso = normalizeFlexibleDate(text);
           onChange(iso);
-          setText(iso ? formatDisplayDate(iso) : "");
+          setText(iso ? format(iso) : "");
         }}
         onChange={(event) => setText(event.target.value)}
       />
@@ -320,7 +323,7 @@ export function ThaiDateInput({
                 value={value}
                 onSelect={(iso) => {
                   onChange(iso);
-                  setText(formatDisplayDate(iso));
+                  setText(format(iso));
                   setOpen(false);
                 }}
               />

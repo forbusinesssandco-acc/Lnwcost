@@ -31,6 +31,7 @@ describe("normalizeFlexibleDate", () => {
     expect(formatDisplayDate("24/11/2569")).toBe("24-11-2569");
     expect(formatDisplayDate("24-11-2026")).toBe("24-11-2569");
     expect(formatDisplayDate("24 พ.ย. 2569")).toBe("24-11-2569");
+    expect(formatDisplayDate("2026-11-24", "/")).toBe("24/11/2569");
   });
 
   it("drops dates that are not a real day", () => {

@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
+import { ActiveProjectBar } from "@/components/active-project-bar";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
@@ -47,6 +48,7 @@ import {
   queuePreviewBlob,
   type QueueRecord,
 } from "@/lib/offline/db";
+import { readActiveProjectTab } from "@/lib/projects/active-project";
 import { priceBill } from "@/lib/pricing-engine";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
 import {
@@ -1388,22 +1390,24 @@ export function HomeImportStack({
       const skipped: string[] = [];
       for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
         const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
+        const projectTab = readActiveProjectTab(app.accountId);
         const response = await fetch("/api/sheets/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-          spreadsheetId,
-          drafts: await Promise.all(
-            chunk.map(async (item) => {
-              const draft = detachOwnCompany(item.draft, companies);
-              if (draft !== item.draft) {
-                item.draft = draft;
-                await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
-              }
-              return draft;
-            }),
-          ),
-        }),
+            spreadsheetId,
+            ...(projectTab ? { projectTab } : {}),
+            drafts: await Promise.all(
+              chunk.map(async (item) => {
+                const draft = detachOwnCompany(item.draft, companies);
+                if (draft !== item.draft) {
+                  item.draft = draft;
+                  await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
+                }
+                return draft;
+              }),
+            ),
+          }),
         });
         const data = (await response.json().catch(() => ({}))) as {
           error?: string;
@@ -1795,6 +1799,11 @@ export function HomeImportStack({
             {stackToolbar}
           </div>
         </div>
+        {source === "upload" ? (
+          <div className="pointer-events-auto mt-2">
+            <ActiveProjectBar compact />
+          </div>
+        ) : null}
 
       <AnimatePresence initial={false}>
         {expanded ? (

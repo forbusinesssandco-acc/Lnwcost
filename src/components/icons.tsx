@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   BadgeDollarSign,
+  Briefcase,
   Building2,
   Camera,
   CaseSensitive,
@@ -83,6 +84,7 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   "/": LayoutDashboard,
+  "/projects": Briefcase,
   "/documents": FileStack,
   "/settings": Settings2,
   "/review": ClipboardList,
@@ -177,6 +179,7 @@ export const UiIcons = {
   docTaxInvoice: PackageCheck,
   /** ไอคอนหลักของ route — ตรงกับ `NAV_ICONS` */
   home: LayoutDashboard,
+  projects: Briefcase,
   documents: FileStack,
   importFromFiles: FolderInput,
   pendingStacks: Layers,

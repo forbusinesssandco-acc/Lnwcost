@@ -9,7 +9,7 @@ import {
   type Transition,
 } from "framer-motion";
 import { usePathname } from "next/navigation";
-import { useRef, type ReactNode } from "react";
+import { Suspense, useRef, type ReactNode } from "react";
 
 const loadMotionFeatures = () => import("@/lib/motion-features").then((mod) => mod.default);
 
@@ -53,7 +53,7 @@ export function AppMotion({ children }: { children: ReactNode }) {
   );
 }
 
-export function RouteMotion({ children }: { children: ReactNode }) {
+function RouteMotionInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
   const entered = useRef(new Set<string>());
@@ -68,6 +68,14 @@ export function RouteMotion({ children }: { children: ReactNode }) {
     >
       {children}
     </m.div>
+  );
+}
+
+export function RouteMotion({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<div>{children}</div>}>
+      <RouteMotionInner>{children}</RouteMotionInner>
+    </Suspense>
   );
 }
 

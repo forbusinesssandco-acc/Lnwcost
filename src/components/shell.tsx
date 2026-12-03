@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -23,6 +24,7 @@ import { scheduleAfterPaint } from "@/lib/idle";
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
+  { href: "/projects", label: "Project" },
   { href: "/documents", label: "เอกสาร" },
   { href: "/settings", label: "ตั้งค่า" },
 ];
@@ -252,25 +254,26 @@ function MobileBar({ brand: name }: { brand: string }) {
   );
 }
 
-function NavLinks({
+function navLinkActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function NavLinkItems({
+  pathname,
   pill = false,
   compact = false,
   motionReady = true,
 }: {
+  pathname: string;
   pill?: boolean;
   compact?: boolean;
   motionReady?: boolean;
 }) {
-  const pathname = usePathname();
-  const currentPath = useSyncExternalStore(
-    () => () => {},
-    () => pathname,
-    () => "",
-  );
   return (
     <>
       {links.map((link) => {
-        const active = currentPath === link.href;
+        const active = navLinkActive(pathname, link.href);
         return (
           <Link
             key={link.href}
@@ -300,6 +303,35 @@ function NavLinks({
       })}
     </>
   );
+}
+
+function NavLinks({
+  pill = false,
+  compact = false,
+  motionReady = true,
+}: {
+  pill?: boolean;
+  compact?: boolean;
+  motionReady?: boolean;
+}) {
+  return (
+    <Suspense fallback={<NavLinkItems pathname="" pill={pill} compact={compact} motionReady={motionReady} />}>
+      <NavLinksPathname pill={pill} compact={compact} motionReady={motionReady} />
+    </Suspense>
+  );
+}
+
+function NavLinksPathname({
+  pill = false,
+  compact = false,
+  motionReady = true,
+}: {
+  pill?: boolean;
+  compact?: boolean;
+  motionReady?: boolean;
+}) {
+  const pathname = usePathname();
+  return <NavLinkItems pathname={pathname} pill={pill} compact={compact} motionReady={motionReady} />;
 }
 
 function Frame({ children }: { children: ReactNode }) {
@@ -344,7 +376,7 @@ function Frame({ children }: { children: ReactNode }) {
       {motionReady ? (
         <LayoutGroup id="mobile-nav">
           <nav
-            className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-3 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+            className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-4 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
             aria-label="หลัก"
             aria-live="polite"
           >
@@ -353,7 +385,7 @@ function Frame({ children }: { children: ReactNode }) {
         </LayoutGroup>
       ) : (
         <nav
-          className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-3 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+          className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-4 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
           aria-label="หลัก"
           aria-live="polite"
         >

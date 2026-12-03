@@ -1,0 +1,97 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { isProjectCostTab } from "@/constants/projects";
+import { normalizeFlexibleDate } from "@/lib/dates";
+import { guardRequest, logDone } from "@/lib/security/guard";
+import { requireSession } from "@/lib/security/session";
+import { SheetsError } from "@/lib/sheets/google";
+import { appendManualProjectExpense, deleteProjectExpenseRow } from "@/lib/sheets/projects";
+import { sheetsFailure } from "@/lib/sheets/messages";
+
+const cleaned = (max: number) => z.string().max(max).transform((value) => value.trim());
+
+const postBodySchema = z.object({
+  spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
+  title: cleaned(80),
+  name: cleaned(500),
+  quantity: z.string().max(40),
+  unitExVat: z.string().max(40),
+  discount: z.string().max(40).optional().default("0"),
+  purchaseDate: z.preprocess(
+    (value) => (typeof value === "string" ? normalizeFlexibleDate(value) || value.trim() : ""),
+    z.string().max(40),
+  ),
+  supplier: cleaned(200),
+  note: cleaned(1000).optional().default(""),
+});
+
+const deleteBodySchema = z.object({
+  spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
+  title: cleaned(80),
+  sheetRow: z.number().int().min(2).max(50000),
+});
+
+export async function POST(request: Request) {
+  const guard = guardRequest(request, "standard", true);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/sheets/projects/expense";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนบันทึก" }, { status: 401 });
+  }
+  const parsed = postBodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "ข้อมูลแถวไม่ครบหรือรูปแบบผิด" }, { status: 400 });
+  }
+  const { spreadsheetId, title, ...expense } = parsed.data;
+  if (!isProjectCostTab(title)) {
+    logDone(guard.requestId, route, 422);
+    return NextResponse.json({ error: "Project ไม่ถูกต้อง" }, { status: 422 });
+  }
+  try {
+    const project = await appendManualProjectExpense(session.accessToken, spreadsheetId, title, expense);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({ ok: true, project });
+  } catch (error) {
+    if (error instanceof SheetsError) {
+      const failure = sheetsFailure(error);
+      logDone(guard.requestId, route, failure.status);
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
+    const message = error instanceof Error ? error.message : "เพิ่มแถวไม่สำเร็จ";
+    logDone(guard.requestId, route, 422);
+    return NextResponse.json({ error: message }, { status: 422 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  const guard = guardRequest(request, "standard", true);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/sheets/projects/expense";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนลบ" }, { status: 401 });
+  }
+  const parsed = deleteBodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "ข้อมูลแถวไม่ครบ" }, { status: 400 });
+  }
+  const { spreadsheetId, title, sheetRow } = parsed.data;
+  if (!isProjectCostTab(title)) {
+    logDone(guard.requestId, route, 422);
+    return NextResponse.json({ error: "Project ไม่ถูกต้อง" }, { status: 422 });
+  }
+  try {
+    const project = await deleteProjectExpenseRow(session.accessToken, spreadsheetId, title, sheetRow);
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({ ok: true, project });
+  } catch (error) {
+    const failure = sheetsFailure(error);
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
+  }
+}

@@ -100,6 +100,7 @@ export const syncBodySchema = z
     spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
     draft: draftSchema.optional(),
     drafts: z.array(z.unknown()).min(1).max(SHEETS_SYNC_CHUNK).optional(),
+    projectTab: z.string().trim().min(1).max(80).optional(),
   })
   .superRefine((value, ctx) => {
     if (Boolean(value.draft) === Boolean(value.drafts)) {
