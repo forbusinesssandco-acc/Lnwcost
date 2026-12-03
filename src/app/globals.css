@@ -1667,8 +1667,8 @@ body:has([data-lnw-overlay]) .site-legal-footer {
 }
 
 /* Overlay panel — flex child must not grow past contentClassName max-width (Tailwind max-w-full fights min()). */
-[data-lnw-overlay] > .lnw-overlay-panel,
-[data-lnw-overlay] > [data-lnw-overlay-panel] {
+[data-lnw-overlay] > .lnw-overlay-panel:not(.lnw-overlay-panel--fit),
+[data-lnw-overlay] > [data-lnw-overlay-panel]:not(.lnw-overlay-panel--fit) {
   flex: 0 1 auto;
   align-self: center;
   width: 100%;
@@ -1678,6 +1678,10 @@ body:has([data-lnw-overlay]) .site-legal-footer {
 
 [data-lnw-overlay] > .lnw-overlay-panel.lnw-overlay-panel--fit,
 [data-lnw-overlay] > [data-lnw-overlay-panel].lnw-overlay-panel--fit {
+  flex: 0 1 auto;
+  align-self: center;
+  min-width: 0;
+  box-sizing: border-box;
   width: fit-content;
 }
 
