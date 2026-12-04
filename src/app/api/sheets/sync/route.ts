@@ -6,13 +6,12 @@ import { syncBodySchema, draftSchema } from "@/lib/draft-schema";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
 import { supplierIdFromName } from "@/lib/sheets/ids";
-import { isProjectCostTab } from "@/constants/projects";
 import { SheetsError, syncRecords } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
-import { appendDraftToProjectTab } from "@/lib/sheets/projects";
 import { buildSyncRecords, type SyncRecords } from "@/lib/sheets/rows";
 import { issueMessages } from "@/utils/pricing-copy";
 
+// ซิงก์ quotes/lines เท่านั้น — ห้ามเขียนแท็บ Project (CONTEXT.md § Project expense).
 export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
@@ -29,14 +28,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` }, { status: 400 });
   }
   const batched = Boolean(parsed.data.drafts);
-  const projectTab = parsed.data.projectTab?.trim() ?? "";
-  if (projectTab && !isProjectCostTab(projectTab)) {
-    logDone(guard.requestId, route, 422);
-    return NextResponse.json({ error: "Project ไม่ถูกต้อง" }, { status: 422 });
-  }
   const incoming: DraftDocument[] = [];
   const ready: SyncRecords[] = [];
-  const priced: { draft: DraftDocument; pricing: ReturnType<typeof priceBill> }[] = [];
   const early: { docId: string; error: string }[] = [];
 
   for (const raw of parsed.data.drafts ?? (parsed.data.draft ? [parsed.data.draft] : [])) {
@@ -83,20 +76,12 @@ export async function POST(request: Request) {
         now: new Date().toISOString(),
       }),
     );
-    priced.push({ draft, pricing });
   }
 
   try {
     const written = ready.length
       ? await syncRecords(session.accessToken, parsed.data.spreadsheetId, ready, session.sub)
       : [];
-    if (projectTab && written.some((row) => row.ok)) {
-      const syncedDocIds = new Set(written.filter((row) => row.ok).map((row) => row.docId));
-      for (const { draft, pricing } of priced) {
-        if (!syncedDocIds.has(draft.docId)) continue;
-        await appendDraftToProjectTab(session.accessToken, parsed.data.spreadsheetId, projectTab, draft, pricing);
-      }
-    }
     const results = [
       ...early.map((result) => ({ docId: result.docId, ok: false, error: result.error })),
       ...written.map((result) => ({

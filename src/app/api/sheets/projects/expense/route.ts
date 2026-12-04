@@ -90,8 +90,13 @@ export async function DELETE(request: Request) {
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ ok: true, project });
   } catch (error) {
-    const failure = sheetsFailure(error);
-    logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    if (error instanceof SheetsError) {
+      const failure = sheetsFailure(error);
+      logDone(guard.requestId, route, failure.status);
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
+    const message = error instanceof Error ? error.message : "ลบแถวไม่สำเร็จ";
+    logDone(guard.requestId, route, 422);
+    return NextResponse.json({ error: message }, { status: 422 });
   }
 }

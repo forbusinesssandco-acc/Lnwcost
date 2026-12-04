@@ -17,12 +17,9 @@ import {
 import { sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 import {
   buildManualProjectCostRow,
-  buildProjectCostRows,
   formatProjectPurchaseDate,
   nextProjectLineNo,
 } from "@/lib/projects/expense-rows";
-import type { PricingResult } from "@/lib/pricing-engine";
-import type { DraftDocument } from "@/types/procurement";
 
 export interface ProjectTabSummary {
   title: string;
@@ -164,6 +161,7 @@ export interface ManualProjectExpenseInput {
   note: string;
 }
 
+/** ทางเขียนแถวค่าใช้จ่ายเดียว — ห้าม append จากเอกสารจับ (ดู CONTEXT.md § Project expense). */
 export async function appendManualProjectExpense(
   token: string,
   spreadsheetId: string,
@@ -290,31 +288,4 @@ export async function createProjectTab(
   metaRow[1] = String(pct);
   await appendTabValues(token, spreadsheetId, metaTab, [metaRow]);
   return { title: trimmed, markupPct: pct };
-}
-
-export async function appendDraftToProjectTab(
-  token: string,
-  spreadsheetId: string,
-  projectTab: string,
-  doc: DraftDocument,
-  pricing: PricingResult,
-): Promise<void> {
-  const tab = projectTab.trim();
-  if (!tab || !isProjectCostTab(tab)) throw new Error("Project ไม่ถูกต้อง");
-  const tabs = await listWorkbookTabTitles(token, spreadsheetId);
-  if (!tabs.includes(tab)) throw new Error("ไม่พบแท็บ Project ในชีต");
-  const markupPct = await readMarkupPct(token, spreadsheetId, tab);
-  const sheetValues = await readTabValues(token, spreadsheetId, tab);
-  const startNo = nextProjectLineNo(sheetValues);
-  const purchaseDate =
-    formatProjectPurchaseDate(doc.docDate) ||
-    formatProjectPurchaseDate(new Date().toISOString().slice(0, 10));
-  const rows = buildProjectCostRows(doc, pricing, {
-    startNo,
-    markupPct,
-    purchaseDate,
-    supplier: doc.supplierName,
-  });
-  if (rows.length === 0) throw new Error("ไม่มีบรรทัดที่เขียนลง Project ได้");
-  await appendTabValues(token, spreadsheetId, tab, rows);
 }

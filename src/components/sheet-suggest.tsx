@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEventHandler } from "react";
 import { createPortal } from "react-dom";
 import { TextInput } from "@/components/ui";
 
@@ -23,7 +23,9 @@ export function SheetSuggest<T extends { name: string }>({
   autoComplete = "off",
   role = "combobox",
   comboboxCaret = false,
+  inputClassName,
   onBlur,
+  onKeyDown,
 }: {
   value: string;
   options: T[];
@@ -41,6 +43,8 @@ export function SheetSuggest<T extends { name: string }>({
   autoComplete?: string;
   role?: "combobox" | "search";
   comboboxCaret?: boolean;
+  inputClassName?: string;
+  onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
   const [open, setOpen] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
@@ -186,7 +190,7 @@ export function SheetSuggest<T extends { name: string }>({
         <TextInput
           id={inputId}
           name={inputName}
-          className={comboboxCaret ? "glass-combobox-field" : undefined}
+          className={[comboboxCaret ? "glass-combobox-field" : "", inputClassName].filter(Boolean).join(" ") || undefined}
           role={role}
           autoComplete={autoComplete}
           aria-expanded={open}
@@ -204,6 +208,7 @@ export function SheetSuggest<T extends { name: string }>({
             }
           }}
           onBlur={onBlur}
+          onKeyDown={onKeyDown}
         />
       )}
       {portalReady && open && menuAt && listbox

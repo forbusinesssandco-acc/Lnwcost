@@ -23,6 +23,9 @@ import {
 } from "@/lib/sheets/issued-doc-tabs";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { cellsFor, mergeExistingRow, type SyncRecords } from "@/lib/sheets/rows";
+import { dedupeTabGrid, repairAllGrids } from "@/lib/sheets/sheet-dedupe";
+
+export { repairAllGrids } from "@/lib/sheets/sheet-dedupe";
 
 export interface TabGrid {
   headers: string[];
@@ -354,11 +357,26 @@ function findCompanySheetRow(
   const name = (record.company_name ?? "").trim().toLowerCase();
   const tax = (record.tax_id ?? "").replace(/\D/g, "");
   return rows.find((row) => {
-    if ((row.company_id ?? "").trim()) return false;
     if (name && (row.company_name ?? "").trim().toLowerCase() === name) return true;
     if (tax.length === 13 && (row.tax_id ?? "").replace(/\D/g, "") === tax) return true;
     return false;
   });
+}
+
+export function dedupeCompaniesGrid(companies: TabGrid, preferIds?: Set<string>): number {
+  return dedupeTabGrid(companies, TAB_NAMES.companies, preferIds);
+}
+
+export function repairCompaniesGrid(grids: Record<string, TabGrid>): number {
+  const companies = grids[TAB_NAMES.companies];
+  if (!companies || companies.headers.length === 0) return 0;
+  return dedupeCompaniesGrid(companies);
+}
+
+function dedupeCompanySheetRows(companies: TabGrid, incoming: Record<string, string>[]): void {
+  if (incoming.length === 0) return;
+  const preferIds = new Set(incoming.map((row) => row.company_id?.trim()).filter(Boolean));
+  dedupeCompaniesGrid(companies, preferIds);
 }
 
 export function applyCompanies(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
@@ -389,6 +407,7 @@ export function applyCompanies(grids: Record<string, TabGrid>, records: Record<s
     }
     upsert(companies, [merged], companySheetRowKey);
   }
+  dedupeCompanySheetRows(companies, records);
 }
 
 /** Rewrite the data block, then drop leftover rows at the bottom. One write plus one delete per tab. */

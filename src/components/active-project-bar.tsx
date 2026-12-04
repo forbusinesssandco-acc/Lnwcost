@@ -5,10 +5,18 @@ import { LucideGlyph, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
 import { useActiveProject } from "@/hooks/use-active-project";
 
-export function ActiveProjectBar({ compact = false }: { compact?: boolean }) {
+export function ActiveProjectBar({
+  compact = false,
+  hideWhenUnselected = false,
+}: {
+  compact?: boolean;
+  /** หน้าอัปโหลด — ไม่แสดงข้อความเตือนเมื่อยังไม่ได้เลือก Project */
+  hideWhenUnselected?: boolean;
+}) {
   const { activeProjectTab } = useActiveProject();
 
   if (!activeProjectTab) {
+    if (hideWhenUnselected) return null;
     return (
       <div
         className={`glass-card rounded-2xl border border-[var(--line)] ${compact ? "px-2.5 py-2" : "p-3"}`}

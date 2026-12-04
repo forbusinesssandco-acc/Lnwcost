@@ -75,6 +75,15 @@ _Avoid_: Captured quote จากผู้ขาย
 รายการจับที่รอซิงก์ แยกตาม `accountId` Google ใน IndexedDB (`src/lib/offline/db.ts`)
 _Avoid_: Import stack (เป็น UI grouping บนหน้าหลัก)
 
+## Project expense (แท็บงาน)
+
+**Project cost tab**:
+แท็บชื่อโปรเจ็คใน Google Sheets (`PROJECT_COST_HEADERS`) บันทึกค่าใช้จ่ายงาน — คู่กับแท็บ `ชื่อ__meta` (มาร์กอัป ฯลฯ) เส้นทาง `/projects`
+
+**Manual entry only**:
+แถวในแท็บงานต้องมาจากผู้ใช้กรอกใน `ProjectExpenseGrid` (`POST /api/sheets/projects/expense`) เท่านั้น — **ห้าม** คัดลอกหรือซิงก์จากเอกสารจับ (quotes/lines), คิวอัปโหลด, หรือ `POST /api/sheets/sync`
+_Avoid_: เติมแถวอัตโนมัติเมื่อบันทึกบิล, `activeProjectTab`, `projectTab` ใน sync body, `buildProjectCostRows` ในท่อเขียนชีต (ใช้ในเทสเท่านั้น)
+
 ## Data authority
 
 **Sheet (ชีตหลัก)**:

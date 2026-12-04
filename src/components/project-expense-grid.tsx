@@ -4,7 +4,11 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { PROJECT_COST_HEADERS } from "@/constants/projects";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { SheetSuggest } from "@/components/sheet-suggest";
 import { GlassHintIconButton, TextInput, ThaiDateInput } from "@/components/ui";
+import { useGoogleSheets } from "@/hooks/useGoogleSheets";
+import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
+import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { formatDisplayDate, localCalendarIsoDate } from "@/lib/dates";
 import {
   paidWithMarkupTotal,
@@ -39,6 +43,8 @@ const entryInput =
 
 const entryDateInput = `${entryInput} num !text-center !w-full !max-w-full`;
 
+const suggestEntryInput = `${entryInput} glass-combobox-field !text-left`;
+
 const markupPctShell = `glass-chip flex w-full items-center justify-center gap-1 ${entryInput} focus-within:!ring-1 focus-within:!ring-emerald/25`;
 
 /** ความสูงหัวช่องร่วมกัน — แถวค่าอยู่แนวเดียวกับช่องกรอก */
@@ -53,6 +59,7 @@ type EntryFieldSpec = {
   date?: boolean;
   labelLeft?: boolean;
   row: 1 | 2;
+  suggest?: "item" | "supplier";
 };
 
 const ENTRY_FIELDS: EntryFieldSpec[] = [
@@ -61,6 +68,7 @@ const ENTRY_FIELDS: EntryFieldSpec[] = [
     label: () => PROJECT_COST_HEADERS[COL.name]!,
     boxClass: "min-w-[14rem] w-[18rem] max-w-[22rem] shrink-0",
     labelLeft: true,
+    suggest: "item",
     row: 1,
   },
   { col: COL.quantity, label: () => PROJECT_COST_HEADERS[COL.quantity]!, boxClass: "w-[3.75rem] shrink-0", decimal: true, row: 1 },
@@ -71,6 +79,7 @@ const ENTRY_FIELDS: EntryFieldSpec[] = [
     label: () => PROJECT_COST_HEADERS[COL.supplier]!,
     boxClass: "min-w-[9rem] w-[12.5rem] max-w-[16rem] shrink-0",
     labelLeft: true,
+    suggest: "supplier",
     row: 1,
   },
   {
@@ -155,6 +164,12 @@ export function ProjectExpenseGrid({
   onTotalsChange?: (totals: ProjectExpenseTotals) => void;
 }) {
   const headers = useMemo(() => [...PROJECT_COST_HEADERS], []);
+  const { signedIn } = useGoogleSheets();
+  const { suppliers, items } = useSheetCatalog(signedIn, spreadsheetId);
+  const supplierOptions = useMemo(
+    () => [...suppliers].sort((left, right) => left.name.localeCompare(right.name, "th")),
+    [suppliers],
+  );
 
   const [draft, setDraft] = useState<DraftState>(emptyDraft);
   const [markupPctDraft, setMarkupPctDraft] = useState(markupPct);
@@ -165,6 +180,17 @@ export function ProjectExpenseGrid({
   }, [markupPct]);
   const [deleteRow, setDeleteRow] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteRowError, setDeleteRowError] = useState<string | null>(null);
+
+  const itemGroups = useMemo(() => {
+    if (items.length === 0) return undefined;
+    const seller = draft.supplier.trim();
+    if (!seller) return [{ label: "จากชีต", options: items }];
+    return [
+      { label: "ของซัพพลายเออร์นี้", options: items.filter((item) => item.supplierName === seller) },
+      { label: "ซัพพลายเออร์อื่น", options: items.filter((item) => item.supplierName !== seller) },
+    ];
+  }, [draft.supplier, items]);
 
   const preview = useMemo(() => {
     if (!draft.unitExVat.trim() || !draft.quantity.trim()) return null;
@@ -231,7 +257,11 @@ export function ProjectExpenseGrid({
         error?: string;
         project?: { expenses: ProjectExpenseRow[]; expenseRowCount: number };
       };
-      if (!response.ok || !data.project) return;
+      if (!response.ok || !data.project) {
+        setDeleteRow(null);
+        setDeleteRowError(data.error ?? "ลบแถวไม่สำเร็จ ลองใหม่");
+        return;
+      }
       onChange(data.project);
       setDeleteRow(null);
     } finally {
@@ -261,6 +291,9 @@ export function ProjectExpenseGrid({
           onMarkupPctChange={setMarkupPctDraft}
           adding={adding}
           disabled={disabled}
+          supplierOptions={supplierOptions}
+          catalogItems={items}
+          itemGroups={itemGroups}
           onAppend={() => void appendRow()}
         />
       </ul>
@@ -272,6 +305,15 @@ export function ProjectExpenseGrid({
         confirmLabel={deleting ? "กำลังลบ…" : "ลบ"}
         pending={deleting}
         onConfirm={() => void removeRow()}
+      />
+      <ConfirmDialog
+        open={deleteRowError != null}
+        onDismiss={() => setDeleteRowError(null)}
+        title="ลบแถวไม่สำเร็จ"
+        description={deleteRowError ?? ""}
+        confirmLabel="ตกลง"
+        tone="notice"
+        noticeKind="error"
       />
     </div>
   );
@@ -327,6 +369,9 @@ function DraftExpenseCard({
   onMarkupPctChange,
   adding,
   disabled,
+  supplierOptions,
+  catalogItems,
+  itemGroups,
   onAppend,
 }: {
   headers: string[];
@@ -338,6 +383,9 @@ function DraftExpenseCard({
   onMarkupPctChange: (value: number) => void;
   adding: boolean;
   disabled?: boolean;
+  supplierOptions: PoCatalogSupplier[];
+  catalogItems: PoCatalogItem[];
+  itemGroups?: { label: string; options: PoCatalogItem[] }[];
   onAppend: () => void;
 }) {
   const locked = disabled || adding;
@@ -354,6 +402,9 @@ function DraftExpenseCard({
         calcValues={preview ?? []}
         markupPct={markupPct}
         onMarkupPctChange={onMarkupPctChange}
+        supplierOptions={supplierOptions}
+        catalogItems={catalogItems}
+        itemGroups={itemGroups}
         onCommit={!locked && draft.name.trim() ? onAppend : undefined}
       />
     </li>
@@ -371,6 +422,9 @@ function EntryTier({
   calcValues,
   markupPct,
   onMarkupPctChange,
+  supplierOptions,
+  catalogItems,
+  itemGroups,
   onCommit,
 }: {
   mode: "read" | "edit";
@@ -383,6 +437,9 @@ function EntryTier({
   calcValues: string[];
   markupPct?: number;
   onMarkupPctChange?: (value: number) => void;
+  supplierOptions?: PoCatalogSupplier[];
+  catalogItems?: PoCatalogItem[];
+  itemGroups?: { label: string; options: PoCatalogItem[] }[];
   /** กด Enter ที่ช่องหมายเหตุเพื่อเพิ่มแถว */
   onCommit?: () => void;
 }) {
@@ -399,6 +456,9 @@ function EntryTier({
           setDraft={setDraft}
           locked={locked}
           lineNo={lineNo}
+          supplierOptions={supplierOptions}
+          catalogItems={catalogItems}
+          itemGroups={itemGroups}
           onCommit={onCommit}
         />
         <div className={`min-w-0 max-w-full ${PURCHASE_DATE_FIELD.boxClass}`}>
@@ -433,6 +493,9 @@ function EntryFieldCell({
   draft,
   setDraft,
   locked,
+  supplierOptions,
+  catalogItems,
+  itemGroups,
   onCommit,
 }: {
   field: EntryFieldSpec;
@@ -441,6 +504,9 @@ function EntryFieldCell({
   draft?: DraftState;
   setDraft?: React.Dispatch<React.SetStateAction<DraftState>>;
   locked?: boolean;
+  supplierOptions?: PoCatalogSupplier[];
+  catalogItems?: PoCatalogItem[];
+  itemGroups?: { label: string; options: PoCatalogItem[] }[];
   onCommit?: () => void;
 }) {
   return (
@@ -474,6 +540,41 @@ function EntryFieldCell({
           onChange={(value) => setDraft?.((p) => ({ ...p, ...patchDraft(field.col, value) }))}
           disabled={locked}
         />
+      ) : field.suggest === "supplier" ? (
+        <SheetSuggest
+          comboboxCaret
+          inputClassName={suggestEntryInput}
+          value={draftField(field.col, draft!)}
+          options={supplierOptions ?? []}
+          disabled={locked}
+          autoComplete="organization"
+          inputName="vendor_organization"
+          optionDetail={(party) => [party.taxId, party.phone].filter((part) => part.trim()).join(" · ")}
+          onChange={(value) => setDraft?.((prev) => ({ ...prev, supplier: value }))}
+          onPick={(party) => setDraft?.((prev) => ({ ...prev, supplier: party.name }))}
+        />
+      ) : field.suggest === "item" ? (
+        <SheetSuggest
+          comboboxCaret
+          inputClassName={suggestEntryInput}
+          value={draftField(field.col, draft!)}
+          options={catalogItems ?? []}
+          groups={itemGroups}
+          disabled={locked}
+          optionKey={(item) => `${item.supplierId}:${item.name}`}
+          optionDetail={(item) =>
+            [item.supplierName, item.unit, item.unitPrice].filter((part) => part.trim()).join(" · ")
+          }
+          onChange={(value) => setDraft?.((prev) => ({ ...prev, name: value }))}
+          onPick={(item) =>
+            setDraft?.((prev) => ({
+              ...prev,
+              name: item.name,
+              unitExVat: prev.unitExVat.trim() || item.unitPrice.trim() || prev.unitExVat,
+              supplier: prev.supplier.trim() || item.supplierName.trim() || prev.supplier,
+            }))
+          }
+        />
       ) : (
         <TextInput
           className={`${entryInput} ${field.decimal ? "num !text-center" : "!text-left"}`}
@@ -505,6 +606,9 @@ function EntryRow({
   setDraft,
   locked,
   lineNo,
+  supplierOptions,
+  catalogItems,
+  itemGroups,
   onCommit,
 }: {
   fields: EntryFieldSpec[];
@@ -514,6 +618,9 @@ function EntryRow({
   setDraft?: React.Dispatch<React.SetStateAction<DraftState>>;
   locked?: boolean;
   lineNo?: string;
+  supplierOptions?: PoCatalogSupplier[];
+  catalogItems?: PoCatalogItem[];
+  itemGroups?: { label: string; options: PoCatalogItem[] }[];
   onCommit?: () => void;
 }) {
   return (
@@ -531,6 +638,9 @@ function EntryRow({
                 draft={draft}
                 setDraft={setDraft}
                 locked={locked}
+                supplierOptions={supplierOptions}
+                catalogItems={catalogItems}
+                itemGroups={itemGroups}
                 onCommit={onCommit}
               />
             </div>

@@ -218,13 +218,15 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
 
   useEffect(() => {
     let cancelled = false;
-    void ensureCompaniesWithSheet(app.spreadsheetId).then((rows) => {
+    void ensureCompaniesWithSheet(app.spreadsheetId, {
+      reconcile: Boolean(app.signedIn && app.spreadsheetId?.trim()),
+    }).then((rows) => {
       if (!cancelled) setCompanies(rows);
     });
     return () => {
       cancelled = true;
     };
-  }, [app.spreadsheetId]);
+  }, [app.signedIn, app.spreadsheetId]);
 
   useEffect(() => {
     if (!needCompany || companies.length > 0 || draft) return;
@@ -301,7 +303,11 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
       if (companies.length === 0) next.isDefault = true;
       await saveCompany(next);
       if (app.signedIn && app.spreadsheetId) {
-        void pushCompaniesToSheet(app.spreadsheetId, [next]);
+        const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
+        if (!pushed) {
+          setNote("บันทึกในเครื่องแล้ว ส่งชีตไม่สำเร็จ ลองอีกครั้ง");
+          return;
+        }
       }
       const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
       setCompanies(rows);
@@ -509,7 +515,11 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                         setDraft(next);
                         void saveCompany(next).then(async () => {
                           if (app.signedIn && app.spreadsheetId) {
-                            await pushCompaniesToSheet(app.spreadsheetId, [next]);
+                            const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
+                            if (!pushed) {
+                              setNote("บันทึกในเครื่องแล้ว ส่งชีตไม่สำเร็จ ลองอีกครั้ง");
+                              return;
+                            }
                           }
                           setCompanies(await ensureCompaniesWithSheet(app.spreadsheetId));
                           draftBaselineRef.current = snapshotFromCompany(next);

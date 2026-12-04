@@ -1,0 +1,32 @@
+---
+description: แท็บค่าใช้จ่าย Project — กรอกมือเท่านั้น ห้ามซิงก์จากเอกสารจับ
+globs:
+  - src/app/api/sheets/sync/**
+  - src/app/api/sheets/projects/**
+  - src/lib/sheets/projects.ts
+  - src/lib/projects/**
+  - src/components/project-expense-grid.tsx
+  - src/components/home-import-stack.tsx
+  - src/components/quick-review-panel.tsx
+alwaysApply: false
+---
+
+# Project expense — manual entry only
+
+แท็บงาน Project (`PROJECT_COST_HEADERS`) รับแถวจากผู้ใช้ใน `/projects/[title]` เท่านั้น
+
+## Allowed writes
+
+- `appendManualProjectExpense` / `POST /api/sheets/projects/expense` (ฟอร์มใน `project-expense-grid.tsx`)
+- `deleteProjectExpenseRow` / `DELETE` เส้นทางเดียวกัน
+- สร้าง/ลบแท็บ Project (`createProjectTab`, `deleteProject`)
+
+## Forbidden
+
+- ส่ง `projectTab` หรือเทียบเท่าไปกับ `POST /api/sheets/sync`
+- เรียก `buildProjectCostRows` (หรือแมปจาก `DraftDocument` / `PricingResult`) เพื่อ append ลงแท็บงาน
+- เติมแถว Project ตอนซิงก์คิวอัปโหลด ตรวจใบ หรือ import commit
+
+`activeProjectTab` ใน localStorage ใช้จัด UI เท่านั้น — ไม่ใช่ทริกเกอร์เขียนแท็บงานจากเอกสาร
+
+อ้างอิง `CONTEXT.md` § Project expense

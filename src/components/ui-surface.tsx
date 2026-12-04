@@ -90,18 +90,24 @@ export function EmptyState({
   description,
   icon = UiIcons.emptyList,
   action,
+  unframed = false,
 }: {
   title: string;
-  description: string;
+  description?: string;
   icon?: LucideIcon;
   action?: ReactNode;
+  /** ไม่ใช้การ์ด glass — ข้อความเปล่าเฉย ๆ */
+  unframed?: boolean;
 }) {
-  return (
-    <Card className="flex flex-col items-center px-4 py-10 text-center">
+  const layout = "flex flex-col items-center px-4 py-10 text-center";
+  const body = (
+    <>
       <LucideGlyph icon={icon} size={36} className="shrink-0 text-emerald" aria-hidden />
       <h2 className="mt-4 text-base text-ink">{title}</h2>
-      <p className="mt-2 max-w-sm text-pretty text-sm text-muted">{description}</p>
+      {description ? <p className="mt-2 max-w-sm text-pretty text-sm text-muted">{description}</p> : null}
       {action ? <div className="mt-6 w-full min-w-[11rem] max-w-[16rem]">{action}</div> : null}
-    </Card>
+    </>
   );
+  if (unframed) return <div className={layout}>{body}</div>;
+  return <Card className={layout}>{body}</Card>;
 }

@@ -1,4 +1,5 @@
 import { headerRowsForSchema, sheetDataRowOffset, thaiLabelsForHeaders } from "@/lib/sheets/sheet-header-rows";
+import { isProjectCostTab } from "@/constants/projects";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import { REQUIRED_TABS, SALES_DOC_HEADERS, SALES_DOC_LINE_HEADERS, TAB_NAMES } from "@/constants/sheets";
 import { alignBlankDocGridToSchema } from "@/lib/sheets/blank-doc-schema";
@@ -18,6 +19,7 @@ import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
 import {
   applyCompanies,
+  repairAllGrids,
   applyDocument,
   applyIssuedSalesDoc,
   applySupplierRecords,
@@ -801,6 +803,33 @@ export async function syncCompanyRecords(
   return { ok: true };
 }
 
+/** ตัดแถวซ้ำทุกแท็บมาตรฐาน + แท็บ Project บนชีตที่เชื่อม */
+export async function repairWorkbookDuplicates(
+  token: string,
+  spreadsheetId: string,
+): Promise<{ ok: boolean; report: Record<string, number>; status?: number }> {
+  const prepared = await prepareWorkbook(token, spreadsheetId, true);
+  const before = cloneGrids(prepared.grids);
+  const projectTabs = Object.keys(prepared.grids).filter(isProjectCostTab);
+  const report = repairAllGrids(prepared.grids, projectTabs);
+  if (Object.keys(report).length === 0) {
+    return { ok: true, report };
+  }
+  const touched = Object.keys(report);
+  await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, touched);
+  return { ok: true, report };
+}
+
+/** @deprecated ใช้ repairWorkbookDuplicates */
+export async function repairCompanySheetDuplicates(
+  token: string,
+  spreadsheetId: string,
+): Promise<{ ok: boolean; removed: number; status?: number }> {
+  const result = await repairWorkbookDuplicates(token, spreadsheetId);
+  const removed = Object.values(result.report).reduce((sum, count) => sum + count, 0);
+  return { ok: result.ok, removed, status: result.status };
+}
+
 export async function syncSupplierRecords(
   token: string,
   spreadsheetId: string,
@@ -1546,12 +1575,23 @@ export async function replaceTabGrid(
 ): Promise<void> {
   if (rows.length === 0) return;
   const width = Math.max(...rows.map((row) => row.length), 1);
+  const existing = await readValues(token, spreadsheetId, tab);
   await writeRanges(token, spreadsheetId, [
     {
       range: `${quotedSheet(tab)}!A1:${columnLetter(width)}${rows.length}`,
       values: rows,
     },
   ]);
+  if (existing.length > rows.length) {
+    const blank = Array.from({ length: width }, () => "");
+    const clear = Array.from({ length: existing.length - rows.length }, () => [...blank]);
+    await writeRanges(token, spreadsheetId, [
+      {
+        range: `${quotedSheet(tab)}!A${rows.length + 1}:${columnLetter(width)}${existing.length}`,
+        values: clear,
+      },
+    ]);
+  }
 }
 
 export async function deleteWorkbookTabs(

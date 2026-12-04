@@ -38,6 +38,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   const [loading, setLoading] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [expenseTotals, setExpenseTotals] = useState<ProjectExpenseTotals | null>(null);
 
   const load = useCallback(() => {
@@ -82,8 +83,8 @@ export function ProjectDetailScreen({ title }: { title: string }) {
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
-        setMessage(data.error ?? "ลบไม่สำเร็จ");
         setConfirmDelete(false);
+        setDeleteError(data.error ?? "ติดต่อ Google Sheets ไม่ได้ แท็บในชีตอาจยังอยู่ ลองใหม่");
         return;
       }
       if (activeProjectTab === title) setActiveProjectTab("");
@@ -178,6 +179,16 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         confirmLabel={deleting ? "กำลังลบ…" : "ลบ"}
         pending={deleting}
         onConfirm={() => void removeProject()}
+      />
+
+      <ConfirmDialog
+        open={deleteError != null}
+        onDismiss={() => setDeleteError(null)}
+        title="ลบ Project ไม่สำเร็จ"
+        description={deleteError ?? ""}
+        confirmLabel="ตกลง"
+        tone="notice"
+        noticeKind="error"
       />
     </div>
   );

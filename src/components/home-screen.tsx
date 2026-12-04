@@ -273,8 +273,9 @@ export function HomeScreen() {
       ) : null}
 
       {showEmptyStacks ? (
-        <BentoTile span="bento-span-6">
+        <BentoTile plain span="bento-span-6">
           <EmptyState
+            unframed
             title="ยังไม่มีกลุ่มนำเข้า"
             description="อัปโหลดไฟล์หรือถ่ายรูปใบเสนอราคา ระบบจะจัดเป็นกลุ่มให้บันทึกลงชีต"
             icon={UiIcons.importFromFiles}

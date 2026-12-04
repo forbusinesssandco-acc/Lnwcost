@@ -1216,6 +1216,12 @@ select:not([multiple]):not([size]) {
     background: rgba(255, 255, 255, 0.8);
     border-color: rgba(255, 255, 255, 0.45);
   }
+
+  .project-list-item.glass-card:hover,
+  .home-workspace-panel.glass-card:hover {
+    border-color: var(--line);
+    background: var(--glass-fill-strong);
+  }
 }
 
 .interactive-chevron {

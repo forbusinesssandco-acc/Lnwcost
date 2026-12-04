@@ -32,6 +32,7 @@ export function ProjectsScreen() {
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!sheets.signedIn || !sheets.spreadsheetId) return;
@@ -62,7 +63,8 @@ export function ProjectsScreen() {
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
-        setMessage(data.error ?? "ลบไม่สำเร็จ");
+        setDeleteTarget(null);
+        setDeleteError(data.error ?? "ติดต่อ Google Sheets ไม่ได้ แท็บในชีตอาจยังอยู่ ลองใหม่");
         return;
       }
       if (activeProjectTab === deleteTarget) setActiveProjectTab("");
@@ -125,34 +127,12 @@ export function ProjectsScreen() {
         </Button>
       </div>
 
-      <section
-        className="glass-card rounded-3xl border border-[var(--line)] p-3 sm:p-4"
-        aria-labelledby="project-active-heading"
-      >
-        <h2 id="project-active-heading" className="text-sm text-ink">
-          Project สำหรับบันทึกบิล
-        </h2>
-        {activeProjectTab ? (
-          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-sm text-muted">{activeProjectTab}</p>
-            <Link
-              href={projectHref(activeProjectTab)}
-              className={`glass-btn spring shrink-0 rounded-xl px-2.5 py-1.5 text-sm text-ink ${focusRing}`}
-            >
-              <span className="glass-btn-label">เปิดตารางค่าใช้จ่าย</span>
-            </Link>
-          </div>
-        ) : (
-          <p className="mt-2 text-sm text-muted">เปิด Project แล้วกดบันทึกเพื่อใช้แท็บนั้นสำหรับซิงก์บิล</p>
-        )}
-      </section>
-
       {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
 
       {projects.length === 0 ? (
         <EmptyState
+          unframed
           title="ยังไม่มี Project ในแอป"
-          description="สร้างใหม่ หรือใช้แท็บงานที่มีในชีตแล้ว"
           icon={UiIcons.projects}
           action={
             <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
@@ -167,17 +147,15 @@ export function ProjectsScreen() {
             return (
               <li
                 key={project.title}
-                className="glass-card flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--line)] p-3"
+                className="project-list-item glass-card flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--line)] p-3"
               >
-                <span className="inline-flex shrink-0 text-emerald" aria-hidden>
-                  <LucideGlyph icon={UiIcons.projects} size={22} />
-                </span>
                 <Link
                   href={projectHref(project.title)}
                   className={`min-w-0 flex-1 basis-[10rem] rounded-xl outline-none ${focusRing}`}
                 >
-                  <p className="text-sm text-ink">{project.title}</p>
-                  <p className="text-xs text-muted">มาร์กอัป {project.markupPct}%</p>
+                  <p className="text-sm text-ink underline-offset-2 transition-colors duration-150 hover:text-emerald hover:underline">
+                    {project.title}
+                  </p>
                 </Link>
                 {active ? (
                   <span className="glass-chip shrink-0 rounded-xl px-2 py-1 text-xs text-emerald">ใช้งานอยู่</span>
@@ -220,6 +198,16 @@ export function ProjectsScreen() {
         confirmLabel={deleting ? "กำลังลบ…" : "ลบ"}
         pending={deleting}
         onConfirm={() => void confirmDeleteProject()}
+      />
+
+      <ConfirmDialog
+        open={deleteError != null}
+        onDismiss={() => setDeleteError(null)}
+        title="ลบ Project ไม่สำเร็จ"
+        description={deleteError ?? ""}
+        confirmLabel="ตกลง"
+        tone="notice"
+        noticeKind="error"
       />
 
       <DismissibleOverlay

@@ -14,7 +14,6 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
-import { ActiveProjectBar } from "@/components/active-project-bar";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
@@ -48,7 +47,6 @@ import {
   queuePreviewBlob,
   type QueueRecord,
 } from "@/lib/offline/db";
-import { readActiveProjectTab } from "@/lib/projects/active-project";
 import { priceBill } from "@/lib/pricing-engine";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
 import {
@@ -85,7 +83,6 @@ import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
-import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import type { PoLaunch } from "@/lib/po/types";
 import { defaultCompany } from "@/lib/purchase/documents";
 
@@ -1386,17 +1383,14 @@ export function HomeImportStack({
         return;
       }
       const companies = await ensureCompaniesWithSheet(app.spreadsheetId);
-      await pushCompaniesToSheet(spreadsheetId, companies);
       const skipped: string[] = [];
       for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
         const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
-        const projectTab = readActiveProjectTab(app.accountId);
         const response = await fetch("/api/sheets/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             spreadsheetId,
-            ...(projectTab ? { projectTab } : {}),
             drafts: await Promise.all(
               chunk.map(async (item) => {
                 const draft = detachOwnCompany(item.draft, companies);
@@ -1799,12 +1793,6 @@ export function HomeImportStack({
             {stackToolbar}
           </div>
         </div>
-        {source === "upload" ? (
-          <div className="pointer-events-auto mt-2">
-            <ActiveProjectBar compact />
-          </div>
-        ) : null}
-
       <AnimatePresence initial={false}>
         {expanded ? (
           <m.div
