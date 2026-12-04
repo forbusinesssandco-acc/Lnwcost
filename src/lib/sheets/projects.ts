@@ -7,6 +7,7 @@ import {
 } from "@/constants/projects";
 import {
   appendTabValues,
+  applyTabColumnNumberFormat,
   deleteWorkbookTabs,
   ensureWorkbookTabs,
   listWorkbookTabTitles,
@@ -14,6 +15,10 @@ import {
   replaceTabGrid,
   writeTabHeaderRow,
 } from "@/lib/sheets/google";
+
+/** คอลัมน์ C–K (จำนวน … ยอดบวกเพิ่ม) */
+const PROJECT_COST_MONEY_COL_START = 2;
+const PROJECT_COST_MONEY_COL_END = 11;
 import { sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 import {
   buildManualProjectCostRow,
@@ -84,6 +89,21 @@ async function readMarkupPct(token: string, spreadsheetId: string, costTab: stri
 
 function countExpenseRows(values: string[][]): number {
   return listExpenseRowsFromGrid(values).length;
+}
+
+async function ensureProjectCostTabNumberFormat(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+): Promise<void> {
+  await applyTabColumnNumberFormat(
+    token,
+    spreadsheetId,
+    tab,
+    PROJECT_COST_MONEY_COL_START,
+    PROJECT_COST_MONEY_COL_END,
+    "#,##0.00",
+  );
 }
 
 function listExpenseRowsFromGrid(values: string[][]): ProjectExpenseRow[] {
@@ -159,6 +179,8 @@ export interface ManualProjectExpenseInput {
   purchaseDate: string;
   supplier: string;
   note: string;
+  /** ถ้ามี — ใช้แทนค่า meta ของ Project สำหรับแถวนี้ */
+  markupPct?: number;
 }
 
 /** ทางเขียนแถวค่าใช้จ่ายเดียว — ห้าม append จากเอกสารจับ (ดู CONTEXT.md § Project expense). */
@@ -171,7 +193,10 @@ export async function appendManualProjectExpense(
   const trimmed = title.trim();
   if (!isProjectCostTab(trimmed)) throw new Error("Project ไม่ถูกต้อง");
   if (!input.name.trim()) throw new Error("ใส่รายการ");
-  const markupPct = await readMarkupPct(token, spreadsheetId, trimmed);
+  const markupPct =
+    input.markupPct !== undefined
+      ? Math.min(999, Math.max(0, input.markupPct))
+      : await readMarkupPct(token, spreadsheetId, trimmed);
   const sheetValues = await readTabValues(token, spreadsheetId, trimmed);
   const lineNo = nextProjectLineNo(sheetValues);
   const purchaseDate =
@@ -189,7 +214,8 @@ export async function appendManualProjectExpense(
     note: input.note,
     markupPct,
   });
-  await appendTabValues(token, spreadsheetId, trimmed, [row]);
+  await ensureProjectCostTabNumberFormat(token, spreadsheetId, trimmed);
+  await appendTabValues(token, spreadsheetId, trimmed, [row], "USER_ENTERED");
   return readProjectDetail(token, spreadsheetId, trimmed);
 }
 
@@ -207,7 +233,8 @@ export async function deleteProjectExpenseRow(
   const offset = values.length > 0 ? sheetDataRowOffset(values) : 1;
   if (index < offset || index >= values.length) throw new Error("ไม่พบแถวในชีต");
   const next = values.filter((_, rowIndex) => rowIndex !== index);
-  await replaceTabGrid(token, spreadsheetId, trimmed, renumberExpenseGrid(next));
+  await ensureProjectCostTabNumberFormat(token, spreadsheetId, trimmed);
+  await replaceTabGrid(token, spreadsheetId, trimmed, renumberExpenseGrid(next), "USER_ENTERED");
   return readProjectDetail(token, spreadsheetId, trimmed);
 }
 
@@ -282,6 +309,7 @@ export async function createProjectTab(
   const pct = Math.min(1000, Math.max(0, Math.round(markupPct)));
   await ensureWorkbookTabs(token, spreadsheetId, [trimmed, metaTab]);
   await writeTabHeaderRow(token, spreadsheetId, trimmed, PROJECT_COST_HEADERS);
+  await ensureProjectCostTabNumberFormat(token, spreadsheetId, trimmed);
   await writeTabHeaderRow(token, spreadsheetId, metaTab, PROJECT_META_HEADERS);
   const metaRow = new Array(PROJECT_META_HEADERS.length).fill("");
   metaRow[0] = trimmed;

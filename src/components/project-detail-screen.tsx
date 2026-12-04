@@ -2,17 +2,34 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ProjectDeleteProgressOverlay } from "@/components/project-delete-progress-overlay";
+import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
+import { ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-unsync-button";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
-import { Button, GlassHintIconButton, PageHeader, PrimaryCtaLink } from "@/components/ui";
+import { GlassHintIconButton, PageHeader, PrimaryCtaLink } from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
 import { useActiveProject } from "@/hooks/use-active-project";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
-import { ProjectExpenseGrid, type ProjectExpenseRow } from "@/components/project-expense-grid";
+import { useSmoothPercent } from "@/hooks/use-smooth-percent";
+import {
+  ProjectExpenseGrid,
+  type ProjectExpenseGridHandle,
+  type ProjectExpenseRow,
+  type ProjectExpenseSheetSyncState,
+} from "@/components/project-expense-grid";
 import { ProjectExpenseSummary } from "@/components/project-expense-summary";
+import { DEFAULT_PROJECT_MARKUP_PCT } from "@/constants/projects";
+import type { ProjectExpenseAutosaveStatus } from "@/lib/projects/expense-draft-store";
 import type { ProjectExpenseTotals } from "@/lib/projects/expense-rows";
+import {
+  isPendingProject,
+  readPendingProjects,
+  removePendingProject,
+} from "@/lib/projects/project-pending-store";
 import { inferNoticeKind } from "@/lib/notice-kind";
 
 interface ProjectDetail {
@@ -30,9 +47,13 @@ interface ProjectDetail {
 }
 
 export function ProjectDetailScreen({ title }: { title: string }) {
+  const app = useApp();
   const sheets = useGoogleSheets();
   const router = useRouter();
   const { activeProjectTab, setActiveProjectTab } = useActiveProject();
+  const expenseGridRef = useRef<ProjectExpenseGridHandle>(null);
+  const syncSmooth = useSmoothPercent();
+  const unsyncSmooth = useSmoothPercent();
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
@@ -40,6 +61,17 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [expenseTotals, setExpenseTotals] = useState<ProjectExpenseTotals | null>(null);
+  const [autosaveStatus, setAutosaveStatus] = useState<ProjectExpenseAutosaveStatus>({ kind: "idle" });
+  const clearAutosaveStatus = useCallback(() => setAutosaveStatus({ kind: "idle" }), []);
+  const [sheetSync, setSheetSync] = useState<ProjectExpenseSheetSyncState>({
+    pendingComplete: 0,
+    hasIncompleteStarted: false,
+    sheetSaved: false,
+  });
+  const [syncing, setSyncing] = useState(false);
+  const [unsyncing, setUnsyncing] = useState(false);
+  const [confirmUnsync, setConfirmUnsync] = useState(false);
+  const [projectOnSheet, setProjectOnSheet] = useState(true);
 
   const load = useCallback(() => {
     if (!sheets.signedIn || !sheets.spreadsheetId || !title) return;
@@ -47,34 +79,127 @@ export function ProjectDetailScreen({ title }: { title: string }) {
     void fetch(
       `/api/sheets/projects/item?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}&title=${encodeURIComponent(title)}`,
     )
-      .then((response) => response.json())
-      .then((data: { project?: ProjectDetail; error?: string }) => {
-        if (data.error) {
-          setMessage(data.error);
-          setDetail(null);
+      .then(async (response) => response.json().then((data) => ({ response, data })))
+      .then(({ response, data }: { response: Response; data: { project?: ProjectDetail; error?: string } }) => {
+        if (response.ok && data.project) {
+          setDetail({ ...data.project, expenses: data.project.expenses ?? [] });
+          setProjectOnSheet(true);
+          setMessage("");
           return;
         }
-        const project = data.project;
-        if (!project) return;
-        setDetail({ ...project, expenses: project.expenses ?? [] });
-        setMessage("");
+        if (isPendingProject(sheets.accountId, sheets.spreadsheetId, title)) {
+          const pending = readPendingProjects(sheets.accountId, sheets.spreadsheetId).find(
+            (row) => row.title === title,
+          );
+          setDetail({
+            title,
+            markupPct: pending?.markupPct ?? DEFAULT_PROJECT_MARKUP_PCT,
+            note: "",
+            expenseRowCount: 0,
+            expenses: [],
+            milestones: [],
+          });
+          setProjectOnSheet(false);
+          setMessage("");
+          return;
+        }
+        setMessage(data.error ?? "ไม่พบ Project นี้");
+        setDetail(null);
+        setProjectOnSheet(true);
       })
       .finally(() => setLoading(false));
-  }, [sheets.signedIn, sheets.spreadsheetId, title]);
+  }, [sheets.accountId, sheets.signedIn, sheets.spreadsheetId, title]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  function save() {
-    if (!detail) return;
-    setActiveProjectTab(detail.title);
-    setMessage(`ตั้ง ${detail.title} เป็น Project สำหรับบันทึกบิลแล้ว`);
+  async function saveExpensesToSheet() {
+    if (!detail || !expenseGridRef.current || syncing || sheetSync.sheetSaved) return;
+    if (!app.online) {
+      setMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
+      return;
+    }
+    if (!app.signedIn) {
+      setMessage("ล็อกอินก่อนบันทึก");
+      return;
+    }
+    if (sheetSync.pendingComplete === 0) return;
+    if (sheetSync.hasIncompleteStarted) {
+      setMessage("กรอกรายการที่ค้างให้ครบก่อนบันทึก");
+      return;
+    }
+    setSyncing(true);
+    syncSmooth.start();
+    setMessage("");
+    try {
+      syncSmooth.aim(8);
+      const result = await expenseGridRef.current.syncToSheet((percent) => syncSmooth.aim(percent));
+      if (result.empty) {
+        setMessage("บันทึกครบแล้ว");
+        return;
+      }
+      if (result.error && result.ok === 0) {
+        setMessage(result.error);
+        return;
+      }
+      setActiveProjectTab(detail.title);
+      if (result.failed > 0) {
+        setMessage(
+          result.error
+            ? `บันทึกได้ ${result.ok} แถว · ไม่สำเร็จ ${result.failed} แถว — ${result.error}`
+            : `บันทึกได้ ${result.ok} แถว · ไม่สำเร็จ ${result.failed} แถว`,
+        );
+        return;
+      }
+      if (!projectOnSheet) {
+        removePendingProject(sheets.accountId, sheets.spreadsheetId, detail.title);
+        setProjectOnSheet(true);
+        load();
+      }
+      setMessage(`บันทึกลงชีตแล้ว ${result.ok} แถว`);
+    } finally {
+      setSyncing(false);
+      syncSmooth.clear();
+    }
+  }
+
+  async function unsyncExpensesFromSheet() {
+    if (!expenseGridRef.current || unsyncing) return;
+    if (!app.signedIn) {
+      setMessage("ล็อกอินก่อนยกเลิกการบันทึก");
+      return;
+    }
+    setUnsyncing(true);
+    unsyncSmooth.start();
+    try {
+      unsyncSmooth.aim(10);
+      const result = await expenseGridRef.current.unsyncLastBatch((percent) => unsyncSmooth.aim(percent));
+      if (result.error) {
+        setMessage(result.error);
+        return;
+      }
+      if (result.removed > 0) setMessage(`ยกเลิกการบันทึกแล้ว ${result.removed} แถว`);
+    } finally {
+      setUnsyncing(false);
+      unsyncSmooth.clear();
+    }
   }
 
   async function removeProject() {
-    if (!sheets.spreadsheetId) return;
+    if (!sheets.spreadsheetId || deleting) return;
     setDeleting(true);
+    if (!projectOnSheet) {
+      try {
+        removePendingProject(sheets.accountId, sheets.spreadsheetId, title);
+        if (activeProjectTab === title) setActiveProjectTab("");
+        router.replace("/projects");
+      } finally {
+        setDeleting(false);
+        setConfirmDelete(false);
+      }
+      return;
+    }
     try {
       const response = await fetch("/api/sheets/projects/item", {
         method: "DELETE",
@@ -88,6 +213,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         return;
       }
       if (activeProjectTab === title) setActiveProjectTab("");
+      setConfirmDelete(false);
       router.replace("/projects");
     } finally {
       setDeleting(false);
@@ -117,15 +243,26 @@ export function ProjectDetailScreen({ title }: { title: string }) {
           <PageHeader title={title} icon={UiIcons.projects} />
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="primary"
-            className="min-h-11"
-            disabled={!detail || loading}
-            onClick={save}
-          >
-            บันทึก
-          </Button>
+          <ImportStackSheetSyncButton
+            syncing={syncing}
+            sheetSaved={sheetSync.sheetSaved}
+            syncPercent={syncing ? syncSmooth.display : null}
+            disabled={
+              !detail ||
+              loading ||
+              sheetSync.hasIncompleteStarted ||
+              sheetSync.pendingComplete === 0
+            }
+            onClick={() => void saveExpensesToSheet()}
+          />
+          {sheetSync.sheetSaved || unsyncing ? (
+            <ImportStackSheetUnsyncButton
+              unsyncing={unsyncing}
+              unsyncPercent={unsyncing ? unsyncSmooth.display : null}
+              disabled={syncing || unsyncing || loading}
+              onClick={() => setConfirmUnsync(true)}
+            />
+          ) : null}
           <GlassHintIconButton
             hint="ลบ Project"
             ariaLabel="ลบ Project"
@@ -139,6 +276,8 @@ export function ProjectDetailScreen({ title }: { title: string }) {
 
       {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
 
+      <FadingAutosaveStatusNotice status={autosaveStatus} onClear={clearAutosaveStatus} />
+
       {!loading && detail ? <ProjectExpenseSummary totals={expenseTotals} /> : null}
 
       {loading ? (
@@ -151,10 +290,12 @@ export function ProjectDetailScreen({ title }: { title: string }) {
       ) : (
         <section className="min-w-0">
           <ProjectExpenseGrid
+            ref={expenseGridRef}
             title={detail.title}
             spreadsheetId={sheets.spreadsheetId}
             markupPct={detail.markupPct}
             expenses={detail.expenses}
+            disabled={syncing || unsyncing}
             onChange={(patch) =>
               setDetail((prev) =>
                 prev
@@ -167,18 +308,41 @@ export function ProjectDetailScreen({ title }: { title: string }) {
               )
             }
             onTotalsChange={setExpenseTotals}
+            onAutosaveStatus={setAutosaveStatus}
+            onSheetSyncState={setSheetSync}
           />
         </section>
       )}
 
       <ConfirmDialog
-        open={confirmDelete}
-        onDismiss={() => !deleting && setConfirmDelete(false)}
+        open={confirmUnsync}
+        onDismiss={() => !unsyncing && setConfirmUnsync(false)}
+        title="ยกเลิกการบันทึกชุดนี้?"
+        description="แถวค่าใช้จ่ายที่บันทึกในชุดล่าสุดถูกถอนจากแท็บงานในชีต รายการร่างในเครื่องยังอยู่"
+        intent="unsync"
+        confirmLabel="ยกเลิกบันทึก"
+        pending={unsyncing}
+        onConfirm={() => {
+          setConfirmUnsync(false);
+          void unsyncExpensesFromSheet();
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmDelete && !deleting}
+        onDismiss={() => setConfirmDelete(false)}
         title={`ลบ Project ${title}?`}
-        description="ลบแท็บงานและแท็บ meta ในชีต"
-        confirmLabel={deleting ? "กำลังลบ…" : "ลบ"}
-        pending={deleting}
+        description={
+          projectOnSheet ? "ลบแท็บงานและแท็บ meta ในชีต" : "ถอน Project ที่ยังไม่บันทึกลงชีต"
+        }
+        confirmLabel="ลบ"
         onConfirm={() => void removeProject()}
+      />
+
+      <ProjectDeleteProgressOverlay
+        open={deleting}
+        projectTitle={title}
+        pendingOnly={!projectOnSheet}
       />
 
       <ConfirmDialog
@@ -190,6 +354,68 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         tone="notice"
         noticeKind="error"
       />
+    </div>
+  );
+}
+
+const AUTOSAVE_FADE_MS = 3000;
+
+function FadingAutosaveStatusNotice({
+  status,
+  onClear,
+}: {
+  status: ProjectExpenseAutosaveStatus;
+  onClear: () => void;
+}) {
+  const [mounted, setMounted] = useState(false);
+  const [collapse, setCollapse] = useState(false);
+  const tick = status.kind === "idle" ? 0 : status.at;
+
+  useEffect(() => {
+    if (status.kind === "idle") {
+      setCollapse(false);
+      setMounted(false);
+      return;
+    }
+    setMounted(true);
+    setCollapse(false);
+    const start = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => setCollapse(true));
+    });
+    const done = window.setTimeout(() => {
+      onClear();
+      setMounted(false);
+      setCollapse(false);
+    }, AUTOSAVE_FADE_MS);
+    return () => {
+      window.cancelAnimationFrame(start);
+      window.clearTimeout(done);
+    };
+  }, [onClear, status.kind, tick]);
+
+  if (!mounted && status.kind === "idle") return null;
+
+  if (status.kind === "idle") return null;
+
+  const kind = status.kind === "saved" ? "success" : "error";
+  const copy = status.kind === "saved" ? "บันทึกอัติโนมัติแล้ว" : status.message;
+
+  return (
+    <div
+      className={`grid overflow-hidden transition-[grid-template-rows] duration-[3000ms] ease-in-out motion-reduce:duration-0 ${
+        collapse ? "grid-rows-[0fr]" : "grid-rows-[1fr]"
+      }`}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <StatusNoticeBanner
+          kind={kind}
+          className={`transition-opacity duration-[3000ms] ease-out motion-reduce:transition-none ${
+            collapse ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          {copy}
+        </StatusNoticeBanner>
+      </div>
     </div>
   );
 }

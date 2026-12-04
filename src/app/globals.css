@@ -270,6 +270,17 @@ body {
     0 18px 40px rgba(58, 82, 120, 0.28);
 }
 
+.glass-hint-tooltip.glass-hint-tooltip--formula {
+  max-width: min(20rem, calc(100vw - 1rem));
+  border-radius: 1rem;
+  padding: 0.5rem 0.875rem;
+  text-align: left;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
 .glass-btn > * {
   transform-origin: center;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -518,6 +529,36 @@ input.glass-chip.thai-date-field--compact.project-expense-entry {
   overflow: visible;
 }
 
+/* SheetSuggest ในแถว Project — เว้นที่ลูกศร (project-expense-entry ทับ padding-right ของ combobox) */
+input.glass-chip.project-expense-entry.glass-combobox-field {
+  padding-right: 2.25rem !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* แถว Project — กรอบช่องกรอกคงสี --line ตลอด hover/focus */
+input.glass-chip.project-expense-entry,
+input.glass-chip.project-expense-entry:hover,
+input.glass-chip.project-expense-entry:focus,
+input.glass-chip.project-expense-entry:focus-visible,
+input.glass-chip.project-expense-entry:active,
+.glass-chip.project-expense-entry[data-markup-pct-shell],
+.glass-chip.project-expense-entry[data-markup-pct-shell]:hover,
+.glass-chip.project-expense-entry[data-markup-pct-shell]:focus-within {
+  border-color: var(--line) !important;
+}
+
+.project-expense-readout {
+  border: 1px solid var(--line);
+}
+
+@media (hover: hover) {
+  .project-expense-card.glass-card:hover {
+    border-color: var(--line);
+    background: var(--glass-fill-strong);
+  }
+}
 
 input.glass-chip.thai-date-field--compact {
   min-height: 0;

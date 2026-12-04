@@ -12,16 +12,21 @@ import { createPortal } from "react-dom";
 import { glassHintPosition } from "@/lib/glass-hint-position";
 
 export const glassHintTooltipClass = "glass-hint-tooltip";
+/** Wider card tooltip for formulas and multi-line hints (project expense calc). */
+export const glassHintFormulaTooltipClass = "glass-hint-tooltip--formula";
 
 /** Hover/focus hint label — portaled so overflow:hidden ancestors do not clip text. */
 export function GlassHint({
   hint,
+  hintContent,
   children,
   hintClassName = "",
   showHint = true,
   wrapperClassName = "",
 }: {
   hint: string;
+  /** Rich tooltip body; `hint` stays for accessibility / fallback string. */
+  hintContent?: ReactNode;
   children: ReactNode;
   hintClassName?: string;
   /** Hide the hover label while keeping aria on the trigger (e.g. busy state). */
@@ -74,7 +79,7 @@ export function GlassHint({
     <>
       <span
         ref={anchorRef}
-        className={`relative inline-flex shrink-0 ${wrapperClassName}`.trim()}
+        className={`relative ${wrapperClassName || "inline-flex shrink-0"}`.trim()}
         onMouseEnter={show}
         onMouseLeave={hide}
         onFocusCapture={show}
@@ -96,7 +101,7 @@ export function GlassHint({
                   : { top: -10_000, left: 0, visibility: "hidden" as const }
               }
             >
-              {hint}
+              {hintContent ?? hint}
             </span>,
             document.body,
           )

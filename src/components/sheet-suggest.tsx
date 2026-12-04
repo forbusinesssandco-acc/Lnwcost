@@ -196,6 +196,7 @@ export function SheetSuggest<T extends { name: string }>({
           aria-expanded={open}
           aria-controls={inputId ? `${inputId}-listbox` : undefined}
           aria-autocomplete="list"
+          title={value.trim() || undefined}
           value={value}
           disabled={disabled}
           onFocus={reveal}

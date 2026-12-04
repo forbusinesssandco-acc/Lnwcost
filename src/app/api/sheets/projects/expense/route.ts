@@ -23,6 +23,7 @@ const postBodySchema = z.object({
   ),
   supplier: cleaned(200),
   note: cleaned(1000).optional().default(""),
+  markupPct: z.number().min(0).max(999).optional(),
 });
 
 const deleteBodySchema = z.object({

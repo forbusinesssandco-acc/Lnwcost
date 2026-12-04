@@ -5,6 +5,7 @@ import {
   formatProjectPurchaseDate,
   nextProjectLineNo,
   paidWithMarkupTotal,
+  displayProjectMoney,
   summarizeProjectExpenseRows,
 } from "@/lib/projects/expense-rows";
 import type { PricingResult } from "@/lib/pricing-engine";
@@ -115,6 +116,28 @@ describe("project expense rows", () => {
     expect(paidWithMarkupTotal("107", 30)).toBe("139.10");
   });
 
+  it("markup increment equals paid × pct% for any markup", () => {
+    const row = buildManualProjectCostRow({
+      lineNo: 1,
+      name: "Part",
+      quantity: "1",
+      unitExVat: "100",
+      discount: "0",
+      purchaseDate: "03/11/2025",
+      supplier: "Vendor",
+      note: "",
+      markupPct: 15,
+    });
+    expect(row[8]).toBe("107.00");
+    expect(row[9]).toBe("123.05");
+    expect(row[10]).toBe("16.05");
+  });
+
+  it("displayProjectMoney groups thousands with two decimals", () => {
+    expect(displayProjectMoney("151091.08")).toBe("151,091.08");
+    expect(displayProjectMoney("151091.0800")).toBe("151,091.08");
+  });
+
   it("summarizes Vat 7% and grand total from expense rows", () => {
     const rows = buildProjectCostRows(baseDoc, pricing, {
       startNo: 1,
@@ -125,7 +148,48 @@ describe("project expense rows", () => {
     const totals = summarizeProjectExpenseRows(rows);
     expect(totals.subtotal).toBe("100.00");
     expect(totals.paid).toBe("107.00");
-    expect(totals.vat7).toBe("207.00");
-    expect(totals.grandTotal).toBe("228.40");
+    expect(totals.vat7).toBe("8.99");
+    expect(totals.afterMarkup).toBe("137.39");
+  });
+
+  it("matches pilot Excel row (formulas H–M, footer Vat 7% และรวม)", () => {
+    const row = buildManualProjectCostRow({
+      lineNo: 1,
+      name: "Hoist",
+      quantity: "2",
+      unitExVat: "151091.08",
+      discount: "",
+      purchaseDate: "05/12/2025",
+      supplier: "Vendor",
+      note: "",
+      markupPct: 20,
+    });
+    expect(displayProjectMoney(row[4]!)).toBe("10,576.38"); // H = G×7%
+    expect(displayProjectMoney(row[5]!)).toBe("21,152.75"); // I = H×C
+    expect(displayProjectMoney(row[6]!)).toBe("302,182.16"); // J = G×C
+    expect(displayProjectMoney(row[8]!)).toBe("323,334.91"); // K = J+I
+    expect(displayProjectMoney(row[9]!)).toBe("388,001.89"); // L = K×1.2
+    expect(displayProjectMoney(row[10]!)).toBe("64,666.98"); // M = K×20%
+    const totals = summarizeProjectExpenseRows([row]);
+    expect(totals.vat7).toBe("27,160.13"); // L5×7%
+    expect(totals.afterMarkup).toBe("415,162.02"); // L5+L6 (ชีตอาจโชว์ .03 จากปัดทศนิยม Excel)
+  });
+
+  it("summary Vat 7% uses paid × markup factor × 7%", () => {
+    const row = buildManualProjectCostRow({
+      lineNo: 1,
+      name: "Hoist",
+      quantity: "10",
+      unitExVat: "151091.08",
+      discount: "1000",
+      purchaseDate: "05/12/2025",
+      supplier: "Vendor",
+      note: "",
+      markupPct: 20,
+    });
+    const totals = summarizeProjectExpenseRows([row]);
+    expect(totals.paid).toBe("1,615,674.56");
+    expect(totals.vat7).toBe("135,716.66");
+    expect(totals.afterMarkup).toBe("2,074,526.13");
   });
 });

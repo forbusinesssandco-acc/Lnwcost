@@ -1,21 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
+import { ProjectDeleteProgressOverlay } from "@/components/project-delete-progress-overlay";
 import { Button, EmptyState, Field, GlassHintIconButton, PageHeader, PrimaryCtaLink, TextInput } from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
 import { useActiveProject } from "@/hooks/use-active-project";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
+import { DEFAULT_PROJECT_MARKUP_PCT, isProjectCostTab } from "@/constants/projects";
 import { inferNoticeKind } from "@/lib/notice-kind";
+import {
+  addPendingProject,
+  isPendingProject,
+  readPendingProjects,
+  removePendingProject,
+} from "@/lib/projects/project-pending-store";
 
 interface ProjectRow {
   title: string;
   markupPct: number;
+  pending?: boolean;
 }
 
 function projectHref(title: string) {
@@ -24,14 +34,16 @@ function projectHref(title: string) {
 
 export function ProjectsScreen() {
   const sheets = useGoogleSheets();
+  const router = useRouter();
   const { activeProjectTab, setActiveProjectTab } = useActiveProject();
-  const [projects, setProjects] = useState<ProjectRow[]>([]);
+  const [sheetProjects, setSheetProjects] = useState<ProjectRow[]>([]);
   const [message, setMessage] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deletePendingOnly, setDeletePendingOnly] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -43,18 +55,43 @@ export function ProjectsScreen() {
           setMessage(data.error);
           return;
         }
-        setProjects(data.projects ?? []);
+        setSheetProjects(data.projects ?? []);
         setMessage("");
       });
   }, [sheets.signedIn, sheets.spreadsheetId]);
+
+  const projects = useMemo(() => {
+    if (!sheets.spreadsheetId) return sheetProjects;
+    const onSheet = new Set(sheetProjects.map((row) => row.title));
+    const pendingOnly = readPendingProjects(sheets.accountId, sheets.spreadsheetId)
+      .filter((row) => !onSheet.has(row.title))
+      .map((row) => ({ ...row, pending: true as const }));
+    return [...sheetProjects, ...pendingOnly].sort((left, right) =>
+      left.title.localeCompare(right.title, "th"),
+    );
+  }, [sheetProjects, sheets.accountId, sheets.spreadsheetId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   async function confirmDeleteProject() {
-    if (!sheets.spreadsheetId || !deleteTarget) return;
+    if (!sheets.spreadsheetId || !deleteTarget || deleting) return;
+    const pendingOnly =
+      isPendingProject(sheets.accountId, sheets.spreadsheetId, deleteTarget) &&
+      !sheetProjects.some((row) => row.title === deleteTarget);
+    setDeletePendingOnly(pendingOnly);
     setDeleting(true);
+    if (pendingOnly) {
+      try {
+        removePendingProject(sheets.accountId, sheets.spreadsheetId, deleteTarget);
+        if (activeProjectTab === deleteTarget) setActiveProjectTab("");
+      } finally {
+        setDeleting(false);
+        setDeleteTarget(null);
+      }
+      return;
+    }
     try {
       const response = await fetch("/api/sheets/projects/item", {
         method: "DELETE",
@@ -82,22 +119,28 @@ export function ProjectsScreen() {
       setMessage("ใส่ชื่อ Project");
       return;
     }
+    if (!isProjectCostTab(title)) {
+      setMessage("ชื่อ Project สงวนหรือไม่ถูกต้อง");
+      return;
+    }
+    if (sheetProjects.some((row) => row.title === title) || isPendingProject(sheets.accountId, sheets.spreadsheetId, title)) {
+      setMessage("มี Project นี้ในรายการแล้ว");
+      return;
+    }
     setCreating(true);
     try {
-      const response = await fetch("/api/sheets/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spreadsheetId: sheets.spreadsheetId, title }),
+      const error = addPendingProject(sheets.accountId, sheets.spreadsheetId, {
+        title,
+        markupPct: DEFAULT_PROJECT_MARKUP_PCT,
       });
-      const data = (await response.json().catch(() => ({}))) as { error?: string; project?: ProjectRow };
-      if (!response.ok) {
-        setMessage(data.error ?? "สร้าง Project ไม่สำเร็จ");
+      if (error) {
+        setMessage(error);
         return;
       }
       setCreateOpen(false);
       setNewTitle("");
-      if (data.project?.title) setActiveProjectTab(data.project.title);
-      load();
+      setActiveProjectTab(title);
+      router.push(projectHref(title));
     } finally {
       setCreating(false);
     }
@@ -157,6 +200,9 @@ export function ProjectsScreen() {
                     {project.title}
                   </p>
                 </Link>
+                {project.pending ? (
+                  <span className="glass-chip shrink-0 rounded-xl px-2 py-1 text-xs text-muted">ยังไม่ลงชีต</span>
+                ) : null}
                 {active ? (
                   <span className="glass-chip shrink-0 rounded-xl px-2 py-1 text-xs text-emerald">ใช้งานอยู่</span>
                 ) : (
@@ -191,13 +237,24 @@ export function ProjectsScreen() {
       )}
 
       <ConfirmDialog
-        open={deleteTarget != null}
-        onDismiss={() => !deleting && setDeleteTarget(null)}
+        open={deleteTarget != null && !deleting}
+        onDismiss={() => setDeleteTarget(null)}
         title={deleteTarget ? `ลบ Project ${deleteTarget}?` : "ลบ Project?"}
-        description="ลบแท็บงานและแท็บ meta ในชีต"
-        confirmLabel={deleting ? "กำลังลบ…" : "ลบ"}
-        pending={deleting}
+        description={
+          deleteTarget &&
+          isPendingProject(sheets.accountId, sheets.spreadsheetId, deleteTarget) &&
+          !sheetProjects.some((row) => row.title === deleteTarget)
+            ? "ถอน Project ที่ยังไม่บันทึกลงชีต"
+            : "ลบแท็บงานและแท็บ meta ในชีต"
+        }
+        confirmLabel="ลบ"
         onConfirm={() => void confirmDeleteProject()}
+      />
+
+      <ProjectDeleteProgressOverlay
+        open={deleting}
+        projectTitle={deleteTarget ?? ""}
+        pendingOnly={deletePendingOnly}
       />
 
       <ConfirmDialog
@@ -221,7 +278,7 @@ export function ProjectsScreen() {
           <AppDialogShell
             titleId="create-project-title"
             title="สร้าง Project"
-            description="สร้างแท็บค่าใช้จ่ายและแท็บ meta ในชีตที่เชื่อมอยู่"
+            description="ตั้งชื่อแท็บงาน — บันทึกลงชีตเมื่อกดปุ่มเมฆในหน้ารายละเอียด"
             icon={<LucideGlyph icon={UiIcons.projects} size={22} className="text-emerald" />}
             iconToneClass="app-dialog-icon--info"
             actions={

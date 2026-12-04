@@ -572,15 +572,56 @@ function headersCover(title: string, headerRow: string[]): boolean {
   return required.headers.every((header) => present.has(header));
 }
 
+type SheetsValueInputOption = "RAW" | "USER_ENTERED";
+
 async function writeRanges(
   token: string,
   spreadsheetId: string,
   data: { range: string; values: string[][] }[],
+  valueInputOption: SheetsValueInputOption = "RAW",
 ): Promise<void> {
   if (data.length === 0) return;
   await googleFetch(token, `${SHEETS}/${spreadsheetId}/values:batchUpdate`, {
     method: "POST",
-    body: JSON.stringify({ valueInputOption: "RAW", data }),
+    body: JSON.stringify({ valueInputOption, data }),
+  });
+}
+
+/** คอลัมน์ตัวเลขบนชีต — แสดงคั่นหลัก , ในหน้า Google Sheets */
+export async function applyTabColumnNumberFormat(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+  startColumnIndex: number,
+  endColumnIndex: number,
+  pattern = "#,##0.00",
+): Promise<void> {
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const sheet = meta.sheets.find((entry) => entry.title === tab);
+  if (!sheet?.sheetId) return;
+  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+    method: "POST",
+    body: JSON.stringify({
+      requests: [
+        {
+          repeatCell: {
+            range: {
+              sheetId: sheet.sheetId,
+              startRowIndex: 1,
+              endRowIndex: 5000,
+              startColumnIndex,
+              endColumnIndex,
+            },
+            cell: {
+              userEnteredFormat: {
+                numberFormat: { type: "NUMBER", pattern },
+              },
+            },
+            fields: "userEnteredFormat.numberFormat",
+          },
+        },
+      ],
+    }),
   });
 }
 
@@ -1520,18 +1561,24 @@ export async function appendTabValues(
   spreadsheetId: string,
   tab: string,
   rows: string[][],
+  valueInputOption: SheetsValueInputOption = "RAW",
 ): Promise<void> {
   if (rows.length === 0) return;
   const existing = await readValues(token, spreadsheetId, tab);
   const start = existing.length === 0 ? 1 : existing.length + 1;
   const endRow = start + rows.length - 1;
   const width = Math.max(...rows.map((row) => row.length), 1);
-  await writeRanges(token, spreadsheetId, [
-    {
-      range: `${quotedSheet(tab)}!A${start}:${columnLetter(width)}${endRow}`,
-      values: rows,
-    },
-  ]);
+  await writeRanges(
+    token,
+    spreadsheetId,
+    [
+      {
+        range: `${quotedSheet(tab)}!A${start}:${columnLetter(width)}${endRow}`,
+        values: rows,
+      },
+    ],
+    valueInputOption,
+  );
 }
 
 export async function ensureWorkbookTabs(token: string, spreadsheetId: string, titles: string[]): Promise<void> {
@@ -1572,16 +1619,22 @@ export async function replaceTabGrid(
   spreadsheetId: string,
   tab: string,
   rows: string[][],
+  valueInputOption: SheetsValueInputOption = "RAW",
 ): Promise<void> {
   if (rows.length === 0) return;
   const width = Math.max(...rows.map((row) => row.length), 1);
   const existing = await readValues(token, spreadsheetId, tab);
-  await writeRanges(token, spreadsheetId, [
-    {
-      range: `${quotedSheet(tab)}!A1:${columnLetter(width)}${rows.length}`,
-      values: rows,
-    },
-  ]);
+  await writeRanges(
+    token,
+    spreadsheetId,
+    [
+      {
+        range: `${quotedSheet(tab)}!A1:${columnLetter(width)}${rows.length}`,
+        values: rows,
+      },
+    ],
+    valueInputOption,
+  );
   if (existing.length > rows.length) {
     const blank = Array.from({ length: width }, () => "");
     const clear = Array.from({ length: existing.length - rows.length }, () => [...blank]);
