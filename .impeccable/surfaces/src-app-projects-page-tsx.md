@@ -7,7 +7,6 @@ related_targets:
   - "src/components/projects-screen.tsx"
   - "src/components/project-detail-screen.tsx"
   - "src/components/project-expense-grid.tsx"
-  - "src/components/active-project-bar.tsx"
 ---
 
 # Surface: Project (`/projects`, `/projects/[title]`)
@@ -24,7 +23,7 @@ Operate
 
 ## Success
 
-รายการสแกนได้ ชัดว่า Project ไหนใช้งานอยู่ รายละเอียดมีแถบเครื่องมือเดียว ตารางอยู่ในกรอบงานชัดเจน แถบบนหน้าหลักสอดคล้องกับรายการ
+รายการสแกนได้ ชัดว่า Project ไหนใช้งานอยู่ รายละเอียดมีแถบเครื่องมือเดียว ตารางอยู่ในกรอบงานชัดเจน
 
 ## Layout strategy
 
@@ -32,7 +31,7 @@ Operate แบบเอกสารที่สร้าง: หัว `PageHead
 
 ## Components
 
-`ProjectsScreen`, `ProjectDetailScreen`, `ProjectExpenseGrid`, `ActiveProjectBar`, `AppDialogShell`, `ConfirmDialog`, `PageHeader`, `EmptyState`, `StatusNoticeBanner`
+`ProjectsScreen`, `ProjectDetailScreen`, `ProjectExpenseGrid`, `AppDialogShell`, `ConfirmDialog`, `PageHeader`, `EmptyState`, `StatusNoticeBanner`
 
 ## Direction contract
 

@@ -115,7 +115,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 ## 8. PROJECT STRUCTURE
 
-See `docs/ROUTE_MAP.md` for paths that differ from the original scaffold names (e.g. `api/sheets/export` vs `api/excel/export`).
+See `docs/ROUTE_MAP.md` for paths that differ from the original scaffold names.
 
 Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, hook `useGoogleSheets` (queue state via `useApp` / `app-state.tsx`).
 

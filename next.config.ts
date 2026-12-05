@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
   },
-  serverExternalPackages: ["unpdf", "@firecrawl/anydoc", "@firecrawl/anydoc-win32-x64-msvc", "pdf-to-img"],
+  serverExternalPackages: ["@firecrawl/anydoc", "@firecrawl/anydoc-win32-x64-msvc", "pdf-to-img"],
   turbopack: {
     rules: {
       "*.css": {

@@ -17,7 +17,7 @@
 | `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท | ใช่ |
 | `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว) | ไม่ |
 | `/history` | ประวัติราคาต่อหน่วยจากชีต (`HistoryScreen`) | ไม่ |
-| `/suppliers` | รายชื่อผู้ขายจากชีต (`SuppliersScreen`) | ไม่ |
+| `/suppliers` | เอกสารที่จับจากซัพพลายเออร์ (`CapturedScreen`) | ไม่ |
 | `/privacy`, `/terms` | ข้อความกฎหมาย (Read mode) | ไม่ |
 
 เส้นทาง scaffold เดิม (`/capture`, `/compare`, `/queue`) ไม่ใช้แล้ว — ฟลูว์รวมที่ `/` ดู `.impeccable/surfaces/src-app-page-tsx.md`
@@ -62,13 +62,12 @@
 | `/api/sheets/history` | price history / ownership views |
 | `/api/sheets/suppliers` | แถว suppliers จากชีต |
 | `/api/sheets/catalog` | catalog สำหรับ PO/PQT |
-| `/api/sheets/connect`, `create`, `rename`, `schema`, `export`, `delete`, `files`, `file` | จัดการสเปรดชีต |
+| `/api/sheets/connect`, `create`, `rename`, `schema`, `delete`, `files`, `file` | จัดการสเปรดชีต |
 | `/api/drive/*` | โฟลเดอร์, อัปโหลด, ไฟล์ |
-| `/api/import/*` | column import preview/commit/full |
+| `/api/import/*` | column import preview/full |
 | `/api/extract` | server OCR/AI extract (consent) |
 | `/api/ocr/vision`, `/api/ocr/paddle` | OCR backends |
-| `/api/convert/document`, `/api/convert/pdf` | anydoc + PDF แปลง |
-| `/api/excel/export` | alias export (ดู `docs/ROUTE_MAP.md`) |
+| `/api/convert/document` | anydoc แปลงไฟล์สำนักงานและ PDF |
 
 รายการ route เต็ม: `src/app/api/**/route.ts`. แผน rename scaffold: `docs/ROUTE_MAP.md`.
 

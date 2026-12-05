@@ -869,16 +869,6 @@ export async function repairWorkbookDuplicates(
   return { ok: true, report };
 }
 
-/** @deprecated ใช้ repairWorkbookDuplicates */
-export async function repairCompanySheetDuplicates(
-  token: string,
-  spreadsheetId: string,
-): Promise<{ ok: boolean; removed: number; status?: number }> {
-  const result = await repairWorkbookDuplicates(token, spreadsheetId);
-  const removed = Object.values(result.report).reduce((sum, count) => sum + count, 0);
-  return { ok: result.ok, removed, status: result.status };
-}
-
 export async function syncSupplierRecords(
   token: string,
   spreadsheetId: string,

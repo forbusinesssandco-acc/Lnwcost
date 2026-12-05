@@ -169,10 +169,6 @@ export function headerLabelTh(header: string): string {
   return HEADER_LABEL_TH[header] ?? header.replaceAll("_", " ");
 }
 
-export function tabLabelTh(tabTitle: string): string {
-  return TAB_LABEL_TH[tabTitle] ?? tabTitle;
-}
-
 /** ทุกหัวคอลัมน์ใน schema ต้องมีคำอธิบายไทย */
 export const ALL_SCHEMA_HEADERS: readonly string[] = [
   ...COMPANY_HEADERS,

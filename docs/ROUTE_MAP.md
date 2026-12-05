@@ -4,8 +4,7 @@ Maps the original Lnwcost scaffold names to this repository.
 
 | Original | Shipped |
 |----------|---------|
-| `api/process-file` | Client pipeline + `POST /api/extract`, `POST /api/convert/pdf`, client `parseTabular` |
-| `api/excel/export` | `GET /api/excel/export` (alias) → same as `GET /api/sheets/export` |
+| `api/process-file` | Client pipeline + `POST /api/extract`, `POST /api/convert/document`, client `parseTabular` |
 | `api/sheets/sync` | `POST /api/sheets/sync` |
 | `history/page.tsx` | `src/app/history/page.tsx` |
 | `suppliers/page.tsx` | `src/app/suppliers/page.tsx` |
