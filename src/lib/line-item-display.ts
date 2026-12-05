@@ -6,6 +6,20 @@ function looksLikeProseTitle(title: string): boolean {
   return /[A-Za-zก-๙]{2,}\s+[A-Za-zก-๙]/.test(title);
 }
 
+function dedupeLines(...parts: string[]): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of parts) {
+    const line = part.trim();
+    if (!line) continue;
+    const key = line.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
 /** เรียงบรรทัดให้ตรงเอกสาร: รหัสก่อนชื่อเมื่อใบแยกบรรทัดแบบอังกฤษ */
 export function lineItemDisplayFromParts(
   name: string,
@@ -16,12 +30,16 @@ export function lineItemDisplayFromParts(
   const code = sku.trim();
   const detail = spec.trim();
   const embedded = code && (title.includes(code) || title.includes(`(${code})`));
+  if (detail && code && detail.toLowerCase() === title.toLowerCase()) {
+    const primary = embedded ? title : `${title} (${code})`;
+    return { primary, secondary: detail };
+  }
   const codeFirst = code && !embedded && looksLikeItemCode(code) && looksLikeProseTitle(title);
   if (codeFirst) {
-    const lower = [title, detail].filter((line) => line && line !== code).join("\n");
+    const lower = dedupeLines(...[title, detail].filter((line) => line && line !== code));
     return { primary: code, secondary: lower };
   }
-  const secondary = [code, detail].filter((line) => line && line !== title && !title.includes(line)).join("\n");
+  const secondary = dedupeLines(...[code, detail].filter((line) => line && line !== title && !title.includes(line)));
   return { primary: title || code || "—", secondary };
 }
 

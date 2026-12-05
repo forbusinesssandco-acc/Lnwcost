@@ -233,12 +233,27 @@ export function englishVendorSlice(markdown: string): string {
   return company >= 0 ? base.slice(0, company) : base;
 }
 
+/** Swift / columnar quotes: **Seller : …** … **company limited** on one Anydoc line */
+export function extractInterleavedSellerName(markdown: string): string {
+  const vendor = englishVendorSlice(markdown);
+  const hit = vendor.match(/\*\*Seller\s*:\s*([^*]+?)\s*\*\*/i);
+  if (!hit?.[1]?.trim()) return "";
+  let name = hit[1].replace(/\s+/g, " ").trim();
+  const line = vendor.split(/\r?\n/).find((row) => /\*\*Seller\s*:/i.test(row)) ?? vendor;
+  if (/\*\*company limited\*\*/i.test(line) && !/\blimited\b/i.test(name)) {
+    name = `${name} company limited`;
+  }
+  return name;
+}
+
 export function extractEnglishSupplierName(markdown: string): string {
   const vendor = englishVendorSlice(markdown);
   for (const line of vendor.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
     if (!/\b(?:CO\.?,?\s*LTD\.?|LIMITED)\b/i.test(line)) continue;
     if (/^(?:QUOTATION|DATE|Company|Customer)\b/i.test(line)) continue;
     if (/\b(?:ENGINEERING|WEBSOFT)\s+SOLUTIONS\b/i.test(line)) continue;
+    if (/\*\*(?:Seller|Doc\.|Issue|Address|Tax|Customer)/i.test(line)) continue;
+    if (/@/.test(line) || /\d{9,}/.test(line) || line.length > 120) continue;
     if (line.length >= 8) return line.replace(/\s+/g, " ").trim();
   }
   return "";

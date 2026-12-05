@@ -136,7 +136,7 @@ export function QtyStepper({
   return (
     <div
       className={`flex max-w-full items-center ${qtyStepperShell} ${
-        isPo ? "h-[1.375rem] w-fit min-w-[5.25rem] justify-between gap-px p-px" : "gap-0.5 gap-px p-0.5"
+        isPo ? "h-[1.375rem] w-fit min-w-0 justify-between gap-px p-px" : "gap-0.5 gap-px p-0.5"
       }`}
       title="จำนวน"
     >
@@ -160,10 +160,10 @@ export function QtyStepper({
         disabled={disabled}
         className={`num min-w-0 flex-1 px-1 text-center text-ink outline-none ${focusRing} ${
           isPo
-            ? "h-[1.25rem] min-w-[2.75rem] border-0 bg-transparent text-sm leading-snug focus:ring-0"
+            ? "h-[1.25rem] w-7 min-w-0 max-w-[2.5rem] shrink border-0 bg-transparent px-0.5 text-sm leading-snug focus:ring-0"
             : "h-6 min-w-[3.5rem] rounded-md bg-white text-[0.6875rem] leading-snug focus:ring-2 focus:ring-emerald/15"
         }`}
-        size={Math.max(4, value.replace(/,/g, "").length)}
+        size={isPo ? Math.max(1, value.replace(/,/g, "").length) : Math.max(4, value.replace(/,/g, "").length)}
         onChange={(event) => onChange(formatQtyFieldInput(event.target.value))}
         onBlur={() => {
           onChange(formatQtyAmount(value));

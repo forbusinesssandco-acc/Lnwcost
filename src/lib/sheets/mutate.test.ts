@@ -8,6 +8,7 @@ import {
   removeIssuedSalesDoc,
   applySupplierRecords,
   planOwnedRemoval,
+  snapshotRowsForDeletion,
   planTabFlush,
   sameRows,
   type TabGrid,
@@ -231,6 +232,13 @@ describe("planOwnedRemoval", () => {
       ["sup-2", "ร้านบี"],
     ],
   };
+
+  it("captures row objects before delete", () => {
+    const plan = planOwnedRemoval(sheets, ["doc-1"], "user-a");
+    const tabs = snapshotRowsForDeletion(sheets, plan.indexes);
+    expect(tabs[TAB_NAMES.quotes]?.[0]?.doc_id).toBe("doc-1");
+    expect(tabs[TAB_NAMES.suppliers]?.length).toBeGreaterThan(0);
+  });
 
   it("removes the doc and every supplier row that no remaining quote uses", () => {
     const plan = planOwnedRemoval(sheets, ["doc-1"], "user-a");

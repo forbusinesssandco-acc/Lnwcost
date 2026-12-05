@@ -26,6 +26,8 @@ import {
   cloneGrids,
   removeIssuedSalesDoc,
   planOwnedRemoval,
+  snapshotRowsForDeletion,
+  type SheetDeleteSnapshot,
   planTabFlush,
   sameRows,
   type TabGrid,
@@ -44,7 +46,13 @@ import {
   filterOwnCompaniesFromVendors,
 } from "@/lib/parties/catalog-vendors";
 import { quoteBusinessKey } from "@/lib/quote-data-key";
-import { driveFolderIdFromUrl, trashDriveFileAndParentFolder, trashDriveFolder } from "@/lib/drive/files";
+import {
+  driveFolderIdFromUrl,
+  trashDriveFileAndParentFolder,
+  trashDriveFolder,
+  untrashDriveFile,
+  untrashDriveFolder,
+} from "@/lib/drive/files";
 import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import type { SyncRecords } from "@/lib/sheets/rows";
@@ -1174,13 +1182,19 @@ const DELETE_DOC_TABS = [
   issuedDocLineTabTitle("po") ?? "po_document_lines",
 ] as const;
 
+export type DeleteOwnedDocumentsResult = {
+  removed: number;
+  snapshot: SheetDeleteSnapshot | null;
+};
+
 export async function deleteOwnedDocuments(
   token: string,
   spreadsheetId: string,
   docIds: string[],
   createdBy: string,
-): Promise<number> {
+): Promise<DeleteOwnedDocumentsResult> {
   let removed = 0;
+  let snapshot: SheetDeleteSnapshot | null = null;
   for (let pass = 0; pass < 2; pass += 1) {
     const meta = await spreadsheetMeta(token, spreadsheetId);
     const existing = new Set(meta.sheets.map((sheet) => sheet.title));
@@ -1191,6 +1205,17 @@ export async function deleteOwnedDocuments(
     const plan = planOwnedRemoval(sheets, docIds, createdBy);
     if (plan.removed === 0) break;
     removed = plan.removed;
+    if (!snapshot) {
+      const tabs = snapshotRowsForDeletion(sheets, plan.indexes);
+      const purchaseFolderIds = plan.purchaseFolderUrls
+        .map((url) => driveFolderIdFromUrl(url))
+        .filter((id): id is string => Boolean(id));
+      snapshot = {
+        docIds: [...new Set(docIds.filter(Boolean))],
+        tabs,
+        purchaseFolderIds,
+      };
+    }
     const requests: {
       deleteDimension: { range: { sheetId: number; dimension: "ROWS"; startIndex: number; endIndex: number } };
     }[] = [];
@@ -1214,7 +1239,38 @@ export async function deleteOwnedDocuments(
       await trashDriveFolder(token, folderId).catch(() => undefined);
     }
   }
-  return removed;
+  return { removed, snapshot };
+}
+
+export async function restoreOwnedDocuments(
+  token: string,
+  spreadsheetId: string,
+  snapshot: SheetDeleteSnapshot,
+  driveFileIds: string[],
+): Promise<void> {
+  const quotes = await readTable(token, spreadsheetId, TAB_NAMES.quotes);
+  const present = new Set(quotes.map((row) => (row.doc_id ?? "").trim()).filter(Boolean));
+  const clash = snapshot.docIds.filter((id) => present.has(id));
+  if (clash.length > 0) {
+    throw new SheetsError(409);
+  }
+
+  await ensureWorkbookTabs(token, spreadsheetId, Object.keys(snapshot.tabs));
+  for (const [tab, records] of Object.entries(snapshot.tabs)) {
+    if (records.length === 0) continue;
+    const existing = await readValues(token, spreadsheetId, tab);
+    const headers = existing[0] ?? [];
+    if (!headers.length) continue;
+    const matrix = records.map((record) => headers.map((header) => record[header] ?? ""));
+    await appendTabValues(token, spreadsheetId, tab, matrix);
+  }
+
+  for (const fileId of driveFileIds) {
+    await untrashDriveFile(token, fileId).catch(() => undefined);
+  }
+  for (const folderId of snapshot.purchaseFolderIds) {
+    await untrashDriveFolder(token, folderId).catch(() => undefined);
+  }
 }
 
 export type PoCatalogSupplier = {

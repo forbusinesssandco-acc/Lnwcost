@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
+import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
 import { deleteOwnedDocuments } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
@@ -9,6 +10,7 @@ import { sheetsFailure } from "@/lib/sheets/messages";
 const bodySchema = z.object({
   spreadsheetId: z.string().min(20).max(200),
   docIds: z.array(z.string().regex(/^[a-zA-Z0-9:_-]{8,80}$/)).min(1).max(100),
+  driveFileIds: z.array(z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/)).max(100).optional(),
 });
 
 export async function POST(request: Request) {
@@ -27,9 +29,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "เลือกเอกสารที่จะลบให้ถูกต้อง" }, { status: 400 });
   }
   try {
-    const removed = await deleteOwnedDocuments(session.accessToken, spreadsheetId, parsed.data.docIds, session.sub);
+    const { removed, snapshot } = await deleteOwnedDocuments(
+      session.accessToken,
+      spreadsheetId,
+      parsed.data.docIds,
+      session.sub,
+    );
+    let trashId: string | null = null;
+    if (snapshot) {
+      trashId = await insertSheetTrashEntry({
+        googleSub: session.sub,
+        spreadsheetId,
+        snapshot,
+        driveFileIds: parsed.data.driveFileIds ?? [],
+      });
+    }
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ removed });
+    return NextResponse.json({ removed, snapshot, trashId });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);

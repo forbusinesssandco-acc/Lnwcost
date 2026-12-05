@@ -47,6 +47,8 @@ import {
   queuePreviewBlob,
   type QueueRecord,
 } from "@/lib/offline/db";
+import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
+import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { priceBill } from "@/lib/pricing-engine";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
 import {
@@ -1499,16 +1501,25 @@ export function HomeImportStack({
     setUnsyncTargetIds(ids.length === 1 ? ids : null);
     try {
       unsyncSmooth.aim(12);
-      let data: { error?: string; removed?: number } = {};
+      let data: { error?: string; removed?: number; snapshot?: SheetDeleteSnapshot } = {};
       let sheetRemoved = 0;
       let sheetUnreachable = false;
       if (app.spreadsheetId) {
         const response = await fetch("/api/sheets/delete", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ spreadsheetId: app.spreadsheetId, docIds }),
+          body: JSON.stringify({
+            spreadsheetId: app.spreadsheetId,
+            docIds,
+            driveFileIds,
+          }),
         });
-        data = (await response.json().catch(() => ({}))) as { error?: string; removed?: number };
+        data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          removed?: number;
+          snapshot?: SheetDeleteSnapshot;
+          trashId?: string | null;
+        };
         if (!response.ok) {
           if (response.status !== 404 && response.status !== 502) {
             showSyncMessage(data.error ?? "ยกเลิกการบันทึกไม่สำเร็จ");
@@ -1517,6 +1528,14 @@ export function HomeImportStack({
           sheetUnreachable = true;
         } else {
           sheetRemoved = data.removed ?? 0;
+          if (data.snapshot && !data.trashId) {
+            await saveTrashFromDelete({
+              accountId: app.accountId,
+              spreadsheetId: app.spreadsheetId,
+              snapshot: data.snapshot,
+              driveFileIds,
+            });
+          }
         }
       } else {
         sheetUnreachable = true;

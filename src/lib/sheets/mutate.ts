@@ -574,6 +574,33 @@ export function planOwnedRemoval(
   return { removed: allowed.size, indexes, purchaseFolderUrls };
 }
 
+export type SheetDeleteSnapshot = {
+  docIds: string[];
+  tabs: Record<string, Record<string, string>[]>;
+  purchaseFolderIds: string[];
+};
+
+/** Row objects captured before delete — keyed by tab title. */
+export function snapshotRowsForDeletion(
+  sheets: Record<string, string[][]>,
+  indexes: Record<string, number[]>,
+): SheetDeleteSnapshot["tabs"] {
+  const captured: Record<string, Record<string, string>[]> = {};
+  for (const [tab, list] of Object.entries(indexes)) {
+    const grid = sheets[tab] ?? [];
+    const headers = grid[0] ?? [];
+    if (!headers.length) continue;
+    const rows: Record<string, string>[] = [];
+    for (const rowIndex of list) {
+      const raw = grid[rowIndex];
+      if (!raw) continue;
+      rows.push(Object.fromEntries(headers.map((header, column) => [header, raw[column] ?? ""])));
+    }
+    if (rows.length > 0) captured[tab] = rows;
+  }
+  return captured;
+}
+
 export function cloneGrids(grids: Record<string, TabGrid>): Record<string, TabGrid> {
   return Object.fromEntries(
     Object.entries(grids).map(([title, grid]) => [

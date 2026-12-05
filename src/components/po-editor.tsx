@@ -118,6 +118,14 @@ const poLineMetricReadoutShell = "inline-flex min-h-8 w-fit max-w-none shrink-0 
 const poLineGrandTotalText = "text-xs font-normal leading-5";
 const poLineGrandTotalRow = "inline-flex h-5 items-center";
 const poLineFieldInputReset = `m-0 h-[1.125rem] min-h-0 shrink-0 border-0 bg-transparent p-0 outline-none [field-sizing:content] ${focusRing}`;
+const poLineMetricCell = "grid h-[1.125rem] shrink-0 place-items-center";
+const poLineMetricLabelInner = "text-[0.6875rem] font-normal leading-none font-[var(--font-sarabun)] text-muted";
+const poLineMetricValueInner = (numeric?: boolean, numericFull?: boolean) =>
+  `text-[0.6875rem] font-normal leading-none shrink-0 text-ink ${
+    numeric
+      ? `num tabular-nums ${numericFull ? "whitespace-nowrap" : "max-w-[9ch] truncate"}`
+      : "font-[var(--font-sarabun)]"
+  }`;
 const poLineDescriptionField = `po-line-description m-0 min-h-[1.375rem] w-full resize-none border-0 bg-transparent p-0 outline-none [field-sizing:content] ${focusRing} ${poLineTitleText} whitespace-pre-wrap break-words text-ink`;
 
 function PoLineMetricInput({
@@ -140,15 +148,17 @@ function PoLineMetricInput({
   const hint = labelTitle ?? label;
   return (
     <label className={`${poLineMetricShell} cursor-text`} title={hint}>
-      <span className={`${poLineMetricRow} ${poLineMetricLabelClass}`}>{label}</span>
-      <span className={poLineMetricRow}>
+      <span className={poLineMetricCell}>
+        <span className={poLineMetricLabelInner}>{label}</span>
+      </span>
+      <span className={poLineMetricCell}>
         <input
           type="text"
           aria-label={hint}
           title={value}
           value={value}
           inputMode={inputMode === "decimal" ? "decimal" : undefined}
-          className={`${poLineFieldInputReset} ${poLineMetricValueClass(numeric, numericFull)}`}
+          className={`po-line-metric-input ${poLineFieldInputReset} ${poLineMetricValueInner(numeric, numericFull)} !leading-none`}
           onChange={(event) => onChange(event.target.value)}
         />
       </span>
@@ -225,42 +235,40 @@ function PoLineEditorRow({
   onStepQty: (delta: number) => void;
 }) {
   return (
-    <li className="grid w-full grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto] items-start gap-x-2 gap-y-2.5 border-b border-[color-mix(in_srgb,var(--emerald-ink)_20%,var(--line))] py-3 last:border-b-0 last:pb-0 first:pt-0">
+    <li className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] grid-rows-[auto_auto] items-start gap-x-2 gap-y-2.5 border-b border-[color-mix(in_srgb,var(--emerald-ink)_20%,var(--line))] py-3 last:border-b-0 last:pb-0 first:pt-0">
       <span
         className={`col-start-1 row-span-2 row-start-1 num min-w-[2.25rem] shrink-0 self-start pt-0.5 text-end font-[var(--font-sarabun)] tabular-nums tracking-tight text-muted ${poLineTitleText}`}
         aria-hidden
       >
         #{index + 1}
       </span>
-      <div className="col-start-2 row-start-1 flex min-w-0 items-start gap-1.5">
-        <label className="flex min-w-0 flex-1 items-start overflow-visible pt-0.5">
-          <textarea
-            rows={1}
-            aria-label={`รายการ ${index + 1}`}
-            value={line.description}
-            placeholder="ชื่อรายการ"
-            className={poLineDescriptionField}
-            onChange={(event) => onPatch({ description: event.target.value })}
-          />
-        </label>
-        <div className="flex shrink-0 items-center gap-0.5 self-start pt-0.5">
-          <PoLineQtyControl
-            description={line.description}
-            index={index}
-            quantity={line.quantity}
-            onQuantity={(quantity) => onPatch({ quantity })}
-            onStep={onStepQty}
-          />
-          <button
-            type="button"
-            className={`glass-btn flex size-[1.375rem] shrink-0 items-center justify-center rounded-md touch-manipulation ${focusRing}`}
-            aria-label={`ลบ ${line.description || `รายการ ${index + 1}`}`}
-            onClick={onRemove}
-          >
-            <LucideGlyph icon={UiIcons.trash} size={13} className="text-muted" />
-          </button>
-        </div>
+      <label className="col-start-2 row-start-1 flex min-w-0 items-start overflow-visible pt-0.5">
+        <textarea
+          rows={1}
+          aria-label={`รายการ ${index + 1}`}
+          value={line.description}
+          placeholder="ชื่อรายการ"
+          className={poLineDescriptionField}
+          onChange={(event) => onPatch({ description: event.target.value })}
+        />
+      </label>
+      <div className="col-start-3 row-start-1 flex shrink-0 justify-center self-start pt-0.5">
+        <PoLineQtyControl
+          description={line.description}
+          index={index}
+          quantity={line.quantity}
+          onQuantity={(quantity) => onPatch({ quantity })}
+          onStep={onStepQty}
+        />
       </div>
+      <button
+        type="button"
+        className={`col-start-4 row-start-1 glass-btn flex size-[1.375rem] shrink-0 items-center justify-center self-start rounded-md touch-manipulation pt-0.5 ${focusRing}`}
+        aria-label={`ลบ ${line.description || `รายการ ${index + 1}`}`}
+        onClick={onRemove}
+      >
+        <LucideGlyph icon={UiIcons.trash} size={13} className="text-muted" />
+      </button>
       <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 overflow-visible pt-0.5 pb-0.5">
         <PoLineMetricInput label="หน่วย" value={line.unit} onChange={(unit) => onPatch({ unit })} />
         <PoLineMetricInput
@@ -272,9 +280,9 @@ function PoLineEditorRow({
           numericFull
           onChange={(unitPrice) => onPatch({ unitPrice })}
         />
-        <div className="flex shrink-0 items-center self-stretch pl-2">
-          <PoLineTotalReadout total={formatBaht(lineAmount(line))} />
-        </div>
+      </div>
+      <div className="col-start-3 row-start-2 flex shrink-0 justify-center self-center pt-0.5 pb-0.5">
+        <PoLineTotalReadout total={formatBaht(lineAmount(line))} />
       </div>
     </li>
   );
@@ -1190,7 +1198,7 @@ function PoForm({
               </Field>
             ) : null}
             <div className="flex min-h-0 flex-1 flex-col">
-              <ul className="po-editor-line-list min-h-0 flex-1 [&_input]:!h-[1.125rem] [&_input]:!min-h-0 [&_input]:!text-[0.6875rem] [&_input]:!leading-[1.125rem]">
+              <ul className="po-editor-line-list min-h-0 flex-1 [&_input.po-line-metric-input]:!h-[1.125rem] [&_input.po-line-metric-input]:!min-h-0 [&_input.po-line-metric-input]:!text-[0.6875rem] [&_input.po-line-metric-input]:!leading-none">
                 {lines.map((line, index) => (
                   <PoLineEditorRow
                     key={line.id}

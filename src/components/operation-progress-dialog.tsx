@@ -23,7 +23,7 @@ export function OperationProgressDialog({
   onCancel?: () => void;
 }) {
   const heading = title ?? (reversing ? "กำลังยกเลิก" : "กำลังบันทึก");
-  const cancelable = Boolean(onCancel) && !reversing;
+  const cancelable = Boolean(onCancel);
   const percentShown = Math.round(percent);
 
   return (

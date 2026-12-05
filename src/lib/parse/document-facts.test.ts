@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   cleanPartyAddress,
+  extractInterleavedSellerName,
   normalizeThaiCompanySuffix,
   normalizeThaiPartyOcr,
   normalizeThaiPersonOcr,
@@ -35,6 +36,14 @@ describe("normalizeThaiCompanySuffix", () => {
     const name = normalizeThaiPartyOcr("บริษัท คัฝเวอรซ์ ายน์จำกัด");
     expect(name).toBe("บริษัท คัฟเวอร์ซายน์ จำกัด");
     expect(name).not.toMatch(/\Sจำกัด/);
+  });
+});
+
+describe("extractInterleavedSellerName", () => {
+  it("keeps Swift trade name and suffix when Anydoc flattens the header", () => {
+    const markdown =
+      "**Seller : Swift engineering and service** 0989953993 **Doc. No. :** QO-20261100016 **company limited** toswiftcs@gmail.com";
+    expect(extractInterleavedSellerName(markdown)).toBe("Swift engineering and service company limited");
   });
 });
 

@@ -26,6 +26,8 @@ const links = [
   { href: "/", label: "หน้าหลัก" },
   { href: "/projects", label: "Project" },
   { href: "/documents", label: "เอกสาร" },
+  { href: "/captured", label: "ข้อมูลใบ" },
+  { href: "/trash", label: "ถังขยะ" },
   { href: "/settings", label: "ตั้งค่า" },
 ];
 

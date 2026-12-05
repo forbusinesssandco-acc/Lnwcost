@@ -13,12 +13,17 @@ describe("parseProcurementMarkdown", () => {
   it("reads Swift quotation lines and seller metadata", async () => {
     const md = await toMarkdownBytes(readFileSync(qoPath), formatFromPath(qoPath));
     const parsed = parseProcurementMarkdown(md);
-    expect(parsed.meta.supplierName.toLowerCase()).toContain("swift");
+    expect(parsed.meta.supplierName).toBe("Swift engineering and service company limited");
     expect(parsed.meta.docNumber).toBe("QO-20261100016");
     expect(parsed.lines.map((line) => line.amount)).toEqual(["4690.00", "6860.00"]);
     expect(parsed.meta.statedTotal).toBe("12358.50");
     expect(parsed.lines[0]?.name).toContain("ESD RUBBER MAT");
-    expect(parsed.lines[0]).toMatchObject({ sku: "P03221", unitPrice: "670.00", vatRate: "7" });
+    expect(parsed.lines[0]).toMatchObject({
+      sku: "P03221",
+      unitPrice: "670.00",
+      vatRate: "7",
+      spec: "ESD RUBBER MAT 900*1300*2mm",
+    });
     expect(parsed.meta.sellerTaxId).toBe("0105562098511");
     expect(parsed.meta.sellerAddress).toBe(
       "53 Phathanachonnabot 4\nKlongsongtonnoon Ladkrabang\nBangkok Thailand 10520",

@@ -76,7 +76,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 | ฟิลด์ | แหล่งหลัก |
 |-------|-----------|
-| ซัพพลายเออร์ | หัว `บริษัท…` / `Seller` / `extractLabeledVendorName` / **`extractEnglishSupplierName`** (บรรทัด `… CO., LTD` ก่อนป้าย `Company`) |
+| ซัพพลายเออร์ | หัว `บริษัท…` / **`extractInterleavedSellerName`** (`**Seller : …**` + `**company limited**` บนบรรทัดเดียวจาก Anydoc) / `extractLabeledVendorName` / **`extractEnglishSupplierName`** (บรรทัด `… CO., LTD` สะอาด ก่อนป้าย `Company` — ข้ามบรรทัดที่ปน `**Doc.` โทร อีเมล) |
 | เลขที่ | `เลขที่`, `Doc No`, **`Ref No`**, `QO-…`, `OMT-…` |
 | วันที่ | `Issue Date`, `dd/mm/yyyy`, **`dd-Month-yyyy`**, วันที่ไทยยาว |
 | ยอดรวม | `จำนวนเงินรวม`, ยอด **`THB` ตัวสุดท้าย** หลัง `Sub Total`/`Total` (ใบอังกฤษ), `Total Amount` |
@@ -122,6 +122,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 การแสดงผล: **`src/lib/line-item-display.ts`**
 
 - ใบอังกฤษที่รหัสกับคำอธิบายแยกบรรทัด → **รหัสบรรทัดแรก ชื่อบรรทัดถัดไป** (ตรงลำดับในไฟล์)
+- Anydoc ใส่ชื่อซ้ำท้ายแถว (Swift) → เก็บ `spec` = บรรทัดล่าง; `line-item-display` แสดง `name (sku)` แล้ว `spec` สองบรรทัดตามใบ
 - ใบไทยทั่วไป → ชื่อก่อน รหัส/สเปกบรรทัดถัดไป
 - ใช้ใน `home-import-stack` (ตารางใบเสนอราคา) และ `purchaseLineDescription` (PO editor)
 

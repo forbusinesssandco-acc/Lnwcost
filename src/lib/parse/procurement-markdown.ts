@@ -2,6 +2,7 @@ import { normalizeFlexibleDate } from "@/lib/dates";
 import {
   EMPTY_FACTS,
   extractEnglishSupplierName,
+  extractInterleavedSellerName,
   extractLabeledVendorName,
   readDocumentFacts,
   splitProductSpec,
@@ -196,8 +197,9 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
   const docNumberTrim = docNumberRaw?.trim().replace(/\s+/g, "") ?? "";
   const purchaseOrder =
     /ใบสั่งซื้อ|ใบสั่งของ|purchase\s*order/i.test(markdown) || /^PO[\d-]+$/i.test(docNumberTrim);
+  const interleavedSeller = extractInterleavedSellerName(markdown);
   const englishSupplier = extractEnglishSupplierName(markdown);
-  let supplierName = englishSupplier || headerSupplier;
+  let supplierName = interleavedSeller || englishSupplier || headerSupplier;
   if (labeledVendor) {
     if (purchaseOrder || !headerSupplier || labeledVendor !== headerSupplier) supplierName = labeledVendor;
   }

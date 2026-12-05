@@ -78,6 +78,17 @@ export async function trashDriveFolder(token: string, folderId: string): Promise
   });
 }
 
+export async function untrashDriveFile(token: string, fileId: string): Promise<void> {
+  await driveJson(token, `${DRIVE}/${encodeURIComponent(fileId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ trashed: false }),
+  });
+}
+
+export async function untrashDriveFolder(token: string, folderId: string): Promise<void> {
+  await untrashDriveFile(token, folderId);
+}
+
 /** Move an uploaded file to Drive trash so it leaves the folder and Home. 404 means it is already gone. */
 /** โฟลเดอร์ชุดใบ (สั่งซื้อ/สร้างเปล่า) — ลบทั้งโฟลเดอร์ถ้ามี parent */
 export async function trashDriveFileAndParentFolder(token: string, fileId: string): Promise<void> {

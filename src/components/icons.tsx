@@ -90,6 +90,8 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/review": ClipboardList,
   "/history": FileSpreadsheet,
   "/suppliers": Building2,
+  "/captured": FileSpreadsheet,
+  "/trash": Trash2,
 };
 
 export function navRouteIcon(href: string): LucideIcon {
