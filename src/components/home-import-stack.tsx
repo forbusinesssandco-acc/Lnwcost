@@ -1501,7 +1501,7 @@ export function HomeImportStack({
     setUnsyncTargetIds(ids.length === 1 ? ids : null);
     try {
       unsyncSmooth.aim(12);
-      let data: { error?: string; removed?: number; snapshot?: SheetDeleteSnapshot } = {};
+      let data: { error?: string; removed?: number; snapshot?: SheetDeleteSnapshot; trashId?: string | null } = {};
       let sheetRemoved = 0;
       let sheetUnreachable = false;
       if (app.spreadsheetId) {
