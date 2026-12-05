@@ -1,12 +1,5 @@
-import type { Metadata } from "next";
-import { CapturedScreen } from "@/components/captured-screen";
-import { brand } from "@/config/brand";
-
-export const metadata: Metadata = {
-  title: "ข้อมูลใบ",
-  description: `${brand.description} ดูหัวใบเสนอราคาและบิลที่บันทึกลงชีต`,
-};
+import { redirect } from "next/navigation";
 
 export default function CapturedPage() {
-  return <CapturedScreen />;
+  redirect("/suppliers");
 }

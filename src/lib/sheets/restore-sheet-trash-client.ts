@@ -1,5 +1,10 @@
 import { listQueue, putQueueItem } from "@/lib/offline/db";
-import { deleteSheetTrash, type SheetTrashRecord, isServerTrashId } from "@/lib/offline/sheet-trash";
+import {
+  deleteSheetTrash,
+  isServerTrashId,
+  sheetTrashRecordKindLabel,
+  type SheetTrashRecord,
+} from "@/lib/offline/sheet-trash";
 
 export async function restoreSheetTrashRecord({
   record,
@@ -57,9 +62,10 @@ export async function restoreSheetTrashRecord({
   onProgress?.(100);
   onStep?.("กู้คืนแล้ว");
 
-  const count = record.docIds.length;
+  const kind = sheetTrashRecordKindLabel(record);
   return {
     ok: true,
-    message: updated > 0 ? `กู้คืนแล้ว ${count} ใบ — คิวหน้าหลักอัปเดตแล้ว` : `กู้คืนแล้ว ${count} ใบ`,
+    message:
+      updated > 0 ? `กู้คืน${kind}แล้ว — คิวหน้าหลักอัปเดตแล้ว` : `กู้คืน${kind}แล้ว`,
   };
 }

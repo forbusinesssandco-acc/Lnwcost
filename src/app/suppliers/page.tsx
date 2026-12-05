@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { SuppliersScreen } from "@/components/suppliers-screen";
+import { CapturedScreen } from "@/components/captured-screen";
 import { brand } from "@/config/brand";
+import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 
 export const metadata: Metadata = {
-  title: "ซัพพลายเออร์",
-  description: `${brand.description} รายชื่อซัพพลายเออร์จากชีตหลัก`,
+  title: SUPPLIER_LABEL,
+  description: `${brand.description} ดูซัพพลายเออร์จากใบเสนอราคาและบิลในชีต`,
 };
 
 export default function SuppliersPage() {
-  return <SuppliersScreen />;
+  return <CapturedScreen />;
 }

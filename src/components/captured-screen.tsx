@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-unsync-button";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
-import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
+import { SUPPLIER_LABEL, UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { UiIcons } from "@/components/icons";
@@ -202,7 +202,7 @@ export function CapturedScreen() {
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="space-y-4">
-        <PageHeader title="ข้อมูลใบ" hint="อ่านหัวใบจากชีตหลัก" icon={UiIcons.history} />
+        <PageHeader title={SUPPLIER_LABEL} hint="จากชีตหลัก" icon={UiIcons.suppliers} />
         <EmptyState
           title="ยังไม่ได้เชื่อมชีต"
           description="ตั้งค่าชีตก่อนดูข้อมูล"
@@ -222,9 +222,9 @@ export function CapturedScreen() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="ข้อมูลใบ"
-        hint={title ? title : "หัวใบที่บันทึกจากแอป"}
-        icon={UiIcons.history}
+        title={SUPPLIER_LABEL}
+        hint={title ? title : "จากใบเสนอราคาและบิลในชีต"}
+        icon={UiIcons.suppliers}
       />
       {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
 

@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react
 import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ThaiCalendarPopover } from "@/components/thai-date-picker";
 import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
-import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
+import { formatBaht, formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
 import { createPortal, flushSync } from "react-dom";
 import Link from "next/link";
 import { ChevronEnd, LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
@@ -373,6 +373,13 @@ function pricingValue(value: string | undefined): string {
   return trimmed;
 }
 
+function formatPricingChipValue(key: keyof LineItemPricingMeta, value: string): string {
+  if (key === "unit") return value;
+  const stripped = value.replace(/,/g, "").trim();
+  if (!stripped || !/^-?\d+(\.\d+)?$/.test(stripped)) return value;
+  return formatBaht(stripped);
+}
+
 /** หน่วยจาก parse ที่ว่างจะถูกเติม «หน่วย» — ไม่แสดงในชิป */
 function lineItemUnitForDisplay(unit: string | undefined): string {
   const trimmed = pricingValue(unit);
@@ -445,7 +452,8 @@ export function lineItemPricingChipItems(
   const items: { label: string; value: string }[] = [];
   for (const [key, label] of PRICING_FIELD_ORDER) {
     if (omit.has(key)) continue;
-    const value = key === "unit" ? lineItemUnitForDisplay(meta.unit) : pricingValue(meta[key]);
+    const raw = key === "unit" ? lineItemUnitForDisplay(meta.unit) : pricingValue(meta[key]);
+    const value = raw ? formatPricingChipValue(key, raw) : "";
     if (value) {
       items.push({ label, value });
       continue;

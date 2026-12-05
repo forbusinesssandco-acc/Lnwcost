@@ -20,13 +20,14 @@ import { focusRing } from "@/components/ui-surface";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { brand } from "@/config/brand";
+import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { scheduleAfterPaint } from "@/lib/idle";
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
   { href: "/projects", label: "Project" },
   { href: "/documents", label: "เอกสาร" },
-  { href: "/captured", label: "ข้อมูลใบ" },
+  { href: "/suppliers", label: SUPPLIER_LABEL },
   { href: "/trash", label: "ถังขยะ" },
   { href: "/settings", label: "ตั้งค่า" },
 ];

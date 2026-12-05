@@ -16,6 +16,7 @@ import {
   SHEET_TRASH_RETENTION_MS,
   listSheetTrashForAccount,
   purgeSheetTrashRecord,
+  sheetTrashRecordKindLabel,
   type SheetTrashRecord,
 } from "@/lib/offline/sheet-trash";
 import { restoreSheetTrashRecord } from "@/lib/sheets/restore-sheet-trash-client";
@@ -142,12 +143,13 @@ export function TrashScreen() {
             const name = row.supplierName || UNKNOWN_SUPPLIER_LABEL;
             const deleted = formatDisplayDate(row.deletedAt);
             const days = daysUntilPurge(row.deletedAt);
+            const kind = sheetTrashRecordKindLabel(row);
             return (
               <li key={row.id} className="glass-card flex flex-wrap items-start justify-between gap-3 rounded-3xl p-4">
                 <div className="min-w-0 flex-1">
                   <p className="font-normal">{name}</p>
                   <p className="text-sm text-muted">
-                    {row.docIds.length} ใบ
+                    {kind}
                     {deleted ? ` · ยกเลิก ${deleted}` : null}
                     {days > 0 ? ` · เหลือ ${days} วัน` : " · หมดอายุเร็ว ๆ นี้"}
                   </p>
@@ -204,7 +206,8 @@ export function TrashScreen() {
         description={
           restoreTarget ? (
             <p className="text-sm text-muted">
-              เขียน {restoreTarget.docIds.length} ใบของ {restoreTarget.supplierName || UNKNOWN_SUPPLIER_LABEL} กลับชีต
+              กู้คืน{sheetTrashRecordKindLabel(restoreTarget)}ของ{" "}
+              {restoreTarget.supplierName || UNKNOWN_SUPPLIER_LABEL} ลงชีต
               และคืนไฟล์ใน Drive ถ้ายังอยู่ในถังขยะ
             </p>
           ) : null

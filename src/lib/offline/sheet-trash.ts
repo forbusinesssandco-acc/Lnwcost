@@ -1,6 +1,10 @@
 import { TAB_NAMES } from "@/constants/sheets";
 import type { SheetTrashRecord } from "@/lib/db/sheet-trash";
 import { TRASH_STORE, openAppDb } from "@/lib/offline/db";
+import {
+  allIssuedSyncTabTitles,
+  allRetiredBlankDocTabTitles,
+} from "@/lib/sheets/issued-doc-tabs";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 
 export type { SheetTrashRecord } from "@/lib/db/sheet-trash";
@@ -31,6 +35,20 @@ export function supplierLabelFromSnapshot(snapshot: SheetDeleteSnapshot): { supp
     supplierName: (quote?.supplier_name ?? "").trim(),
     supplierId: (quote?.supplier_id ?? "").trim(),
   };
+}
+
+const ISSUED_TRASH_TAB_TITLES = new Set([
+  ...allIssuedSyncTabTitles(),
+  ...allRetiredBlankDocTabTitles(),
+]);
+
+/** ยกเลิกบันทึกชีตจากหน้าหลัก = ฐานข้อมูล; เอกสาร = แถบเอกสารที่ออกเอง (PO/PQT ฯลฯ) ใน snapshot */
+export function sheetTrashRecordKindLabel(record: Pick<SheetTrashRecord, "snapshot">): "เอกสาร" | "ฐานข้อมูล" {
+  const tabs = record.snapshot?.tabs ?? {};
+  for (const title of ISSUED_TRASH_TAB_TITLES) {
+    if ((tabs[title]?.length ?? 0) > 0) return "เอกสาร";
+  }
+  return "ฐานข้อมูล";
 }
 
 export async function putSheetTrash(record: SheetTrashRecord): Promise<void> {

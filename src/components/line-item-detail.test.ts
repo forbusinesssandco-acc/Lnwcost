@@ -67,4 +67,12 @@ describe("lineItemPricingChipItems", () => {
       lineItemPricingChipItems({ unit: "หน่วย", unitPrice: "1,150", total: "2,300" }).map((item) => item.label),
     ).toEqual(["ราคา/หน่วย", "รวม"]);
   });
+
+  it("formats chip amounts with commas and two decimals", () => {
+    expect(lineItemPricingChipItems({ unit: "ชุด", unitPrice: "151091.0800", total: "100" })).toEqual([
+      { label: "หน่วย", value: "ชุด" },
+      { label: "ราคา/หน่วย", value: "151,091.08" },
+      { label: "รวม", value: "100.00" },
+    ]);
+  });
 });

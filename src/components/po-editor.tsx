@@ -28,6 +28,7 @@ import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { poTotals } from "@/lib/po/money";
+import { formatQuickCompareFieldInput } from "@/lib/quick-compare";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import {
@@ -145,7 +146,11 @@ function PoLineMetricInput({
   numericFull?: boolean;
   onChange: (next: string) => void;
 }) {
+  const [focused, setFocused] = useState(false);
   const hint = labelTitle ?? label;
+  const stripped = value.replace(/,/g, "").trim();
+  const displayValue =
+    numeric && !focused && stripped ? formatBaht(stripped) : value;
   return (
     <label className={`${poLineMetricShell} cursor-text`} title={hint}>
       <span className={poLineMetricCell}>
@@ -155,11 +160,18 @@ function PoLineMetricInput({
         <input
           type="text"
           aria-label={hint}
-          title={value}
-          value={value}
+          title={displayValue}
+          value={displayValue}
           inputMode={inputMode === "decimal" ? "decimal" : undefined}
           className={`po-line-metric-input ${poLineFieldInputReset} ${poLineMetricValueInner(numeric, numericFull)} !leading-none`}
-          onChange={(event) => onChange(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            if (numeric && stripped) onChange(formatBaht(stripped));
+          }}
+          onChange={(event) =>
+            onChange(numeric ? formatQuickCompareFieldInput(event.target.value) : event.target.value)
+          }
         />
       </span>
     </label>
@@ -1006,7 +1018,7 @@ function PoForm({
       newPoLine({
         description: item.name,
         unit: item.unit,
-        unitPrice: item.unitPrice,
+        unitPrice: item.unitPrice.trim() ? formatBaht(item.unitPrice.replace(/,/g, "")) : "",
         quantity: "1",
       }),
     );

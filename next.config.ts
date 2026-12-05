@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
       { source: "/capture", destination: "/", permanent: true },
       { source: "/compare", destination: "/", permanent: true },
       { source: "/queue", destination: "/", permanent: true },
+      { source: "/captured", destination: "/suppliers", permanent: true },
     ];
   },
   async headers() {
