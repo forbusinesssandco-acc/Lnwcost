@@ -21,6 +21,8 @@ import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { IMPORT_FILE_MAX } from "@/lib/import/limits";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { driveFolderTitle, linkedSheetTitle } from "@/lib/sync-target-labels";
+import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
+import { defaultSheetBase } from "@/lib/sheet-title";
 import type { LinkedSheet } from "@/lib/linked-sheets";
 import { headerLabelTh, IMPORT_SECTION_LABEL_TH } from "@/constants/sheet-labels";
 import { isAiConsentOn, type AiConsent } from "@/types/procurement";
@@ -204,13 +206,19 @@ export function ColumnImportDialog({
   const canImportGroup = mappingReady(currentPairs);
   const anyGroupReady = groupPairs.some((pairs) => mappingReady(pairs));
   const hasFiles = files.length > 0;
-  const hasSheetLink = sheetInput.trim().length >= 8;
+  const sheetIdParsed = parseSpreadsheetId(sheetInput);
+  const hasSheetLink = Boolean(sheetIdParsed);
   const importInputReady = kind === "sheet" ? hasSheetLink : hasFiles;
   const importBlockedByAi = kind === "image" && !isAiConsentOn(consent);
-  const canImport = importInputReady && !importBlockedByAi && !pending;
   const compatibleSheets = linkedSheets.filter((sheet) => schemaIds?.includes(sheet.id));
   const mergeDestDisabled = schemaIds === null || compatibleSheets.length === 0;
-  const destNewSelected = destMode === "new" || mergeDestDisabled;
+  const destMergeActive = destMode === "merge" && !mergeDestDisabled;
+  const destReady = !destMergeActive || Boolean(destSpreadsheetId.trim());
+  const destNewSelected = !destMergeActive;
+  const sourceProceedReady =
+    kind === "sheet"
+      ? hasSheetLink && !importBlockedByAi && !pending
+      : importInputReady && destReady && !importBlockedByAi && !pending;
 
   useEffect(() => {
     if (schemaIds === null) return;
@@ -283,7 +291,7 @@ export function ColumnImportDialog({
       const response = await fetch("/api/sheets/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: sheetInput }),
+        body: JSON.stringify({ input: sheetInput.trim() }),
       });
       const data = (await response.json()) as {
         error?: string;
@@ -350,13 +358,17 @@ export function ColumnImportDialog({
     form.set("kind", kind);
     const dest = spreadsheetId ? "merge" : destMode === "merge" && compatibleSheets.length > 0 ? "merge" : "new";
     form.set("destMode", dest);
-    form.set("destTitle", destTitle || (kind === "sheet" ? "ชีตที่นำเข้า" : file?.name || files[0]?.name || "ข้อมูลจัดซื้อ"));
+    const importTitleBase = defaultSheetBase();
+    form.set(
+      "destTitle",
+      destTitle.trim() || (kind === "sheet" ? importTitleBase : file?.name || files[0]?.name || importTitleBase),
+    );
     form.set("sourceLabel", kind === "sheet" ? sheetInput : file?.name || files[0]?.name || "");
     form.set("knownTitles", JSON.stringify(linkedSheets.map((sheet) => sheet.title)));
     const targetId = spreadsheetId ?? (destMode === "merge" ? destSpreadsheetId : "");
     if (targetId) form.set("destSpreadsheetId", targetId);
     if (kind === "sheet") {
-      form.set("input", sheetInput);
+      form.set("input", sheetInput.trim());
       const mappings = (preview?.groups ?? []).map((group, index) => ({
         pageTitles: group.pages.map((page) => page.title),
         fields: mappedFieldIndexes(groupPairs[index] ?? []),
@@ -718,15 +730,7 @@ export function ColumnImportDialog({
                 รวมเข้าชีตเดิม
               </button>
             </div>
-            {destMode === "new" ? (
-              <Field label="ชื่อชีต (ไม่บังคับ)">
-                <TextInput
-                  value={destTitle}
-                  onChange={(event) => setDestTitle(event.target.value)}
-                  placeholder={files[0]?.name || "ชื่อไฟล์ที่นำเข้า"}
-                />
-              </Field>
-            ) : (
+            {destMergeActive ? (
               <Field label="ชีตที่จะรวมข้อมูล">
                 <GlassSelect
                   value={destSpreadsheetId}
@@ -734,7 +738,18 @@ export function ColumnImportDialog({
                   onChange={setDestSpreadsheetId}
                 />
               </Field>
+            ) : (
+              <Field label="ชื่อชีต (ไม่บังคับ)">
+                <TextInput
+                  value={destTitle}
+                  onChange={(event) => setDestTitle(event.target.value)}
+                  placeholder={files[0]?.name || "ชื่อไฟล์ที่นำเข้า"}
+                />
+              </Field>
             )}
+            {schemaIds === null && linkedSheets.length > 0 ? (
+              <p className="text-xs text-muted">กำลังตรวจสอบชีตที่เชื่อมไว้…</p>
+            ) : null}
             {schemaIds !== null && linkedSheets.length > 0 && compatibleSheets.length === 0 ? (
               <p className="text-xs text-amber">ชีตที่เชื่อมไว้ยังไม่ใช่โครงของแอป — เลือกสร้างชีตใหม่แทน</p>
             ) : null}
@@ -828,13 +843,17 @@ export function ColumnImportDialog({
         ) : null}
 
         {error ? <p className="text-sm text-amber">{error}</p> : null}
-        {step === "source" && !canImport && !pending ? (
+        {step === "source" && !sourceProceedReady && !pending ? (
           <p className="text-end text-xs text-muted">
             {importBlockedByAi
               ? "เปิดความยินยอม AI ในตั้งค่าเพื่อนำเข้ารูป"
               : kind === "sheet"
-                ? "วางลิงก์หรือรหัสชีตก่อนดำเนินการต่อ"
-                : "เลือกไฟล์ก่อนนำเข้า"}
+                ? sheetInput.trim().length > 0 && !hasSheetLink
+                  ? "ลิงก์หรือรหัสชีตไม่ถูกต้อง"
+                  : "วางลิงก์หรือรหัสชีตก่อนดำเนินการต่อ"
+                : !destReady
+                  ? "เลือกชีตปลายทางก่อนนำเข้า"
+                  : "เลือกไฟล์ก่อนนำเข้า"}
           </p>
         ) : null}
 
@@ -858,9 +877,9 @@ export function ColumnImportDialog({
               ) : null}
               <Button
                 type="button"
-                variant={canImport ? "primary" : "cancel"}
+                variant={sourceProceedReady ? "primary" : "cancel"}
                 className="min-h-11"
-                disabled={!canImport}
+                disabled={!sourceProceedReady}
                 onClick={() => void (kind === "sheet" ? previewSheet() : runImport())}
               >
                 {pending
@@ -882,7 +901,7 @@ export function ColumnImportDialog({
                 type="button"
                 variant={anyGroupReady ? "primary" : "cancel"}
                 className="min-h-11"
-                disabled={pending || !anyGroupReady}
+                disabled={pending || !anyGroupReady || !destReady}
                 onClick={() => void runImport()}
               >
                 {pending ? "กำลังนำเข้า…" : "นำเข้า"}

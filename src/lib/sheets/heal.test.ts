@@ -15,6 +15,7 @@ import {
   TAB_NAMES,
 } from "@/constants/sheets";
 import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
+import { headerRowsForSchema } from "@/lib/sheets/sheet-header-rows";
 
 describe("sheet schema", () => {
   it("keeps procurement tabs and stable header names", () => {
@@ -80,6 +81,14 @@ describe("workbookCellsAreEmpty", () => {
 });
 
 describe("gridsMatchAppSchema", () => {
+  it("accepts the first header row from createSpreadsheet", () => {
+    const created = REQUIRED_TABS.map((tab) => ({
+      title: tab.title,
+      headers: headerRowsForSchema(tab.headers)[0] ?? [],
+    }));
+    expect(gridsMatchAppSchema(created)).toBe(true);
+  });
+
   it("accepts a workbook only when every app header is already present", () => {
     const full = REQUIRED_TABS.map((tab) => ({ title: tab.title, headers: [...tab.headers] }));
     expect(gridsMatchAppSchema(full)).toBe(true);

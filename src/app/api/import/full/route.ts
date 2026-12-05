@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const kind = String(form.get("kind") ?? "");
     const destMode = String(form.get("destMode") ?? "merge");
-    if (kind === "sheet" && destMode === "merge") {
+    if (destMode === "merge") {
       const destId = String(form.get("destSpreadsheetId") ?? "").trim();
       const matches = destId ? await spreadsheetMatchesAppSchema(session.accessToken, destId) : false;
       if (!matches) {
