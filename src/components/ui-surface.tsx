@@ -11,6 +11,11 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <section className={`glass-card rounded-3xl p-4 ${className}`}>{children}</section>;
 }
 
+/** Operate list pages — one surface, rows divided; no nested glass cards */
+export const operateRecordListClass = "flex min-w-0 flex-col divide-y divide-[var(--line)]";
+export const operateRecordRowClass =
+  "flex flex-wrap items-center gap-2 py-3.5 sm:items-center sm:gap-3";
+
 export const BentoTile = forwardRef<
   HTMLElement,
   {

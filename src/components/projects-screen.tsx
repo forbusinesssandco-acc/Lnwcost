@@ -9,7 +9,17 @@ import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ProjectDeleteProgressOverlay } from "@/components/project-delete-progress-overlay";
-import { Button, EmptyState, Field, GlassHintIconButton, PageHeader, PrimaryCtaLink, TextInput } from "@/components/ui";
+import {
+  Button,
+  EmptyState,
+  Field,
+  GlassHintIconButton,
+  PageHeader,
+  PrimaryCtaLink,
+  TextInput,
+  operateRecordListClass,
+  operateRecordRowClass,
+} from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
 import { useActiveProject } from "@/hooks/use-active-project";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
@@ -151,6 +161,7 @@ export function ProjectsScreen() {
       <div className="space-y-4">
         <PageHeader title="Project" icon={UiIcons.projects} />
         <EmptyState
+          unframed
           title="ยังไม่ได้เชื่อมชีต"
           description="ตั้งค่าชีตก่อน"
           icon={UiIcons.settings}
@@ -184,14 +195,11 @@ export function ProjectsScreen() {
           }
         />
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className={operateRecordListClass} aria-label="รายการ Project">
           {projects.map((project) => {
             const active = project.title === activeProjectTab;
             return (
-              <li
-                key={project.title}
-                className="project-list-item glass-card flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--line)] p-3"
-              >
+              <li key={project.title} className={operateRecordRowClass}>
                 <Link
                   href={projectHref(project.title)}
                   className={`min-w-0 flex-1 basis-[10rem] rounded-xl outline-none ${focusRing}`}

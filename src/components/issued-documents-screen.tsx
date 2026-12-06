@@ -8,13 +8,14 @@ import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import {
-  BentoTile,
   Button,
   EmptyState,
   GlassHintIconButton,
   PageHeader,
   PrimaryCtaLink,
   focusRing,
+  operateRecordListClass,
+  operateRecordRowClass,
 } from "@/components/ui";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
@@ -196,6 +197,7 @@ export function IssuedDocumentsScreen() {
       <div className="space-y-4">
         <PageHeader title="เอกสารที่สร้าง" hint="อ่านจากชีตและ Drive" icon={UiIcons.documents} />
         <EmptyState
+          unframed
           title="ยังไม่พร้อมดูรายการ"
           description="ล็อกอินและเชื่อม Google Sheet ในตั้งค่าก่อน"
           action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ไปตั้งค่า</PrimaryCtaLink>}
@@ -225,25 +227,20 @@ export function IssuedDocumentsScreen() {
         <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner>
       ) : null}
       {rows.length === 0 ? (
-        <BentoTile span="bento-span-6">
-          <EmptyState
-            title="ยังไม่มีเอกสาร"
-            description="สร้างจากหน้าหลัก แล้วกลับมาดาวน์โหลด PDF ที่นี่"
-            action={<PrimaryCtaLink href="/" icon={UiIcons.home}>ไปหน้าหลัก</PrimaryCtaLink>}
-          />
-        </BentoTile>
+        <EmptyState
+          unframed
+          title="ยังไม่มีเอกสาร"
+          description="สร้างจากหน้าหลัก แล้วกลับมาดาวน์โหลด PDF ที่นี่"
+          action={<PrimaryCtaLink href="/" icon={UiIcons.home}>ไปหน้าหลัก</PrimaryCtaLink>}
+        />
       ) : (
-        <BentoTile span="bento-span-6" plain>
-          <ul className="flex flex-col gap-2">
+        <ul className={operateRecordListClass} aria-label="เอกสารที่สร้าง">
             {rows.map((row) => {
               const amountLine = issuedDocAmountLine(row);
               const scheduleLine = issuedDocScheduleLine(row);
               const remarksLine = issuedDocRemarks(row);
               return (
-              <li
-                key={row.salesDocId || row.driveFileId}
-                className="glass-card flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] p-3"
-              >
+              <li key={row.salesDocId || row.driveFileId} className={operateRecordRowClass}>
                 <span className="inline-flex shrink-0 text-emerald" aria-hidden>
                   <LucideGlyph icon={UiIcons.filePdf} size={22} />
                 </span>
@@ -292,8 +289,7 @@ export function IssuedDocumentsScreen() {
               </li>
             );
             })}
-          </ul>
-        </BentoTile>
+        </ul>
       )}
       <ConfirmDialog
         open={cancelTarget !== null}

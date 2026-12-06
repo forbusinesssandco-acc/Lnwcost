@@ -11,7 +11,15 @@ import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
-import { EmptyState, PageHeader, PrimaryCtaLink, focusRing } from "@/components/ui";
+import {
+  EmptyState,
+  Field,
+  PageHeader,
+  PrimaryCtaLink,
+  TextInput,
+  operateRecordListClass,
+  operateRecordRowClass,
+} from "@/components/ui";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { driveFolderTitle } from "@/lib/sync-target-labels";
 import { unsyncOwnedDocsClient } from "@/lib/sheets/unsync-owned-docs-client";
@@ -204,6 +212,7 @@ export function CapturedScreen() {
       <div className="space-y-4">
         <PageHeader title={SUPPLIER_LABEL} hint="จากชีตหลัก" icon={UiIcons.suppliers} />
         <EmptyState
+          unframed
           title="ยังไม่ได้เชื่อมชีต"
           description="ตั้งค่าชีตก่อนดูข้อมูล"
           icon={UiIcons.settings}
@@ -228,22 +237,22 @@ export function CapturedScreen() {
       />
       {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
 
-      <label className="block space-y-1">
-        <span className="text-sm text-muted">ค้นหา</span>
-        <input
+      <Field label="ค้นหา" htmlFor="supplier-search">
+        <TextInput
+          id="supplier-search"
           type="search"
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
           placeholder="ชื่อหรือที่อยู่ซัพพลายเออร์"
           disabled={unsyncBusy}
-          className={`glass-chip min-h-11 w-full rounded-2xl px-3 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing}`}
         />
-      </label>
+      </Field>
 
       {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
 
       {!loading && supplierCards.length === 0 ? (
         <EmptyState
+          unframed
           title={quotes.length === 0 ? "ยังไม่มีใบ" : "ไม่พบผลลัพธ์"}
           description={
             quotes.length === 0 ? "บันทึกใบเสนอราคาจากหน้าหลัก" : "ปรับคำค้นหาแล้วลองอีกครั้ง"
@@ -251,11 +260,11 @@ export function CapturedScreen() {
           icon={UiIcons.recordBill}
         />
       ) : (
-        <ul className="space-y-2" aria-label="รายการซัพพลายเออร์">
+        <ul className={operateRecordListClass} aria-label="รายการซัพพลายเออร์">
           {supplierCards.map((card) => {
             const unsyncing = unsyncingSupplierKey === card.supplierKey;
             return (
-              <li key={card.supplierKey} className="glass-card flex items-start gap-3 rounded-3xl p-4">
+              <li key={card.supplierKey} className={`${operateRecordRowClass} items-start`}>
                 <div className="min-w-0 flex-1">
                   <p className="font-normal">{card.name}</p>
                   {card.address ? <p className="text-sm text-muted break-words">{card.address}</p> : null}

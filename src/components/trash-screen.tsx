@@ -9,7 +9,7 @@ import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
-import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { Button, EmptyState, PageHeader, operateRecordListClass, operateRecordRowClass } from "@/components/ui";
 import { formatDisplayDate } from "@/lib/dates";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import {
@@ -116,6 +116,7 @@ export function TrashScreen() {
       <div className="space-y-4">
         <PageHeader title="ถังขยะ" hint="sync ข้ามอุปกรณ์เมื่อเปิดฐานข้อมูลบนเซิร์ฟเวอร์" icon={UiIcons.trash} />
         <EmptyState
+          unframed
           title="เข้าสู่ระบบก่อน"
           description="ถังขยะเก็บรายการที่ยกเลิกบันทึกจากเครื่องนี้"
           icon={UiIcons.signIn}
@@ -136,16 +137,21 @@ export function TrashScreen() {
       {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
 
       {!loading && visible.length === 0 ? (
-        <EmptyState title="ถังขยะว่าง" description="รายการที่ยกเลิกบันทึกจะอยู่ที่นี่" icon={UiIcons.trash} />
+        <EmptyState
+          unframed
+          title="ถังขยะว่าง"
+          description="รายการที่ยกเลิกบันทึกจะอยู่ที่นี่"
+          icon={UiIcons.trash}
+        />
       ) : (
-        <ul className="space-y-2" aria-label="รายการในถังขยะ">
+        <ul className={operateRecordListClass} aria-label="รายการในถังขยะ">
           {visible.map((row) => {
             const name = row.supplierName || UNKNOWN_SUPPLIER_LABEL;
             const deleted = formatDisplayDate(row.deletedAt);
             const days = daysUntilPurge(row.deletedAt);
             const kind = sheetTrashRecordKindLabel(row);
             return (
-              <li key={row.id} className="glass-card flex flex-wrap items-start justify-between gap-3 rounded-3xl p-4">
+              <li key={row.id} className={`${operateRecordRowClass} items-start justify-between`}>
                 <div className="min-w-0 flex-1">
                   <p className="font-normal">{name}</p>
                   <p className="text-sm text-muted">

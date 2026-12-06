@@ -11,7 +11,16 @@ import { ChevronEnd, LucideGlyph, UiIcons, type LucideIcon } from "@/components/
 import { GlassHint } from "@/components/glass-hint";
 import { focusRing, iconActionClass } from "@/components/ui-surface";
 
-export { BentoTile, Card, EmptyState, IconActionButton, SectionHead, focusRing } from "@/components/ui-surface";
+export {
+  BentoTile,
+  Card,
+  EmptyState,
+  IconActionButton,
+  SectionHead,
+  focusRing,
+  operateRecordListClass,
+  operateRecordRowClass,
+} from "@/components/ui-surface";
 
 /** Shared compact glass chip for EditableGroupNameInput (home import + quick compare). */
 export function editableGroupNameFieldClass(editing: boolean) {
