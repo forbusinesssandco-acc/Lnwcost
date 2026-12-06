@@ -9,7 +9,7 @@ import {
   type Transition,
 } from "framer-motion";
 import { usePathname } from "next/navigation";
-import { Suspense, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
 
 const loadMotionFeatures = () => import("@/lib/motion-features").then((mod) => mod.default);
 
@@ -18,32 +18,36 @@ export const lnwEaseOut: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 /** Backdrop opacity — tween avoids spring overshoot on scrims. */
 export const lnwFadeScrim: Transition = {
-  duration: 0.16,
+  duration: 0.12,
   ease: lnwEaseOut,
 };
 
 export const lnwSpringLayout: Transition = {
   type: "spring",
-  stiffness: 520,
-  damping: 44,
-  mass: 0.72,
+  stiffness: 640,
+  damping: 52,
+  mass: 0.65,
 };
 
 export const lnwSpringRoute: Transition = {
   type: "spring",
-  stiffness: 560,
-  damping: 46,
-  mass: 0.75,
+  stiffness: 680,
+  damping: 54,
+  mass: 0.68,
 };
 
 export const lnwSpringOverlay: Transition = {
   type: "spring",
-  stiffness: 580,
-  damping: 48,
-  mass: 0.7,
+  stiffness: 720,
+  damping: 58,
+  mass: 0.6,
 };
 
 export function AppMotion({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    void loadMotionFeatures();
+  }, []);
+
   return (
     <LazyMotion features={loadMotionFeatures} strict>
       <MotionConfig reducedMotion="user" transition={lnwSpringLayout}>
@@ -62,7 +66,7 @@ function RouteMotionInner({ children }: { children: ReactNode }) {
   return (
     <m.div
       key={pathname}
-      initial={reduce || firstPaint ? false : { opacity: 0, y: 4 }}
+      initial={reduce || firstPaint ? false : { opacity: 0, y: 3 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduce ? { duration: 0 } : lnwSpringRoute}
     >

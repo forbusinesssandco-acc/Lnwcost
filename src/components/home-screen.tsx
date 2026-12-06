@@ -21,11 +21,7 @@ import {
   saveQuickCompareSession,
   useQuickCompareOpenState,
 } from "@/components/quick-price-compare-session";
-import { lnwOverlayPanelFit } from "@/components/dismissible-overlay";
-const DismissibleOverlay = dynamic(
-  () => import("@/components/dismissible-overlay").then((m) => ({ default: m.DismissibleOverlay })),
-  { ssr: false },
-);
+import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 const HomeSalesDocEditors = dynamic(
   () => import("@/components/home-sales-doc-editors").then((m) => ({ default: m.HomeSalesDocEditors })),
   { ssr: false },

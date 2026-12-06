@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { lnwFadeScrim, lnwSpringOverlay } from "@/components/motion-provider";
 import { focusRing } from "@/components/ui";
@@ -36,12 +36,12 @@ export function DismissibleOverlay({
   dismissOnEscape = true,
   dismissOnScrim = true,
 }: DismissibleOverlayProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const reduce = useReducedMotion();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -64,12 +64,12 @@ export function DismissibleOverlay({
       ? "items-end justify-center pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-0"
       : "items-center justify-center max-md:pb-[calc(5.75rem+0.5rem+env(safe-area-inset-bottom,0px))]";
 
-  const panelEnter = reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.985, y: 6 };
+  const panelEnter = reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.992, y: 4 };
   const panelAnimate = { opacity: 1, scale: 1, y: 0 };
-  const panelExit = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.99, y: 4 };
+  const panelExit = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.994, y: 3 };
 
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {open ? (
         <m.div
           key="lnw-overlay"

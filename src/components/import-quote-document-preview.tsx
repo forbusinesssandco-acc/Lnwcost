@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
@@ -65,14 +65,6 @@ function DocumentLightbox({
   }, []);
 
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
-
-  useEffect(() => {
     const node = viewportRef.current;
     if (!node) return;
     const onWheel = (event: WheelEvent) => {
@@ -124,23 +116,22 @@ function DocumentLightbox({
   const percent = Math.round(scale * 100);
   const pdfReady = pdf && pdfBytes;
 
-  return createPortal(
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-4">
-      <button
-        type="button"
-        aria-label="ปิด"
-        className={`absolute inset-0 cursor-default bg-ink/50 backdrop-blur-sm ${focusRing}`}
-        onClick={close}
-      />
+  return (
+    <DismissibleOverlay
+      open
+      onDismiss={close}
+      zIndexClass="z-[120]"
+      contentClassName="max-w-[min(98vw,64rem)] w-full"
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={dialogTitleId}
         aria-describedby={zoomLabelId}
-        className={`relative z-10 flex flex-col overflow-hidden border border-line shadow-lg ${
+        className={`flex w-full min-w-0 flex-col overflow-hidden border border-line shadow-lg ${
           pdfReady
-            ? "glass-card h-[min(96dvh,100%)] w-[min(98vw,64rem)] max-w-full rounded-2xl"
-            : "glass-card h-[min(92dvh,56rem)] w-[min(96vw,52rem)] max-w-full rounded-3xl"
+            ? "glass-card h-[min(96dvh,100%)] rounded-2xl"
+            : "glass-card h-[min(92dvh,56rem)] max-w-[min(96vw,52rem)] rounded-3xl"
         }`}
       >
         <header
@@ -215,8 +206,7 @@ function DocumentLightbox({
           </footer>
         ) : null}
       </div>
-    </div>,
-    document.body,
+    </DismissibleOverlay>
   );
 }
 
