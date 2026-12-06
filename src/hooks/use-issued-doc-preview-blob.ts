@@ -72,7 +72,9 @@ export function useIssuedDocPreviewBlob(
           normalizeIssuedDocLayoutId(layoutId),
         );
         if (cancelled) return;
-        const next = new Blob([bytes], { type: "application/pdf" });
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        const next = new Blob([copy], { type: "application/pdf" });
         rememberIssuedDocFormatPreview(cacheKey, next);
         setBlob(next);
         setLoading(false);

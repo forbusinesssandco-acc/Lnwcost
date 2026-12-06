@@ -13,6 +13,7 @@ const company = {
   buyerName: "วรัญญา",
   paymentTerms: "",
   isDefault: true,
+  createdAt: "",
   updatedAt: "",
 } as const;
 
@@ -27,7 +28,7 @@ describe("resolveSignatureSlots", () => {
       PoDocumentInput,
       "company" | "signaturePng" | "signatureLabels" | "companySignatureIndex"
     >;
-    const slots = resolveSignatureSlots(input as PoDocumentInput);
+    const slots = resolveSignatureSlots(input);
     expect(slots[1]?.name).toBe("วรัญญา");
     expect(slots[1]?.signaturePng).toEqual(new Uint8Array([1]));
     expect(slots[0]?.name).toBe("");

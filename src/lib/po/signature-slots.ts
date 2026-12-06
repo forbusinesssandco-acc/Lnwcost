@@ -21,7 +21,12 @@ export function defaultSignatureSlotDrafts(
   })) as [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft];
 }
 
-export function resolveSignatureSlots(input: PoDocumentInput): [PoSignatureSlot, PoSignatureSlot, PoSignatureSlot] {
+export function resolveSignatureSlots(
+  input: Pick<
+    PoDocumentInput,
+    "signatureSlots" | "partyLayout" | "signatureLabels" | "companySignatureIndex" | "signaturePng" | "company"
+  >,
+): [PoSignatureSlot, PoSignatureSlot, PoSignatureSlot] {
   if (input.signatureSlots) return input.signatureSlots;
 
   const salesQuote = input.partyLayout === "sales";
