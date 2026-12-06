@@ -253,13 +253,13 @@ export function CapturedScreen() {
           title="รายการซัพพลายเออร์"
           hint="ยกเลิกบันทึกทีละรายการได้"
         />
-        <Field label="ค้นหา" htmlFor="supplier-search">
+        <Field label="ชื่อหรือที่อยู่" htmlFor="supplier-search">
           <TextInput
             id="supplier-search"
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="ชื่อหรือที่อยู่"
+            aria-label="ค้นหาชื่อหรือที่อยู่"
             disabled={unsyncBusy}
           />
         </Field>

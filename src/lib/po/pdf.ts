@@ -740,8 +740,10 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     drawTableGridLines(headTop, headerBottom);
     y -= headerH;
     rule(page, y);
-    y -= layout.structure === "dense" ? 5 : 8;
+    y -= layout.structure === "dense" ? 4 : 6;
   }
+
+  const pageBottomMin = M + 18;
 
   function newPage(first: boolean, options?: { withTableHeader?: boolean }) {
     if (!first) {
@@ -757,8 +759,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
 
   const descSize = layout.structure === "dense" ? 8 : 8.5;
   /** Room above the next baseline for นิคหิต/ไม้โท (~1.25em) plus a gap. */
-  const descLineLead = layout.structure === "dense" ? 14 : 16;
-  const rowTopPad = layout.structure === "dense" ? 11 : 14;
+  const descLineLead = layout.structure === "dense" ? 12 : 14;
+  const rowTopPad = layout.structure === "dense" ? 8 : 10;
+  const tableRowBottomMin = pageBottomMin + 56;
   const inkBelow = (value: string, size: number) => {
     const run = shaped.layout(value);
     const scale = size / shapedUnits;
@@ -776,9 +779,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   input.lines.forEach((line, index) => {
     const desc = wrapInk(line.description || "—", descSize, COLS[1].w - 8);
     const lastLine = desc[desc.length - 1] ?? "";
-    const belowBaseline = Math.max(12, inkBelow(lastLine, descSize) + 6);
+    const belowBaseline = Math.max(10, inkBelow(lastLine, descSize) + 4);
     const rowH = rowTopPad + Math.max(0, desc.length - 1) * descLineLead + belowBaseline;
-    if (y - rowH < 120) newPage(false);
+    if (y - rowH < tableRowBottomMin) newPage(false);
     let x = M;
     const base = y - rowTopPad;
     const cellSize = 8.5;
@@ -804,15 +807,17 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     drawTableGridLines(y, rowBottom);
     y = rowBottom;
     rule(page, y, HAIR, 0.4);
-    y -= layout.structure === "dense" ? 2 : 3;
+    y -= 2;
   });
 
   const remarkText = input.remarks?.trim() ?? "";
   const remarkWrapW = Math.max(80, PAGE_W - M - 168 - 10);
   const remarkLineCount = remarkText ? wrapInk(remarkText, 8.5, remarkWrapW).length : 0;
   const remarkExtra = remarkText ? 22 + remarkLineCount * 11 : 0;
-  const footerBlock = (input.includeVat ? 118 : 104) + remarkExtra;
-  if (y - footerBlock < 108) newPage(false, { withTableHeader: false });
+  const totalsBlock = input.includeVat ? 52 : 39;
+  const signatureBlock = 88;
+  const footerBlock = totalsBlock + signatureBlock + remarkExtra;
+  if (y - footerBlock < pageBottomMin) newPage(false, { withTableHeader: false });
 
   const totalRows: [string, string][] = [["รวมเงิน", moneyLabel(totals.subtotal)]];
   if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
@@ -849,9 +854,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   }
 
   y -= 18;
-  if (y < 96) {
-    newPage(false, { withTableHeader: false });
-  }
+  if (y - 56 < pageBottomMin) newPage(false, { withTableHeader: false });
   const signW = CONTENT_W / 3;
   footerSlots.forEach((slot, index) => {
     const x = M + signW * index;

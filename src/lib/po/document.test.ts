@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import {
   formatBnNumber,
@@ -191,6 +192,49 @@ describe("buildPurchaseOrderPdf", () => {
       font,
     );
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
+  });
+
+  it("keeps a short five-line PO with VAT and signatures on one page", async () => {
+    const font = new Uint8Array(readFileSync("public/fonts/Sarabun-Regular.ttf"));
+    const lines = [
+      { description: "Shaft 25*220 SS400", quantity: "2", unit: "ชิ้น", unitPrice: "1600", discount: "0" },
+      { description: "Bush 25.2-35-71", quantity: "2", unit: "ชิ้น", unitPrice: "650", discount: "0" },
+      { description: "Bush 25.2-35-21", quantity: "2", unit: "ชิ้น", unitPrice: "450", discount: "0" },
+      { description: "O-Ring kit", quantity: "4", unit: "ชุด", unitPrice: "120", discount: "0" },
+      { description: "ค่าขนส่ง", quantity: "1", unit: "ครั้ง", unitPrice: "300", discount: "0" },
+    ];
+    const bytes = await buildPurchaseOrderPdf(
+      {
+        company: {
+          legalName: "บริษัท โฟร์ เอ็นจิเนียริ่ง โซลูชั่นส์ จำกัด",
+          branch: "สำนักงานใหญ่",
+          address: "856/17 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10519",
+          phone: "0859069879",
+          taxId: "0105569018211",
+          email: "info@4es.co.th",
+          buyerName: "",
+        },
+        logoPng: null,
+        signaturePng: null,
+        number: "PO691207-01",
+        docDate: "2026-12-07",
+        deliveryDate: "",
+        paymentTerms: "เงินสด",
+        sellerName: "หจก. สหรุ่งเรืองวิศวกรรม",
+        sellerAddress: "23/2 ม.5 ต.บางพระ อ.เมือง จ.ฉะเชิงเทรา 24000",
+        sellerTaxId: "0243556001142",
+        sellerPhone: "038-086860",
+        sellerEmail: "vendor@example.com",
+        sellerContact: "คุณไอยารัช",
+        lines,
+        billDiscount: "0",
+        includeVat: true,
+        remarks: "",
+      },
+      font,
+    );
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
   });
 
   it("lays out นิ้ว and น้ำ in line descriptions", async () => {
