@@ -33,13 +33,13 @@
 | Layer | ที่อยู่ | เก็บอะไร |
 |-------|---------|----------|
 | `useApp()` | `src/components/app-state.tsx` | session Google, spreadsheetId, consent, online |
-| IndexedDB | `src/lib/offline/db.ts` | คิวซิงก์, companies (+ blob), issued PO/quote meta |
-| sessionStorage | `src/lib/home-import-session.ts` | import stacks หน้าหลัก |
-| localStorage | `linked-sheets`, prefs | รายชื่อชีตต่อ account, consent cache |
+| IndexedDB | `src/lib/offline/db.ts` | คิวซิงก์, companies (+ blob), issued PO/quote meta, ถังขยะชีต |
+| sessionStorage | `src/lib/home-import-session.ts` (`lnwcost:home-import-queue`) | import stacks หน้าหลัก |
+| localStorage | `lnwcost:sheets:${accountId}`, `lnwcost:consent:${accountId}` | รายชื่อชีตที่เชื่อม, consent |
 
-**Source of truth ของข้อมูลจัดซื้อ:** Google Sheet tabs ใน `src/constants/sheets.ts` (`TAB_NAMES`).
+**Source of truth ของข้อมูลจัดซื้อ:** Google Sheet. แท็บปัจจุบันคือ `REQUIRED_TABS` ใน `src/constants/sheets.ts`. ใบที่ออกอยู่ `{kind}_documents` / `{kind}_document_lines` (`src/lib/sheets/issued-doc-tabs.ts`). `sales_documents` เป็นแท็บเดิมที่ migrate แล้ว.
 
-**Postgres (Neon, optional `DATABASE_URL`):** ผูก user ↔ spreadsheet เริ่มต้น, รายการ ban (`src/lib/db/`). ไม่แทนที่ชีตสำหรับ line items.
+**Postgres (Neon, optional `DATABASE_URL`):** ผูก user ↔ spreadsheet เริ่มต้น, รายการ ban, และถังขยะข้ามอุปกรณ์ (`src/lib/db/`). ไม่มี URL แล้วถังขยะอยู่ IndexedDB. ไม่แทนที่ชีตสำหรับ line items.
 
 ## Server surface
 
@@ -48,7 +48,7 @@
 - **Ingest:** `POST /api/extract` (รูป+consent), `POST /api/convert/document` (anydoc), client `parseTabular` สำหรับ xlsx/csv
 - **OCR:** Vision/Paddle/Tesseract ตาม env และ consent — ไม่เก็บรูปถาวรบนเซิร์ฟเวอร์
 - **Drive:** อัปโหลด/คัดลอก/ดาวน์โหลด PDF (`src/app/api/drive/*`)
-- **Import:** `POST /api/import/preview|commit|full` — นำเข้าคอลัมน์จากชีต/ไฟล์ใน settings
+- **Import:** `POST /api/import/preview` และ `POST /api/import/full` — นำเข้าคอลัมน์จากชีต/ไฟล์ใน settings (`commitGoogleSheetImport` อยู่ใน `full` ไม่มี route `commit`)
 - **Sync:** `POST /api/sheets/sync` และ endpoints เฉพาะด้านล่าง
 - **User meta (optional Postgres):** `POST /api/user/spreadsheet` — ชีตเริ่มต้นต่อ user
 - **Admin:** `POST /api/admin/abuse` — รายงาน abuse (มี guard)
@@ -60,16 +60,18 @@
 | `/api/auth/*` | OAuth, session, switch account, logout |
 | `/api/sheets/sync` | ซิงก์ captured quote/bill + lines |
 | `/api/sheets/companies` | บริษัทของเรา ↔ ชีต |
-| `/api/sheets/purchase` | บันทึก PO ที่ออก |
+| `/api/sheets/purchase` | บันทึกการซื้อจากเอกสารที่จับ (`purchases` / `purchase_lines`) |
 | `/api/sheets/issued-doc` | push เอกสารออกทีละฉบับ |
 | `/api/sheets/issued-docs` | อ่านรายการ + ยกเลิกเอกสารออก (ลบ Drive + แถว) |
 | `/api/sheets/history` | price history / ownership views |
 | `/api/sheets/suppliers` | แถว suppliers จากชีต |
 | `/api/sheets/captured` | มุมมองเอกสารจับ (ใช้โดย `CapturedScreen`) |
 | `/api/sheets/projects`, `projects/expense`, `projects/item` | แท็บงาน Project — append/delete แถวกรอกมือ |
+| `/api/sheets/trash`, `restore` | ถังขยะ (Postgres เมื่อมี `DATABASE_URL`) และกู้คืนแถว |
+| `/api/sheets/repair` | รวมแท็บซ้ำในเวิร์กบุ๊ก |
 | `/api/sheets/catalog` | catalog สำหรับ PO/PQT |
 | `/api/sheets/connect`, `create`, `rename`, `schema`, `delete`, `files`, `file` | จัดการสเปรดชีต |
-| `/api/drive/*` | โฟลเดอร์, อัปโหลด, ไฟล์ |
+| `/api/drive/*` | โฟลเดอร์, อัปโหลด, คัดลอก, ดาวน์โหลด, ไฟล์ |
 | `/api/import/*` | column import preview/full |
 | `/api/extract` | server OCR/AI extract (consent) |
 | `/api/ocr/vision`, `/api/ocr/paddle` | OCR backends |

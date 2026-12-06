@@ -20,8 +20,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 ## 2. UX/UI (MOBILE-FIRST, THAI)
 
-- Mobile-first PWA; original glassmorphism on header, bottom nav, Quick Review sheet only.
-- Canvas `#F5F6F8`; accents emerald `#059669` (best price), amber `#D97706` (price up).
+- Mobile-first PWA. Glass and colors: `DESIGN.md` and `src/app/globals.css` (`--canvas`, `--emerald`, `--amber`).
 - Sarabun + Inter (`tabular-nums`); weights 400 primary.
 - No nested modals; Quick Review edits lines, VAT, gifts in one view.
 - All user-visible strings in Thai.
@@ -54,7 +53,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 ### 4.1 Capture
 
 - Camera, upload, PDF, xlsx, csv; client compression + SHA-256.
-- Tabular: code only. Images: `/api/extract` with `consent.ocr`.
+- Tabular: client `parseTabular` only. Images: `/api/ocr/paddle`, then `/api/ocr/vision`, then `/api/extract` when `consent.ocr` — pipeline in `docs/OCR.md`.
 
 `[^g7]` Offline queue in IndexedDB; **partition by Google account** (`accountId`).
 
@@ -66,11 +65,11 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 `[^g8]` Test against mixed industrial procurement (machinery, parts, labor quotes).
 
-`[^g9]` Item matching stays fuzzy in-app. The `/compare` and `/queue` pages and the home unit-price panel are gone. `/api/match` is not part of the app.
+`[^g9]` Item matching stays fuzzy in-app. Routes `/compare` and `/queue` are not shipped; quick compare is an overlay on `/`. `/api/match` is not part of the app.
 
 ### 4.3 Google Sheets
 
-- Tabs: `quotes_and_bills`, `line_items`, `suppliers`, `price_history`; idempotent writes; headers by name; self-healing.
+- Tabs: `REQUIRED_TABS` in `src/constants/sheets.ts` (per-kind `{kind}_documents` / `{kind}_document_lines`; `sales_documents` is legacy and migrated). Idempotent writes; headers by name; self-healing.
 
 `[^g10]` Onboarding: create template sheet **or** connect existing.
 

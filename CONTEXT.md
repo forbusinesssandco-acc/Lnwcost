@@ -37,30 +37,35 @@ _Avoid_: Unit price ดิบบนเอกสาร (printed unit price)
 ## Parties
 
 **Supplier (ผู้ขาย)**:
-คู่ค้าที่ขายให้เรา — แท็บ `suppliers` ในชีต สร้าง/อัปเดตจากเอกสารที่จับ
+คู่ค้าที่ขายให้เรา — แท็บ `suppliers` สร้าง/อัปเดตจากเอกสารที่จับ และจาก PO ที่ออก (`counterparty_role` = vendor)
 
 **Supplier label (UI/PDF เท่านั้น)**:
 แสดงคำว่า **ซัพพลายเออร์** แทน คู่ค้า/ลูกค้า/ผู้ขาย — `SUPPLIER_LABEL` ใน `src/constants/supplier-display.ts` (ไม่เปลี่ยนชื่อแท็บ/API `customers`/`suppliers`)
 
 **Customer (ลูกค้า)**:
-คู่ค้าที่เราขายให้ — แท็บ `customers` เกี่ยวกับใบเสนอราคาที่ออกเอง (PQT)
+คู่ค้าที่เราขายให้ — แท็บ `customers` สำหรับเอกสารออกที่ไม่ใช่ PO (`pqt` | `inv` | `bn` | `rcpt`)
 
 **Company (บริษัทของเรา)**:
-นิติบุคคลผู้ซื้อที่ใช้ตั้งค่าในแอป (โลโก้ ลายเซ็น ที่อยู่) สำหรับออก PO/PQT — IndexedDB + แท็บ `companies`
+นิติบุคคลผู้ซื้อที่ใช้ตั้งค่าในแอป (โลโก้ ลายเซ็น ที่อยู่) สำหรับออก PO/PQT/inv/bn/rcpt — IndexedDB + แท็บ `companies`
 _Avoid_: Account (หมายถึงบัญชี Google), Organization
 
 ## Issued documents (ออกเอง)
 
 **PO (ใบสั่งซื้อ)**:
-เอกสารที่ผู้ซื้อออกให้ผู้ขาย บันทึกแท็บ `purchases` / `purchase_lines` PDF ขึ้น Google Drive เมื่อผู้ใช้สั่ง
-_Avoid_: Captured bill
+เอกสารที่เราออกให้ผู้ขาย (`doc_kind: "po"`) — แท็บ `po_documents` / `po_document_lines`
+_Avoid_: Captured bill, Purchase (`purchases` / `purchase_lines`)
+
+**Purchase (การซื้อ)**:
+รายการซื้อที่ผูกกับเอกสารที่จับ — แท็บ `purchases` / `purchase_lines`
+_Avoid_: Issued PO (`po_documents`)
 
 **PQT / Sales document (ใบเสนอราคาขาย)**:
-เอกสารที่เราออกให้ลูกค้า แท็บ `sales_documents` / `sales_document_lines`
-_Avoid_: Captured quote จากผู้ขาย
+เอกสารที่เราออกให้ลูกค้า (`doc_kind: "pqt"`) — แท็บ `pqt_documents` / `pqt_document_lines`
+_Avoid_: Captured quote จากผู้ขาย, `sales_documents` (แท็บเดิมที่ย้ายตาม `doc_kind` แล้ว)
 
 **Issued doc kinds (`doc_kind`)**:
-`po` | `pqt` | `inv` | `bn` | `rcpt` — ป้ายใน UI จาก `ISSUED_DOC_KIND_LABEL` ใน `src/lib/po/issued-doc-labels.ts`
+`po` | `pqt` | `inv` | `bn` | `rcpt` — แท็บ `{kind}_documents` / `{kind}_document_lines` ป้าย UI จาก `ISSUED_DOC_KIND_LABEL` ใน `src/lib/po/issued-doc-labels.ts`
+_Avoid_: `sales_documents` / `sales_document_lines`
 
 **Issued documents screen (`/documents`)**:
 รายการเอกสารที่ออกเองจากชีต + ลิงก์ Google Drive; ยกเลิกผ่าน `ConfirmDialog` + API `issued-docs`
@@ -68,7 +73,7 @@ _Avoid_: Captured quote จากผู้ขาย
 ## Workflow on home
 
 **Import stack**:
-กลุ่มเอกสารบนหน้าหลักที่รอซิงก์ชุดเดียวกัน — state ชั่วคราวใน `sessionStorage` (`home-import-session`)
+กลุ่มเอกสารบนหน้าหลักที่รอซิงก์ชุดเดียวกัน — `sessionStorage` คีย์ `lnwcost:home-import-queue` (`src/lib/home-import-session.ts`)
 
 **Quick compare**:
 เทียบราคาต่อหน่วยแบบเร็วใน overlay ไม่จำเป็นต้องซิงก์ทันที อาจเก็บแถวลงคิว offline ได้
