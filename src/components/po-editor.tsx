@@ -1068,9 +1068,11 @@ function PoForm({
           {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
         <div className="po-editor-scroll po-editor-body mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
-        <div className="po-editor-grid grid w-full min-w-0 gap-x-5 gap-y-4 sm:gap-x-6 lg:min-h-0 lg:items-start [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
-          <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col gap-2">
-            <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
+        <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:items-stretch [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
+          <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col">
+            <div className="po-editor-section__head">
+              <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
+            </div>
             {companies.length > 1 ? (
               <Field label="บริษัท">
                 <GlassSelect
@@ -1120,8 +1122,10 @@ function PoForm({
             </Field>
             {launch?.driveFileId ? <p className="text-xs text-muted">เก็บคู่กับไฟล์ใบเสนอราคา</p> : null}
           </div>
-          <div className="po-editor-section flex w-full min-w-0 flex-col gap-2">
-            <SectionHead icon={UiIcons.suppliers} title={modeConfig.partySectionTitle} />
+          <div className="po-editor-section flex w-full min-w-0 flex-col">
+            <div className="po-editor-section__head">
+              <SectionHead icon={UiIcons.suppliers} title={modeConfig.partySectionTitle} />
+            </div>
             <Field label="ชื่อองค์กร" htmlFor="po-seller-name">
               <SheetSuggest
                 inputId="po-seller-name"
@@ -1189,8 +1193,10 @@ function PoForm({
               />
             </Field>
           </div>
-          <div className="po-editor-section po-editor-lines flex min-h-0 w-full min-w-0 flex-col gap-2 min-h-[min(36dvh,16rem)] lg:min-h-[min(48dvh,26rem)]">
-            <SectionHead icon={UiIcons.chart} title="รายการสินค้า" />
+          <div className="po-editor-section po-editor-lines flex min-h-0 w-full min-w-0 flex-col min-h-[min(36dvh,16rem)] lg:min-h-[min(48dvh,26rem)]">
+            <div className="po-editor-section__head">
+              <SectionHead icon={UiIcons.chart} title="รายการสินค้า" />
+            </div>
             {!launch?.lockLines ? (
               <Field label="ค้นหาสินค้า">
                 <SheetSuggest
