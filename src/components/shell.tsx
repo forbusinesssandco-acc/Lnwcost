@@ -32,9 +32,65 @@ const links = [
   { href: "/settings", label: "ตั้งค่า" },
 ];
 
-function subscribeScroll(onChange: () => void) {
-  window.addEventListener("scroll", onChange, { passive: true });
-  return () => window.removeEventListener("scroll", onChange);
+const NAV_SHRINK_SCROLL_Y = 12;
+
+function readNavShrunk() {
+  return window.scrollY > NAV_SHRINK_SCROLL_Y;
+}
+
+function readNavShrunkMobile() {
+  return readMobileMq() && readNavShrunk();
+}
+
+/** Notify only when shrunk toggles; read scrollY in rAF to avoid layout thrash with motion. */
+function subscribeNavShrunkMobile(onChange: () => void) {
+  const mq = window.matchMedia("(max-width: 767px)");
+  let effective = readNavShrunkMobile();
+  let raf = 0;
+  let onScroll: (() => void) | undefined;
+
+  function detachScroll() {
+    if (!onScroll) return;
+    window.removeEventListener("scroll", onScroll);
+    onScroll = undefined;
+  }
+
+  function attachScroll() {
+    if (onScroll) return;
+    onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!mq.matches) return;
+        const next = readNavShrunkMobile();
+        if (next === effective) return;
+        effective = next;
+        onChange();
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+
+  function syncScroll() {
+    if (mq.matches) attachScroll();
+    else detachScroll();
+  }
+
+  function onMqChange() {
+    syncScroll();
+    const next = readNavShrunkMobile();
+    if (next === effective) return;
+    effective = next;
+    onChange();
+  }
+
+  syncScroll();
+  mq.addEventListener("change", onMqChange);
+  return () => {
+    mq.removeEventListener("change", onMqChange);
+    detachScroll();
+    if (raf) cancelAnimationFrame(raf);
+  };
 }
 
 function subscribeMobileMq(onChange: () => void) {
@@ -48,7 +104,7 @@ function readMobileMq() {
 }
 
 function useNavShrunk() {
-  return useSyncExternalStore(subscribeScroll, () => window.scrollY > 12, () => false);
+  return useSyncExternalStore(subscribeNavShrunkMobile, readNavShrunkMobile, () => false);
 }
 
 function ShellAccountAccess({

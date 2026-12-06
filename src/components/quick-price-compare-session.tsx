@@ -74,7 +74,12 @@ function parseStoredSession(raw: string): QuickCompareSession | null {
       return rows ? { rows, groupName: "", addVatOnPromote: false } : null;
     }
     if (data && typeof data === "object") {
-      const record = data as { rows?: unknown; groupName?: unknown; addVatOnPromote?: unknown };
+      const record = data as {
+        rows?: unknown;
+        groupName?: unknown;
+        addVatOnPromote?: unknown;
+        rowTotalsIncludeVat?: unknown;
+      };
       const rows = parseRowsPayload(record.rows);
       if (!rows) return null;
       const groupName = typeof record.groupName === "string" ? record.groupName : "";
