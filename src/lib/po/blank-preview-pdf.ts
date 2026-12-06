@@ -1,6 +1,7 @@
 import type { IssuedDocKind } from "@/constants/sheets";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
+import type { IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import { buildPurchaseOrderPdf } from "@/lib/po/pdf";
 import type { PoLineInput } from "@/lib/po/types";
 
@@ -28,10 +29,12 @@ export async function buildBlankIssuedDocPreviewPdf(
   docDate: string,
   fontBytes: Uint8Array,
   logoPng: Uint8Array | null,
+  issuedDocLayout?: IssuedDocLayoutId,
 ): Promise<Uint8Array> {
   const mode = SALES_DOC_EDITOR[KIND_MODE[kind]];
   return buildPurchaseOrderPdf(
     {
+      issuedDocLayout,
       company: {
         legalName: company.legalName,
         branch: company.branch,

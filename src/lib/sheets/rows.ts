@@ -169,7 +169,17 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
 
 type CompanySyncInput = Pick<
   CompanyRecord,
-  "id" | "legalName" | "branch" | "address" | "phone" | "taxId" | "email" | "buyerName" | "createdAt" | "docNumberRules"
+  | "id"
+  | "legalName"
+  | "branch"
+  | "address"
+  | "phone"
+  | "taxId"
+  | "email"
+  | "buyerName"
+  | "createdAt"
+  | "docNumberRules"
+  | "issuedDocLayout"
 >;
 
 export function buildCompanySyncRow(company: CompanySyncInput, now: string): Record<string, string> {
@@ -186,7 +196,7 @@ export function buildCompanySyncRow(company: CompanySyncInput, now: string): Rec
     address: company.address.trim(),
     phone: company.phone.trim(),
     email: company.email.trim(),
-    website: "",
+    website: company.issuedDocLayout ?? "classic",
     doc_number_rules: serializeCompanyDocNumberRules(withDefaultDocNumberRules(company.docNumberRules)),
   });
 }

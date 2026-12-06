@@ -23,6 +23,8 @@ export type PoDocumentInput = {
   company: PoCompany;
   logoPng: Uint8Array | null;
   signaturePng: Uint8Array | null;
+  /** รูปแบบหน้า PDF — ดู `issued-doc-layouts.ts` */
+  issuedDocLayout?: string;
   /** หัวเอกสารบน PDF — ค่าเริ่มต้น「ใบสั่งซื้อ」 */
   docTitle?: string;
   /** ป้ายลายเซ็นท้ายใบ (3 ช่อง) */

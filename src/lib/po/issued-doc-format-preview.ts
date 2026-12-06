@@ -6,8 +6,13 @@ export const ISSUED_DOC_FORMAT_PREVIEW_DATE = "2026-12-01";
 
 const previewBlobCache = new Map<string, Blob>();
 
-export function issuedDocFormatPreviewCacheKey(companyId: string, kind: string, revision: string): string {
-  return `${companyId}:${kind}:${revision}`;
+export function issuedDocFormatPreviewCacheKey(
+  companyId: string,
+  kind: string,
+  revision: string,
+  layoutId: string,
+): string {
+  return `${companyId}:${kind}:${layoutId}:${revision}`;
 }
 
 export function readCachedIssuedDocFormatPreview(key: string): Blob | undefined {

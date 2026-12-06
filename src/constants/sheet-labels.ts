@@ -128,7 +128,7 @@ const HEADER_LABEL_TH: Record<string, string> = {
   address: "ที่อยู่",
   phone: "โทร",
   email: "อีเมล",
-  website: "เว็บไซต์",
+  website: "รูปแบบเอกสาร",
   doc_number_rules: "รูปแบบเลขที่เอกสาร (JSON)",
   doc_kind: "ชนิดใบ (po/pqt/inv/bn/rcpt)",
   counterparty_id: `รหัส${SUPPLIER_LABEL} (ระบบ)`,

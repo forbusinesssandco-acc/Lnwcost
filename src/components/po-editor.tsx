@@ -578,6 +578,7 @@ function PoForm({
           const bytes = await buildPurchaseOrderPdf(
             {
               company: companyForPdf,
+              issuedDocLayout: companyForPdf.issuedDocLayout,
               logoPng: logo,
               signaturePng: signature,
               partyLayout: modeConfig.partyLayout,

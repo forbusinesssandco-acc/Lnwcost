@@ -1,5 +1,6 @@
 import type { CompanyRecord } from "@/lib/companies/store";
 import { parseCompanyDocNumberRulesJson, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
+import { normalizeIssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 
 /** สลับจาก buildCompanySyncRow — note เก็บสาขาและผู้ติดต่อ */
 export function parseCompanySheetNote(note: string): { branch: string; buyerName: string } {
@@ -24,7 +25,16 @@ function textField(raw: string | undefined): string {
 
 export type CompanySheetRowPatch = Pick<
   CompanyRecord,
-  "id" | "legalName" | "taxId" | "address" | "phone" | "email" | "branch" | "buyerName" | "docNumberRules"
+  | "id"
+  | "legalName"
+  | "taxId"
+  | "address"
+  | "phone"
+  | "email"
+  | "branch"
+  | "buyerName"
+  | "docNumberRules"
+  | "issuedDocLayout"
 > & { createdAt?: string };
 
 /** แปลงแถวชีต companies เป็นค่าบริษัท — คืน null ถ้าไม่มีชื่อ */
@@ -36,6 +46,7 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
   const { branch, buyerName } = parseCompanySheetNote(textField(row.note));
   const rulesRaw = textField(row.doc_number_rules);
   const parsedRules = rulesRaw ? parseCompanyDocNumberRulesJson(rulesRaw) : null;
+  const layoutRaw = textField(row.website);
 
   const patch: CompanySheetRowPatch = {
     id,
@@ -47,6 +58,7 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
     branch,
     buyerName,
     createdAt: textField(row.created_at) || undefined,
+    issuedDocLayout: layoutRaw ? normalizeIssuedDocLayoutId(layoutRaw) : undefined,
   };
   if (parsedRules) patch.docNumberRules = withDefaultDocNumberRules(parsedRules);
   return patch;

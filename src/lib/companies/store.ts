@@ -3,6 +3,7 @@ import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
 import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
 import type { CompanyDocNumberRules } from "@/lib/po/doc-number-rules";
 import { defaultCompanyDocNumberRules } from "@/lib/po/doc-number-rules";
+import { normalizeIssuedDocLayoutId, type IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import type { IssuedDocKind } from "@/lib/po/sales-doc-mode";
 
 export type CompanyRecord = {
@@ -19,6 +20,8 @@ export type CompanyRecord = {
   /** ลายเซ็นผู้สั่งซื้อบนใบ PO */
   signature?: Blob;
   docNumberRules?: CompanyDocNumberRules;
+  /** รูปแบบหน้า PDF เอกสารออก — ซิงก์ชีตผ่านคอลัมน์ website */
+  issuedDocLayout?: IssuedDocLayoutId;
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
@@ -72,6 +75,7 @@ function hydrateCompany(record: CompanyRecord): CompanyRecord {
   return {
     ...record,
     docNumberRules: record.docNumberRules ?? defaultCompanyDocNumberRules(),
+    issuedDocLayout: normalizeIssuedDocLayoutId(record.issuedDocLayout),
   };
 }
 
@@ -194,6 +198,7 @@ function applyNonemptyScalars(local: CompanyRecord, patch: CompanySheetRowPatch)
     branch: patch.branch.trim() || local.branch,
     buyerName: patch.buyerName.trim() || local.buyerName,
     createdAt: patch.createdAt?.trim() || local.createdAt,
+    issuedDocLayout: patch.issuedDocLayout ?? local.issuedDocLayout,
   };
 }
 
@@ -226,6 +231,7 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
       branch: patch.branch || "สำนักงานใหญ่",
       buyerName: patch.buyerName,
       docNumberRules: patch.docNumberRules ?? defaultCompanyDocNumberRules(),
+      issuedDocLayout: patch.issuedDocLayout ?? "classic",
       isDefault: local.length === 0,
       createdAt: patch.createdAt ?? now,
       updatedAt: now,

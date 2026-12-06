@@ -12,6 +12,11 @@ import { saveCompany, type CompanyRecord } from "@/lib/companies/store";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { issuedDocFormatPreviewRevision } from "@/lib/po/issued-doc-format-preview";
 import {
+  issuedDocLayoutList,
+  normalizeIssuedDocLayoutId,
+  type IssuedDocLayoutId,
+} from "@/lib/po/issued-doc-layouts";
+import {
   validateCompanyDocNumberRules,
   withDefaultDocNumberRules,
   type CompanyDocNumberRules,
@@ -26,6 +31,85 @@ function pickDefaultCompany(rows: CompanyRecord[]): CompanyRecord | null {
 
 /** ตัวอย่าง PDF ใช้เลย์เอาต์เดียวกันทุกชนิด — แสดงใบสั่งซื้อเป็นตัวแทน */
 const ISSUED_DOC_FORMAT_PREVIEW_KIND: IssuedDocKind = "po";
+
+function IssuedDocLayoutThumb({
+  company,
+  themeId,
+  label,
+  selected,
+  onSelect,
+  thumbClass,
+  previewFileName,
+  compact,
+}: {
+  company: CompanyRecord;
+  themeId: IssuedDocLayoutId;
+  label: string;
+  selected: boolean;
+  onSelect: () => void;
+  thumbClass: string;
+  previewFileName: string;
+  compact: boolean;
+}) {
+  const { blob, cacheKey, loading, failed } = useIssuedDocPreviewBlob(
+    company,
+    ISSUED_DOC_FORMAT_PREVIEW_KIND,
+    themeId,
+  );
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div
+        className={`rounded-xl p-0.5 ${selected ? "ring-2 ring-[var(--emerald)] ring-offset-2 ring-offset-transparent" : ""}`}
+      >
+        {blob || loading ? (
+          <ImportQuoteDocumentPreview
+            blob={blob ?? undefined}
+            mimeType="application/pdf"
+            fileName={previewFileName}
+            cacheKey={cacheKey}
+            className={thumbClass}
+          />
+        ) : (
+          <div className={`relative z-0 shrink-0 ${thumbClass}`}>
+            <div
+              className="absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white"
+              role="status"
+              aria-live="polite"
+              aria-label={failed ? "สร้างตัวอย่างเอกสารไม่ได้" : "กำลังโหลดตัวอย่างเอกสาร"}
+            >
+              {failed ? (
+                <span className="flex size-full flex-col items-center justify-center gap-1 px-1 text-center text-[0.625rem] text-muted">
+                  <LucideGlyph icon={UiIcons.filePdf} size={22} />
+                </span>
+              ) : (
+                <span className="flex size-full items-center justify-center">
+                  <LucideGlyph
+                    icon={UiIcons.loader}
+                    size={22}
+                    className={`animate-spin text-emerald ${loading ? "" : "opacity-40"}`}
+                    aria-hidden
+                  />
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        aria-pressed={selected}
+        className={`glass-chip flex w-full flex-col items-center justify-center gap-0.5 rounded-xl text-center touch-manipulation ${focusRing} ${
+          selected ? "tone-surface tone-surface--positive" : "tone-surface tone-surface--neutral"
+        } ${compact ? "min-h-9 px-2 text-[0.6875rem]" : "min-h-10 px-2 text-xs"}`}
+        onClick={onSelect}
+      >
+        <span className="text-ink">{label}</span>
+        {selected ? <span className="text-[0.625rem] leading-snug text-muted">ใช้งานอยู่</span> : null}
+      </button>
+    </div>
+  );
+}
 
 export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" }) {
   const app = useApp();
@@ -64,21 +148,18 @@ export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" 
     };
   }, [app.signedIn, app.spreadsheetId]);
 
-  const { blob, cacheKey, loading, failed } = useIssuedDocPreviewBlob(
-    company,
-    ISSUED_DOC_FORMAT_PREVIEW_KIND,
-  );
+  const layoutId = normalizeIssuedDocLayoutId(company?.issuedDocLayout);
 
   const previewFileName = `${issuedDocKindLabel(ISSUED_DOC_FORMAT_PREVIEW_KIND)}.pdf`;
   const thumbClass = layout === "rail"
     ? "aspect-[3/4] min-h-[7.5rem] w-full"
     : "aspect-[3/4] min-h-[11.5rem] w-full";
 
-  async function persistRules(nextRules: CompanyDocNumberRules) {
+  async function persistCompany(patch: Partial<CompanyRecord>) {
     if (!company) return;
     const updated: CompanyRecord = {
       ...company,
-      docNumberRules: nextRules,
+      ...patch,
       updatedAt: new Date().toISOString(),
     };
     await saveCompany(updated);
@@ -86,6 +167,15 @@ export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" 
       await pushCompaniesToSheet(app.spreadsheetId, [updated]);
     }
     setCompany(updated);
+  }
+
+  async function persistRules(nextRules: CompanyDocNumberRules) {
+    await persistCompany({ docNumberRules: nextRules });
+  }
+
+  async function persistLayout(nextId: IssuedDocLayoutId) {
+    if (normalizeIssuedDocLayoutId(company?.issuedDocLayout) === nextId) return;
+    await persistCompany({ issuedDocLayout: nextId });
   }
 
   function openRules(kind: IssuedDocKind) {
@@ -112,61 +202,43 @@ export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" 
           <SectionHead
             icon={UiIcons.docNumber}
             title="รูปแบบเอกสาร"
-            hint="ตัวอย่างหน้าเอกสารที่ออก ไว้ดูรูปแบบที่กำลังใช้อยู่"
+            hint="แตะตัวอย่างเพื่อขยายดู กดชื่อแบบเพื่อใช้งาน"
           />
         )}
-        <div
-          className={`${rail ? "mt-2" : "mt-3"} flex w-full shrink-0 flex-col overflow-visible ${
-            rail ? "items-center" : "max-w-[10.25rem]"
-          }`}
-          dir="ltr"
-        >
-          {blob || loading ? (
-            <ImportQuoteDocumentPreview
-              blob={blob ?? undefined}
-              mimeType="application/pdf"
-              fileName={previewFileName}
-              cacheKey={cacheKey}
-              className={thumbClass}
-            />
-          ) : (
-            <div className={`relative z-0 shrink-0 ${thumbClass}`}>
-              <div
-                className="absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white"
-                role="status"
-                aria-live="polite"
-                aria-label={
-                  failed ? "สร้างตัวอย่างเอกสารไม่ได้" : "กำลังโหลดตัวอย่างเอกสาร"
-                }
-              >
-                {failed ? (
-                  <span className="flex size-full flex-col items-center justify-center gap-2 px-2 text-center text-xs text-muted">
-                    <LucideGlyph icon={UiIcons.filePdf} size={28} />
-                    <span className="line-clamp-2">{previewFileName}</span>
-                  </span>
-                ) : (
-                  <span className="flex size-full items-center justify-center">
-                    <LucideGlyph
-                      icon={UiIcons.loader}
-                      size={28}
-                      className={`animate-spin text-emerald ${loading ? "" : "opacity-40"}`}
-                      aria-hidden
-                    />
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
         <button
           type="button"
           className={`glass-chip flex w-full items-center justify-center rounded-xl text-ink touch-manipulation ${focusRing} ${
-            rail ? "mt-1.5 min-h-9 px-2 text-[0.6875rem]" : "home-bento-action-btn mt-3 min-h-11 max-w-[14rem] text-sm"
+            rail
+              ? "mt-2 min-h-9 px-2 text-[0.6875rem]"
+              : "home-bento-action-btn mt-3 min-h-11 max-w-[21.5rem] text-sm"
           }`}
           onClick={() => openRules(ISSUED_DOC_FORMAT_PREVIEW_KIND)}
         >
-          ตั้งรูปแบบ
+          รูปแบบเลขที่เอกสาร
         </button>
+        <fieldset
+          className={
+            rail
+              ? "mt-2 flex w-full flex-col gap-2"
+              : "mt-2 grid w-full max-w-[21.5rem] grid-cols-2 gap-2"
+          }
+          dir="ltr"
+        >
+          <legend className="sr-only">เลือกรูปแบบหน้าเอกสาร</legend>
+          {issuedDocLayoutList().map((theme) => (
+            <IssuedDocLayoutThumb
+              key={theme.id}
+              company={company}
+              themeId={theme.id}
+              label={theme.label}
+              selected={layoutId === theme.id}
+              onSelect={() => void persistLayout(theme.id)}
+              thumbClass={thumbClass}
+              previewFileName={previewFileName}
+              compact={rail}
+            />
+          ))}
+        </fieldset>
         {rulesError ? (
           <p className="mt-1 text-center text-[0.625rem] text-[var(--color-destructive)]">{rulesError}</p>
         ) : null}
@@ -189,8 +261,7 @@ export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" 
             setRulesError(message);
             return;
           }
-          void persistRules(nextRules);
-          setRulesError(null);
+          void persistRules(nextRules).then(() => setRulesError(null));
         }}
       />
     </>

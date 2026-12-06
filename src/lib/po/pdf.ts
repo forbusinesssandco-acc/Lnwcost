@@ -4,17 +4,17 @@ import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB }
 import { formatDisplayDate } from "@/lib/dates";
 import { bahtText } from "@/lib/po/baht-text";
 import { poTotals } from "@/lib/po/money";
+import { issuedDocLayoutTheme } from "@/lib/po/issued-doc-layouts";
 import type { PoDocumentInput } from "@/lib/po/types";
 import { formatBaht } from "@/utils/format";
 
 const PAGE_W = 595.28;
 const PAGE_H = 841.89;
-const M = 40;
 const INK = rgb(0.11, 0.12, 0.14);
 const MUTED = rgb(0.29, 0.32, 0.36);
 const HAIR = rgb(0.76, 0.79, 0.83);
-const BLUE = rgb(30 / 255, 111 / 255, 217 / 255);
-const CONTENT_W = PAGE_W - M * 2;
+const TABLE_HEAD_FILL = rgb(0.94, 0.95, 0.97);
+const PARTY_FILL = rgb(0.97, 0.98, 0.99);
 
 const COLS = [
   { label: "ลำดับ", en: "No.", w: 32 },
@@ -161,6 +161,10 @@ function glyphToSvgPath(commands: GlyphCommand[], yOffset: number): string {
 }
 
 export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: Uint8Array): Promise<Uint8Array> {
+  const layout = issuedDocLayoutTheme(input.issuedDocLayout);
+  const M = layout.margin;
+  const CONTENT_W = PAGE_W - M * 2;
+  const accent = rgb(layout.accent[0], layout.accent[1], layout.accent[2]);
   const salesQuote = input.partyLayout === "sales";
   const docTitle = input.docTitle?.trim() || (salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ");
   const totals = poTotals(input.lines, input.billDiscount, input.includeVat);
@@ -284,36 +288,27 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   ) {
     if (!value) return;
     const normalized = normalizeInk(value);
-    const tw = font.widthOfTextAtSize(normalized, size);
+    const tw = measureWidthAt(normalized, size);
     text(page, value, colAlignedX(colX, colW, tw, align), baseline, size, color);
   }
 
-  function drawHeader(first: boolean) {
-    if (!first) {
-      text(page, `${docTitle}  ${input.number}`, M, y - 12, 10);
-      y -= 22;
-      rule(page, y, BLUE, 1.25);
-      y -= 14;
-      return;
-    }
+  const pageCenterX = PAGE_W / 2;
+  const white = rgb(1, 1, 1);
 
-    const logoH = 58;
-    if (logo) {
-      const scale = Math.min(logoH / logo.height, 92 / logo.width);
-      const w = logo.width * scale;
-      const h = logo.height * scale;
-      page.drawImage(logo, { x: M, y: y - h, width: w, height: h });
+  function textCentered(value: string, baseline: number, size: number, color: RGB = INK, maxW = CONTENT_W) {
+    const lines = wrapInk(value, size, maxW);
+    let lineY = baseline;
+    for (const line of lines) {
+      const w = measureWidthAt(line, size);
+      text(page, line, pageCenterX - w / 2, lineY, size, color);
+      lineY -= size + 4;
     }
-    const textX = M + (logo ? 100 : 0);
-    const rightW = 150;
-    let cursor = y - 13;
-    const nameLines = wrapInk(input.company.legalName, 12, CONTENT_W - (logo ? 100 : 0) - rightW);
-    for (const line of nameLines) {
-      text(page, line, textX, cursor, 12);
-      cursor -= 15;
-    }
+    return lineY;
+  }
+
+  function companyMetaBlocks(): string[] {
     const companyEmail = input.company.email.trim();
-    const meta = [
+    return [
       input.company.address,
       [input.company.phone ? `โทร ${input.company.phone}` : "", companyEmail ? `อีเมล ${companyEmail}` : ""]
         .filter(Boolean)
@@ -322,43 +317,199 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
         .filter(Boolean)
         .join("  "),
     ].filter((block) => block.trim());
-    for (const block of meta) {
+  }
+
+  function drawDocMetaRight(top: number) {
+    const number = input.number || "—";
+    const numberLabel = `เลขที่  ${number}`;
+    text(page, numberLabel, PAGE_W - M - font.widthOfTextAtSize(numberLabel, 9), top - 16, 9);
+    const dateLabel = `วันที่  ${formatDisplayDate(input.docDate) || "—"}`;
+    text(page, dateLabel, PAGE_W - M - font.widthOfTextAtSize(dateLabel, 9), top - 28, 9);
+  }
+
+  function drawHeaderContinuation() {
+    text(page, `${docTitle}  ${input.number}`, M, y - 12, 10);
+    y -= 22;
+    rule(page, y, accent, 1.25);
+    y -= 14;
+  }
+
+  function drawHeaderSplit() {
+    const logoH = layout.logoHeight;
+    const logoLift = 8; // split-header — ชิดบรรทัดชื่อบริษัท
+    if (logo) {
+      const scale = Math.min(logoH / logo.height, 92 / logo.width);
+      const w = logo.width * scale;
+      const h = logo.height * scale;
+      page.drawImage(logo, { x: M, y: y - h + logoLift, width: w, height: h });
+    }
+    const textX = M + (logo ? 100 : 0);
+    const rightW = 150;
+    let cursor = y - 13;
+    for (const line of wrapInk(input.company.legalName, 12, CONTENT_W - (logo ? 100 : 0) - rightW)) {
+      text(page, line, textX, cursor, 12);
+      cursor -= 15;
+    }
+    for (const block of companyMetaBlocks()) {
       for (const line of wrapInk(block, 8, CONTENT_W - (logo ? 100 : 0) - rightW)) {
         text(page, line, textX, cursor, 8, MUTED);
         cursor -= 11;
       }
     }
-
-    const title = docTitle;
-    const titleW = font.widthOfTextAtSize(title, 16);
-    text(page, title, PAGE_W - M - titleW, y - 16, 16);
-    const number = input.number || "—";
-    const numberLabel = `เลขที่  ${number}`;
-    text(page, numberLabel, PAGE_W - M - font.widthOfTextAtSize(numberLabel, 9), y - 32, 9);
-    const dateLabel = `วันที่  ${formatDisplayDate(input.docDate) || "—"}`;
-    text(page, dateLabel, PAGE_W - M - font.widthOfTextAtSize(dateLabel, 9), y - 44, 9);
-
-    y = Math.min(cursor, y - logoH) - 8;
-    rule(page, y, BLUE, 1.5);
+    const titleW = font.widthOfTextAtSize(docTitle, 16);
+    const titleBaseline = y - 16;
+    text(page, docTitle, PAGE_W - M - titleW, titleBaseline, 16);
+    drawDocMetaRight(titleBaseline - 20);
+    y = Math.min(cursor, y - logoH, titleBaseline - 52) - 8;
+    rule(page, y, accent, layout.headerRule);
     y -= 12;
   }
 
-  function drawParties() {
-    const leftFields: [string, string][] = salesQuote
-      ? [
-          [SUPPLIER_LABEL, input.sellerName],
-          ["ที่อยู่", input.sellerAddress],
-          ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
-          ["โทร", input.sellerPhone],
-          ["อีเมล", input.sellerEmail],
-        ]
-      : [
-          [SUPPLIER_LABEL, input.sellerName],
-          ["ที่อยู่", input.sellerAddress],
-          ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
-          ["โทร", input.sellerPhone],
-          ["อีเมล", input.sellerEmail],
-        ];
+  function drawHeaderTitleBand() {
+    const bandH = 46;
+    page.drawRectangle({ x: M, y: y - bandH, width: CONTENT_W, height: bandH, color: accent });
+    const titleSize = 17;
+    const titleW = measureWidthAt(docTitle, titleSize);
+    text(page, docTitle, pageCenterX - titleW / 2, y - bandH + 16, titleSize, white);
+    y -= bandH + 10;
+    drawDocMetaRight(y + 10);
+    const logoH = layout.logoHeight;
+    let bodyTop = y;
+    if (logo) {
+      const scale = Math.min(logoH / logo.height, 80 / logo.width);
+      const w = logo.width * scale;
+      const h = logo.height * scale;
+      page.drawImage(logo, { x: M, y: y - h, width: w, height: h });
+      bodyTop = y - h;
+    }
+    let cursor = y - 12;
+    const textX = M + (logo ? 92 : 0);
+    for (const line of wrapInk(input.company.legalName, 11, CONTENT_W - (logo ? 92 : 0))) {
+      text(page, line, textX, cursor, 11);
+      cursor -= 14;
+    }
+    for (const block of companyMetaBlocks()) {
+      for (const line of wrapInk(block, 8, CONTENT_W - (logo ? 92 : 0))) {
+        text(page, line, textX, cursor, 8, MUTED);
+        cursor -= 10;
+      }
+    }
+    y = Math.min(cursor, bodyTop) - 8;
+    rule(page, y, accent, layout.headerRule);
+    y -= 12;
+  }
+
+  function drawHeaderCentered() {
+    const logoH = layout.logoHeight;
+    let top = y;
+    if (logo) {
+      const scale = Math.min(logoH / logo.height, 88 / logo.width);
+      const w = logo.width * scale;
+      const h = logo.height * scale;
+      page.drawImage(logo, { x: pageCenterX - w / 2, y: y - h, width: w, height: h });
+      top = y - h - 6;
+    } else top = y - 4;
+    let cursor = textCentered(input.company.legalName, top, 12);
+    for (const block of companyMetaBlocks()) {
+      for (const line of wrapInk(block, 8, CONTENT_W)) {
+        const w = measureWidthAt(line, 8);
+        text(page, line, pageCenterX - w / 2, cursor, 8, MUTED);
+        cursor -= 11;
+      }
+    }
+    cursor -= 6;
+    const titleW = measureWidthAt(docTitle, 16);
+    text(page, docTitle, pageCenterX - titleW / 2, cursor, 16);
+    cursor -= 20;
+    const number = input.number || "—";
+    const meta = `เลขที่ ${number}  ·  วันที่ ${formatDisplayDate(input.docDate) || "—"}`;
+    const metaW = measureWidthAt(meta, 9);
+    text(page, meta, pageCenterX - metaW / 2, cursor, 9, MUTED);
+    y = cursor - 14;
+    rule(page, y, accent, layout.headerRule);
+    y -= 12;
+  }
+
+  function drawHeaderDualCard() {
+    const logoH = layout.logoHeight;
+    let top = y;
+    if (logo) {
+      const scale = Math.min(logoH / logo.height, 88 / logo.width);
+      const w = logo.width * scale;
+      const h = logo.height * scale;
+      page.drawImage(logo, { x: pageCenterX - w / 2, y: y - h, width: w, height: h });
+      top = y - h - 18;
+    } else top = y - 4;
+    let cursor = textCentered(input.company.legalName, top, 11);
+    for (const block of companyMetaBlocks()) {
+      for (const line of wrapInk(block, 8, CONTENT_W)) {
+        const w = measureWidthAt(line, 8);
+        text(page, line, pageCenterX - w / 2, cursor, 8, MUTED);
+        cursor -= 11;
+      }
+    }
+    cursor -= 14;
+    const titleW = measureWidthAt(docTitle, 15);
+    text(page, docTitle, pageCenterX - titleW / 2, cursor, 15);
+    cursor -= 20;
+    const number = input.number || "—";
+    const meta = `เลขที่ ${number}  ·  วันที่ ${formatDisplayDate(input.docDate) || "—"}`;
+    const metaW = measureWidthAt(meta, 9);
+    text(page, meta, pageCenterX - metaW / 2, cursor, 9, MUTED);
+    y = cursor - 14;
+    rule(page, y, accent, layout.headerRule);
+    y -= 12;
+  }
+
+  function drawHeaderDense() {
+    const titleLine = `${docTitle}  ${input.number || "—"}`;
+    const titleW = measureWidthAt(titleLine, 10);
+    text(page, input.company.legalName, M, y - 12, 10);
+    text(page, titleLine, PAGE_W - M - titleW, y - 12, 10);
+    text(
+      page,
+      formatDisplayDate(input.docDate) || "—",
+      PAGE_W - M - measureWidthAt(formatDisplayDate(input.docDate) || "—", 8),
+      y - 24,
+      8,
+      MUTED,
+    );
+    y -= 34;
+    rule(page, y, accent, layout.headerRule);
+    y -= 10;
+  }
+
+  function drawHeader(first: boolean) {
+    if (!first) {
+      drawHeaderContinuation();
+      return;
+    }
+    switch (layout.structure) {
+      case "title-band":
+        drawHeaderTitleBand();
+        break;
+      case "centered-formal":
+        drawHeaderCentered();
+        break;
+      case "dual-card":
+        drawHeaderDualCard();
+        break;
+      case "dense":
+        drawHeaderDense();
+        break;
+      default:
+        drawHeaderSplit();
+    }
+  }
+
+  function partyFieldSets(): { left: [string, string][]; right: [string, string][] } {
+    const leftFields: [string, string][] = [
+      [SUPPLIER_LABEL, input.sellerName],
+      ["ที่อยู่", input.sellerAddress],
+      ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
+      ["โทร", input.sellerPhone],
+      ["อีเมล", input.sellerEmail],
+    ];
     const dueLabel = input.dueDateLabel?.trim() || "วันที่กำหนดส่ง";
     const rightFields: [string, string][] = salesQuote
       ? [
@@ -375,34 +526,50 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
           ["ผู้สั่งซื้อ", input.company.buyerName],
           ["อีเมล", input.company.email],
         ];
-    const colW = (CONTENT_W - 16) / 2;
-    const labelSize = 8.5;
-    const valueSize = 9.5;
-    const valueLead = 13;
-    const stack = (fields: [string, string][]) =>
-      fields.map(([label, value]) => {
-        const lines = wrapInk(value || "—", valueSize, colW - 16);
-        return { label, lines, height: 24 + Math.max(0, lines.length - 1) * valueLead };
-      });
-    const left = stack(leftFields);
-    const right = stack(rightFields);
-    const boxH = Math.max(
-      left.reduce((sum, row) => sum + row.height, 0),
-      right.reduce((sum, row) => sum + row.height, 0),
-    ) + 10;
+    return { left: leftFields, right: rightFields };
+  }
+
+  type PartyRow = { label: string; lines: string[]; height: number };
+
+  const partyValueLead = 13;
+  const partyLabelBaseline = 11;
+  const partyValueBaseline = 25; // หัวข้อ→ข้อมูล 14pt (partyLabelBaseline + 14)
+
+  function stackParty(fields: [string, string][], colW: number, valueSize = 9.5): PartyRow[] {
+    return fields.map(([label, value]) => {
+      const lines = wrapInk(value || "—", valueSize, colW - 16);
+      return {
+        label,
+        lines,
+        height: partyValueBaseline + 2 + Math.max(0, lines.length - 1) * partyValueLead,
+      };
+    });
+  }
+
+  function drawPartiesSplit(colW: number, left: PartyRow[], right: PartyRow[]) {
+    const boxH =
+      Math.max(
+        left.reduce((sum, row) => sum + row.height, 0),
+        right.reduce((sum, row) => sum + row.height, 0),
+      ) + 10;
     page.drawRectangle({
       x: M,
       y: y - boxH,
       width: CONTENT_W,
       height: boxH,
+      color: layout.partyFill ? PARTY_FILL : undefined,
       borderColor: HAIR,
       borderWidth: 0.7,
     });
-    const paint = (rows: { label: string; lines: string[]; height: number }[], x: number) => {
+    const paint = (rows: PartyRow[], x: number) => {
       let rowTop = y - 4;
+      const labelSize = 8.5;
+      const valueSize = 9.5;
       for (const row of rows) {
-        text(page, row.label, x, rowTop - 11, labelSize, INK);
-        row.lines.forEach((line, index) => text(page, line, x, rowTop - 24 - index * valueLead, valueSize, MUTED));
+        text(page, row.label, x, rowTop - partyLabelBaseline, labelSize, INK);
+        row.lines.forEach((line, index) =>
+          text(page, line, x, rowTop - partyValueBaseline - index * partyValueLead, valueSize, MUTED),
+        );
         rowTop -= row.height;
       }
     };
@@ -411,9 +578,145 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     y -= boxH + 14;
   }
 
+  function drawPartiesDualCard(colW: number, left: PartyRow[], right: PartyRow[]) {
+    const gap = 10;
+    const cardW = (CONTENT_W - gap) / 2;
+    const boxH =
+      Math.max(
+        left.reduce((sum, row) => sum + row.height, 0),
+        right.reduce((sum, row) => sum + row.height, 0),
+      ) + 10;
+    for (const [index, rows] of [left, right].entries()) {
+      const x0 = M + index * (cardW + gap);
+      page.drawRectangle({
+        x: x0,
+        y: y - boxH,
+        width: cardW,
+        height: boxH,
+        color: layout.partyFill ? PARTY_FILL : undefined,
+        borderColor: HAIR,
+        borderWidth: 0.8,
+      });
+      let rowTop = y - 4;
+      const labelSize = 8.5;
+      const valueSize = 9.5;
+      for (const row of rows) {
+        text(page, row.label, x0 + 8, rowTop - partyLabelBaseline, labelSize, INK);
+        row.lines.forEach((line, lineIndex) =>
+          text(page, line, x0 + 8, rowTop - partyValueBaseline - lineIndex * partyValueLead, valueSize, MUTED),
+        );
+        rowTop -= row.height;
+      }
+    }
+    y -= boxH + 14;
+  }
+
+  function drawPartiesDense(colW: number, left: PartyRow[], right: PartyRow[]) {
+    const rowH = 20;
+    const pairs = Math.max(left.length, right.length);
+    const boxH = pairs * rowH + 8;
+    const midX = M + CONTENT_W / 2;
+    page.drawLine({
+      start: { x: midX, y: y - 4 },
+      end: { x: midX, y: y - boxH },
+      thickness: 0.5,
+      color: HAIR,
+    });
+    const paintDense = (fields: [string, string][], x: number, w: number) => {
+      let rowTop = y - 6;
+      for (const [label, value] of fields) {
+        text(page, label, x + 4, rowTop - 10, 7.5, MUTED);
+        const val = (value || "—").slice(0, 48);
+        text(page, val, x + 4, rowTop - 18, 8.5);
+        rowTop -= rowH;
+      }
+    };
+    const { left: leftFields, right: rightFields } = partyFieldSets();
+    paintDense(leftFields, M, colW);
+    paintDense(rightFields, midX, colW);
+    y -= boxH + 10;
+  }
+
+  function drawPartiesFormal(allFields: [string, string][]) {
+    let cursor = y;
+    const labelSize = 8.5;
+    const valueSize = 9.5;
+    for (const [label, value] of allFields) {
+      cursor -= 4;
+      text(page, label, M, cursor - 10, labelSize, INK);
+      const lines = wrapInk(value || "—", valueSize, CONTENT_W - 8);
+      for (const line of lines) {
+        cursor -= 13;
+        text(page, line, M + 4, cursor, valueSize, MUTED);
+      }
+      cursor -= 4;
+      rule(page, cursor, HAIR, 0.4);
+    }
+    y = cursor - 10;
+  }
+
+  function drawParties() {
+    const { left: leftFields, right: rightFields } = partyFieldSets();
+    const colW = (CONTENT_W - 16) / 2;
+    if (layout.structure === "centered-formal") {
+      drawPartiesFormal([...leftFields, ...rightFields]);
+      return;
+    }
+    const left = stackParty(leftFields, colW);
+    const right = stackParty(rightFields, colW);
+    switch (layout.structure) {
+      case "dual-card":
+        drawPartiesDualCard(colW, left, right);
+        break;
+      case "dense":
+        drawPartiesDense(colW, left, right);
+        break;
+      default:
+        drawPartiesSplit(colW, left, right);
+    }
+  }
+
+  const tableW = COLS.reduce((sum, col) => sum + col.w, 0);
+  const tableColBounds: number[] = [];
+  for (let i = 0, cx = M; i <= COLS.length; i += 1) {
+    tableColBounds.push(cx);
+    if (i < COLS.length) cx += COLS[i]!.w;
+  }
+
+  function drawTableGridLines(top: number, bottom: number) {
+    if (!layout.tableGrid) return;
+    for (const x of tableColBounds) {
+      page.drawLine({
+        start: { x, y: top },
+        end: { x, y: bottom },
+        thickness: 0.45,
+        color: HAIR,
+      });
+    }
+    page.drawRectangle({
+      x: M,
+      y: bottom,
+      width: tableW,
+      height: top - bottom,
+      borderColor: HAIR,
+      borderWidth: 0.55,
+    });
+  }
+
   function drawTableHeader() {
     let x = M;
     const headTop = y;
+    const headerH = layout.structure === "dense" ? 18 : 26;
+    if (layout.tableHeaderFill) {
+      page.drawRectangle({
+        x: M,
+        y: headTop - headerH,
+        width: tableW,
+        height: headerH,
+        color: TABLE_HEAD_FILL,
+      });
+    }
+    const showEn = layout.structure !== "dense";
     for (let index = 0; index < COLS.length; index += 1) {
       const col = COLS[index]!;
       const thAlign = COL_TH_ALIGN[index]!;
@@ -421,15 +724,19 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       const thW = font.widthOfTextAtSize(thNorm, 8);
       const thX = colAlignedX(x, col.w, thW, thAlign);
       text(page, col.label, thX, headTop - 11, 8);
-      const enNorm = normalizeInk(col.en);
-      const enW = font.widthOfTextAtSize(enNorm, 6.5);
-      const enX = thX + (thW - enW) / 2;
-      text(page, col.en, enX, headTop - 21, 6.5, MUTED);
+      if (showEn) {
+        const enNorm = normalizeInk(col.en);
+        const enW = font.widthOfTextAtSize(enNorm, 6.5);
+        const enX = thX + (thW - enW) / 2;
+        text(page, col.en, enX, headTop - 21, 6.5, MUTED);
+      }
       x += col.w;
     }
-    y -= 26;
+    const headerBottom = headTop - headerH;
+    drawTableGridLines(headTop, headerBottom);
+    y -= headerH;
     rule(page, y);
-    y -= 8;
+    y -= layout.structure === "dense" ? 5 : 8;
   }
 
   function newPage(first: boolean, options?: { withTableHeader?: boolean }) {
@@ -444,10 +751,10 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
 
   newPage(true);
 
-  const descSize = 8.5;
+  const descSize = layout.structure === "dense" ? 8 : 8.5;
   /** Room above the next baseline for นิคหิต/ไม้โท (~1.25em) plus a gap. */
-  const descLineLead = 16;
-  const rowTopPad = 14;
+  const descLineLead = layout.structure === "dense" ? 14 : 16;
+  const rowTopPad = layout.structure === "dense" ? 11 : 14;
   const inkBelow = (value: string, size: number) => {
     const run = shaped.layout(value);
     const scale = size / shapedUnits;
@@ -489,9 +796,11 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     x += COLS[5].w;
     const amount = moneyLabel(totals.lineAmounts[index] ?? "0.00");
     colText(amount, x, COLS[6].w, base, cellSize, COL_DATA_ALIGN[6]!);
-    y -= rowH;
+    const rowBottom = y - rowH;
+    drawTableGridLines(y, rowBottom);
+    y = rowBottom;
     rule(page, y, HAIR, 0.4);
-    y -= 3;
+    y -= layout.structure === "dense" ? 2 : 3;
   });
 
   const remarkText = input.remarks?.trim() ?? "";

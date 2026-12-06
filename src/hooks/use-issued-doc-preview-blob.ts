@@ -12,11 +12,14 @@ import {
   readCachedIssuedDocFormatPreview,
   rememberIssuedDocFormatPreview,
 } from "@/lib/po/issued-doc-format-preview";
+import type { IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
+import { normalizeIssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import { loadPoFont } from "@/lib/po/pdf";
 
 export function useIssuedDocPreviewBlob(
   company: CompanyRecord | null,
   kind: IssuedDocKind,
+  layoutId: IssuedDocLayoutId,
 ): { blob: Blob | null; cacheKey: string; loading: boolean; failed: boolean } {
   const [blob, setBlob] = useState<Blob | null>(null);
   const [loading, setLoading] = useState(false);
@@ -29,8 +32,8 @@ export function useIssuedDocPreviewBlob(
 
   const cacheKey = useMemo(() => {
     if (!companyId) return "";
-    return issuedDocFormatPreviewCacheKey(companyId, kind, companyRevision);
-  }, [companyId, companyRevision, kind]);
+    return issuedDocFormatPreviewCacheKey(companyId, kind, companyRevision, layoutId);
+  }, [companyId, companyRevision, kind, layoutId]);
 
   useEffect(() => {
     const activeCompany = companyRef.current;
@@ -65,6 +68,7 @@ export function useIssuedDocPreviewBlob(
           ISSUED_DOC_FORMAT_PREVIEW_DATE,
           font,
           logo,
+          normalizeIssuedDocLayoutId(layoutId),
         );
         if (cancelled) return;
         const next = new Blob([bytes], { type: "application/pdf" });
@@ -81,7 +85,7 @@ export function useIssuedDocPreviewBlob(
     return () => {
       cancelled = true;
     };
-  }, [cacheKey, kind]);
+  }, [cacheKey, kind, layoutId]);
 
   return { blob, cacheKey, loading, failed };
 }
