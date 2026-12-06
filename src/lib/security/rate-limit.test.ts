@@ -16,4 +16,11 @@ describe("createRateLimiter", () => {
     now = 1000;
     expect(limiter.check("a").ok).toBe(true);
   });
+
+  it("stops new keys once the bucket map is full", () => {
+    const limiter = createRateLimiter(5, 60_000, () => 0);
+    for (let i = 0; i < 4000; i += 1) expect(limiter.check(String(i)).ok).toBe(true);
+    expect(limiter.check("overflow").ok).toBe(false);
+    expect(limiter.check("0").ok).toBe(true);
+  });
 });

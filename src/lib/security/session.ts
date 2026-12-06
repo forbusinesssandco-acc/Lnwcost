@@ -1,6 +1,7 @@
 import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
 import { isUserBanned, recordActivity } from "@/lib/db/users";
+import { oauthCodeChallenge, oauthCodeVerifier } from "@/lib/security/google-auth";
 
 const SESSION_COOKIE = "lnwcost_session";
 const ACCOUNTS_COOKIE = "lnwcost_accounts";
@@ -95,21 +96,24 @@ export async function forgetAccount(sub: string): Promise<void> {
   await writeAccounts(accounts.filter((account) => account.sub !== sub));
 }
 
-export async function beginOAuth(): Promise<string> {
+export async function beginOAuth(): Promise<{ state: string; challenge: string }> {
   const state = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+  const verifier = oauthCodeVerifier();
+  const challenge = await oauthCodeChallenge(verifier);
   const jar = await cookies();
-  const sealed = await sealData({ state }, { password: password(), ttl: 60 * 10 });
+  const sealed = await sealData({ state, verifier }, { password: password(), ttl: 60 * 10 });
   jar.set(STATE_COOKIE, sealed, cookieOptions(60 * 10));
-  return state;
+  return { state, challenge };
 }
 
-export async function readOAuthState(): Promise<string | null> {
+export async function readOAuthState(): Promise<{ state: string; verifier: string } | null> {
   try {
     const jar = await cookies();
     const raw = jar.get(STATE_COOKIE)?.value;
     if (!raw) return null;
-    const data = await unsealData<{ state: string }>(raw, { password: password() });
-    return data.state;
+    const data = await unsealData<{ state?: string; verifier?: string }>(raw, { password: password() });
+    if (!data.state || !data.verifier) return null;
+    return { state: data.state, verifier: data.verifier };
   } catch {
     return null;
   }
@@ -137,7 +141,8 @@ export async function refreshAccessToken(refreshToken: string): Promise<{
     body,
   });
   if (!response.ok) {
-    await response.text();
+    const json = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (json?.error === "invalid_grant") throw new Error("refresh_revoked");
     throw new Error("refresh_failed");
   }
   const json = (await response.json()) as { access_token?: string; expires_in?: number; refresh_token?: string };
@@ -154,6 +159,7 @@ export async function requireSession(): Promise<SessionData | null> {
   if (!session) return null;
   if (await isUserBanned(session.sub)) {
     await recordActivity({ googleSub: session.sub, email: session.email, kind: "blocked", route: "session" });
+    await clearSession();
     return null;
   }
   if (session.expiresAt > Date.now() + 60_000 || !session.refreshToken) return session;
@@ -162,7 +168,11 @@ export async function requireSession(): Promise<SessionData | null> {
     const next = { ...session, ...refreshed };
     await writeSession(next);
     return next;
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "refresh_revoked") {
+      await clearSession();
+      return null;
+    }
     return session;
   }
 }

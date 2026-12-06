@@ -3,10 +3,11 @@ import { z } from "zod";
 import { copyDriveFileToFolder, DriveError } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
+import { DRIVE_ID } from "@/lib/sheets/spreadsheet-id";
 
 const bodySchema = z.object({
-  fileId: z.string().min(8).max(200),
-  parentFolderId: z.string().min(8).max(200),
+  fileId: z.string().trim().regex(DRIVE_ID),
+  parentFolderId: z.string().trim().regex(DRIVE_ID),
   name: z.string().trim().min(1).max(200).optional(),
 });
 

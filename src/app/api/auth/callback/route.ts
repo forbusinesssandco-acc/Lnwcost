@@ -1,23 +1,36 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isUserBanned, recordActivity, upsertUserFromOAuth } from "@/lib/db/users";
 import { exchangeCode, fetchProfile } from "@/lib/security/google-auth";
-import { guardRequest, logDone } from "@/lib/security/guard";
+import { appOrigin, guardRequest, logDone } from "@/lib/security/guard";
 import { clearOAuthState, readOAuthState, rememberSession, writeSession } from "@/lib/security/session";
+
+function sameSecret(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
 
 export async function GET(request: Request) {
   const guard = guardRequest(request, "auth", false);
   if (guard.blocked) return guard.blocked;
+  const origin = appOrigin(request);
+  if (!origin) {
+    logDone(guard.requestId, "/api/auth/callback", 400);
+    return NextResponse.json({ error: "คำขอถูกปฏิเสธ" }, { status: 400 });
+  }
   const url = new URL(request.url);
-  const origin = url.origin;
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  const expected = await readOAuthState();
-  if (!code || !state || !expected || expected !== state) {
+  const pending = await readOAuthState();
+  await clearOAuthState();
+  if (!code || !state || !pending || !sameSecret(pending.state, state)) {
     logDone(guard.requestId, "/api/auth/callback", 302);
     return NextResponse.redirect(new URL("/settings?error=oauth", origin));
   }
   try {
-    const tokens = await exchangeCode(code, `${origin}/api/auth/callback`);
+    const tokens = await exchangeCode(code, `${origin}/api/auth/callback`, pending.verifier);
     const profile = await fetchProfile(tokens.accessToken);
     await upsertUserFromOAuth({ sub: profile.sub, email: profile.email, name: profile.name });
     if (await isUserBanned(profile.sub)) {
@@ -42,7 +55,6 @@ export async function GET(request: Request) {
       refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt,
     });
-    await clearOAuthState();
     logDone(guard.requestId, "/api/auth/callback", 302);
     return NextResponse.redirect(new URL("/", origin));
   } catch {

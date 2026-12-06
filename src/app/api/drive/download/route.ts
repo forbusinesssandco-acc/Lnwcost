@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { DriveError, downloadDriveFile } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
+import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
 
 function driveFailure(error: unknown): { status: number; error: string } {
   if (error instanceof DriveError) {
@@ -21,8 +22,8 @@ export async function GET(request: Request) {
     logDone(guard.requestId, route, 401);
     return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนดาวน์โหลด" }, { status: 401 });
   }
-  const fileId = new URL(request.url).searchParams.get("fileId")?.trim() ?? "";
-  if (!/^[a-zA-Z0-9_-]{10,128}$/.test(fileId)) {
+  const fileId = parseDriveId(new URL(request.url).searchParams.get("fileId") ?? "");
+  if (!fileId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ไม่พบไฟล์" }, { status: 400 });
   }
@@ -30,10 +31,13 @@ export async function GET(request: Request) {
     const file = await downloadDriveFile(session.accessToken, fileId);
     const copy = new Uint8Array(file.bytes.byteLength);
     copy.set(file.bytes);
+    const rawType = file.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+    const token = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(rawType);
+    const active = rawType === "text/html" || rawType === "image/svg+xml" || rawType === "application/xhtml+xml";
     logDone(guard.requestId, route, 200);
     return new NextResponse(copy, {
       headers: {
-        "Content-Type": file.mimeType,
+        "Content-Type": token && !active ? rawType : "application/octet-stream",
         "Content-Disposition": `attachment; filename="${encodeURIComponent(file.name)}"`,
       },
     });

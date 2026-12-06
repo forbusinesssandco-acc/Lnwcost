@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSpreadsheetId, supplierIdFromName } from "@/lib/sheets/ids";
+import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
 
 describe("parseSpreadsheetId", () => {
   it("reads an id from a Google Sheets link", () => {
@@ -11,6 +12,14 @@ describe("parseSpreadsheetId", () => {
   it("rejects text that is not a sheet id", () => {
     expect(parseSpreadsheetId("ไม่ใช่ลิงก์")).toBeNull();
     expect(parseSpreadsheetId("short")).toBeNull();
+  });
+});
+
+describe("parseDriveId", () => {
+  it("accepts a Drive id and rejects quotes or short text", () => {
+    expect(parseDriveId(" 1AbC_def-ghij ")).toBe("1AbC_def-ghij");
+    expect(parseDriveId("1AbC' OR '1")).toBeNull();
+    expect(parseDriveId("short")).toBeNull();
   });
 });
 

@@ -3,12 +3,12 @@ import { guardRequest, logDone } from "@/lib/security/guard";
 import { isDbConfigured } from "@/lib/db/client";
 import { getUserByGoogleSub } from "@/lib/db/users";
 import { visionConfigured } from "@/lib/ocr/vision-document";
-import { readAccounts, readSession, rememberSession } from "@/lib/security/session";
+import { readAccounts, rememberSession, requireSession } from "@/lib/security/session";
 
 export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
   if (guard.blocked) return guard.blocked;
-  const session = await readSession();
+  const session = await requireSession();
   if (session?.refreshToken) await rememberSession(session);
   const accounts = await readAccounts();
   const dbConfigured = isDbConfigured();

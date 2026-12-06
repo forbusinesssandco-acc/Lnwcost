@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { DriveError, uploadToLnwcostFolder } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
+import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
   }
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const folderId = typeof form?.get("folderId") === "string" ? String(form.get("folderId")).trim() : "";
+    const folderId = parseDriveId(typeof form?.get("folderId") === "string" ? String(form.get("folderId")) : "");
     if (!folderId) {
       logDone(guard.requestId, route, 400);
       return NextResponse.json({ error: "เลือกโฟลเดอร์ก่อนบันทึก" }, { status: 400 });

@@ -3,9 +3,10 @@ import { z } from "zod";
 import { DriveError, trashDriveFile } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
+import { DRIVE_ID } from "@/lib/sheets/spreadsheet-id";
 
 const bodySchema = z.object({
-  fileIds: z.array(z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/)).min(1).max(100),
+  fileIds: z.array(z.string().trim().regex(DRIVE_ID)).min(1).max(100),
 });
 
 function driveFailure(error: unknown): { status: number; error: string } {

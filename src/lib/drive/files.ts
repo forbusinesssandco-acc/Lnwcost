@@ -1,3 +1,5 @@
+import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
+
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -245,7 +247,8 @@ export async function createDriveFolder(
   name: string,
   parentId?: string,
 ): Promise<{ id: string; url: string }> {
-  const parent = parentId?.trim();
+  const parent = parentId ? parseDriveId(parentId) : null;
+  if (parentId?.trim() && !parent) throw new DriveError(400);
   const body: { name: string; mimeType: string; parents?: string[]; appProperties: { lnwcost: string } } = {
     name: sanitizeDriveName(name, 200) || "ซื้อ",
     mimeType: FOLDER_MIME,
@@ -297,10 +300,11 @@ export async function findPdfInFolderByName(
   fileName: string,
 ): Promise<{ id: string; url: string } | null> {
   const trimmed = fileName.trim();
-  if (!folderId.trim() || !trimmed) return null;
+  const parent = parseDriveId(folderId);
+  if (!parent || !trimmed) return null;
   const escaped = trimmed.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   const params = new URLSearchParams({
-    q: `'${folderId.trim()}' in parents and name='${escaped}' and mimeType='application/pdf' and trashed=false`,
+    q: `'${parent}' in parents and name='${escaped}' and mimeType='application/pdf' and trashed=false`,
     fields: "files(id,webViewLink)",
     pageSize: "1",
     spaces: "drive",

@@ -5,9 +5,30 @@ const standardLimiter = createRateLimiter(60, 60_000);
 const extractLimiter = createRateLimiter(8, 60_000);
 const authLimiter = createRateLimiter(20, 60_000);
 
-function clientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "local";
+/** x-real-ip / x-vercel-forwarded-for are set by the platform. X-Forwarded-For can be prepended by the client. */
+export function clientKey(request: Request): string {
+  const real = request.headers.get("x-real-ip")?.trim();
+  if (real) return real;
+  const vercel = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercel) return vercel;
+  return "local";
+}
+
+/** OAuth redirects only to the configured app host, localhost, or a Vercel preview. */
+export function appOrigin(request: Request): string | null {
+  const url = new URL(request.url);
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!configured) return url.origin;
+  let allowedHost = "";
+  try {
+    allowedHost = new URL(configured).host;
+  } catch {
+    return url.origin;
+  }
+  const host = url.host;
+  const local = host === "localhost" || host.startsWith("localhost:") || host.startsWith("127.0.0.1");
+  if (host === allowedHost || local || host.endsWith(".vercel.app")) return url.origin;
+  return null;
 }
 
 export function sameOrigin(request: Request): boolean {

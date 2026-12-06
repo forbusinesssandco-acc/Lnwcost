@@ -11,6 +11,7 @@ import {
 } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSession } from "@/lib/security/session";
+import { DRIVE_ID, parseDriveId } from "@/lib/sheets/spreadsheet-id";
 
 function driveFailure(error: unknown, action: string): { status: number; error: string } {
   if (error instanceof DriveError) {
@@ -29,9 +30,10 @@ export async function GET(request: Request) {
     logDone(guard.requestId, route, 401);
     return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อน" }, { status: 401 });
   }
-  const parentOf = new URL(request.url).searchParams.get("parentOf")?.trim() ?? "";
-  if (parentOf) {
-    if (!/^[a-zA-Z0-9_-]{10,128}$/.test(parentOf)) {
+  const url = new URL(request.url);
+  const parentOf = url.searchParams.has("parentOf") ? parseDriveId(url.searchParams.get("parentOf") ?? "") : null;
+  if (url.searchParams.has("parentOf")) {
+    if (!parentOf) {
       logDone(guard.requestId, route, 400);
       return NextResponse.json({ error: "ไม่พบไฟล์ใบเสนอราคา" }, { status: 400 });
     }
@@ -62,13 +64,13 @@ export async function GET(request: Request) {
 }
 
 const renameSchema = z.object({
-  folderId: z.string().min(8).max(200),
+  folderId: z.string().trim().regex(DRIVE_ID),
   name: z.string().trim().min(1).max(200),
 });
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  parentId: z.string().min(8).max(200).optional(),
+  parentId: z.string().trim().regex(DRIVE_ID).optional(),
 });
 
 export async function POST(request: Request) {
@@ -132,8 +134,8 @@ export async function DELETE(request: Request) {
     logDone(guard.requestId, route, 401);
     return NextResponse.json({ error: "เข้าสู่ระบบก่อนลบโฟลเดอร์" }, { status: 401 });
   }
-  const folderId = new URL(request.url).searchParams.get("folderId")?.trim() ?? "";
-  if (folderId.length < 8) {
+  const folderId = parseDriveId(new URL(request.url).searchParams.get("folderId") ?? "");
+  if (!folderId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ยังไม่ได้เลือกโฟลเดอร์" }, { status: 400 });
   }

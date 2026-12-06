@@ -3,6 +3,7 @@ import { z } from "zod";
 import { convertDocumentBytes } from "@/lib/anydoc/convert";
 import { anydocFormatFromFileName } from "@/lib/anydoc/formats";
 import { guardRequest, logDone } from "@/lib/security/guard";
+import { requireSession } from "@/lib/security/session";
 
 const bodySchema = z.object({
   fileName: z.string().min(1).max(255),
@@ -13,6 +14,11 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/convert/document";
+  const session = await requireSession();
+  if (!session) {
+    logDone(guard.requestId, route, 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบก่อนแปลงเอกสาร" }, { status: 401 });
+  }
   try {
     const parsed = bodySchema.safeParse(await request.json());
     if (!parsed.success) {
@@ -33,8 +39,14 @@ export async function POST(request: Request) {
     logDone(guard.requestId, route, 200);
     return NextResponse.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "แปลงไม่สำเร็จ";
+    console.error(
+      JSON.stringify({
+        requestId: guard.requestId,
+        route,
+        error: error instanceof Error ? error.name : "convert",
+      }),
+    );
     logDone(guard.requestId, route, 422);
-    return NextResponse.json({ error: message }, { status: 422 });
+    return NextResponse.json({ error: "แปลงไม่สำเร็จ" }, { status: 422 });
   }
 }
