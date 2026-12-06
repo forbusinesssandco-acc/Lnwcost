@@ -4,6 +4,11 @@ import {
   buildQuickCompareShareText,
   formatQuickCompareAmount,
   formatQuickCompareFieldInput,
+  applyQuickCompareVatToRows,
+  normalizeQuickCompareSessionVatRows,
+  quickComparePreVatFromGross,
+  quickCompareRepairDoubleVatTotal,
+  quickCompareTotalIsSingleVatGross,
   quickCompareTotalWithVat,
   sanitizeDecimalFieldInput,
 } from "@/lib/quick-compare";
@@ -41,6 +46,62 @@ describe("quickCompareTotalWithVat", () => {
   it("adds 7% VAT for home display", () => {
     expect(quickCompareTotalWithVat("1000")).toBe("1,070");
     expect(quickCompareTotalWithVat("1,765.50")).toBe("1,889.09");
+  });
+});
+
+describe("applyQuickCompareVatToRows", () => {
+  it("toggles row totals between pre-VAT and gross", () => {
+    const pre = [{ id: "a", name: "A", totalPrice: "70", quantity: "24" }];
+    const gross = applyQuickCompareVatToRows(pre, true, { rowsAlreadyIncludeVat: false });
+    expect(gross[0]?.totalPrice).toBe("74.9");
+    expect(
+      applyQuickCompareVatToRows(gross, false, { rowsAlreadyIncludeVat: true })[0]?.totalPrice,
+    ).toBe("70");
+  });
+
+  it("does not stack VAT when rows already include it", () => {
+    const gross = [{ id: "a", name: "A", totalPrice: "74.9", quantity: "24" }];
+    expect(applyQuickCompareVatToRows(gross, true, { rowsAlreadyIncludeVat: true })[0]?.totalPrice).toBe(
+      "74.9",
+    );
+    expect(applyQuickCompareVatToRows(gross, true, { rowsAlreadyIncludeVat: false })[0]?.totalPrice).toBe(
+      "74.9",
+    );
+  });
+});
+
+describe("normalizeQuickCompareSessionVatRows", () => {
+  it("repairs double VAT and keeps single-VAT gross", () => {
+    expect(quickCompareRepairDoubleVatTotal("80.14")).toBe("74.9");
+    expect(quickCompareTotalIsSingleVatGross("74.9")).toBe(true);
+    expect(quickCompareTotalIsSingleVatGross("70")).toBe(false);
+    const doubled = [{ id: "a", name: "A", totalPrice: "80.14", quantity: "24" }];
+    const fixed = normalizeQuickCompareSessionVatRows(doubled, true, true);
+    expect(fixed.rows[0]?.totalPrice).toBe("74.9");
+    expect(fixed.changed).toBe(true);
+  });
+
+  it("clears stale VAT flag when totals were never converted", () => {
+    const pre = [{ id: "a", name: "A", totalPrice: "70", quantity: "24" }];
+    const out = normalizeQuickCompareSessionVatRows(pre, true, false);
+    expect(out.rows[0]?.totalPrice).toBe("70");
+    expect(out.addVatOnPromote).toBe(false);
+    expect(out.rowTotalsIncludeVat).toBe(false);
+    expect(out.changed).toBe(true);
+  });
+
+  it("repairs double VAT then restores pre-VAT when stale flag off", () => {
+    const doubled = [{ id: "a", name: "A", totalPrice: "80.14", quantity: "24" }];
+    const out = normalizeQuickCompareSessionVatRows(doubled, true, false);
+    expect(out.rows[0]?.totalPrice).toBe("70");
+    expect(out.addVatOnPromote).toBe(false);
+  });
+
+  it("keeps single-VAT gross when session is consistent", () => {
+    const gross = [{ id: "a", name: "A", totalPrice: "74.9", quantity: "24" }];
+    const out = normalizeQuickCompareSessionVatRows(gross, true, true);
+    expect(out.rows[0]?.totalPrice).toBe("74.9");
+    expect(out.addVatOnPromote).toBe(true);
   });
 });
 

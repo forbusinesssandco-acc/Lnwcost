@@ -1,0 +1,221 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { LucideGlyph, UiIcons } from "@/components/icons";
+import { focusRing } from "@/components/ui";
+import {
+  calcFromField,
+  calcPress,
+  calcReadout,
+  placeBesideAnchor,
+  type CalcKey,
+} from "@/lib/field-calculator";
+
+const KEYS: { key: CalcKey; label: string; span?: number; op?: boolean; equals?: boolean }[] = [
+  { key: "7", label: "7" },
+  { key: "8", label: "8" },
+  { key: "9", label: "9" },
+  { key: "÷", label: "÷", op: true },
+  { key: "4", label: "4" },
+  { key: "5", label: "5" },
+  { key: "6", label: "6" },
+  { key: "×", label: "×", op: true },
+  { key: "1", label: "1" },
+  { key: "2", label: "2" },
+  { key: "3", label: "3" },
+  { key: "−", label: "−", op: true },
+  { key: "0", label: "0" },
+  { key: ".", label: "." },
+  { key: "⌫", label: "ลบหลัก" },
+  { key: "+", label: "+", op: true },
+  { key: "C", label: "ล้าง" },
+  { key: "=", label: "เท่ากับ", span: 2, equals: true },
+];
+
+const keypadKeys = KEYS.filter((item) => item.key !== "C" && item.key !== "=");
+const footerKeys = KEYS.filter((item) => item.key === "C" || item.key === "=");
+
+function calcKeyClass(item: (typeof KEYS)[number]): string {
+  const base = `glass-btn num flex min-h-11 items-center justify-center rounded-xl text-base touch-manipulation ${focusRing}`;
+  const span = item.span === 2 ? "col-span-2" : "";
+  if (item.key === "C") {
+    return `${base} ${span} tone-surface tone-surface--neutral text-ink`;
+  }
+  if (item.equals) {
+    return `${base} ${span} tone-surface tone-surface--positive glass-btn-confirm`;
+  }
+  if (item.op) {
+    return `${base} ${span} text-muted`;
+  }
+  if (item.key === "⌫") {
+    return `${base} ${span} border border-[var(--line)] bg-[var(--glass-fill-subtle)] text-ink`;
+  }
+  return `${base} ${span} border border-[var(--line)] bg-white text-ink shadow-[0_1px_2px_rgba(58,82,120,0.08)]`;
+}
+
+function keyFromEvent(event: KeyboardEvent): CalcKey | null {
+  if (event.key >= "0" && event.key <= "9") return event.key as CalcKey;
+  if (event.key === "." || event.key === ",") return ".";
+  if (event.key === "Enter" || event.key === "=") return "=";
+  if (event.key === "Backspace") return "⌫";
+  if (event.key === "+") return "+";
+  if (event.key === "-") return "−";
+  if (event.key === "*" || event.key === "x" || event.key === "X") return "×";
+  if (event.key === "/") return "÷";
+  if (event.key === "Escape") return null;
+  if (event.key === "Delete" || event.key === "c" || event.key === "C") return "C";
+  return null;
+}
+
+export function FieldCalculator({
+  anchor,
+  seed,
+  onClose,
+  onCommit,
+}: {
+  anchor: HTMLElement;
+  seed: string;
+  onClose: () => void;
+  onCommit: (value: string) => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [model, setModel] = useState(() => calcFromField(seed));
+  const [at, setAt] = useState(() =>
+    placeBesideAnchor(
+      anchor.getBoundingClientRect(),
+      { width: 248, height: 312 },
+      { width: window.innerWidth, height: window.innerHeight },
+    ),
+  );
+  const [portalReady, setPortalReady] = useState(false);
+  const readout = calcReadout(model);
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const panel = panelRef.current;
+      if (!panel || !anchor.isConnected) return;
+      const rect = anchor.getBoundingClientRect();
+      setAt(
+        placeBesideAnchor(
+          rect,
+          { width: panel.offsetWidth, height: panel.offsetHeight },
+          { width: window.innerWidth, height: window.innerHeight },
+        ),
+      );
+    };
+    place();
+    const frame = requestAnimationFrame(place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [anchor]);
+
+  useEffect(() => {
+    if (!portalReady) return;
+    panelRef.current?.focus({ preventScroll: true });
+  }, [portalReady]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  useEffect(() => {
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (panelRef.current?.contains(target)) return;
+      if (anchor.contains(target)) return;
+      if (target instanceof Element && target.closest("[data-qc-calc-trigger]")) return;
+      onClose();
+    };
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [anchor, onClose]);
+
+  function press(key: CalcKey) {
+    const next = calcPress(model, key);
+    setModel(next.model);
+    if (next.commit) onCommit(next.commit);
+  }
+
+  const panel = (
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-label="เครื่องคิดเลข"
+      tabIndex={-1}
+      className="w-[min(15.5rem,calc(100vw-1rem))] rounded-2xl border border-[var(--line)] bg-white p-2 shadow-lg outline-none"
+      style={{ position: "fixed", top: at.top, left: at.left, zIndex: 140 }}
+      onKeyDown={(event) => {
+        const key = keyFromEvent(event.nativeEvent);
+        if (!key) return;
+        event.preventDefault();
+        press(key);
+      }}
+    >
+      <div
+        className="tone-surface tone-surface--neutral mb-2 flex min-h-[3.25rem] flex-col justify-center rounded-xl px-3 py-1.5 text-right"
+        aria-live="polite"
+      >
+        <div className="num min-h-4 truncate text-xs text-muted">{readout.pending}</div>
+        <div className="num truncate text-lg text-ink">{readout.value}</div>
+      </div>
+      <div className="grid grid-cols-4 gap-2">
+        {keypadKeys.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-label={item.label}
+            className={calcKeyClass(item)}
+            onClick={() => press(item.key)}
+          >
+            {item.key === "⌫" ? (
+              <LucideGlyph icon={UiIcons.backspace} size={18} />
+            ) : (
+              item.label
+            )}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-label="ปิด"
+          className={`glass-btn flex min-h-11 items-center justify-center rounded-xl touch-manipulation ${focusRing} tone-surface tone-surface--danger glass-btn-danger`}
+          onClick={onClose}
+        >
+          <LucideGlyph icon={UiIcons.close} size={18} />
+        </button>
+        {footerKeys.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-label={item.label}
+            className={calcKeyClass(item)}
+            onClick={() => press(item.key)}
+          >
+            <span className="glass-btn-label">{item.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  if (!portalReady) return null;
+  return createPortal(panel, document.body);
+}

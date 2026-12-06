@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FieldCalculator } from "@/components/field-calculator";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
   Button,
@@ -18,16 +19,19 @@ import {
   QuickCompareLineBadge,
   QuickCompareReadout,
   qcColHead,
+  qcCompareReadout,
   qcUnitReadout,
 } from "@/components/quick-compare-readout";
 import {
   analyzeQuickCompare,
+  applyQuickCompareVatToRows,
   buildQuickCompareShareText,
+  normalizeQuickCompareSessionVatRows,
   formatQuickCompareAmount,
   formatQuickCompareFieldInput,
   type QuickCompareRowInput,
 } from "@/lib/quick-compare";
-import { formatBaht, formatQtyAmount, formatQtyFieldInput } from "@/utils/format";
+import { formatBaht } from "@/utils/format";
 import {
   QUICK_COMPARE_OPEN_KEY,
   defaultQuickCompareRows,
@@ -45,6 +49,16 @@ export {
 } from "@/components/quick-price-compare-session";
 
 const QC_FIELD_ORDER = ["name", "price", "qty"] as const;
+
+function subscribeQcMobile(onChange: () => void) {
+  const mq = window.matchMedia("(max-width: 767px)");
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
+function readQcMobile() {
+  return window.matchMedia("(max-width: 767px)").matches;
+}
 
 function focusQuickCompareNeighbor(current: HTMLInputElement, key: string) {
   const match = current.id.match(/^qc-(.+)-(name|price|qty)$/);
@@ -93,7 +107,45 @@ function optionLetter(index: number): string {
   return String(index);
 }
 
-const qcNumField = "num min-h-10 text-right text-sm";
+const qcNumField = "num min-h-10 text-right text-sm !pl-11";
+
+type CalcTarget = {
+  rowId: string;
+  field: "totalPrice" | "quantity";
+  anchor: HTMLElement;
+};
+
+function CalcTrigger({
+  open,
+  label,
+  onToggle,
+}: {
+  open: boolean;
+  label: string;
+  onToggle: (anchor: HTMLElement) => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-qc-calc-trigger=""
+      aria-label={label}
+      aria-expanded={open}
+      className={`glass-btn top-1/2 left-0.5 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-xl ${focusRing}`}
+      style={{
+        position: "absolute",
+        color: open ? "var(--ink)" : "var(--muted)",
+        opacity: open ? 1 : 0.55,
+      }}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        const anchor = event.currentTarget.closest("[data-qc-calc-anchor]");
+        if (anchor instanceof HTMLElement) onToggle(anchor);
+      }}
+    >
+      <LucideGlyph icon={UiIcons.calculator} size={16} />
+    </button>
+  );
+}
 
 function newRow(index: number): QuickCompareRowInput {
   return {
@@ -156,29 +208,53 @@ export function QuickPriceCompare({
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [groupNameEditing, setGroupNameEditing] = useState(false);
   const [addVatOnPromote, setAddVatOnPromote] = useState(false);
+  const [rowTotalsIncludeVat, setRowTotalsIncludeVat] = useState(false);
   const [openInternal, setOpenInternal] = useState(false);
   const [ready, setReady] = useState(false);
   const [copyPhase, setCopyPhase] = useState<CopyVisualPhase>("idle");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmRemoveRowId, setConfirmRemoveRowId] = useState<string | null>(null);
+  const [calc, setCalc] = useState<CalcTarget | null>(null);
   const copyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const skipPromoteRef = useRef(false);
   const rowsRef = useRef(rows);
   const groupNameRef = useRef(groupName);
   const addVatOnPromoteRef = useRef(addVatOnPromote);
+  const rowTotalsIncludeVatRef = useRef(rowTotalsIncludeVat);
+  const sessionHydratedRef = useRef(false);
   rowsRef.current = rows;
   groupNameRef.current = groupName;
   addVatOnPromoteRef.current = addVatOnPromote;
+  rowTotalsIncludeVatRef.current = rowTotalsIncludeVat;
 
   const open = openProp ?? openInternal;
+
+  useEffect(() => {
+    if (!open) setCalc(null);
+  }, [open]);
   const applyStoredSession = useCallback(() => {
     const parsed = loadStoredQuickCompareSession();
     if (parsed) {
-      setRows(parsed.rows);
+      const normalized = normalizeQuickCompareSessionVatRows(
+        parsed.rows,
+        parsed.addVatOnPromote === true,
+        parsed.rowTotalsIncludeVat === true,
+      );
+      if (normalized.changed) {
+        saveQuickCompareSession({
+          rows: normalized.rows,
+          groupName: parsed.groupName,
+          addVatOnPromote: normalized.addVatOnPromote,
+          rowTotalsIncludeVat: normalized.rowTotalsIncludeVat,
+        });
+      }
+      setRows(normalized.rows);
       setGroupName(parsed.groupName);
       setGroupNameDraft(parsed.groupName);
-      setAddVatOnPromote(parsed.addVatOnPromote === true);
+      setAddVatOnPromote(normalized.addVatOnPromote);
+      setRowTotalsIncludeVat(normalized.rowTotalsIncludeVat);
     }
+    sessionHydratedRef.current = true;
   }, []);
 
   useEffect(() => {
@@ -193,9 +269,9 @@ export function QuickPriceCompare({
   }, [open, ready, applyStoredSession]);
 
   useEffect(() => {
-    if (!ready) return;
-    saveQuickCompareSession({ rows, groupName });
-  }, [groupName, rows, ready]);
+    if (!ready || !sessionHydratedRef.current) return;
+    saveQuickCompareSession({ rows, groupName, addVatOnPromote, rowTotalsIncludeVat });
+  }, [addVatOnPromote, groupName, rowTotalsIncludeVat, rows, ready]);
 
   useEffect(() => {
     return () => {
@@ -217,7 +293,13 @@ export function QuickPriceCompare({
       setGroupName("");
       setGroupNameDraft("");
       setAddVatOnPromote(false);
-      saveQuickCompareSession({ rows: fresh, groupName: "", addVatOnPromote: false });
+      setRowTotalsIncludeVat(false);
+      saveQuickCompareSession({
+        rows: fresh,
+        groupName: "",
+        addVatOnPromote: false,
+        rowTotalsIncludeVat: false,
+      });
     });
   }, [anchored, onPromoteRows]);
 
@@ -240,9 +322,24 @@ export function QuickPriceCompare({
 
   const outcome = useMemo(() => analyzeQuickCompare(rows), [rows]);
   const showWinner = outcome.winner && outcome.lines.length >= 2;
+  const qcMobile = useSyncExternalStore(subscribeQcMobile, readQcMobile, () => false);
+
+  const toggleAddVatOnPromote = useCallback(() => {
+    const on = rowTotalsIncludeVatRef.current;
+    const next = !on;
+    rowTotalsIncludeVatRef.current = next;
+    addVatOnPromoteRef.current = next;
+    setAddVatOnPromote(next);
+    setRowTotalsIncludeVat(next);
+    setRows((prev) => applyQuickCompareVatToRows(prev, next, { rowsAlreadyIncludeVat: on }));
+  }, []);
 
   const updateRow = useCallback((id: string, patch: Partial<QuickCompareRowInput>) => {
     setRows((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  }, []);
+
+  const toggleCalc = useCallback((rowId: string, field: CalcTarget["field"], anchor: HTMLElement) => {
+    setCalc((prev) => (prev?.rowId === rowId && prev.field === field ? null : { rowId, field, anchor }));
   }, []);
 
   const addRow = useCallback(() => {
@@ -266,7 +363,14 @@ export function QuickPriceCompare({
     setRows(fresh);
     setGroupName("");
     setGroupNameDraft("");
-    saveQuickCompareSession({ rows: fresh, groupName: "", addVatOnPromote: false });
+    setAddVatOnPromote(false);
+    setRowTotalsIncludeVat(false);
+    saveQuickCompareSession({
+      rows: fresh,
+      groupName: "",
+      addVatOnPromote: false,
+      rowTotalsIncludeVat: false,
+    });
   }, []);
 
   function commitGroupName() {
@@ -304,6 +408,38 @@ export function QuickPriceCompare({
 
   if (anchored && !open) return null;
 
+  const multiCompare = outcome.lines.length >= 2;
+  const pricePlaceholder = qcMobile ? "ราคารวม" : "0";
+  const qtyPlaceholder = qcMobile ? "จำนวน" : "0";
+
+  const mobileCompareSummary =
+    outcome.lines.length > 0 ? (
+      <div className="quick-compare-mobile-summary mt-3 border-t border-[var(--line)] pt-3 sm:hidden" aria-label="สรุปเทียบราคา">
+        {outcome.lines.map((line) => (
+          <QuickCompareReadout
+            key={line.id}
+            shellClass={qcCompareReadout}
+            tone={line.compareTone}
+            active={multiCompare}
+            className="qc-mobile-summary-card min-h-0 px-2 py-2.5"
+          >
+            <div className="flex w-full min-w-0 flex-col items-center gap-1 text-center text-sm">
+              <span className="max-w-full truncate">{line.name}</span>
+              <div className="flex flex-col items-center gap-0.5">
+                <span className="text-xs text-muted">ราคา/หน่วย</span>
+                <span className="num text-ink">{formatQuickCompareAmount(line.unitPrice)}</span>
+              </div>
+              {multiCompare ? (
+                <p className="qc-mobile-summary-badge m-0 w-full text-xs leading-snug">
+                  <QuickCompareLineBadge line={line} multi={multiCompare} />
+                </p>
+              ) : null}
+            </div>
+          </QuickCompareReadout>
+        ))}
+      </div>
+    ) : null;
+
   const compareTable = (
     <ul className="w-full min-w-0 max-w-full space-y-3" aria-label="ตัวเลือกราคา">
       <li className="sticky top-0 z-10 hidden w-full min-w-0 list-none px-3 pb-1 max-sm:sr-only sm:block">
@@ -324,7 +460,6 @@ export function QuickPriceCompare({
       </li>
       {rows.map((row, index) => {
         const line = outcome.lines.find((item) => item.id === row.id);
-        const multiCompare = outcome.lines.length >= 2;
         return (
           <li key={row.id} className="w-full min-w-0 max-w-full px-0 sm:px-3">
             <div className={`quick-compare-row flex w-full min-w-0 max-w-full flex-col gap-3 ${QC_GRID}`}>
@@ -340,49 +475,68 @@ export function QuickPriceCompare({
                 placeholder="รายการ"
                 autoComplete="off"
                 aria-label="รายการ"
-                className="min-h-10 text-sm sm:col-start-1"
+                className="qc-row-name min-h-10 text-sm sm:col-start-1"
               />
-              <TextInput
-                id={`qc-${row.id}-price`}
-                aria-labelledby="qc-h-price"
-                onKeyDown={(event) => {
-                  if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
-                  if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
-                }}
-                value={row.totalPrice}
-                onChange={(event) =>
-                  updateRow(row.id, { totalPrice: formatQuickCompareFieldInput(event.target.value) })
-                }
-                placeholder="0"
-                inputMode="decimal"
-                autoComplete="off"
-                aria-label="ราคารวม"
-                className={`${qcNumField} sm:col-start-2`}
-                onBlur={(event) =>
-                  updateRow(row.id, { totalPrice: formatQuickCompareAmount(event.target.value) })
-                }
-              />
-              <TextInput
-                id={`qc-${row.id}-qty`}
-                aria-labelledby="qc-h-qty"
-                onKeyDown={(event) => {
-                  if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
-                  if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
-                }}
-                value={row.quantity}
-                onChange={(event) =>
-                  updateRow(row.id, { quantity: formatQtyFieldInput(event.target.value) })
-                }
-                placeholder="0"
-                inputMode="decimal"
-                autoComplete="off"
-                aria-label="จำนวน"
-                className={`${qcNumField} sm:col-start-3`}
-                onBlur={(event) => updateRow(row.id, { quantity: formatQtyAmount(event.target.value) })}
-              />
+              <div
+                className="qc-row-price relative min-w-0 sm:col-start-2"
+                data-qc-calc-anchor=""
+              >
+                <TextInput
+                  id={`qc-${row.id}-price`}
+                  aria-labelledby="qc-h-price"
+                  onKeyDown={(event) => {
+                    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+                    if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
+                  }}
+                  value={row.totalPrice}
+                  onChange={(event) =>
+                    updateRow(row.id, { totalPrice: formatQuickCompareFieldInput(event.target.value) })
+                  }
+                  placeholder={pricePlaceholder}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  aria-label="ราคารวม"
+                  className={`${qcNumField} qc-field-hint`}
+                  onBlur={(event) =>
+                    updateRow(row.id, { totalPrice: formatQuickCompareAmount(event.target.value) })
+                  }
+                />
+                <CalcTrigger
+                  open={calc?.rowId === row.id && calc.field === "totalPrice"}
+                  label="คำนวณราคารวม"
+                  onToggle={(anchor) => toggleCalc(row.id, "totalPrice", anchor)}
+                />
+              </div>
+              <div className="qc-row-qty relative min-w-0 sm:col-start-3" data-qc-calc-anchor="">
+                <TextInput
+                  id={`qc-${row.id}-qty`}
+                  aria-labelledby="qc-h-qty"
+                  onKeyDown={(event) => {
+                    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+                    if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
+                  }}
+                  value={row.quantity}
+                  onChange={(event) =>
+                    updateRow(row.id, { quantity: formatQuickCompareFieldInput(event.target.value) })
+                  }
+                  placeholder={qtyPlaceholder}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  aria-label="จำนวน"
+                  className={`${qcNumField} qc-field-hint`}
+                  onBlur={(event) =>
+                    updateRow(row.id, { quantity: formatQuickCompareAmount(event.target.value) })
+                  }
+                />
+                <CalcTrigger
+                  open={calc?.rowId === row.id && calc.field === "quantity"}
+                  label="คำนวณจำนวน"
+                  onToggle={(anchor) => toggleCalc(row.id, "quantity", anchor)}
+                />
+              </div>
               <QuickCompareReadout
                 shellClass={qcUnitReadout}
-                className="sm:col-start-4"
+                className="qc-row-unit max-sm:hidden sm:col-start-4"
                 aria-live="polite"
                 aria-readonly="true"
                 tabIndex={-1}
@@ -394,14 +548,14 @@ export function QuickPriceCompare({
               <QuickCompareReadout
                 tone={line?.compareTone}
                 active={multiCompare}
-                className="sm:col-start-5"
+                className="qc-row-compare max-sm:hidden sm:col-start-5"
                 aria-live="polite"
                 aria-readonly="true"
                 tabIndex={-1}
               >
                 <QuickCompareLineBadge line={line} multi={multiCompare} />
               </QuickCompareReadout>
-              <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:col-start-6 sm:w-auto sm:justify-center sm:self-center">
+              <div className="qc-row-actions flex shrink-0 items-center justify-end gap-1 sm:col-start-6 sm:w-auto sm:justify-center sm:self-center">
                 <button
                   type="button"
                   className={`${qcIconBtn} ${focusRing}`}
@@ -425,6 +579,13 @@ export function QuickPriceCompare({
         );
       })}
     </ul>
+  );
+
+  const compareBody = (
+    <>
+      {compareTable}
+      {mobileCompareSummary}
+    </>
   );
 
   const addRowFooter = (
@@ -482,9 +643,9 @@ export function QuickPriceCompare({
                       ? "glass-chip tone-surface tone-surface--positive text-emerald"
                       : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
                   }`}
-                  onClick={() => setAddVatOnPromote((current) => !current)}
+                  onClick={toggleAddVatOnPromote}
                 >
-                  ราคาบวก Vat
+                  {addVatOnPromote ? "บวก Vat 7%" : "ราคาบวก Vat"}
                 </button>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -518,11 +679,11 @@ export function QuickPriceCompare({
         }
         footer={addRowFooter}
       >
-        {compareTable}
+        {compareBody}
       </QuickCompareDialogShell>
     ) : (
       <div className="quick-compare-panel w-full min-w-0 max-w-full space-y-4">
-        {compareTable}
+        {compareBody}
         {addRowFooter}
       </div>
     )
@@ -554,10 +715,26 @@ export function QuickPriceCompare({
     />
   );
 
+  const calcRow = calc ? rows.find((row) => row.id === calc.rowId) : null;
+  const calcPopover =
+    calc && calcRow ? (
+      <FieldCalculator
+        key={`${calc.rowId}-${calc.field}`}
+        anchor={calc.anchor}
+        seed={calcRow[calc.field]}
+        onClose={() => setCalc(null)}
+        onCommit={(value) => {
+          updateRow(calc.rowId, { [calc.field]: formatQuickCompareAmount(value) });
+          setCalc(null);
+        }}
+      />
+    ) : null;
+
   if (anchored) {
     return (
       <>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
+        {calcPopover}
         {discardConfirmDialog}
         {removeRowConfirmDialog}
       </>
@@ -603,6 +780,7 @@ export function QuickPriceCompare({
         panel
       )}
     </div>
+    {calcPopover}
     {discardConfirmDialog}
     {removeRowConfirmDialog}
     </>

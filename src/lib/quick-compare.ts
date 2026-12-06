@@ -28,6 +28,115 @@ export function quickComparePreVatFromGross(gross: string): string | null {
   return money(d.div(QUICK_COMPARE_VAT_MULT));
 }
 
+function quickCompareAmountsEqual(left: string, right: string): boolean {
+  const a = tryDec(left.replace(/,/g, ""));
+  const b = tryDec(right.replace(/,/g, ""));
+  return a !== null && b !== null && a.eq(b);
+}
+
+/** ยอดในช่องเป็นราคารวมหลังบวก VAT หนึ่งชั้น (เช่น 70 → 74.9) */
+export function quickCompareTotalIsSingleVatGross(total: string): boolean {
+  const pre = quickComparePreVatFromGross(total);
+  if (!pre) return false;
+  const back = quickCompareTotalWithVat(pre);
+  if (!back || !quickCompareAmountsEqual(total, back)) return false;
+  const preDec = tryDec(pre.replace(/,/g, ""));
+  return preDec !== null && preDec.mod(1).eq(0);
+}
+
+/** แก้ยอดที่ถูกบวก VAT ซ้อน (เช่น 80.14 → 74.9) */
+export function quickCompareRepairDoubleVatTotal(total: string): string {
+  const mid = quickComparePreVatFromGross(total);
+  if (!mid) return total;
+  const base = quickComparePreVatFromGross(mid);
+  if (!base) return total;
+  const baseDec = tryDec(base.replace(/,/g, ""));
+  if (baseDec === null || !baseDec.mod(1).eq(0)) return total;
+  const midFromBase = quickCompareTotalWithVat(base);
+  const stacked = quickCompareTotalWithVat(mid);
+  if (
+    midFromBase &&
+    stacked &&
+    quickCompareAmountsEqual(mid, midFromBase) &&
+    quickCompareAmountsEqual(stacked, total)
+  ) {
+    return formatQuickCompareAmount(mid) || mid;
+  }
+  return total;
+}
+
+export function normalizeQuickCompareSessionVatRows(
+  rows: QuickCompareRowInput[],
+  addVatOnPromote: boolean,
+  rowTotalsIncludeVat: boolean,
+): {
+  rows: QuickCompareRowInput[];
+  addVatOnPromote: boolean;
+  rowTotalsIncludeVat: boolean;
+  changed: boolean;
+} {
+  if (!addVatOnPromote) {
+    return { rows, addVatOnPromote: false, rowTotalsIncludeVat: false, changed: false };
+  }
+
+  let changed = false;
+  const nextRows = rows.map((row) => {
+    const raw = row.totalPrice.trim();
+    if (!raw) return row;
+    const repaired = quickCompareRepairDoubleVatTotal(raw);
+    if (!quickCompareAmountsEqual(raw, repaired)) {
+      changed = true;
+      return { ...row, totalPrice: repaired };
+    }
+    return row;
+  });
+
+  if (!rowTotalsIncludeVat) {
+    // legacy flag without converted totals — ค่าตั้งต้นปิดโหมด VAT; ถอนยอดรวม VAT ที่ค้างในช่องกลับเป็นยอดก่อน VAT
+    const preVatRows = nextRows.map((row) => {
+      const raw = row.totalPrice.trim();
+      if (!raw || !quickCompareTotalIsSingleVatGross(raw)) return row;
+      const pre = quickComparePreVatFromGross(raw);
+      if (!pre) return row;
+      changed = true;
+      return { ...row, totalPrice: formatQuickCompareAmount(pre) || pre };
+    });
+    return {
+      rows: preVatRows,
+      addVatOnPromote: false,
+      rowTotalsIncludeVat: false,
+      changed: true,
+    };
+  }
+
+  return {
+    rows: nextRows,
+    addVatOnPromote: true,
+    rowTotalsIncludeVat: true,
+    changed,
+  };
+}
+
+export function applyQuickCompareVatToRows(
+  rows: QuickCompareRowInput[],
+  includeVat: boolean,
+  options?: { rowsAlreadyIncludeVat?: boolean },
+): QuickCompareRowInput[] {
+  const already = options?.rowsAlreadyIncludeVat === true;
+  return rows.map((row) => {
+    const raw = row.totalPrice.trim();
+    if (!raw) return row;
+    if (includeVat) {
+      if (already || quickCompareTotalIsSingleVatGross(raw)) return row;
+      const next = quickCompareTotalWithVat(raw);
+      return next ? { ...row, totalPrice: next } : row;
+    }
+    if (!already) return row;
+    const next = quickComparePreVatFromGross(raw);
+    return next ? { ...row, totalPrice: formatQuickCompareAmount(next) || next } : row;
+  });
+}
+
 /** ยอดที่แสดงบนหน้าหลัก — รวม VAT แล้วถ้ามาจากโหมดบวก VAT */
 export function quickCompareArchiveTotal(draft: {
   note: string;

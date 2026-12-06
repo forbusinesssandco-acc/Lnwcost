@@ -6,7 +6,7 @@ import {
   QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT,
   analyzeQuickCompare,
   formatQuickCompareAmount,
-  quickCompareTotalWithVat,
+  quickComparePreVatFromGross,
   type QuickCompareRowInput,
 } from "@/lib/quick-compare";
 
@@ -54,12 +54,13 @@ export async function archiveQuickCompareToQueue(
     const analyzed = outcome.lines.find((line) => line.id === row.id);
     if (!analyzed) continue;
 
-    const preVat = formatQuickCompareAmount(row.totalPrice) || row.totalPrice.trim();
+    const fieldTotal = formatQuickCompareAmount(row.totalPrice) || row.totalPrice.trim();
     const quantity = row.quantity.trim();
-    if (!preVat || !quantity) continue;
+    if (!fieldTotal || !quantity) continue;
 
     const addVat = options.addVat === true;
-    const displayTotal = addVat ? quickCompareTotalWithVat(preVat) : preVat;
+    const displayTotal = fieldTotal;
+    const preVat = addVat ? quickComparePreVatFromGross(fieldTotal) ?? fieldTotal : fieldTotal;
     if (!displayTotal) continue;
 
     const hash = await sha256Hex(new TextEncoder().encode(`quick-compare:${crypto.randomUUID()}`));
@@ -72,7 +73,7 @@ export async function archiveQuickCompareToQueue(
     draft.vatMode = "none";
     draft.statedTotal = displayTotal;
     draft.note = addVat ? QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT : QUICK_COMPARE_ARCHIVE_NOTE;
-    if (addVat) draft.referenceNo = preVat;
+    if (addVat) draft.referenceNo = formatQuickCompareAmount(preVat) || preVat;
     const line = newLine();
     line.name = "รายการเทียบเร็ว";
     line.quantity = quantity;

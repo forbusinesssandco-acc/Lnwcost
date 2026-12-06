@@ -43,6 +43,8 @@ export type QuickCompareSession = {
   rows: QuickCompareRowInput[];
   groupName: string;
   addVatOnPromote?: boolean;
+  /** ราคารวมในแถวรวม VAT แล้ว — สอดคล้องกับ addVatOnPromote หลังสลับโหมด */
+  rowTotalsIncludeVat?: boolean;
 };
 
 function parseRowsPayload(data: unknown): QuickCompareRowInput[] | null {
@@ -77,7 +79,8 @@ function parseStoredSession(raw: string): QuickCompareSession | null {
       if (!rows) return null;
       const groupName = typeof record.groupName === "string" ? record.groupName : "";
       const addVatOnPromote = record.addVatOnPromote === true;
-      return { rows, groupName, addVatOnPromote };
+      const rowTotalsIncludeVat = record.rowTotalsIncludeVat === true;
+      return { rows, groupName, addVatOnPromote, rowTotalsIncludeVat };
     }
   } catch {
     return null;

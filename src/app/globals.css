@@ -1768,8 +1768,102 @@ body:has([data-lnw-overlay]) .site-legal-footer {
     width: 100%;
   }
 
+  .quick-compare-dialog-header {
+    padding-top: 1rem;
+  }
+
+  .quick-compare-dialog-footer {
+    padding-bottom: 0.75rem;
+  }
+
   .quick-compare-dialog-body {
     padding-inline: 0.75rem;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .quick-compare-panel input.glass-chip {
+    min-height: 2.5rem;
+  }
+
+  /* shortcut: price/qty share one grid — actions absolute so col 2 is not widened by จำนวน */
+  .quick-compare-row {
+    position: relative;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--glass-fill-subtle) 90%, white);
+  }
+
+  .quick-compare-row .qc-row-name {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-width: 0;
+    padding-right: 4.75rem;
+  }
+
+  .quick-compare-row .qc-row-actions {
+    position: absolute;
+    top: 0.625rem;
+    right: 0.75rem;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    height: 2.5rem;
+    gap: 0.25rem;
+  }
+
+  .quick-compare-row .qc-row-price {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .quick-compare-row .qc-row-qty {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .quick-compare-row .qc-row-price input,
+  .quick-compare-row .qc-row-qty input,
+  .quick-compare-row .qc-row-name {
+    width: 100%;
+  }
+
+  .quick-compare-panel .qc-field-hint::placeholder {
+    color: color-mix(in srgb, var(--muted) 85%, transparent);
+    opacity: 1;
+  }
+
+  .quick-compare-mobile-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.5rem;
+  }
+
+  .quick-compare-mobile-summary .qc-mobile-summary-card {
+    flex: 0 0 calc(50% - 0.25rem);
+    box-sizing: border-box;
+    max-width: 10.75rem;
+    min-width: 8.75rem;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+  }
+
+  .quick-compare-mobile-summary .qc-mobile-summary-badge,
+  .quick-compare-mobile-summary .qc-mobile-summary-badge > span {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
   }
 }
 

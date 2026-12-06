@@ -24,7 +24,7 @@ export function QuickCompareDialogShell({
       <header className="quick-compare-dialog-header shrink-0 border-b border-[var(--line)] pb-3">
         {header}
       </header>
-      <div className="quick-compare-dialog-body min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain py-3 max-md:overflow-x-hidden">
+      <div className="quick-compare-dialog-body min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain py-3 max-md:overflow-x-hidden max-md:pb-4">
         {children}
       </div>
       {footer ? (
