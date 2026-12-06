@@ -1249,7 +1249,7 @@ select:not([multiple]):not([size]) {
     opacity: 1;
   }
 
-  .nav-item:not(.nav-item-active):hover > * {
+  .nav-item:not(.nav-item-active):hover > .nav-item-body {
     transform: scale(var(--icon-hover-scale));
   }
 
@@ -1279,7 +1279,7 @@ select:not([multiple]):not([size]) {
   background: transparent;
 }
 
-.nav-item > * {
+.nav-item > .nav-item-body {
   transform-origin: center;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2322,7 +2322,7 @@ body:has([data-lnw-overlay]) .site-legal-footer {
 
 @media (prefers-reduced-motion: reduce) {
   .glass-btn:hover:not(:disabled) > *,
-  .nav-item:not(.nav-item-active):hover > *,
+  .nav-item:not(.nav-item-active):hover > .nav-item-body,
   .quick-compare-panel .glass-btn.spring:hover:not(:disabled) > * {
     transform: none;
     transition: none;

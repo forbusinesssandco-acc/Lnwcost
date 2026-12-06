@@ -353,10 +353,14 @@ function NavLinkItems({
                 <span className="liquid-glass-blob" aria-hidden />
               )
             ) : null}
-            <span className="relative z-[1] inline-flex">
-              <NavRouteIcon href={link.href} />
+            <span
+              className={`nav-item-body relative z-[1] inline-flex shrink-0 items-center ${pill ? "flex-col gap-0.5" : "gap-2"} ${compact && !pill ? "md:gap-1.5" : ""}`}
+            >
+              <span className="inline-flex">
+                <NavRouteIcon href={link.href} />
+              </span>
+              <span className="nav-label whitespace-nowrap">{link.label}</span>
             </span>
-            <span className="nav-label relative z-[1] whitespace-nowrap">{link.label}</span>
           </Link>
         );
       })}
