@@ -1,23 +1,27 @@
 # Architecture (agent brief)
 
-อ่านตามลำดับเมื่อเริ่มงานใหม่:
+อ่านตามลำดับเมื่อเริ่มงานใหม่ (สอดคล้อง `AGENTS.md`):
 
-1. `PRODUCT.md` — ผู้ใช้ ข้อจำกัด โทน
-2. `CONTEXT.md` — คำศัพท์โดเมน (ห้ามสับสน supplier vs company, quote จับ vs PQT ออก)
-3. `docs/SPEC.md` — สัญญา implementation; footnote `[^g*]` จาก product grill **ชนะ** ข้อความหลักเมื่อขัด
-4. `DESIGN.md` + `design-system/lnwcost/` — UI Operate mode
-5. เอกสารนี้ — แผนที่โค้ดและข้อมูล
+1. `CONTEXT.md` — คำศัพท์โดเมน (supplier vs company, quote จับ vs PQT ออก)
+2. `PRODUCT.md` + `DESIGN.md` — ผู้ใช้ ข้อจำกัด โทน Operate
+3. เอกสารนี้ — แผนที่โค้ดและข้อมูล
+4. `docs/SPEC.md` — สัญญา implementation; footnote `[^g*]` จาก product grill **ชนะ** ข้อความหลักเมื่อขัด
+5. `docs/OCR.md` — เมื่อแตะ capture/parse/OCR
 
 ## Routes (shipped)
 
-| Path | บทบาท | ในแถบนำทาง (`shell.tsx`) |
-|------|--------|---------------------------|
+| Path | บทบาท | ในแถบนำทาง (`shell.tsx` `links`) |
+|------|--------|-------------------------------------|
 | `/` | จับเอกสาร, import stacks, quick compare, เปิด blank PO/PQT/inv/bn/rcpt | ใช่ |
+| `/projects` | รายการแท็บงานในชีต — `ProjectsScreen` | ใช่ |
+| `/projects/[title]` | กริดค่าใช้จ่ายงาน (กรอกมือเท่านั้น) — `ProjectExpenseGrid` | ไม่ |
 | `/documents` | รายการเอกสารที่ออกเอง (ชีต + Drive) — `IssuedDocumentsScreen` | ใช่ |
+| `/suppliers` | เอกสารที่จับจากซัพพลายเออร์ — `CapturedScreen` | ใช่ |
+| `/trash` | กู้คืนรายการที่ยกเลิกภายใน 30 วัน — `TrashScreen` | ใช่ |
 | `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท | ใช่ |
-| `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว) | ไม่ |
-| `/history` | ประวัติราคาต่อหน่วยจากชีต (`HistoryScreen`) | ไม่ |
-| `/suppliers` | เอกสารที่จับจากซัพพลายเออร์ (`CapturedScreen`) | ไม่ |
+| `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว / upload) | ไม่ |
+| `/history` | ประวัติราคาต่อหน่วยจากชีต — `HistoryScreen` | ไม่ |
+| `/captured` | redirect → `/suppliers` | ไม่ |
 | `/privacy`, `/terms` | ข้อความกฎหมาย (Read mode) | ไม่ |
 
 เส้นทาง scaffold เดิม (`/capture`, `/compare`, `/queue`) ไม่ใช้แล้ว — ฟลูว์รวมที่ `/` ดู `.impeccable/surfaces/src-app-page-tsx.md`
@@ -61,6 +65,8 @@
 | `/api/sheets/issued-docs` | อ่านรายการ + ยกเลิกเอกสารออก (ลบ Drive + แถว) |
 | `/api/sheets/history` | price history / ownership views |
 | `/api/sheets/suppliers` | แถว suppliers จากชีต |
+| `/api/sheets/captured` | มุมมองเอกสารจับ (ใช้โดย `CapturedScreen`) |
+| `/api/sheets/projects`, `projects/expense`, `projects/item` | แท็บงาน Project — append/delete แถวกรอกมือ |
 | `/api/sheets/catalog` | catalog สำหรับ PO/PQT |
 | `/api/sheets/connect`, `create`, `rename`, `schema`, `delete`, `files`, `file` | จัดการสเปรดชีต |
 | `/api/drive/*` | โฟลเดอร์, อัปโหลด, ไฟล์ |
@@ -83,6 +89,7 @@
 | OCR pipeline | `src/lib/ocr/*`, `docs/OCR.md`, rule `ocr-pipeline.mdc` |
 | บริษัทเรา | `src/lib/companies/*`, `company-settings.tsx` |
 | ชีตแท็บ/หัวคอลัมน์ | `src/constants/sheets.ts` |
+| ค่าใช้จ่าย Project (มือ) | `src/lib/sheets/projects.ts`, `project-expense-grid.tsx`, rule `project-expense-manual-only.mdc` |
 | ลบถาวรใน UI | ต้อง `ConfirmDialog` — `.cursor/rules/confirm-before-delete.mdc` |
 
 ## Invariants (อย่าทำลาย)

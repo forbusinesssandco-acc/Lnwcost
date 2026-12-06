@@ -41,7 +41,18 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `.cursor/rules/` | Always-on or glob-scoped agent rules (see below) |
 | `.cursor/skills/` | Project skill junctions; upstream copies in `.agents/skills/` |
 
-**Shell navigation** (`src/components/shell.tsx`): แถบหลักมีเฉพาะ `/`, `/documents`, `/settings`. Routes อื่นที่ ship แล้วแต่ไม่มีในแถบ: `/review`, `/history`, `/suppliers`, `/privacy`, `/terms`.
+**Routes:** ตารางเต็มและ API index อยู่ใน `docs/ARCHITECTURE.md` § Routes — อย่าแคชรายการ route ที่อื่น
+
+**Shell navigation** (`src/components/shell.tsx` → `links`): `/`, `/projects`, `/documents`, `/suppliers` (ป้าย `SUPPLIER_LABEL`), `/trash`, `/settings`
+
+**Shipped แต่ไม่อยู่ในแถบ:** `/review` (จากคิวซิงก์ `?id=`), `/history`, `/projects/[title]`, `/privacy`, `/terms` — `/captured` redirect ไป `/suppliers`
+
+**Pitfalls (อ่าน `CONTEXT.md` ก่อนตั้งชื่อ):**
+
+- ใบเสนอราคา**จับ** (`docType: "quote"`) ≠ **PQT** ที่ออกเอง (`doc_kind: "pqt"`)
+- **Company** (บริษัทเรา ตั้งค่า PO/PQT) ≠ **Supplier** (ผู้ขาย) ≠ **Account** (OAuth Google)
+- UI แสดง **ซัพพลายเออร์** — ชื่อแท็บ/API ยังเป็น `suppliers` / `customers` ตามชีต
+- แท็บค่าใช้จ่าย Project: กรอกมือเท่านั้น — rule `project-expense-manual-only.mdc`
 
 **Cursor rules** (`.cursor/rules/`)
 
@@ -57,6 +68,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `responsive-design-lnwcost.mdc` | breakpoint/overflow/mobile |
 | `hallmark-lnwcost.mdc` | audit/sloplint (ไม่แทน Impeccable บน Operate) |
 | `stageshow-lnwcost.mdc` | marketing art เท่านั้น |
+| `project-expense-manual-only.mdc` | แท็บ Project / sync — ห้ามเติมจากเอกสารจับ |
 
 **Ponytail skills** (optional prompts): `.agents/skills/ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-gain`, `ponytail-help`.
 
