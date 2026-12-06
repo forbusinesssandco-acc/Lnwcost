@@ -45,7 +45,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
     secondaryDateLabel: "วันที่กำหนดส่ง",
     issuedDocKind: "po",
     docTitle: "ใบสั่งซื้อ",
-    signatureLabels: ["ผู้สั่งซื้อ", "ผู้รับสินค้า", "ผู้อนุมัติ"],
+    signatureLabels: ["ผู้สั่งซื้อ", "ผู้ขาย", "ผู้อนุมัติ"],
     companySignatureIndex: 0,
     issuerContactLabel: "ผู้สั่งซื้อ",
     dueDateLabel: "วันที่กำหนดส่ง",

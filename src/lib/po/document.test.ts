@@ -61,6 +61,22 @@ describe("sales doc mode copy", () => {
     expect(SALES_DOC_EDITOR["tax-invoice"].companySignatureIndex).toBe(1);
     expect(SALES_DOC_EDITOR.receipt.companySignatureIndex).toBe(1);
   });
+
+  it("uses footer labels that match each issued document kind", () => {
+    expect(SALES_DOC_EDITOR.po.signatureLabels).toEqual(["ผู้สั่งซื้อ", "ผู้ขาย", "ผู้อนุมัติ"]);
+    expect(SALES_DOC_EDITOR.quote.signatureLabels).toEqual([
+      "ผู้เสนอราคา",
+      "ผู้รับใบเสนอราคา",
+      "ผู้อนุมัติ",
+    ]);
+    expect(SALES_DOC_EDITOR["tax-invoice"].signatureLabels).toEqual([
+      "ผู้รับสินค้า",
+      "ผู้ส่งสินค้า",
+      "ผู้อนุมัติ",
+    ]);
+    expect(SALES_DOC_EDITOR.billing.signatureLabels).toEqual(["ผู้รับวางบิล", "ผู้วางบิล", "ผู้อนุมัติ"]);
+    expect(SALES_DOC_EDITOR.receipt.signatureLabels).toEqual(["ผู้จ่ายเงิน", "ผู้รับเงิน", "ผู้อนุมัติ"]);
+  });
 });
 
 describe("billing doc numbers", () => {

@@ -5,6 +5,7 @@ import { formatDisplayDate } from "@/lib/dates";
 import { bahtText } from "@/lib/po/baht-text";
 import { poTotals } from "@/lib/po/money";
 import { issuedDocLayoutTheme } from "@/lib/po/issued-doc-layouts";
+import { resolveSignatureSlots } from "@/lib/po/signature-slots";
 import type { PoDocumentInput } from "@/lib/po/types";
 import { formatBaht } from "@/utils/format";
 
@@ -174,7 +175,10 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   const shaped = await fontkit.create(fontBytes);
   const shapedUnits = shaped.unitsPerEm;
   const logo = input.logoPng ? await embedRaster(doc, input.logoPng) : null;
-  const purchaserSignature = input.signaturePng ? await embedRaster(doc, input.signaturePng) : null;
+  const footerSlots = resolveSignatureSlots(input);
+  const slotSignatures = await Promise.all(
+    footerSlots.map((slot) => (slot.signaturePng ? embedRaster(doc, slot.signaturePng) : null)),
+  );
 
   let page = doc.addPage([PAGE_W, PAGE_H]);
   let y = PAGE_H - M;
@@ -849,14 +853,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     newPage(false, { withTableHeader: false });
   }
   const signW = CONTENT_W / 3;
-  const signs =
-    input.signatureLabels ??
-    (salesQuote
-      ? ["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติ"]
-      : ["ผู้สั่งซื้อ", "ผู้รับสินค้า", "ผู้อนุมัติ"]);
-  const companySignIndex = input.companySignatureIndex ?? 0;
-  signs.forEach((label, index) => {
+  footerSlots.forEach((slot, index) => {
     const x = M + signW * index;
+    const label = slot.label.trim() || " ";
     const labelW = font.widthOfTextAtSize(label, 8.5);
     text(page, label, x + (signW - labelW) / 2, y, 8.5, MUTED);
     const lineY = y - 42;
@@ -866,22 +865,23 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       thickness: 0.6,
       color: HAIR,
     });
-    if (index === companySignIndex && purchaserSignature) {
+    const raster = slotSignatures[index];
+    if (raster) {
       const pad = 22;
       const maxW = signW - pad * 2;
       const maxH = 28;
-      const scale = Math.min(maxW / purchaserSignature.width, maxH / purchaserSignature.height);
-      const w = purchaserSignature.width * scale;
-      const h = purchaserSignature.height * scale;
-      page.drawImage(purchaserSignature, {
+      const scale = Math.min(maxW / raster.width, maxH / raster.height);
+      const w = raster.width * scale;
+      const h = raster.height * scale;
+      page.drawImage(raster, {
         x: x + (signW - w) / 2,
         y: lineY + 3,
         width: w,
         height: h,
       });
     }
-    if (index === companySignIndex && input.company.buyerName) {
-      const name = input.company.buyerName;
+    const name = slot.name.trim();
+    if (name) {
       text(page, name, x + (signW - font.widthOfTextAtSize(name, 8)) / 2, lineY - 14, 8);
     }
   });

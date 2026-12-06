@@ -16,6 +16,13 @@ export type PoLineInput = {
   discount: string;
 };
 
+/** ช่องลายเซ็นท้ายเอกสาร (ป้าย / ชื่อ / รูป) */
+export type PoSignatureSlot = {
+  label: string;
+  name: string;
+  signaturePng?: Uint8Array | null;
+};
+
 /** purchase = เราซื้อ (PO); sales = เราเสนอราคาให้ลูกค้า */
 export type PoPartyLayout = "purchase" | "sales";
 
@@ -27,8 +34,10 @@ export type PoDocumentInput = {
   issuedDocLayout?: string;
   /** หัวเอกสารบน PDF — ค่าเริ่มต้น「ใบสั่งซื้อ」 */
   docTitle?: string;
-  /** ป้ายลายเซ็นท้ายใบ (3 ช่อง) */
+  /** ป้ายลายเซ็นท้ายใบ (3 ช่อง) — ใช้เมื่อไม่ส่ง signatureSlots */
   signatureLabels?: [string, string, string];
+  /** ลายเซ็นท้ายใบ — แทน signatureLabels + signaturePng เมื่อกำหนดครบ 3 ช่อง */
+  signatureSlots?: [PoSignatureSlot, PoSignatureSlot, PoSignatureSlot];
   /** ป้ายผู้ออกเอกสารฝั่งขวา */
   issuerContactLabel?: string;
   /** ป้ายวันที่รองในบล็อกคู่ค้า (วันส่ง / ครบกำหนดชำระ ฯลฯ) */

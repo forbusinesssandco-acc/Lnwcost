@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -54,6 +54,11 @@ import {
   consumeNextSeqOnceRule,
 } from "@/lib/po/doc-number-rules";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
+import {
+  defaultSignatureSlotDrafts,
+  signatureSlotsFromDrafts,
+  type SignatureSlotEditorDraft,
+} from "@/lib/po/signature-slots";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
@@ -300,6 +305,135 @@ function PoLineEditorRow({
   );
 }
 
+async function signaturePickToPng(file: File): Promise<Blob | null> {
+  if (file.size > 2_000_000) return null;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) {
+      bitmap.close();
+      return null;
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  } catch {
+    return null;
+  }
+}
+
+function PoDocSignatureSlot({
+  slot,
+  disabled,
+  onPatch,
+  onNote,
+}: {
+  slot: SignatureSlotEditorDraft;
+  disabled: boolean;
+  onPatch: (partial: Partial<SignatureSlotEditorDraft>) => void;
+  onNote: (message: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const previewUrl = useMemo(
+    () => (slot.signature ? URL.createObjectURL(slot.signature) : ""),
+    [slot.signature],
+  );
+  useEffect(
+    () => () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    },
+    [previewUrl],
+  );
+
+  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 2_000_000) {
+      onNote("ลายเซ็นใหญ่เกิน 2 MB");
+      return;
+    }
+    void signaturePickToPng(file).then((blob) => {
+      if (!blob) {
+        onNote("อ่านไฟล์รูปไม่ได้");
+        return;
+      }
+      onPatch({ signature: blob });
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] p-2.5">
+      <TextInput
+        value={slot.label}
+        disabled={disabled}
+        aria-label="บทบาทบนลายเซ็น"
+        onChange={(event) => onPatch({ label: event.target.value })}
+      />
+      <Field label="ชื่อ">
+        <TextInput value={slot.name} disabled={disabled} onChange={(event) => onPatch({ name: event.target.value })} />
+      </Field>
+      <span className="text-sm text-ink">ลายเซ็น</span>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="sr-only"
+        disabled={disabled}
+        onChange={onFileChange}
+      />
+      <div
+        className="flex h-20 items-center justify-center rounded-lg border border-dashed border-[var(--line)] bg-[var(--canvas)]"
+        aria-hidden={!previewUrl}
+      >
+        {previewUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- blob preview
+          <img src={previewUrl} alt="" className="max-h-[4.5rem] max-w-full object-contain" />
+        ) : (
+          <LucideGlyph icon={UiIcons.image} size={22} className="text-muted" />
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="quiet"
+          className="min-h-10 shrink-0 px-2.5 text-sm"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+        >
+          <LucideGlyph icon={UiIcons.image} size={18} />
+          เลือกรูป
+        </Button>
+        <Button
+          type="button"
+          variant="danger"
+          className="min-h-10 shrink-0 px-2.5 text-sm"
+          disabled={disabled || !slot.signature}
+          onClick={() => setConfirmClear(true)}
+        >
+          <LucideGlyph icon={UiIcons.trash} size={16} />
+          ลบรูป
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirmClear}
+        onDismiss={() => setConfirmClear(false)}
+        title="ลบลายเซ็น?"
+        confirmLabel="ลบ"
+        onConfirm={() => {
+          setConfirmClear(false);
+          onPatch({ signature: undefined });
+        }}
+      />
+    </div>
+  );
+}
+
 function PoForm({
   launch,
   mode,
@@ -336,6 +470,9 @@ function PoForm({
   const [sellerEmail, setSellerEmail] = useState(() => launch.sellerEmail?.trim() ?? "");
   const sellerPhonesForDoc = useMemo(() => joinPartyPhones(sellerPhone, sellerMobile), [sellerPhone, sellerMobile]);
   const [sellerContact, setSellerContact] = useState(() => contactPersonOnly(launch.sellerContact));
+  const [signatureSlots, setSignatureSlots] = useState<
+    [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft] | null
+  >(null);
   const [lines, setLines] = useState<PoLaunchLine[]>(() =>
     launch.lines.filter((line) => line.description.trim()),
   );
@@ -517,9 +654,39 @@ function PoForm({
 
   const companyForPdf = useMemo(() => {
     if (!company) return null;
-    const buyerName = launch.buyerName?.trim() || company.buyerName.trim();
-    return { ...company, buyerName };
-  }, [company, launch.buyerName]);
+    const fallbackBuyer = launch.buyerName?.trim() || company.buyerName.trim();
+    const issuerName = signatureSlots?.[modeConfig.companySignatureIndex]?.name.trim() || fallbackBuyer;
+    return { ...company, buyerName: issuerName };
+  }, [company, launch.buyerName, signatureSlots, modeConfig.companySignatureIndex]);
+
+  useEffect(() => {
+    if (!company) {
+      setSignatureSlots(null);
+      return;
+    }
+    const config = SALES_DOC_EDITOR[mode];
+    setSignatureSlots(
+      defaultSignatureSlotDrafts(
+        config.signatureLabels,
+        config.companySignatureIndex,
+        company,
+        launch.buyerName,
+      ),
+    );
+  }, [company?.id, mode, launch.buyerName]);
+
+  function patchSignatureSlot(index: 0 | 1 | 2, partial: Partial<SignatureSlotEditorDraft>) {
+    setSignatureSlots((current) => {
+      if (!current) return current;
+      const next: [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft] = [...current] as [
+        SignatureSlotEditorDraft,
+        SignatureSlotEditorDraft,
+        SignatureSlotEditorDraft,
+      ];
+      next[index] = { ...next[index]!, ...partial };
+      return next;
+    });
+  }
 
   const orderTotals = useMemo(
     () =>
@@ -578,25 +745,23 @@ function PoForm({
   }, [launch, company, docDate, numberTouched, modeConfig, app.signedIn, app.spreadsheetId]);
 
   useEffect(() => {
-    if (!launch || !companyForPdf) return;
+    if (!launch || !companyForPdf || !signatureSlots) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
           const font = await loadPoFont();
           const logo = companyForPdf.logo ? new Uint8Array(await companyForPdf.logo.arrayBuffer()) : null;
-          const signature = companyForPdf.signature
-            ? new Uint8Array(await companyForPdf.signature.arrayBuffer())
-            : null;
+          const slotsForPdf = await signatureSlotsFromDrafts(signatureSlots);
           const bytes = await buildPurchaseOrderPdf(
             {
               company: companyForPdf,
               issuedDocLayout: companyForPdf.issuedDocLayout,
               logoPng: logo,
-              signaturePng: signature,
+              signaturePng: null,
               partyLayout: modeConfig.partyLayout,
               docTitle: modeConfig.docTitle,
-              signatureLabels: modeConfig.signatureLabels,
+              signatureSlots: slotsForPdf,
               issuerContactLabel: modeConfig.issuerContactLabel,
               dueDateLabel: modeConfig.dueDateLabel,
               companySignatureIndex: modeConfig.companySignatureIndex,
@@ -650,6 +815,7 @@ function PoForm({
     lines,
     includeVat,
     modeConfig,
+    signatureSlots,
   ]);
 
   useEffect(
@@ -1134,6 +1300,22 @@ function PoForm({
                 onChange={(event) => setRemarks(event.target.value)}
               />
             </Field>
+            {signatureSlots ? (
+              <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                <p className="text-sm text-ink">ลายเซ็นท้ายเอกสาร</p>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                  {signatureSlots.map((slot, index) => (
+                    <PoDocSignatureSlot
+                      key={index}
+                      slot={slot}
+                      disabled={busy !== ""}
+                      onPatch={(partial) => patchSignatureSlot(index as 0 | 1 | 2, partial)}
+                      onNote={setNote}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
             {launch?.driveFileId ? <p className="text-xs text-muted">เก็บคู่กับไฟล์ใบเสนอราคา</p> : null}
           </div>
           <div className="po-editor-section flex w-full min-w-0 flex-col">
