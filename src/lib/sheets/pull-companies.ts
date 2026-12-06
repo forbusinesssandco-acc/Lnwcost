@@ -1,4 +1,4 @@
-import { ensureCompanies, listCompanies, mergeCompaniesFromSheetRows } from "@/lib/companies/store";
+import { ensureCompanies, listCompanies, mergeCompaniesFromSheetRows, type CompanyRecord } from "@/lib/companies/store";
 import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 
@@ -48,7 +48,7 @@ export async function ensureCompaniesWithSheet(
   if (spreadsheetId?.trim()) {
     try {
       if (options?.reconcile) {
-        const key = `lnwcost:workbook-reconcile:${spreadsheetId.trim()}`;
+        const key = workbookReconcileSessionKey(spreadsheetId);
         const done = typeof sessionStorage !== "undefined" && sessionStorage.getItem(key);
         if (!done) {
           await reconcileCompaniesSheet(spreadsheetId);
@@ -64,4 +64,54 @@ export async function ensureCompaniesWithSheet(
     }
   }
   return listCompanies();
+}
+
+function workbookReconcileSessionKey(spreadsheetId: string) {
+  return `lnwcost:workbook-reconcile:${spreadsheetId.trim()}`;
+}
+
+const settingsCompaniesInflight = new Map<string, Promise<CompanyRecord[]>>();
+
+/** ตั้งค่า: แสดงจากเครื่องก่อน ดึงชีต แล้ว reconcile ครั้งเดียวต่อเซสชันในพื้นหลัง */
+export function loadSettingsCompanies(
+  spreadsheetId: string | undefined,
+  signedIn: boolean,
+  onRows?: (rows: CompanyRecord[]) => void,
+): Promise<CompanyRecord[]> {
+  const key = `${signedIn ? 1 : 0}:${spreadsheetId?.trim() ?? ""}`;
+  const pending = settingsCompaniesInflight.get(key);
+  if (pending) return pending;
+
+  const run = (async () => {
+    const local = await ensureCompanies();
+    onRows?.(local);
+    if (!signedIn || !spreadsheetId?.trim()) return local;
+
+    let rows = local;
+    try {
+      await pullCompaniesFromSheet(spreadsheetId);
+      rows = await listCompanies();
+      onRows?.(rows);
+    } catch {
+      return local;
+    }
+
+    const reconcileKey = workbookReconcileSessionKey(spreadsheetId);
+    if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(reconcileKey)) return rows;
+
+    try {
+      await reconcileCompaniesSheet(spreadsheetId);
+      if (typeof sessionStorage !== "undefined") sessionStorage.setItem(reconcileKey, "1");
+      rows = await listCompanies();
+      onRows?.(rows);
+    } catch {
+      /* offline / auth */
+    }
+    return rows;
+  })().finally(() => {
+    if (settingsCompaniesInflight.get(key) === run) settingsCompaniesInflight.delete(key);
+  });
+
+  settingsCompaniesInflight.set(key, run);
+  return run;
 }

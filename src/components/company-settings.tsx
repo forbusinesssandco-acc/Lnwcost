@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type Dispatch, type SetStateAction } from "react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
 import {
   companyDraftHasChanges,
@@ -9,7 +9,6 @@ import {
   type CompanyFieldChange,
 } from "@/lib/companies/company-draft-diff";
 import { useApp } from "@/components/app-state";
-import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -194,9 +193,18 @@ function CompanyImageUpload({
   );
 }
 
-export function CompanySettings({ bare = false }: { bare?: boolean }) {
+export function CompanySettings({
+  bare = false,
+  companies,
+  setCompanies,
+  refreshCompanies,
+}: {
+  bare?: boolean;
+  companies: CompanyRecord[];
+  setCompanies: Dispatch<SetStateAction<CompanyRecord[]>>;
+  refreshCompanies: () => Promise<CompanyRecord[]>;
+}) {
   const app = useApp();
-  const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [draft, setDraft] = useState<CompanyRecord | null>(null);
   const [fresh, setFresh] = useState(false);
   const [note, setNote] = useState("");
@@ -209,18 +217,6 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
   const [unsavedOpen, setUnsavedOpen] = useState(false);
   const [unsavedChanges, setUnsavedChanges] = useState<CompanyFieldChange[]>([]);
   const draftBaselineRef = useRef<ReturnType<typeof snapshotFromCompany> | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void ensureCompaniesWithSheet(app.spreadsheetId, {
-      reconcile: Boolean(app.signedIn && app.spreadsheetId?.trim()),
-    }).then((rows) => {
-      if (!cancelled) setCompanies(rows);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [app.signedIn, app.spreadsheetId]);
 
   useEffect(() => {
     if (!needCompany || companies.length > 0 || draft) return;
@@ -301,7 +297,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
           return;
         }
       }
-      const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
+      const rows = await refreshCompanies();
       setCompanies(rows);
       closeCompanyDraft();
       setNeedCompany(false);
@@ -314,7 +310,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
   async function remove() {
     if (!removeId) return;
     await deleteCompany(removeId);
-    const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
+    const rows = await refreshCompanies();
     setCompanies(rows);
     setDraft((current) => (current?.id === removeId ? null : current));
     setRemoveId(null);
@@ -511,7 +507,7 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                               return;
                             }
                           }
-                          setCompanies(await ensureCompaniesWithSheet(app.spreadsheetId));
+                          setCompanies(await refreshCompanies());
                           draftBaselineRef.current = snapshotFromCompany(next);
                         });
                       }}

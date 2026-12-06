@@ -452,15 +452,28 @@ function PoForm({
 
   useEffect(() => {
     let cancelled = false;
-    void ensureCompaniesWithSheet(app.spreadsheetId).then((rows) => {
-      if (cancelled) return;
-      setCompanies(rows);
-      const preferred = rows.find((row) => row.isDefault) ?? rows[0];
-      setCompanyId(preferred?.id ?? "");
-      setPaymentTerms(preferred?.paymentTerms ?? "");
-    });
+    let seededPaymentTerms = false;
+    const load = () => {
+      void ensureCompaniesWithSheet(app.spreadsheetId).then((rows) => {
+        if (cancelled) return;
+        setCompanies(rows);
+        setCompanyId((prev) => {
+          if (prev && rows.some((row) => row.id === prev)) return prev;
+          const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+          return preferred?.id ?? "";
+        });
+        if (!seededPaymentTerms) {
+          seededPaymentTerms = true;
+          const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+          setPaymentTerms(preferred?.paymentTerms ?? "");
+        }
+      });
+    };
+    load();
+    window.addEventListener("focus", load);
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", load);
     };
   }, [app.spreadsheetId]);
 

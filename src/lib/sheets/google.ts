@@ -15,6 +15,7 @@ import {
   issuedDocLineTabTitle,
   issuedDocTabTitle,
 } from "@/lib/sheets/issued-doc-tabs";
+import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
 import {
@@ -1265,6 +1266,16 @@ export async function restoreOwnedDocuments(
   }
 }
 
+function pickCatalogContact(current: string, ...candidates: string[]): string {
+  const kept = contactPersonOnly(current);
+  if (kept) return kept;
+  for (const raw of candidates) {
+    const next = contactPersonOnly(raw);
+    if (next) return next;
+  }
+  return "";
+}
+
 export type PoCatalogSupplier = {
   id: string;
   name: string;
@@ -1376,7 +1387,7 @@ async function loadPoCatalog(
       taxId: current.taxId || (row.seller_tax_id ?? "").trim(),
       phone: current.phone || (row.seller_phone ?? "").trim() || (row.seller_mobile ?? "").trim(),
       email: current.email || (row.seller_email ?? "").trim(),
-      contact: current.contact || (row.salesperson ?? "").trim(),
+      contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
     });
   }
   for (const row of salesDocs) {
@@ -1398,7 +1409,7 @@ async function loadPoCatalog(
       taxId: current.taxId || (row.counterparty_tax_id ?? "").trim(),
       phone: current.phone || (row.counterparty_phone ?? "").trim(),
       email: current.email || (row.counterparty_email ?? "").trim(),
-      contact: current.contact || (row.counterparty_contact ?? "").trim(),
+      contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
     });
   }
   const supplierNameById = new Map<string, string>();
@@ -1451,7 +1462,7 @@ async function loadPoCatalog(
       taxId: current.taxId || (row.counterparty_tax_id ?? "").trim(),
       phone: current.phone || (row.counterparty_phone ?? "").trim(),
       email: current.email || (row.counterparty_email ?? "").trim(),
-      contact: current.contact || (row.counterparty_contact ?? "").trim(),
+      contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
     });
   }
   for (const row of companyRows) {
@@ -1477,7 +1488,7 @@ async function loadPoCatalog(
       taxId: current.taxId || (row.customer_tax_id ?? "").trim(),
       phone: current.phone || (row.customer_phone ?? "").trim(),
       email: current.email || (row.customer_email ?? "").trim(),
-      contact: current.contact || (row.salesperson ?? "").trim(),
+      contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
     });
   }
 

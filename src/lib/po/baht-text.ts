@@ -49,3 +49,13 @@ export function bahtText(value: string): string {
   const body = `${integerText(whole)}บาท${satang === 0 ? "ถ้วน" : `${readUpToSix(String(satang), false)}สตางค์`}`;
   return negative ? `ลบ${body}` : body;
 }
+
+const BAHT_WORD_BODY =
+  /^(?:ลบ)?(?:ศูนย์|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|ยี่|เอ็ด|สิบ|ร้อย|พัน|หมื่น|แสน|ล้าน)+บาท(?:ถ้วน|(?:ศูนย์|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|ยี่|เอ็ด|สิบ|ร้อย|พัน|หมื่น|แสน|ล้าน)+สตางค์)$/;
+
+/** Spoken net totals from PDF footers are not contact names. */
+export function isThaiBahtAmountWords(text: string): boolean {
+  const compact = text.replace(/[()（）\s]/g, "").trim();
+  if (!compact) return false;
+  return BAHT_WORD_BODY.test(compact);
+}

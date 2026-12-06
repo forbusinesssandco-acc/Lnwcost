@@ -7,6 +7,7 @@ import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { TAB_NAMES } from "@/constants/sheets";
 import { sheetsFailure } from "@/lib/sheets/messages";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
+import { ISSUED_DOC_LAYOUT_IDS } from "@/lib/po/issued-doc-layouts";
 import { buildCompanySyncRows } from "@/lib/sheets/rows";
 const cleaned = (max: number) => z.string().max(max).transform((value) => value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim());
 
@@ -36,6 +37,7 @@ const companySchema = z.object({
   email: cleaned(120),
   buyerName: cleaned(120),
   docNumberRules: docNumberRulesSchema,
+  issuedDocLayout: z.enum(ISSUED_DOC_LAYOUT_IDS).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useApp } from "@/components/app-state";
+import { useSettingsCompanies } from "@/hooks/use-settings-companies";
+import type { CompanyRecord } from "@/lib/companies/store";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -48,8 +50,23 @@ function sheetListKey(accountId: string) {
 
 const folderCache = new Map<string, { id: string; name: string; url: string }[]>();
 
+function patchCompanyRecord(list: CompanyRecord[], record: CompanyRecord): CompanyRecord[] {
+  const index = list.findIndex((row) => row.id === record.id);
+  if (index < 0) return [...list, record];
+  const next = [...list];
+  next[index] = record;
+  return next;
+}
+
 export function SettingsScreen() {
   const app = useApp();
+  const { companies, setCompanies, refreshCompanies } = useSettingsCompanies(app.spreadsheetId, app.signedIn);
+  const onCompanyUpdate = useCallback(
+    (record: CompanyRecord) => {
+      setCompanies((current) => patchCompanyRecord(current, record));
+    },
+    [setCompanies],
+  );
   const [sheetConnectOpen, setSheetConnectOpen] = useState(false);
   const [message, setMessage] = useState(() => {
     if (typeof window === "undefined") return "";
@@ -152,6 +169,8 @@ export function SettingsScreen() {
 
   useEffect(() => {
     if (!app.signedIn || !app.spreadsheetId) return;
+    const cached = linkedSheets.find((row) => row.id === app.spreadsheetId);
+    if (cached?.title?.trim() && cached.title !== cached.id) return;
     void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}&view=owner`)
       .then((response) => response.json())
       .then((data: { ownerEmail?: string; title?: string; error?: string }) => {
@@ -161,10 +180,10 @@ export function SettingsScreen() {
           setLinkedSheets(rememberSheet(app.accountId, { id: app.spreadsheetId, title }));
         }
       });
-  }, [app.signedIn, app.accountId, app.spreadsheetId]);
+  }, [app.signedIn, app.accountId, app.spreadsheetId, linkedSheets]);
 
   useEffect(() => {
-    if (!app.signedIn) return;
+    if (!app.signedIn || (!mainSheetPickOpen && !sheetListOpen)) return;
     const pending = linkedSheets.filter((row) => !row.title.trim() || row.title === row.id);
     if (pending.length === 0) return;
     let cancelled = false;
@@ -188,7 +207,7 @@ export function SettingsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [app.signedIn, app.accountId, linkedSheets]);
+  }, [app.signedIn, app.accountId, linkedSheets, mainSheetPickOpen, sheetListOpen]);
 
   async function refreshSheetsFromDrive() {
     if (!app.signedIn) return;
@@ -482,10 +501,20 @@ export function SettingsScreen() {
           </div>
         </BentoTile>
 
-        <CompanySettings bare />
+        <CompanySettings
+          bare
+          companies={companies}
+          setCompanies={setCompanies}
+          refreshCompanies={refreshCompanies}
+        />
 
         <BentoTile span="bento-span-6" className="settings-doc-formats-panel home-workspace-panel">
-          <IssuedDocFormatsPanel layout="settings" />
+          <IssuedDocFormatsPanel
+            layout="settings"
+            companies={companies}
+            onCompanyUpdate={onCompanyUpdate}
+            refreshCompanies={refreshCompanies}
+          />
         </BentoTile>
 
         {message && inferNoticeKind(message) !== "success" ? (

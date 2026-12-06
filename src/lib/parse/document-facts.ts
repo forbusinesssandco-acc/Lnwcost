@@ -348,7 +348,7 @@ export function extractStackedParty(markdown: string): {
     address: valueAfterLabel(lines, "ที่อยู่"),
     taxId: taxRaw.replace(/\D/g, "").length === 13 ? taxRaw.replace(/\D/g, "") : taxRaw,
     phone: valueAfterLabel(lines, "โทร"),
-    contact: valueAfterLabel(lines, "ผู้ติดต่อ"),
+    contact: contactPersonOnly(valueAfterLabel(lines, "ผู้ติดต่อ")),
   };
 }
 
@@ -393,7 +393,7 @@ function enrichVendorBlock(facts: DocumentFacts, markdown: string, vendorName: s
     ?? slice.match(/ที่อยู่\s*[:：]\s*([^\n|]{8,180})/)?.[1]?.replace(/\s+/g, " ").trim()
     ?? "";
   if (blockAddress) facts.sellerAddress = blockAddress;
-  const contact = slice.match(/ผู้ติดต่อ\s*[:：]\s*([^\n|]{2,60})/)?.[1]?.trim() ?? "";
+  const contact = contactPersonOnly(slice.match(/ผู้ติดต่อ\s*[:：]\s*([^\n|]{2,60})/)?.[1]?.trim() ?? "");
   if (contact) facts.salesperson = contact;
 }
 

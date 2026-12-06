@@ -20,6 +20,7 @@ export function useIssuedDocPreviewBlob(
   company: CompanyRecord | null,
   kind: IssuedDocKind,
   layoutId: IssuedDocLayoutId,
+  enabled = true,
 ): { blob: Blob | null; cacheKey: string; loading: boolean; failed: boolean } {
   const [blob, setBlob] = useState<Blob | null>(null);
   const [loading, setLoading] = useState(false);
@@ -37,7 +38,7 @@ export function useIssuedDocPreviewBlob(
 
   useEffect(() => {
     const activeCompany = companyRef.current;
-    if (!activeCompany || !cacheKey) {
+    if (!enabled || !activeCompany || !cacheKey) {
       setBlob(null);
       setLoading(false);
       setFailed(false);
@@ -85,7 +86,7 @@ export function useIssuedDocPreviewBlob(
     return () => {
       cancelled = true;
     };
-  }, [cacheKey, kind, layoutId]);
+  }, [cacheKey, enabled, kind, layoutId]);
 
   return { blob, cacheKey, loading, failed };
 }

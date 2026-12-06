@@ -22,6 +22,12 @@ function draft(patch: Partial<DraftDocument>): DraftDocument {
 }
 
 describe("seller-from-draft", () => {
+  it("rejects spoken baht totals masquerading as a contact name", () => {
+    expect(
+      contactPersonOnly("หนึ่งแสนหกหมื่นหนึ่งพันหกร้อยหกสิบเจ็ดบาทสี่สิบหกสตางค์"),
+    ).toBe("");
+  });
+
   it("keeps the contact person and drops delivery lead time", () => {
     expect(
       contactPersonOnly("คณะกรรมการจัดซื้อเครื่องจักรฝ่ายผลิต ระยะเวลาจัดส่ง: 75-90 วัน หลังได้รับใบสั่งซื้อ"),

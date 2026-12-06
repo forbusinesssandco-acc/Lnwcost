@@ -41,6 +41,7 @@ function IssuedDocLayoutThumb({
   thumbClass,
   previewFileName,
   compact,
+  previewEnabled,
 }: {
   company: CompanyRecord;
   themeId: IssuedDocLayoutId;
@@ -50,11 +51,13 @@ function IssuedDocLayoutThumb({
   thumbClass: string;
   previewFileName: string;
   compact: boolean;
+  previewEnabled: boolean;
 }) {
   const { blob, cacheKey, loading, failed } = useIssuedDocPreviewBlob(
     company,
     ISSUED_DOC_FORMAT_PREVIEW_KIND,
     themeId,
+    previewEnabled,
   );
 
   return (
@@ -62,7 +65,7 @@ function IssuedDocLayoutThumb({
       <div
         className={`rounded-xl p-0.5 ${selected ? "ring-2 ring-[var(--emerald)] ring-offset-2 ring-offset-transparent" : ""}`}
       >
-        {blob || loading ? (
+        {blob || (previewEnabled && loading) ? (
           <ImportQuoteDocumentPreview
             blob={blob ?? undefined}
             mimeType="application/pdf"
@@ -76,9 +79,15 @@ function IssuedDocLayoutThumb({
               className="absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white"
               role="status"
               aria-live="polite"
-              aria-label={failed ? "สร้างตัวอย่างเอกสารไม่ได้" : "กำลังโหลดตัวอย่างเอกสาร"}
+              aria-label={
+                failed ? "สร้างตัวอย่างเอกสารไม่ได้" : previewEnabled ? "กำลังโหลดตัวอย่างเอกสาร" : "ตัวอย่างเอกสาร"
+              }
             >
-              {failed ? (
+              {!previewEnabled ? (
+                <span className="flex size-full flex-col items-center justify-center gap-1 px-1 text-center text-[0.625rem] text-muted">
+                  <LucideGlyph icon={UiIcons.filePdf} size={22} />
+                </span>
+              ) : failed ? (
                 <span className="flex size-full flex-col items-center justify-center gap-1 px-1 text-center text-[0.625rem] text-muted">
                   <LucideGlyph icon={UiIcons.filePdf} size={22} />
                 </span>
@@ -111,12 +120,25 @@ function IssuedDocLayoutThumb({
   );
 }
 
-export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" }) {
+export function IssuedDocFormatsPanel({
+  layout,
+  companies: companiesProp,
+  onCompanyUpdate,
+  refreshCompanies,
+}: {
+  layout: "rail" | "settings";
+  companies?: CompanyRecord[];
+  onCompanyUpdate?: (record: CompanyRecord) => void;
+  refreshCompanies?: () => Promise<CompanyRecord[] | void>;
+}) {
   const app = useApp();
-  const [company, setCompany] = useState<CompanyRecord | null>(null);
+  const [railCompany, setRailCompany] = useState<CompanyRecord | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalKind, setModalKind] = useState<IssuedDocKind>("po");
   const [rulesError, setRulesError] = useState<string | null>(null);
+  const [previewWarmIds, setPreviewWarmIds] = useState<Set<IssuedDocLayoutId>>(() => new Set());
+
+  const company = companiesProp ? pickDefaultCompany(companiesProp) : railCompany;
 
   const rules = useMemo(
     () => withDefaultDocNumberRules(company?.docNumberRules),
@@ -124,14 +146,13 @@ export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" 
   );
 
   useEffect(() => {
+    if (companiesProp) return;
     let cancelled = false;
     const load = () => {
-      void ensureCompaniesWithSheet(app.spreadsheetId, {
-        reconcile: Boolean(app.signedIn && app.spreadsheetId?.trim()),
-      }).then((rows) => {
+      void ensureCompaniesWithSheet(app.spreadsheetId, { reconcile: false }).then((rows) => {
         if (cancelled) return;
         const next = pickDefaultCompany(rows);
-        setCompany((prev) => {
+        setRailCompany((prev) => {
           if (!next) return null;
           if (prev && prev.id === next.id && issuedDocFormatPreviewRevision(prev) === issuedDocFormatPreviewRevision(next)) {
             return prev;
@@ -141,12 +162,29 @@ export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" 
       });
     };
     load();
-    window.addEventListener("focus", load);
+    const onFocus = () => load();
+    window.addEventListener("focus", onFocus);
     return () => {
       cancelled = true;
-      window.removeEventListener("focus", load);
+      window.removeEventListener("focus", onFocus);
     };
-  }, [app.signedIn, app.spreadsheetId]);
+  }, [app.signedIn, app.spreadsheetId, companiesProp]);
+
+  useEffect(() => {
+    if (!company) {
+      setPreviewWarmIds(new Set());
+      return;
+    }
+    const selected = normalizeIssuedDocLayoutId(company.issuedDocLayout);
+    setPreviewWarmIds((prev) => new Set(prev).add(selected));
+    const warmAll = () => setPreviewWarmIds(new Set(issuedDocLayoutList().map((theme) => theme.id)));
+    if (typeof requestIdleCallback === "function") {
+      const id = requestIdleCallback(warmAll, { timeout: 3000 });
+      return () => cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(warmAll, 500);
+    return () => clearTimeout(id);
+  }, [company?.id, company?.issuedDocLayout]);
 
   const layoutId = normalizeIssuedDocLayoutId(company?.issuedDocLayout);
 
@@ -166,7 +204,9 @@ export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" 
     if (app.signedIn && app.spreadsheetId?.trim()) {
       await pushCompaniesToSheet(app.spreadsheetId, [updated]);
     }
-    setCompany(updated);
+    if (onCompanyUpdate) onCompanyUpdate(updated);
+    else setRailCompany(updated);
+    void refreshCompanies?.();
   }
 
   async function persistRules(nextRules: CompanyDocNumberRules) {
@@ -236,6 +276,7 @@ export function IssuedDocFormatsPanel({ layout }: { layout: "rail" | "settings" 
               thumbClass={thumbClass}
               previewFileName={previewFileName}
               compact={rail}
+              previewEnabled={previewWarmIds.has(theme.id)}
             />
           ))}
         </fieldset>

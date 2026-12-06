@@ -246,4 +246,11 @@ describe("buildBlankIssuedDocPreviewPdf", () => {
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
     expect(bytes.byteLength).toBeGreaterThan(3000);
   });
+
+  it("renders different PDF bytes per issued doc layout", async () => {
+    const args = ["po", "PO691201-01", "2026-12-01", font(), null] as const;
+    const classic = await buildBlankIssuedDocPreviewPdf(company, ...args, "classic");
+    const sunset = await buildBlankIssuedDocPreviewPdf(company, ...args, "sunset");
+    expect(Buffer.compare(classic, sunset)).not.toBe(0);
+  });
 });
