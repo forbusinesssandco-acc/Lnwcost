@@ -514,12 +514,16 @@ function DocNumberRulesForm({
   rules,
   onChange,
   onValidationError,
+  initialKind,
 }: {
   rules: CompanyDocNumberRules;
   onChange: (rules: CompanyDocNumberRules) => void;
   onValidationError?: (message: string | null) => void;
+  initialKind?: IssuedDocKind;
 }) {
-  const [activeKind, setActiveKind] = useState<IssuedDocKind>(ISSUED_DOC_KINDS[0]);
+  const [activeKind, setActiveKind] = useState<IssuedDocKind>(
+    initialKind && ISSUED_DOC_KINDS.includes(initialKind) ? initialKind : ISSUED_DOC_KINDS[0],
+  );
 
   useEffect(() => {
     if (!ISSUED_DOC_KINDS.includes(activeKind)) setActiveKind(ISSUED_DOC_KINDS[0]);
@@ -591,12 +595,14 @@ export function CompanyDocNumberRulesModal({
   rules,
   onConfirm,
   onValidationError,
+  initialKind,
 }: {
   open: boolean;
   onDismiss: () => void;
   rules: CompanyDocNumberRules;
   onConfirm: (rules: CompanyDocNumberRules) => void;
   onValidationError?: (message: string | null) => void;
+  initialKind?: IssuedDocKind;
 }) {
   const [localRules, setLocalRules] = useState(() => withDefaultDocNumberRules(rules));
 
@@ -637,9 +643,11 @@ export function CompanyDocNumberRulesModal({
         </header>
         <div className="company-form-body flex flex-col py-3 [&_label>span]:text-sm [&_input.glass-chip]:text-sm">
           <DocNumberRulesForm
+            key={initialKind ?? ISSUED_DOC_KINDS[0]}
             rules={localRules}
             onChange={setLocalRules}
             onValidationError={onValidationError}
+            initialKind={initialKind}
           />
         </div>
         <footer className="company-form-footer flex shrink-0 justify-end gap-2 border-t border-[var(--line)] py-3">

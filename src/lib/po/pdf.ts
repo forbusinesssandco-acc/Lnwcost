@@ -26,6 +26,13 @@ const COLS = [
   { label: "จำนวนเงิน", en: "Amount", w: 75 },
 ] as const;
 
+type ColAlign = "left" | "center" | "right";
+
+/** หัวคอลัมน์ไทย — รายการกึ่งกลาง ตัวเลขชิดขวา ที่เหลือกึ่งกลาง */
+const COL_TH_ALIGN: ColAlign[] = ["center", "center", "center", "center", "right", "right", "right"];
+/** ข้อมูลในแถว — ตามแบบฟอร์ม PO */
+const COL_DATA_ALIGN: ColAlign[] = ["center", "left", "center", "center", "right", "right", "right"];
+
 function isThaiChar(ch: string): boolean {
   const code = ch.codePointAt(0) ?? 0;
   return code >= 0x0e00 && code <= 0x0e7f;
@@ -258,6 +265,29 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     });
   };
 
+  const colPad = 4;
+
+  function colAlignedX(colX: number, colW: number, textW: number, align: ColAlign): number {
+    if (align === "center") return colX + (colW - textW) / 2;
+    if (align === "right") return colX + colW - colPad - textW;
+    return colX + colPad;
+  }
+
+  function colText(
+    value: string,
+    colX: number,
+    colW: number,
+    baseline: number,
+    size: number,
+    align: ColAlign,
+    color: RGB = INK,
+  ) {
+    if (!value) return;
+    const normalized = normalizeInk(value);
+    const tw = font.widthOfTextAtSize(normalized, size);
+    text(page, value, colAlignedX(colX, colW, tw, align), baseline, size, color);
+  }
+
   function drawHeader(first: boolean) {
     if (!first) {
       text(page, `${docTitle}  ${input.number}`, M, y - 12, 10);
@@ -384,9 +414,17 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   function drawTableHeader() {
     let x = M;
     const headTop = y;
-    for (const col of COLS) {
-      text(page, col.label, x + 4, headTop - 11, 8);
-      text(page, col.en, x + 4, headTop - 21, 6.5, MUTED);
+    for (let index = 0; index < COLS.length; index += 1) {
+      const col = COLS[index]!;
+      const thAlign = COL_TH_ALIGN[index]!;
+      const thNorm = normalizeInk(col.label);
+      const thW = font.widthOfTextAtSize(thNorm, 8);
+      const thX = colAlignedX(x, col.w, thW, thAlign);
+      text(page, col.label, thX, headTop - 11, 8);
+      const enNorm = normalizeInk(col.en);
+      const enW = font.widthOfTextAtSize(enNorm, 6.5);
+      const enX = thX + (thW - enW) / 2;
+      text(page, col.en, enX, headTop - 21, 6.5, MUTED);
       x += col.w;
     }
     y -= 26;
@@ -432,23 +470,25 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     if (y - rowH < 120) newPage(false);
     let x = M;
     const base = y - rowTopPad;
-    text(page, String(index + 1), x + 4, base, descSize);
+    const cellSize = 8.5;
+    colText(String(index + 1), x, COLS[0].w, base, cellSize, COL_DATA_ALIGN[0]!);
     x += COLS[0].w;
-    desc.forEach((part, lineIndex) => text(page, part, x + 4, base - lineIndex * descLineLead, descSize));
+    desc.forEach((part, lineIndex) =>
+      colText(part, x, COLS[1].w, base - lineIndex * descLineLead, descSize, COL_DATA_ALIGN[1]!),
+    );
     x += COLS[1].w;
-    const qty = line.quantity.trim();
-    text(page, qty, x + COLS[2].w - 6 - font.widthOfTextAtSize(qty, 8.5), base, 8.5);
+    colText(line.quantity.trim(), x, COLS[2].w, base, cellSize, COL_DATA_ALIGN[2]!);
     x += COLS[2].w;
-    text(page, line.unit, x + 4, base, 8.5);
+    colText(line.unit, x, COLS[3].w, base, cellSize, COL_DATA_ALIGN[3]!);
     x += COLS[3].w;
     const price = moneyLabel(totals.lineAmounts[index] ? line.unitPrice : "0");
-    text(page, price, x + COLS[4].w - 6 - font.widthOfTextAtSize(price, 8.5), base, 8.5);
+    colText(price, x, COLS[4].w, base, cellSize, COL_DATA_ALIGN[4]!);
     x += COLS[4].w;
     const discount = blankMoney(line.discount || "0");
-    text(page, discount, x + COLS[5].w - 6 - font.widthOfTextAtSize(discount, 8.5), base, 8.5);
+    colText(discount, x, COLS[5].w, base, cellSize, COL_DATA_ALIGN[5]!);
     x += COLS[5].w;
     const amount = moneyLabel(totals.lineAmounts[index] ?? "0.00");
-    text(page, amount, x + COLS[6].w - 4 - font.widthOfTextAtSize(amount, 8.5), base, 8.5);
+    colText(amount, x, COLS[6].w, base, cellSize, COL_DATA_ALIGN[6]!);
     y -= rowH;
     rule(page, y, HAIR, 0.4);
     y -= 3;

@@ -27,6 +27,19 @@ function isImage(mimeType: string): boolean {
   return mimeType.startsWith("image/");
 }
 
+type LightboxSnapshot = {
+  url: string;
+  pdfBytes: ArrayBuffer | null;
+  startPage: number;
+};
+
+function imageLightboxFitMax(): { maxW: number; maxH: number } {
+  return {
+    maxW: Math.min(window.innerWidth * 0.9, 608),
+    maxH: Math.min(window.innerHeight * 0.72, 640),
+  };
+}
+
 function DocumentLightbox({
   url,
   fileName,
@@ -46,14 +59,12 @@ function DocumentLightbox({
 }) {
   const dialogTitleId = useId();
   const zoomLabelId = useId();
-  const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const panStart = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
+  const [imageFit, setImageFit] = useState<{ w: number; h: number } | null>(null);
 
   const close = useCallback(() => {
     setScale(1);
-    setPan({ x: 0, y: 0 });
+    setImageFit(null);
     onClose();
   }, [onClose]);
 
@@ -61,20 +72,11 @@ function DocumentLightbox({
   const zoomOut = useCallback(() => setScale((value) => clampZoom(value - ZOOM_STEP)), []);
   const resetView = useCallback(() => {
     setScale(1);
-    setPan({ x: 0, y: 0 });
   }, []);
 
   useEffect(() => {
-    const node = viewportRef.current;
-    if (!node) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const delta = event.deltaY > 0 ? -ZOOM_STEP * 0.6 : ZOOM_STEP * 0.6;
-      setScale((value) => clampZoom(value + delta));
-    };
-    node.addEventListener("wheel", onWheel, { passive: false });
-    return () => node.removeEventListener("wheel", onWheel);
-  }, []);
+    setImageFit(null);
+  }, [url]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -87,75 +89,47 @@ function DocumentLightbox({
     return () => window.removeEventListener("keydown", onKey);
   }, [close, resetView, zoomIn, zoomOut]);
 
-  useEffect(() => {
-    if (scale <= 1) setPan({ x: 0, y: 0 });
-  }, [scale]);
-
-  const onPointerDown = (event: React.PointerEvent) => {
-    if (pdf || scale <= 1) return;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    panStart.current = { px: event.clientX, py: event.clientY, ox: pan.x, oy: pan.y };
-  };
-
-  const onPointerMove = (event: React.PointerEvent) => {
-    if (!panStart.current) return;
-    const dx = event.clientX - panStart.current.px;
-    const dy = event.clientY - panStart.current.py;
-    setPan({ x: panStart.current.ox + dx, y: panStart.current.oy + dy });
-  };
-
-  const onPointerUp = (event: React.PointerEvent) => {
-    panStart.current = null;
-    try {
-      (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
-    } catch {
-      /* no capture */
-    }
-  };
-
   const percent = Math.round(scale * 100);
   const pdfReady = pdf && pdfBytes;
+  const imageW = imageFit ? Math.round(imageFit.w * scale) : undefined;
+  const imageH = imageFit ? Math.round(imageFit.h * scale) : undefined;
 
   return (
     <DismissibleOverlay
       open
       onDismiss={close}
       zIndexClass="z-[120]"
-      contentClassName="max-w-[min(98vw,64rem)] w-full"
+      contentClassName="max-w-[min(94vw,40rem)] w-full"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={dialogTitleId}
         aria-describedby={zoomLabelId}
-        className={`flex w-full min-w-0 flex-col overflow-hidden border border-line shadow-lg ${
-          pdfReady
-            ? "glass-card h-[min(96dvh,100%)] rounded-2xl"
-            : "glass-card h-[min(92dvh,56rem)] max-w-[min(96vw,52rem)] rounded-3xl"
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border-0 bg-canvas shadow-lg ${
+          pdfReady ? "h-[min(84dvh,46rem)]" : "h-[min(78dvh,42rem)] max-w-[min(94vw,40rem)]"
         }`}
       >
-        <header
-          className={`flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 ${
-            pdfReady
-              ? "absolute inset-x-0 top-0 z-10 border-b border-line bg-canvas/95 text-ink backdrop-blur-md"
-              : "border-b border-line"
-          }`}
-        >
-          <p id={dialogTitleId} className="min-w-0 flex-1 truncate text-sm">
+        <header className="relative z-20 flex shrink-0 items-center gap-2 overflow-visible bg-canvas px-3 py-2.5 text-ink sm:px-4">
+          <p
+            id={dialogTitleId}
+            title={fileName}
+            className="doc-lightbox-header-title min-w-0 flex-1 text-pretty text-sm"
+          >
             {fileName}
           </p>
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <p id={zoomLabelId} className="sr-only">
               ระดับซูม {percent} เปอร์เซ็นต์
             </p>
-            <span className="num hidden min-w-[3.25rem] text-center text-xs text-muted sm:inline" aria-hidden>
+            <span className="num min-w-[3.25rem] text-center text-xs text-muted" aria-hidden>
               {percent}%
             </span>
             <GlassHintIconButton hint="ย่อภาพ" ariaLabel="ซูมออก" disabled={scale <= ZOOM_MIN} onClick={zoomOut}>
-              <LucideGlyph icon={UiIcons.minus} size={20} />
+              <LucideGlyph icon={UiIcons.zoomOut} size={20} />
             </GlassHintIconButton>
             <GlassHintIconButton hint="ขยายภาพ" ariaLabel="ซูมเข้า" disabled={scale >= ZOOM_MAX} onClick={zoomIn}>
-              <LucideGlyph icon={UiIcons.plus} size={20} />
+              <LucideGlyph icon={UiIcons.zoomIn} size={20} />
             </GlassHintIconButton>
             <GlassHintIconButton hint="รีเซ็ตซูม" ariaLabel="รีเซ็ตการซูม" onClick={resetView}>
               <LucideGlyph icon={UiIcons.rotateCcw} size={18} />
@@ -166,45 +140,44 @@ function DocumentLightbox({
           </div>
         </header>
 
-        <div
-          ref={viewportRef}
-          className={`relative min-h-0 flex-1 ${pdfReady ? "pt-12" : ""} ${
-            image && scale > 1 ? "cursor-grab active:cursor-grabbing" : ""
-          }`}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
+        <div className="relative min-h-0 flex-1">
           {pdfReady ? (
-            <PdfCanvasViewer bytes={pdfBytes} zoom={scale} startPage={startPage} />
-          ) : (
-            <div className="flex size-full items-center justify-center bg-canvas/35 p-2 sm:p-4">
-              <div
-                className="spring will-change-transform"
-                style={{
-                  transform: image ? `translate(${pan.x}px, ${pan.y}px) scale(${scale})` : undefined,
-                  transformOrigin: "center center",
-                }}
-              >
-                {image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={url}
-                    alt={fileName}
-                    draggable={false}
-                    className="max-h-[min(78dvh,48rem)] max-w-[min(90vw,46rem)] select-none object-contain"
-                  />
-                ) : null}
+            <PdfCanvasViewer
+              bytes={pdfBytes}
+              zoom={scale}
+              startPage={startPage}
+              maxCssWidth={560}
+            />
+          ) : image ? (
+            <div className="size-full overflow-auto bg-canvas p-3 sm:p-5">
+              <div className="mx-auto flex w-fit flex-col gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element -- blob preview */}
+                <img
+                  src={url}
+                  alt={fileName}
+                  draggable={false}
+                  width={imageW}
+                  height={imageH}
+                  onLoad={(event) => {
+                    const img = event.currentTarget;
+                    const { maxW, maxH } = imageLightboxFitMax();
+                    let w = img.naturalWidth;
+                    let h = img.naturalHeight;
+                    if (w < 1 || h < 1) return;
+                    const ratio = Math.min(maxW / w, maxH / h, 1);
+                    setImageFit({ w: w * ratio, h: h * ratio });
+                  }}
+                  className="block max-h-none max-w-none shrink-0 select-none rounded-sm border border-line/80 bg-white shadow-[0_2px_12px_rgba(58,82,120,0.12)]"
+                  style={
+                    imageFit
+                      ? { width: imageW, height: imageH }
+                      : { maxWidth: "min(90vw, 38rem)", maxHeight: "min(72dvh, 40rem)" }
+                  }
+                />
               </div>
             </div>
-          )}
+          ) : null}
         </div>
-        {!pdfReady ? (
-          <footer className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line px-3 py-2 text-center text-xs text-muted sm:px-4">
-            <span>ลูกกลิ้งซูม ลากเมื่อซูม ปุ่ม + − หรือ 0 รีเซ็ต</span>
-          </footer>
-        ) : null}
       </div>
     </DismissibleOverlay>
   );
@@ -262,6 +235,7 @@ export function ImportQuoteDocumentPreview({
   };
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [lightbox, setLightbox] = useState<LightboxSnapshot | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -269,14 +243,26 @@ export function ImportQuoteDocumentPreview({
   const [startPage, setStartPage] = useState(1);
   const [pageReady, setPageReady] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
+  const loadedBlobRef = useRef<string | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
   const supplierSlot = bundledSupplierSlot(cacheKey);
 
   useEffect(() => {
     setPortalReady(true);
   }, []);
 
+  const closeLightbox = useCallback(() => {
+    setExpanded(false);
+    setLightbox(null);
+  }, []);
+
   useEffect(() => {
     if (!blob) {
+      loadedBlobRef.current = null;
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
       setUrl(null);
       setPdfBytes(null);
       return;
@@ -284,15 +270,34 @@ export function ImportQuoteDocumentPreview({
     const pdfFile = isPdf(mimeType, fileName);
     const source =
       pdfFile && blob.type !== "application/pdf" ? new Blob([blob], { type: "application/pdf" }) : blob;
-    const next = URL.createObjectURL(source);
-    setUrl(next);
+    const sourceKey = cacheKey ?? `${fileName}\0${blob.size}\0${blob.type}`;
+    const sameSource =
+      loadedBlobRef.current === sourceKey && objectUrlRef.current !== null;
+    let bytesCancelled = false;
+
+    if (!sameSource) {
+      loadedBlobRef.current = sourceKey;
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+      const next = URL.createObjectURL(source);
+      objectUrlRef.current = next;
+      setUrl(next);
+    } else {
+      setUrl(objectUrlRef.current);
+    }
+
     if (pdfFile) {
-      void source.arrayBuffer().then(setPdfBytes);
+      void source.arrayBuffer().then((bytes) => {
+        if (!bytesCancelled) setPdfBytes(bytes);
+      });
     } else {
       setPdfBytes(null);
     }
-    return () => URL.revokeObjectURL(next);
-  }, [blob, fileName, mimeType]);
+    return () => {
+      bytesCancelled = true;
+    };
+  }, [blob, cacheKey, fileName, mimeType]);
 
   useEffect(() => {
     if (!pdfBytes || supplierSlot == null) {
@@ -302,11 +307,17 @@ export function ImportQuoteDocumentPreview({
     }
     setPageReady(false);
     let cancelled = false;
-    void quotationStartPages(pdfBytes).then((pages) => {
-      if (cancelled) return;
-      setStartPage(pages[supplierSlot] ?? 1);
-      setPageReady(true);
-    });
+    void quotationStartPages(pdfBytes)
+      .then((pages) => {
+        if (cancelled) return;
+        setStartPage(pages[supplierSlot] ?? 1);
+        setPageReady(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStartPage(1);
+        setPageReady(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -314,6 +325,17 @@ export function ImportQuoteDocumentPreview({
 
   const pdf = isPdf(mimeType, fileName);
   const image = isImage(mimeType);
+
+  const openLightbox = useCallback(() => {
+    if (!url) return;
+    if (pdf && !pdfBytes) return;
+    setLightbox({
+      url,
+      pdfBytes: pdf && pdfBytes ? pdfBytes.slice(0) : null,
+      startPage,
+    });
+    setExpanded(true);
+  }, [pdf, pdfBytes, startPage, url]);
 
   const purchaseHint =
     purchase?.state === "full"
@@ -416,7 +438,7 @@ export function ImportQuoteDocumentPreview({
         <button
           type="button"
           className={`group/thumb spring absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white touch-manipulation ${focusRing}`}
-          onClick={() => (url ? setExpanded(true) : undefined)}
+          onClick={() => openLightbox()}
           disabled={!url}
           aria-haspopup="dialog"
           aria-expanded={expanded}
@@ -513,15 +535,15 @@ export function ImportQuoteDocumentPreview({
           onRemove?.();
         }}
       />
-      {expanded && url && portalReady ? (
+      {expanded && portalReady && lightbox ? (
         <DocumentLightbox
-          url={url}
+          url={lightbox.url}
           fileName={fileName}
           image={image}
           pdf={pdf}
-          pdfBytes={pdfBytes}
-          startPage={startPage}
-          onClose={() => setExpanded(false)}
+          pdfBytes={lightbox.pdfBytes}
+          startPage={lightbox.startPage}
+          onClose={closeLightbox}
         />
       ) : null}
     </>

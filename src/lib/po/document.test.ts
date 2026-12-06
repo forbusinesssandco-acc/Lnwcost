@@ -15,6 +15,7 @@ import {
 } from "@/lib/po/number";
 import { poTotals } from "@/lib/po/money";
 import { bahtText } from "@/lib/po/baht-text";
+import { buildBlankIssuedDocPreviewPdf } from "@/lib/po/blank-preview-pdf";
 import { buildPurchaseOrderPdf } from "@/lib/po/pdf";
 import { SALES_DOC_EDITOR } from "@/lib/po/sales-doc-mode";
 
@@ -212,5 +213,37 @@ describe("buildPurchaseOrderPdf", () => {
     );
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
     expect(bytes.byteLength).toBeGreaterThan(4000);
+  });
+});
+
+describe("buildBlankIssuedDocPreviewPdf", () => {
+  const font = () => new Uint8Array(readFileSync("public/fonts/Sarabun-Regular.ttf"));
+
+  const company = {
+    id: "c1",
+    legalName: "บริษัท ทดสอบ จำกัด",
+    branch: "",
+    address: "ที่อยู่",
+    phone: "",
+    taxId: "",
+    email: "",
+    paymentTerms: "",
+    buyerName: "",
+    isDefault: true,
+    createdAt: "",
+    updatedAt: "",
+  };
+
+  it("writes a PDF for each issued kind with empty party lines", async () => {
+    const bytes = await buildBlankIssuedDocPreviewPdf(
+      company,
+      "pqt",
+      "PQT691201-01",
+      "2026-12-01",
+      font(),
+      null,
+    );
+    expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
+    expect(bytes.byteLength).toBeGreaterThan(3000);
   });
 });

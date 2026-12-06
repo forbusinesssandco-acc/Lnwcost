@@ -10,6 +10,7 @@ import { SettingsFolderListDialog } from "@/components/settings-folder-list-dial
 import { SettingsSheetListDialog } from "@/components/settings-sheet-list-dialog";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { CompanySettings } from "@/components/company-settings";
+import { IssuedDocFormatsPanel } from "@/components/issued-doc-formats-panel";
 import { SiteLegalFooter } from "@/components/site-legal-footer";
 import { PageFeedback } from "@/components/page-feedback";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
@@ -482,6 +483,10 @@ export function SettingsScreen() {
         </BentoTile>
 
         <CompanySettings bare />
+
+        <BentoTile span="bento-span-6" className="settings-doc-formats-panel home-workspace-panel">
+          <IssuedDocFormatsPanel layout="settings" />
+        </BentoTile>
 
         {message && inferNoticeKind(message) !== "success" ? (
           <BentoTile plain span="bento-span-6">

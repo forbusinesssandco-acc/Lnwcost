@@ -23,10 +23,6 @@ import {
   saveCompany,
   type CompanyRecord,
 } from "@/lib/companies/store";
-import {
-  CompanyDocNumberRulesEntry,
-  CompanyDocNumberRulesModal,
-} from "@/components/company-doc-number-rules";
 import { validateCompanyDocNumberRules, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 
 const fieldClass =
@@ -210,8 +206,6 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [logoAlert, setLogoAlert] = useState<string | null>(null);
-  const [docRulesError, setDocRulesError] = useState<string | null>(null);
-  const [docRulesOpen, setDocRulesOpen] = useState(false);
   const [unsavedOpen, setUnsavedOpen] = useState(false);
   const [unsavedChanges, setUnsavedChanges] = useState<CompanyFieldChange[]>([]);
   const draftBaselineRef = useRef<ReturnType<typeof snapshotFromCompany> | null>(null);
@@ -241,7 +235,6 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
     setDraft(hydrated);
     setFresh(asFresh);
     setNote("");
-    setDocRulesError(null);
     setUnsavedOpen(false);
     setUnsavedChanges([]);
   }
@@ -249,7 +242,6 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
   function closeCompanyDraft() {
     setDraft(null);
     setFresh(false);
-    setDocRulesOpen(false);
     setNote("");
     setUnsavedOpen(false);
     setUnsavedChanges([]);
@@ -476,8 +468,6 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
                   </Field>
                 </div>
               </section>
-              <CompanyDocNumberRulesEntry onOpen={() => setDocRulesOpen(true)} />
-              {docRulesError ? <p className="text-xs text-[var(--tone-negative-ink)]">{docRulesError}</p> : null}
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" />
                 <div className="company-form-assets grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
@@ -560,19 +550,6 @@ export function CompanySettings({ bare = false }: { bare?: boolean }) {
           </form>
         ) : null}
       </DismissibleOverlay>
-
-      {draft ? (
-        <CompanyDocNumberRulesModal
-          open={docRulesOpen}
-          onDismiss={() => {
-            setDocRulesOpen(false);
-            setDocRulesError(null);
-          }}
-          rules={withDefaultDocNumberRules(draft.docNumberRules)}
-          onConfirm={(docNumberRules) => patch({ docNumberRules })}
-          onValidationError={setDocRulesError}
-        />
-      ) : null}
 
       {note && !draft && inferNoticeKind(note) === "success" ? (
         <PageFeedback message={note} onDismiss={() => setNote("")} />

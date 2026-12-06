@@ -106,14 +106,21 @@ export function PdfCanvasThumbnail({
   );
 }
 
+function defaultViewerMaxCssWidth(): number {
+  return Math.min(window.innerWidth * 0.92, 980);
+}
+
 export function PdfCanvasViewer({
   bytes,
   zoom,
   startPage = 1,
+  maxCssWidth,
 }: {
   bytes: ArrayBuffer;
   zoom: number;
   startPage?: number;
+  /** ความกว้างสูงสุดของหน้า PDF (px) — ต้องใส่เมื่อหน้าต่าง overlay แคบ */
+  maxCssWidth?: number;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [shots, setShots] = useState<ThumbnailShot[]>([]);
@@ -126,7 +133,7 @@ export function PdfCanvasViewer({
     setStatus("loading");
     void (async () => {
       try {
-        const maxWidth = Math.min(window.innerWidth * 0.92, 980);
+        const maxWidth = maxCssWidth ?? defaultViewerMaxCssWidth();
         const pages = await rasterizePdf(bytes, maxWidth);
         if (cancelled) return;
         const next: ThumbnailShot[] = [];
@@ -146,7 +153,7 @@ export function PdfCanvasViewer({
       cancelled = true;
       for (const url of created) URL.revokeObjectURL(url);
     };
-  }, [bytes]);
+  }, [bytes, maxCssWidth]);
 
   useEffect(() => {
     if (status !== "ready" || startPage <= 1) return;
@@ -174,19 +181,24 @@ export function PdfCanvasViewer({
         </div>
       ) : (
       <div className="mx-auto flex w-fit flex-col gap-3">
-        {shots.map((shot, index) => (
-          // eslint-disable-next-line @next/next/no-img-element -- rasterized PDF page
-          <img
-            key={shot.url}
-            data-pdf-page={index + 1}
-            src={shot.url}
-            alt=""
-            width={Math.round(shot.width * zoom)}
-            height={Math.round(shot.height * zoom)}
-            className="block bg-white shadow-sm"
-            draggable={false}
-          />
-        ))}
+        {shots.map((shot, index) => {
+          const w = Math.round(shot.width * zoom);
+          const h = Math.round(shot.height * zoom);
+          return (
+            // eslint-disable-next-line @next/next/no-img-element -- rasterized PDF page
+            <img
+              key={shot.url}
+              data-pdf-page={index + 1}
+              src={shot.url}
+              alt=""
+              width={w}
+              height={h}
+              style={{ width: w, height: h }}
+              className="pdf-canvas-page block max-h-none max-w-none shrink-0 rounded-sm border border-line/80 bg-white shadow-[0_2px_12px_rgba(58,82,120,0.12)]"
+              draggable={false}
+            />
+          );
+        })}
       </div>
       )}
     </div>

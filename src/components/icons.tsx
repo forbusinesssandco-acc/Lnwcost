@@ -55,6 +55,7 @@ import {
   Upload,
   X,
   ZoomIn,
+  ZoomOut,
   createLucideIcon,
   type LucideIcon,
   type LucideProps,
@@ -249,4 +250,5 @@ export const UiIcons = {
   sync: CloudUpload,
   syncSaved: CloudCheck,
   zoomIn: ZoomIn,
+  zoomOut: ZoomOut,
 } as const;
