@@ -27,7 +27,8 @@ flowchart TD
   PDF --> ANYDOC["Anydoc → markdown"]
   ANYDOC --> PARSE
   ANYDOC -->|needsOcr หรือคะแนนต่ำ| VISION_PDF["Vision: รูปหน้า 1 + layout ตาราง"]
-  VISION_PDF --> CHOOSE
+  VISION_PDF -->|เรนเดอร์หน้าไม่ได้| BROWSER["เบราว์เซอร์เรนเดอร์หน้า 1 → /api/ocr/vision"]
+  BROWSER --> CHOOSE
 
   PARSE --> DRAFT[DraftDocument]
   CHOOSE --> DRAFT
@@ -38,7 +39,7 @@ flowchart TD
 |----------|----------------|----------|
 | รูป / กล้อง (ออนไลน์) | PaddleOCR → Vision → AI extract | `capture-ingest.ts`, `src/app/api/ocr/*`, `extraction-from-text.ts` |
 | รูป (ออฟไลน์) | Tesseract (`tha`) ในเบราว์เซอร์ | `browser-ocr.ts` → `applyOcrText` |
-| PDF / Office | Anydoc → markdown → parser; PDF สแกน → Vision | `anydoc/convert.ts`, `/api/convert/document`, `vision-document.ts` |
+| PDF / Office | Anydoc → markdown → parser; PDF สแกน → Vision บนเซิร์ฟเวอร์ แล้วเบราว์เซอร์ถ้าเรนเดอร์หน้าไม่ได้ | `anydoc/convert.ts`, `/api/convert/document`, `vision-document.ts`, `scanned-pdf-client.ts` |
 | ใบเสร็จย่อ | `receipt-text.ts` แข่งกับ procurement parser ใน `applyOcrText` | `browser-ocr.ts` |
 
 ทุกเส้นทางที่ได้ข้อความ/ตาราง **จบที่ parser เดียว**: `parseProcurementMarkdown` (`procurement-markdown.ts`) หรือ `chooseProcurementParse` เมื่อ Vision ส่งทั้ง **plain text** และ **layout markdown** (`vision-layout.ts`)
@@ -50,8 +51,9 @@ flowchart TD
 1. `toMarkdownBytes` (Firecrawl Anydoc)
 2. `parseProcurementDocuments` — แยกหลายใบในไฟล์เดียว (`splitQuotationMarkdown`: หัว `### บริษัท …`)
 3. ถ้า PDF **ไม่มีรายการ** หรือ `needsVisionRead` (ยอดไม่สอดคล้องรายการ) → `convertWithGoogleVision`
-4. ถ้า Anydoc โยน `needsOcr` → Vision โดยตรง (ต้องมี `GOOGLE_VISION_API_KEY`)
-5. ผลลัพธ์รวม `lines`, `meta`, `payments` ผ่าน `presentDocumentFields` → `fillDraftFromAnydoc`
+4. ถ้า Anydoc โยน `needsOcr` → เรนเดอร์หน้า 1 บนเซิร์ฟเวอร์แล้ว Vision (ต้องมี `GOOGLE_VISION_API_KEY`)
+5. ถ้าเซิร์ฟเวอร์เรนเดอร์หน้าไม่ได้ หรือได้ใบว่าง (canvas ของ `pdf-to-img` ไม่ขึ้นบน Vercel) → เบราว์เซอร์เรนเดอร์หน้า 1 แล้วส่ง JPG ไป `/api/ocr/vision` (`scanned-pdf-client.ts`) ทั้งตอนอัปโหลดและตอนเปิดกลุ่มที่ใบยังว่าง พร้อมพิกัดคำ
+6. ผลลัพธ์รวม `lines`, `meta`, `payments` ผ่าน `presentDocumentFields` → `fillDraftFromAnydoc`
 
 ---
 
@@ -222,7 +224,8 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 |------|--------|
 | `src/lib/capture-ingest.ts` | อัปโหลดภาพ / ไฟล์, AbortSignal, คิว |
 | `src/lib/anydoc/convert.ts` | Anydoc + gate Vision |
-| `src/lib/ocr/vision-document.ts` | Vision หน้า PDF |
+| `src/lib/ocr/vision-document.ts` | Vision หน้า PDF บนเซิร์ฟเวอร์ |
+| `src/lib/ocr/scanned-pdf-client.ts` | PDF สแกนที่เซิร์ฟเวอร์อ่านไม่ได้ — เรนเดอร์ในเบราว์เซอร์แล้ว Vision |
 | `src/lib/ocr/vision-layout.ts` | ตารางจากพิกัดคำ |
 | `src/lib/ocr/choose-parse.ts` | รวม plain + layout |
 | `src/lib/parse/procurement-markdown.ts` | meta + ลำดับดึงรายการ |

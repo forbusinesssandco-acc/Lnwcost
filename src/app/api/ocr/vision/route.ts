@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     }
     const read = await visionDocumentRead(bytes);
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ text: read.text });
+    return NextResponse.json({ text: read.text, words: read.words });
   } catch (error) {
     if (error instanceof VisionNotConfiguredError) {
       logDone(guard.requestId, route, 503);

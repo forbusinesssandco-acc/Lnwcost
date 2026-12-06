@@ -130,6 +130,13 @@ export async function ingestCaptureFile(
     } else {
       step("แปลงเอกสาร");
       drafts = await fillDraftFromAnydoc(draft, bytes, file.name, ctx.online);
+      if (ctx.online && typeof window !== "undefined") {
+        const { fillScannedPdfInBrowser, pdfDraftNeedsBrowserVision } = await import("@/lib/ocr/scanned-pdf-client");
+        if (pdfDraftNeedsBrowserVision(file.name, drafts)) {
+          step("อ่านข้อความ (Vision)");
+          await fillScannedPdfInBrowser(drafts[0]!, bytes, signal);
+        }
+      }
     }
   } else if (!ctx.consent.ocr) {
     draft.note = "ปิดอ่านรูปด้วย AI เปิดสวิตช์แล้วส่งใหม่ หรือกรอกเอง";

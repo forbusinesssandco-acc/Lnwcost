@@ -19,7 +19,19 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
   },
-  serverExternalPackages: ["@firecrawl/anydoc", "@firecrawl/anydoc-win32-x64-msvc", "pdf-to-img"],
+  serverExternalPackages: [
+    "@firecrawl/anydoc",
+    "@firecrawl/anydoc-win32-x64-msvc",
+    "@firecrawl/anydoc-linux-x64-gnu",
+    "@firecrawl/anydoc-linux-arm64-gnu",
+    "pdf-to-img",
+    "pdfjs-dist",
+    "@napi-rs/canvas",
+  ],
+  outputFileTracingIncludes: {
+    "/api/convert/document": ["./node_modules/@napi-rs/canvas*/**/*", "./node_modules/pdfjs-dist/**/*", "./node_modules/@firecrawl/anydoc-linux-*/**/*"],
+    "/api/import/preview": ["./node_modules/@napi-rs/canvas*/**/*", "./node_modules/pdfjs-dist/**/*", "./node_modules/@firecrawl/anydoc-linux-*/**/*"],
+  },
   turbopack: {
     rules: {
       "*.css": {

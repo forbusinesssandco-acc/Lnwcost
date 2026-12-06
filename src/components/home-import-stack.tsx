@@ -80,6 +80,7 @@ import { tryDec, money } from "@/lib/money";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
+import { ensureCompanies } from "@/lib/companies/store";
 import { mergeVendorFields } from "@/lib/import/merge-vendor-fields";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
@@ -254,6 +255,14 @@ async function refillMissingVendor(
     }
   }
   if (party.name) draft.supplierName = party.name;
+  if (!party.name && /\.pdf$/i.test(item.fileName)) {
+    const { fillScannedPdfInBrowser } = await import("@/lib/ocr/scanned-pdf-client");
+    if (await fillScannedPdfInBrowser(draft, bytes)) {
+      const next = { ...item, draft, updatedAt: new Date().toISOString() };
+      await putQueueItem(next);
+      return next;
+    }
+  }
   if (!party.name) return item;
   const next = { ...item, draft, updatedAt: new Date().toISOString() };
   await putQueueItem(next);
@@ -333,6 +342,18 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
     totalLabel: archiveDec ? archiveTotalLabel : formatBaht(displayTotal),
     compareAmountHint,
   };
+}
+
+function sameQuoteSnapshot(left: QuoteView[], right: QuoteView[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i]!;
+    const b = right[i]!;
+    if (a.id !== b.id || a.seller !== b.seller || a.totalLabel !== b.totalLabel || a.lines.length !== b.lines.length) {
+      return false;
+    }
+  }
+  return true;
 }
 
 const SELLER_SCROLL_MARGIN = 96;
@@ -822,17 +843,35 @@ export function HomeImportStack({
 
   useEffect(() => {
     let cancelled = false;
+    const byId = new Map(app.items.map((item) => [item.id, item]));
     void (async () => {
+      const localCompanies = (await ensureCompanies()).map((row) => ({
+        legalName: row.legalName,
+        taxId: row.taxId,
+      }));
+      if (cancelled) return;
+      // จำนวนซัพพลายเออร์ต้องขึ้นก่อนดึงชีต — ชื่อที่ยังว่างค่อยเติมทีหลัง
+      const painted: QuoteView[] = [];
+      for (const id of queueIds) {
+        const item = byId.get(id) ?? (await getQueueItem(id));
+        if (!item) continue;
+        painted.push(toView(item, localCompanies));
+      }
+      if (cancelled) return;
+      if (painted.length > 0) setQuotes(painted);
+
       const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
+      if (cancelled) return;
       const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
       const next: QuoteView[] = [];
       for (const id of queueIds) {
-        const item = await getQueueItem(id);
+        const item = byId.get(id) ?? (await getQueueItem(id));
         if (!item) continue;
         const ready = app.online ? await refillMissingVendor(item, companies, app.spreadsheetId) : item;
+        if (cancelled) return;
         next.push(toView(ready, companies));
       }
-      if (!cancelled) setQuotes(next);
+      if (!cancelled && !sameQuoteSnapshot(painted, next)) setQuotes(next);
     })();
     return () => {
       cancelled = true;
@@ -915,6 +954,18 @@ export function HomeImportStack({
     }
     return order.map((seller) => ({ seller, quotes: map.get(seller) ?? [] }));
   }, [quotes]);
+
+  const headerSellerCount = useMemo(() => {
+    if (quotes.length > 0) return sellerGroups.length;
+    const byId = new Map(app.items.map((item) => [item.id, item]));
+    const sellers = new Set<string>();
+    for (const id of queueIds) {
+      const item = byId.get(id);
+      if (!item) continue;
+      sellers.add(displaySellerName(resolveSellerParty(item.draft, item.fileName, [])));
+    }
+    return sellers.size;
+  }, [app.items, queueIds, quotes.length, sellerGroups.length]);
 
   const lineCount = useMemo(() => quotes.reduce((sum, quote) => sum + quote.lines.length, 0), [quotes]);
 
@@ -1800,7 +1851,7 @@ export function HomeImportStack({
                 className={editableGroupNameFieldClass(groupNameEditing)}
               />
               <span className="glass-chip home-import-seller-count pointer-events-none col-start-3 shrink-0 justify-self-end rounded-2xl text-ink whitespace-nowrap">
-                <span className="num">{sellerGroups.length}</span>
+                <span className="num">{headerSellerCount}</span>
                 <span>ซัพพลายเออร์</span>
               </span>
             </div>
