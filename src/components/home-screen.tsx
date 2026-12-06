@@ -22,10 +22,8 @@ import {
   useQuickCompareOpenState,
 } from "@/components/quick-price-compare-session";
 import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
-const HomeSalesDocEditors = dynamic(
-  () => import("@/components/home-sales-doc-editors").then((m) => ({ default: m.HomeSalesDocEditors })),
-  { ssr: false },
-);
+import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
+import { ensureCompanies } from "@/lib/companies/store";
 const HomeImportStack = dynamic(
   () => import("@/components/home-import-stack").then((m) => ({ default: m.HomeImportStack })),
   { ssr: false },
@@ -108,15 +106,13 @@ export function HomeScreen() {
 
   const openBlankSalesDoc = useCallback(
     (open: () => void) => {
-      void import("@/lib/sheets/pull-companies")
-        .then(({ ensureCompaniesWithSheet }) => ensureCompaniesWithSheet(app.spreadsheetId))
-        .then((rows) => {
-          if (rows.length === 0) {
-            router.push("/settings?company=required");
-            return;
-          }
-          open();
-        });
+      void ensureCompanies().then((rows) => {
+        if (rows.length === 0 && !app.spreadsheetId?.trim()) {
+          router.push("/settings?company=required");
+          return;
+        }
+        open();
+      });
     },
     [app.spreadsheetId, router],
   );
@@ -155,10 +151,6 @@ export function HomeScreen() {
   const stackCount = importStacks.length;
   const showEmptyStacks =
     importQueueReady && stackCount === 0 && importJobs.length === 0 && !uploadMessage;
-  const salesDocOpen = Boolean(
-    poLaunch || quoteLaunch || taxInvoiceLaunch || billingLaunch || receiptLaunch,
-  );
-
   return (
     <>
       <BentoTile span="bento-span-6" className="home-workspace-panel">
@@ -198,7 +190,10 @@ export function HomeScreen() {
         </div>
         <hr className="home-section-rule" />
         <SectionHead icon={UiIcons.blankDoc} title="สร้างเอกสารเปล่า" />
-        <div className="home-secondary-actions home-doc-actions">
+        <div
+          className="home-secondary-actions home-doc-actions"
+          onPointerEnter={prefetchSalesDocEditors}
+        >
           <IconActionButton
             icon={UiIcons.docPo}
             iconClassName="home-doc-icon home-doc-icon--po"
@@ -334,20 +329,18 @@ export function HomeScreen() {
           </div>
         </DismissibleOverlay>
       ) : null}
-      {salesDocOpen ? (
-        <HomeSalesDocEditors
-          poLaunch={poLaunch}
-          quoteLaunch={quoteLaunch}
-          taxInvoiceLaunch={taxInvoiceLaunch}
-          billingLaunch={billingLaunch}
-          receiptLaunch={receiptLaunch}
-          onPoClose={() => setPoLaunch(null)}
-          onQuoteClose={() => setQuoteLaunch(null)}
-          onTaxInvoiceClose={() => setTaxInvoiceLaunch(null)}
-          onBillingClose={() => setBillingLaunch(null)}
-          onReceiptClose={() => setReceiptLaunch(null)}
-        />
-      ) : null}
+      <HomeSalesDocHost
+        poLaunch={poLaunch}
+        quoteLaunch={quoteLaunch}
+        taxInvoiceLaunch={taxInvoiceLaunch}
+        billingLaunch={billingLaunch}
+        receiptLaunch={receiptLaunch}
+        onPoClose={() => setPoLaunch(null)}
+        onQuoteClose={() => setQuoteLaunch(null)}
+        onTaxInvoiceClose={() => setTaxInvoiceLaunch(null)}
+        onBillingClose={() => setBillingLaunch(null)}
+        onReceiptClose={() => setReceiptLaunch(null)}
+      />
     </>
   );
 }
