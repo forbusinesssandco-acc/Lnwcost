@@ -1435,6 +1435,10 @@ nav.mobile-shell-nav.liquid-glass-pill {
   left: 50%;
   width: min(calc(100vw - 1.5rem), 21rem);
   transform: translateX(-50%);
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   border: 1px solid color-mix(in srgb, var(--glass-edge) 72%, var(--line));
   background: color-mix(in srgb, var(--glass-fill-strong) 94%, white);
   box-shadow:
@@ -1469,6 +1473,10 @@ nav.mobile-shell-nav.glass-pill .nav-item[aria-current="page"] {
 nav.mobile-shell-nav.glass-pill.glass-pill-shrunk {
   padding-top: 0.45rem;
   padding-bottom: 0.4rem;
+}
+
+nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
+  display: none;
 }
 
 /* Mobile nav — liquid glass pill + sliding blob (baseline) */

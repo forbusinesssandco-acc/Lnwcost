@@ -339,7 +339,7 @@ function NavLinkItems({
             href={link.href}
             prefetch={false}
             aria-current={active ? "page" : undefined}
-            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] w-full min-w-0 justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
+            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:shrink md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
           >
             {pill && active ? (
               motionReady ? (
@@ -435,7 +435,7 @@ function Frame({ children }: { children: ReactNode }) {
       {motionReady ? (
         <LayoutGroup id="mobile-nav">
           <nav
-            className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-4 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+            className={`mobile-shell-nav liquid-glass-pill glass-pill flex flex-nowrap overflow-x-auto overscroll-x-contain px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
             aria-label="หลัก"
             aria-live="polite"
           >
@@ -444,7 +444,7 @@ function Frame({ children }: { children: ReactNode }) {
         </LayoutGroup>
       ) : (
         <nav
-          className={`mobile-shell-nav liquid-glass-pill glass-pill grid grid-cols-4 px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
+          className={`mobile-shell-nav liquid-glass-pill glass-pill flex flex-nowrap overflow-x-auto overscroll-x-contain px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
           aria-label="หลัก"
           aria-live="polite"
         >
