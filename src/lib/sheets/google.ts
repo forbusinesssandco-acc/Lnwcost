@@ -75,6 +75,8 @@ interface SheetProps {
 const RETRYABLE = new Set([429, 500, 503]);
 const READ_CACHE_MS = 20_000;
 const readCache = new Map<string, { at: number; text: string }>();
+const readInflight = new Map<string, Promise<unknown>>();
+const readEpoch = new Map<string, number>();
 
 type HistoryScope = "full" | "ids";
 
@@ -98,6 +100,7 @@ function spreadsheetIdFromUrl(url: string): string | null {
 function dropCachedReads(token: string, spreadsheetId: string | null): void {
   if (!spreadsheetId) return;
   const prefix = `${tokenKey(token)}:${spreadsheetId}:`;
+  readEpoch.set(prefix, (readEpoch.get(prefix) ?? 0) + 1);
   for (const cacheKey of readCache.keys()) {
     if (cacheKey.startsWith(prefix)) readCache.delete(cacheKey);
   }
@@ -116,15 +119,20 @@ async function googleFetch<T>(token: string, url: string, init?: RequestInit): P
   const method = (init?.method ?? "GET").toUpperCase();
   const spreadsheetId = spreadsheetIdFromUrl(url);
   const cacheKey = spreadsheetId ? `${key}:${spreadsheetId}:${url}` : "";
+  const epochPrefix = spreadsheetId ? `${key}:${spreadsheetId}:` : "";
   if (method === "GET" && cacheKey) {
     const hit = readCache.get(cacheKey);
     if (hit && Date.now() - hit.at < READ_CACHE_MS) {
       if (!hit.text) return {} as T;
       return JSON.parse(hit.text) as T;
     }
+    const pending = readInflight.get(`${cacheKey}#${readEpoch.get(epochPrefix) ?? 0}`);
+    if (pending) return pending as Promise<T>;
   } else {
     dropCachedReads(token, spreadsheetId);
   }
+  const epoch = epochPrefix ? (readEpoch.get(epochPrefix) ?? 0) : 0;
+  const run = (async (): Promise<T> => {
   let lastStatus = 502;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     await paceSheetsCall(key);
@@ -138,7 +146,9 @@ async function googleFetch<T>(token: string, url: string, init?: RequestInit): P
     });
     const text = await response.text();
     if (response.ok) {
-      if (method === "GET" && cacheKey) readCache.set(cacheKey, { at: Date.now(), text });
+      if (method === "GET" && cacheKey && (readEpoch.get(epochPrefix) ?? 0) === epoch) {
+        readCache.set(cacheKey, { at: Date.now(), text });
+      }
       if (!text) return {} as T;
       try {
         return JSON.parse(text) as T;
@@ -157,6 +167,15 @@ async function googleFetch<T>(token: string, url: string, init?: RequestInit): P
     await new Promise((resolve) => setTimeout(resolve, wait));
   }
   throw new SheetsError(lastStatus);
+  })();
+  if (method === "GET" && cacheKey) {
+    const inflightKey = `${cacheKey}#${epoch}`;
+    readInflight.set(inflightKey, run);
+    void run.finally(() => {
+      if (readInflight.get(inflightKey) === run) readInflight.delete(inflightKey);
+    });
+  }
+  return run;
 }
 
 /** A1 notation quotes any sheet title, including spaces and apostrophes. */
@@ -1016,14 +1035,47 @@ export async function listPurchasedSourceDocIds(
   return listWholeDocPurchasedSourceIds(prepared.grids[TAB_NAMES.purchases], createdBy);
 }
 
+/** Presence on the home screen. A healthy workbook reads two tabs; heal only when headers are missing. */
+async function readPurchaseGrids(
+  token: string,
+  spreadsheetId: string,
+): Promise<{ purchases: TabGrid; purchaseLines: TabGrid }> {
+  try {
+    const values = await batchRead(token, spreadsheetId, [TAB_NAMES.purchases, TAB_NAMES.purchaseLines]);
+    const purchaseValues = values.get(TAB_NAMES.purchases) ?? [];
+    const lineValues = values.get(TAB_NAMES.purchaseLines) ?? [];
+    if (
+      headersCover(TAB_NAMES.purchases, purchaseValues[0] ?? []) &&
+      headersCover(TAB_NAMES.purchaseLines, lineValues[0] ?? [])
+    ) {
+      return {
+        purchases: toGrid(purchaseValues, tabHeaders(TAB_NAMES.purchases)),
+        purchaseLines: toGrid(lineValues, tabHeaders(TAB_NAMES.purchaseLines)),
+      };
+    }
+  } catch (error) {
+    if (!(error instanceof SheetsError) || (error.status !== 400 && error.status !== 404)) throw error;
+  }
+  const prepared = await prepareWorkbook(token, spreadsheetId);
+  return {
+    purchases: prepared.grids[TAB_NAMES.purchases] ?? { headers: [...tabHeaders(TAB_NAMES.purchases)], rows: [] },
+    purchaseLines: prepared.grids[TAB_NAMES.purchaseLines] ?? {
+      headers: [...tabHeaders(TAB_NAMES.purchaseLines)],
+      rows: [],
+    },
+  };
+}
+
+function tabHeaders(title: string): readonly string[] {
+  return REQUIRED_TABS.find((tab) => tab.title === title)?.headers ?? [];
+}
+
 export async function listPurchasePresence(
   token: string,
   spreadsheetId: string,
   createdBy: string,
 ): Promise<{ purchasedSourceDocIds: string[]; purchasedLineKeys: string[]; purchasedItemIdsByDoc: Record<string, string[]> }> {
-  const prepared = await prepareWorkbook(token, spreadsheetId);
-  const purchases = prepared.grids[TAB_NAMES.purchases];
-  const purchaseLines = prepared.grids[TAB_NAMES.purchaseLines];
+  const { purchases, purchaseLines } = await readPurchaseGrids(token, spreadsheetId);
   const purchasedSourceDocIds = listWholeDocPurchasedSourceIds(purchases, createdBy);
   const purchasedLineKeys = listPurchasedLineKeys(purchaseLines, purchases, createdBy);
   const purchasedItemIdsByDoc: Record<string, string[]> = {};

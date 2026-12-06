@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { QUOTE_HEADERS, REQUIRED_TABS, SUPPLIER_HEADERS } from "@/constants/sheets";
-import { quotedSheet, readHistoryTables, syncRecords } from "@/lib/sheets/google";
+import { PURCHASE_HEADERS, PURCHASE_LINE_HEADERS, PURCHASE_SCOPE_WHOLE, QUOTE_HEADERS, REQUIRED_TABS, SUPPLIER_HEADERS } from "@/constants/sheets";
+import { listPurchasePresence, quotedSheet, readHistoryTables, syncRecords } from "@/lib/sheets/google";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 const spreadsheetId = "sheet-id-1234567890abcd";
@@ -151,5 +151,47 @@ describe("readHistoryTables", () => {
     expect(calls).toHaveLength(2);
     expect(calls.some((call) => call.includes("fields="))).toBe(true);
     expect(calls.some((call) => call.match(/A(?::|%3A)A/))).toBe(true);
+  });
+});
+
+describe("listPurchasePresence", () => {
+  it("reads the two purchase tabs once when several callers overlap", async () => {
+    let metas = 0;
+    let batchGets = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      const target = String(url);
+      if (target.includes("fields=")) {
+        metas += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return Response.json(metaBody());
+      }
+      if (target.includes("values:batchGet")) {
+        batchGets += 1;
+        expect(target).toContain("purchases");
+        expect(target).toContain("purchase_lines");
+        expect(target).not.toContain("quotes_and_bills");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const purchaseRow = PURCHASE_HEADERS.map((header) => {
+          if (header === "created_by") return "user-a";
+          if (header === "source_doc_id") return "doc-1";
+          if (header === "scope") return PURCHASE_SCOPE_WHOLE;
+          return "";
+        });
+        return Response.json({
+          valueRanges: [{ values: [[...PURCHASE_HEADERS], purchaseRow] }, { values: [[...PURCHASE_LINE_HEADERS]] }],
+        });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+
+    const [first, second] = await Promise.all([
+      listPurchasePresence("purchase-token", "purchase-sheet-light", "user-a"),
+      listPurchasePresence("purchase-token", "purchase-sheet-light", "user-a"),
+    ]);
+    expect(first.purchasedSourceDocIds).toEqual(["doc-1"]);
+    expect(second.purchasedSourceDocIds).toEqual(["doc-1"]);
+    expect(first.purchasedItemIdsByDoc["doc-1"]).toEqual([]);
+    expect(metas).toBe(1);
+    expect(batchGets).toBe(1);
   });
 });

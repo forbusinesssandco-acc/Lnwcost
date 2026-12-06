@@ -1,4 +1,5 @@
 import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
+import { tokenKey } from "@/lib/sheets/quota";
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -50,7 +51,20 @@ async function rememberFolder(token: string, folderId: string): Promise<void> {
   });
 }
 
+const folderListInflight = new Map<string, Promise<{ id: string; name: string }[]>>();
+
 export async function listLnwcostFolders(token: string): Promise<{ id: string; name: string }[]> {
+  const key = tokenKey(token);
+  const pending = folderListInflight.get(key);
+  if (pending) return pending;
+  const run = listLnwcostFoldersOnce(token).finally(() => {
+    if (folderListInflight.get(key) === run) folderListInflight.delete(key);
+  });
+  folderListInflight.set(key, run);
+  return run;
+}
+
+async function listLnwcostFoldersOnce(token: string): Promise<{ id: string; name: string }[]> {
   const params = new URLSearchParams({
     q: `mimeType='${FOLDER_MIME}' and trashed=false`,
     fields: "files(id,name)",
