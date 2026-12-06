@@ -1,13 +1,20 @@
 import { ensureCompanies, listCompanies, mergeCompaniesFromSheetRows } from "@/lib/companies/store";
+import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
+
+function companiesPullKey(spreadsheetId: string) {
+  return `sheet:${spreadsheetId.trim()}:companies`;
+}
 
 export async function pullCompaniesFromSheet(spreadsheetId: string): Promise<number> {
   const id = spreadsheetId.trim();
   if (!id) return 0;
-  const response = await fetch(`/api/sheets/companies?spreadsheetId=${encodeURIComponent(id)}`);
-  if (!response.ok) return 0;
-  const data = (await response.json().catch(() => null)) as { rows?: Record<string, string>[] } | null;
-  return mergeCompaniesFromSheetRows(data?.rows ?? []);
+  return cachedClientFetch(companiesPullKey(id), async () => {
+    const response = await fetch(`/api/sheets/companies?spreadsheetId=${encodeURIComponent(id)}`);
+    if (!response.ok) return 0;
+    const data = (await response.json().catch(() => null)) as { rows?: Record<string, string>[] } | null;
+    return mergeCompaniesFromSheetRows(data?.rows ?? []);
+  });
 }
 
 export async function repairCompaniesOnSheet(spreadsheetId: string): Promise<number> {
@@ -20,6 +27,7 @@ export async function repairCompaniesOnSheet(spreadsheetId: string): Promise<num
   });
   const data = (await response.json().catch(() => ({}))) as { removed?: number; error?: string };
   if (!response.ok) throw new Error(data.error ?? "ตรวจชีตไม่สำเร็จ");
+  invalidateSpreadsheetClientCache(id);
   return data.removed ?? 0;
 }
 

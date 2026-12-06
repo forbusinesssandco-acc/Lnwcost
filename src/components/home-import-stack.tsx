@@ -85,6 +85,7 @@ import { mergeVendorFields } from "@/lib/import/merge-vendor-fields";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
+import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import type { PoLaunch } from "@/lib/po/types";
 import { defaultCompany } from "@/lib/purchase/documents";
@@ -1495,6 +1496,7 @@ export function HomeImportStack({
       }
       await app.refreshQueue();
       await refreshSheetPresence(true);
+      if (ok > 0) invalidateSpreadsheetClientCache(spreadsheetId);
       if (skipped.length > 0) {
         setDuplicateNames(skipped);
         setSameFileOpen(true);
@@ -1579,6 +1581,7 @@ export function HomeImportStack({
           sheetUnreachable = true;
         } else {
           sheetRemoved = data.removed ?? 0;
+          invalidateSpreadsheetClientCache(app.spreadsheetId);
           if (data.snapshot && !data.trashId) {
             await saveTrashFromDelete({
               accountId: app.accountId,

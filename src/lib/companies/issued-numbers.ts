@@ -3,6 +3,7 @@ import {
   listIssuedQuotes,
   type CompanyRecord,
 } from "@/lib/companies/store";
+import { cachedClientFetch } from "@/lib/sheets/client-fetch-cache";
 import {
   formatDocNumberFromRule,
   nextDocSequenceFromRule,
@@ -13,15 +14,22 @@ import type { IssuedDocKind } from "@/lib/po/sales-doc-mode";
 
 type IssuedDocRow = { number: string; kind?: string; salesDocId?: string; companyId?: string };
 
+async function sheetIssuedDocRows(spreadsheetId: string): Promise<IssuedDocRow[]> {
+  const id = spreadsheetId.trim();
+  return cachedClientFetch(`sheet:${id}:issued-docs`, async () => {
+    const response = await fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(id)}`);
+    if (!response.ok) return [];
+    const payload = (await response.json().catch(() => null)) as { documents?: IssuedDocRow[] } | null;
+    return payload?.documents ?? [];
+  });
+}
+
 async function sheetIssuedNumbers(
   spreadsheetId: string,
   companyId: string,
   kind: IssuedDocKind,
 ): Promise<string[]> {
-  const response = await fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
-  if (!response.ok) return [];
-  const payload = (await response.json().catch(() => null)) as { documents?: IssuedDocRow[] } | null;
-  const documents = payload?.documents ?? [];
+  const documents = await sheetIssuedDocRows(spreadsheetId);
   const prefix = `${companyId}:`;
   return documents
     .filter((row) => row.kind === kind && row.salesDocId?.startsWith(prefix))

@@ -149,7 +149,11 @@ export function QuickReviewPanel({
       });
       setMessage(response.ok ? "เขียนชีตแล้ว เทียบราคาด้านล่างอัปเดตแล้ว" : data.error ?? "บันทึกไม่สำเร็จ");
       await app.refreshQueue();
-      if (response.ok) onSynced?.();
+      if (response.ok) {
+        const { invalidateSpreadsheetClientCache } = await import("@/lib/sheets/client-fetch-cache");
+        invalidateSpreadsheetClientCache(app.spreadsheetId);
+        onSynced?.();
+      }
     } finally {
       setSaving(false);
     }

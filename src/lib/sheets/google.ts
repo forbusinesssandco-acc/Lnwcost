@@ -88,6 +88,7 @@ const HISTORY_CACHE_MS = 15_000;
 const historyCache = new Map<string, { at: number; value: HistoryTables }>();
 const historyInflight = new Map<string, Promise<HistoryTables>>();
 const historyEpoch = new Map<string, number>();
+const catalogEpoch = new Map<string, number>();
 
 function spreadsheetIdFromUrl(url: string): string | null {
   return url.match(/spreadsheets\/([a-zA-Z0-9-_]+)/)?.[1] ?? null;
@@ -106,6 +107,7 @@ function dropCachedReads(token: string, spreadsheetId: string | null): void {
     const key = `${prefix}${scope}`;
     historyEpoch.set(key, (historyEpoch.get(key) ?? 0) + 1);
   }
+  catalogEpoch.set(`${prefix}catalog`, (catalogEpoch.get(`${prefix}catalog`) ?? 0) + 1);
 }
 
 async function googleFetch<T>(token: string, url: string, init?: RequestInit): Promise<T> {
@@ -1291,11 +1293,47 @@ export type PoCatalogCustomer = {
   contact: string;
 };
 
+type PoCatalogBundle = {
+  suppliers: PoCatalogSupplier[];
+  items: PoCatalogItem[];
+  customers: PoCatalogCustomer[];
+};
+
+const CATALOG_CACHE_MS = 20_000;
+const catalogCache = new Map<string, { at: number; value: PoCatalogBundle }>();
+const catalogInflight = new Map<string, Promise<PoCatalogBundle>>();
+
+function poCatalogCacheKey(token: string, spreadsheetId: string): string {
+  return `${tokenKey(token)}:${spreadsheetId}:catalog`;
+}
+
 /** Seller and line choices for the purchase-order form. */
-export async function readPoCatalog(
+export function readPoCatalog(
   token: string,
   spreadsheetId: string,
 ): Promise<{ suppliers: PoCatalogSupplier[]; items: PoCatalogItem[]; customers: PoCatalogCustomer[] }> {
+  const key = poCatalogCacheKey(token, spreadsheetId);
+  const cached = catalogCache.get(key);
+  if (cached && Date.now() - cached.at < CATALOG_CACHE_MS) return Promise.resolve(cached.value);
+  const pending = catalogInflight.get(key);
+  if (pending) return pending;
+  const epoch = catalogEpoch.get(key) ?? 0;
+  const run = loadPoCatalog(token, spreadsheetId)
+    .then((value) => {
+      if ((catalogEpoch.get(key) ?? 0) === epoch) catalogCache.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => {
+      if (catalogInflight.get(key) === run) catalogInflight.delete(key);
+    });
+  catalogInflight.set(key, run);
+  return run;
+}
+
+async function loadPoCatalog(
+  token: string,
+  spreadsheetId: string,
+): Promise<PoCatalogBundle> {
   const values = await batchRead(token, spreadsheetId, [
     TAB_NAMES.suppliers,
     TAB_NAMES.customers,

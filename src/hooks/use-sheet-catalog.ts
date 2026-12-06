@@ -1,7 +1,34 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cachedClientFetch } from "@/lib/sheets/client-fetch-cache";
 import type { PoCatalogCustomer, PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
+
+type CatalogPayload = {
+  suppliers: PoCatalogSupplier[];
+  customers: PoCatalogCustomer[];
+  items: PoCatalogItem[];
+};
+
+const emptyCatalog = (): CatalogPayload => ({ suppliers: [], customers: [], items: [] });
+
+function fetchSheetCatalog(spreadsheetId: string): Promise<CatalogPayload> {
+  const id = spreadsheetId.trim();
+  return cachedClientFetch(`sheet:${id}:catalog`, async () => {
+    const response = await fetch(`/api/sheets/catalog?spreadsheetId=${encodeURIComponent(id)}`);
+    if (!response.ok) return emptyCatalog();
+    const data = (await response.json().catch(() => null)) as {
+      suppliers?: PoCatalogSupplier[];
+      items?: PoCatalogItem[];
+      customers?: PoCatalogCustomer[];
+    } | null;
+    return {
+      suppliers: data?.suppliers ?? [],
+      customers: data?.customers ?? [],
+      items: data?.items ?? [],
+    };
+  });
+}
 
 export function useSheetCatalog(signedIn: boolean, spreadsheetId: string) {
   const [suppliers, setSuppliers] = useState<PoCatalogSupplier[]>([]);
@@ -16,22 +43,13 @@ export function useSheetCatalog(signedIn: boolean, spreadsheetId: string) {
       return;
     }
     let cancelled = false;
-    void fetch(`/api/sheets/catalog?spreadsheetId=${encodeURIComponent(spreadsheetId)}`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then(
-        (
-          data: {
-            suppliers?: PoCatalogSupplier[];
-            items?: PoCatalogItem[];
-            customers?: PoCatalogCustomer[];
-          } | null,
-        ) => {
-          if (cancelled || !data) return;
-          setSuppliers(data.suppliers ?? []);
-          setCustomers(data.customers ?? []);
-          setItems(data.items ?? []);
-        },
-      )
+    void fetchSheetCatalog(spreadsheetId)
+      .then((data) => {
+        if (cancelled) return;
+        setSuppliers(data.suppliers);
+        setCustomers(data.customers);
+        setItems(data.items);
+      })
       .catch(() => {
         if (!cancelled) {
           setSuppliers([]);

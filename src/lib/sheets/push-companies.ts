@@ -1,4 +1,5 @@
 import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
+import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 function companySyncPayload(company: CompanyRecord) {
   const { logo: _logo, signature: _signature, ...rest } = company;
@@ -13,5 +14,6 @@ export async function pushCompaniesToSheet(spreadsheetId: string, companies?: Co
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ spreadsheetId, companies: rows.map(companySyncPayload) }),
   });
+  if (response.ok) invalidateSpreadsheetClientCache(spreadsheetId);
   return response.ok;
 }

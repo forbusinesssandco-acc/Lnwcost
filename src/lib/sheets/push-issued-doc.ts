@@ -1,4 +1,5 @@
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
+import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 export async function pushIssuedDocToSheet(
   spreadsheetId: string,
@@ -12,5 +13,6 @@ export async function pushIssuedDocToSheet(
   });
   const data = (await response.json().catch(() => ({}))) as { error?: string; ok?: boolean };
   if (!response.ok) return { ok: false, error: data.error ?? "บันทึกลงชีตไม่สำเร็จ" };
+  invalidateSpreadsheetClientCache(spreadsheetId);
   return { ok: true };
 }

@@ -108,6 +108,8 @@ async function ensureQuoteOnSheet(
   if (!response.ok || result?.ok !== true) {
     return result?.error ?? data.error ?? "บันทึกใบลงชีตไม่สำเร็จ";
   }
+  const { invalidateSpreadsheetClientCache } = await import("@/lib/sheets/client-fetch-cache");
+  invalidateSpreadsheetClientCache(spreadsheetId);
   return null;
 }
 
