@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Suspense,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -15,11 +16,13 @@ import {
 import { createPortal } from "react-dom";
 import { AppProvider, useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
+import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
+import { LineSupportIcon, LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { brand } from "@/config/brand";
+import { support } from "@/config/support";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { scheduleAfterPaint } from "@/lib/idle";
 
@@ -397,6 +400,146 @@ function NavLinksPathname({
   return <NavLinkItems pathname={pathname} pill={pill} compact={compact} motionReady={motionReady} />;
 }
 
+type ShellRailCopyPhase = "idle" | "check" | "revert";
+
+function ShellRailCopyIcon({ phase }: { phase: ShellRailCopyPhase }) {
+  const checkVisible = phase === "check";
+  const showCheck = phase === "check" || phase === "revert";
+  return (
+    <span className="relative inline-flex size-4 items-center justify-center" aria-hidden>
+      <LucideGlyph
+        icon={UiIcons.copy}
+        size={16}
+        className={`absolute text-muted transition-opacity duration-[850ms] ease-in-out motion-reduce:transition-none ${
+          showCheck && checkVisible ? "opacity-0" : "opacity-100"
+        }`}
+      />
+      <LucideGlyph
+        icon={UiIcons.check}
+        size={16}
+        className={`absolute text-ok transition-opacity duration-[850ms] ease-in-out motion-reduce:transition-none ${
+          checkVisible ? "opacity-100" : "opacity-0"
+        }`}
+      />
+    </span>
+  );
+}
+
+function ShellRailLineIdRow({ lineId, lineUrl }: { lineId: string; lineUrl?: string }) {
+  const [copyPhase, setCopyPhase] = useState<ShellRailCopyPhase>("idle");
+  const copyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    return () => {
+      copyTimersRef.current.forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
+
+  const copyLineId = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(lineId);
+      copyTimersRef.current.forEach((timer) => clearTimeout(timer));
+      copyTimersRef.current = [];
+      setCopyPhase("check");
+      copyTimersRef.current.push(
+        setTimeout(() => setCopyPhase("revert"), 1750),
+        setTimeout(() => setCopyPhase("idle"), 3000),
+      );
+    } catch {
+      /* clipboard blocked */
+    }
+  }, [lineId]);
+
+  const copied = copyPhase !== "idle";
+
+  return (
+    <div className="shell-rail-line-id flex min-h-9 items-center rounded-xl border border-[var(--line)]/50 bg-canvas/80 px-1.5">
+      <div className="flex w-8 shrink-0 justify-start">
+        {lineUrl ? (
+          <a
+            href={lineUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`shell-rail-line-open glass-btn glass-btn-ghost spring flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+            aria-label="แจ้งปัญหาผ่านไลน์"
+          >
+            <LineSupportIcon size={20} />
+          </a>
+        ) : null}
+      </div>
+      <span className="min-w-0 flex-1 truncate px-1 text-center text-[0.6875rem] text-ink" title={lineId}>
+        {lineId}
+      </span>
+      <button
+        type="button"
+        onClick={() => void copyLineId()}
+        className={`shell-rail-line-id-copy glass-btn glass-btn-ghost spring flex size-8 shrink-0 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+        aria-label={copied ? "คัดลอกไอดีไลน์แล้ว" : `คัดลอกไอดีไลน์ ${lineId}`}
+      >
+        <ShellRailCopyIcon phase={copyPhase} />
+      </button>
+    </div>
+  );
+}
+
+function ShellRailPromptPayQr() {
+  const [open, setOpen] = useState(false);
+  const src = support.promptPayQrSrc;
+  const alt = "QR PromptPay สำหรับสนับสนุนนักพัฒนา";
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`shell-rail-qr-thumb glass-btn glass-btn-ghost spring mt-1.5 flex w-full justify-center rounded-xl p-0 touch-manipulation ${focusRing}`}
+        aria-label={`ขยาย${alt}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+      >
+        <img
+          src={src}
+          alt=""
+          width={136}
+          height={170}
+          className="pointer-events-none max-h-[8rem] w-full rounded-xl border border-[var(--line)]/40 bg-canvas object-contain"
+          loading="lazy"
+          decoding="async"
+        />
+      </button>
+      <DismissibleOverlay open={open} onDismiss={() => setOpen(false)} contentClassName={lnwOverlayPanelFit}>
+        <div className="glass-card max-w-[min(22rem,calc(100vw-1rem))] rounded-3xl p-3 sm:p-4">
+          <img
+            src={src}
+            alt={alt}
+            width={352}
+            height={440}
+            className="mx-auto max-h-[min(70dvh,28rem)] w-full object-contain"
+            decoding="async"
+          />
+          <p className="mt-2 text-center text-xs text-muted">สามารถส่งรูปและข้อความให้ผู้พัฒนาทาง LINE ได้ตลอด 24 ชม.</p>
+        </div>
+      </DismissibleOverlay>
+    </>
+  );
+}
+
+function ShellRailSupport() {
+  const lineUrl = support.lineUrl;
+  const lineId = support.lineId;
+  return (
+    <div className="shell-rail-support mt-auto flex min-h-0 shrink-0 flex-col border-t border-[var(--line)]/55 pt-2 pb-1">
+      <p className="text-center text-xs text-muted">สนับสนุนผู้พัฒนา</p>
+      <ShellRailPromptPayQr />
+      {lineId ? (
+        <div className="shell-rail-support-foot mt-auto pt-1.5">
+          <ShellRailLineIdRow lineId={lineId} lineUrl={lineUrl || undefined} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Frame({ children }: { children: ReactNode }) {
   const shrunk = useNavShrunk();
   const app = useApp();
@@ -422,12 +565,15 @@ function Frame({ children }: { children: ReactNode }) {
       </a>
       <AccountDock signedIn={app.signedIn} account={account} />
       <aside
-        className="glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
+        className="shell-rail glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
         style={{ left: "var(--shell-rail-inset)" }}
       >
           <p className="px-1.5 py-2.5 text-base font-normal text-emerald">{brand.name}</p>
-          <nav className="flex flex-1 flex-col gap-0.5" aria-label="หลัก">
-            <NavLinks compact />
+          <nav className="flex min-h-0 flex-1 flex-col gap-0.5" aria-label="หลัก">
+            <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto lnw-scrollbar-v">
+              <NavLinks compact />
+            </div>
+            <ShellRailSupport />
           </nav>
         </aside>
         <main

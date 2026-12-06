@@ -20,7 +20,7 @@ import {
   operateRecordListClass,
   operateRecordRowClass,
 } from "@/components/ui";
-import { focusRing } from "@/components/ui-surface";
+import { BentoTile, SectionHead, focusRing } from "@/components/ui-surface";
 import { useActiveProject } from "@/hooks/use-active-project";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { DEFAULT_PROJECT_MARKUP_PCT, isProjectCostTab } from "@/constants/projects";
@@ -158,44 +158,65 @@ export function ProjectsScreen() {
 
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
-      <div className="space-y-4">
-        <PageHeader title="Project" icon={UiIcons.projects} />
-        <EmptyState
-          unframed
-          title="ยังไม่ได้เชื่อมชีต"
-          description="ตั้งค่าชีตก่อน"
-          icon={UiIcons.settings}
-          action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ตั้งค่า</PrimaryCtaLink>}
-        />
+      <div className="bento-home pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader
+            title="Project"
+            hint="แท็บงานในชีต มาร์กอัปและค่าใช้จ่ายกรอกมือ"
+            icon={UiIcons.projects}
+          />
+        </BentoTile>
+        <BentoTile span="bento-span-6" className="operate-list-panel">
+          <EmptyState
+            unframed
+            title="ยังไม่ได้เชื่อมชีต"
+            description="เลือกชีตหลักในตั้งค่าก่อนสร้าง Project"
+            icon={UiIcons.settings}
+            action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ตั้งค่า</PrimaryCtaLink>}
+          />
+        </BentoTile>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader title="Project" icon={UiIcons.projects} />
-        <Button type="button" variant="primary" className="min-h-11 shrink-0" onClick={() => setCreateOpen(true)}>
-          <LucideGlyph icon={UiIcons.addCompareRow} size={20} />
-          สร้าง Project
-        </Button>
-      </div>
+    <div className="bento-home pb-6 md:pb-8">
+      <BentoTile plain span="bento-span-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <PageHeader
+            title="Project"
+            hint="แท็บงานในชีต มาร์กอัปและค่าใช้จ่ายกรอกมือ"
+            icon={UiIcons.projects}
+          />
+          <Button type="button" variant="primary" className="min-h-11 shrink-0" onClick={() => setCreateOpen(true)}>
+            <LucideGlyph icon={UiIcons.addCompareRow} size={20} />
+            สร้าง Project
+          </Button>
+        </div>
+      </BentoTile>
 
-      {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
+      {message ? (
+        <BentoTile span="bento-span-6">
+          <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner>
+        </BentoTile>
+      ) : null}
 
-      {projects.length === 0 ? (
-        <EmptyState
-          unframed
-          title="ยังไม่มี Project ในแอป"
-          icon={UiIcons.projects}
-          action={
-            <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
-              สร้าง Project
-            </Button>
-          }
-        />
-      ) : (
-        <ul className={operateRecordListClass} aria-label="รายการ Project">
+      <BentoTile span="bento-span-6" className="operate-list-panel">
+        <SectionHead icon={UiIcons.projects} title="รายการ Project" hint="กดชื่อเพื่อเปิดแท็บงานในชีต" />
+        {projects.length === 0 ? (
+          <EmptyState
+            unframed
+            title="ยังไม่มี Project"
+            description="สร้างชื่อแท็บงาน แล้วบันทึกลงชีตจากหน้ารายละเอียดเมื่อพร้อม"
+            icon={UiIcons.projects}
+            action={
+              <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
+                สร้าง Project
+              </Button>
+            }
+          />
+        ) : (
+          <ul className={operateRecordListClass} aria-label="รายการ Project">
           {projects.map((project) => {
             const active = project.title === activeProjectTab;
             return (
@@ -241,8 +262,9 @@ export function ProjectsScreen() {
               </li>
             );
           })}
-        </ul>
-      )}
+          </ul>
+        )}
+      </BentoTile>
 
       <ConfirmDialog
         open={deleteTarget != null && !deleting}

@@ -10,6 +10,7 @@ import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { Button, EmptyState, PageHeader, operateRecordListClass, operateRecordRowClass } from "@/components/ui";
+import { BentoTile, SectionHead } from "@/components/ui-surface";
 import { formatDisplayDate } from "@/lib/dates";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import {
@@ -113,38 +114,62 @@ export function TrashScreen() {
 
   if (!sheets.signedIn) {
     return (
-      <div className="space-y-4">
-        <PageHeader title="ถังขยะ" hint="sync ข้ามอุปกรณ์เมื่อเปิดฐานข้อมูลบนเซิร์ฟเวอร์" icon={UiIcons.trash} />
-        <EmptyState
-          unframed
-          title="เข้าสู่ระบบก่อน"
-          description="ถังขยะเก็บรายการที่ยกเลิกบันทึกจากเครื่องนี้"
-          icon={UiIcons.signIn}
-        />
+      <div className="bento-home pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader
+            title="ถังขยะ"
+            hint="กู้คืนใบที่ยกเลิกบันทึกภายใน 30 วัน"
+            icon={UiIcons.trash}
+          />
+        </BentoTile>
+        <BentoTile span="bento-span-6" className="operate-list-panel">
+          <EmptyState
+            unframed
+            title="เข้าสู่ระบบก่อน"
+            description="ถังขยะเก็บรายการที่ยกเลิกบันทึกจากชีต"
+            icon={UiIcons.signIn}
+          />
+        </BentoTile>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="ถังขยะ"
-        hint={trashSynced ? "sync ข้ามอุปกรณ์ · เก็บ 30 วัน" : "กู้คืนได้ภายใน 30 วัน"}
-        icon={UiIcons.trash}
-      />
-      {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
-
-      {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
-
-      {!loading && visible.length === 0 ? (
-        <EmptyState
-          unframed
-          title="ถังขยะว่าง"
-          description="รายการที่ยกเลิกบันทึกจะอยู่ที่นี่"
+    <div className="bento-home pb-6 md:pb-8">
+      <BentoTile plain span="bento-span-6">
+        <PageHeader
+          title="ถังขยะ"
+          hint={
+            trashSynced
+              ? "sync ข้ามอุปกรณ์ · เก็บ 30 วัน"
+              : "เครื่องนี้เท่านั้นจนกว่าจะเปิดฐานข้อมูลบนเซิร์ฟเวอร์"
+          }
           icon={UiIcons.trash}
         />
-      ) : (
-        <ul className={operateRecordListClass} aria-label="รายการในถังขยะ">
+      </BentoTile>
+      {message ? (
+        <BentoTile span="bento-span-6">
+          <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner>
+        </BentoTile>
+      ) : null}
+
+      <BentoTile span="bento-span-6" className="operate-list-panel">
+        <SectionHead
+          icon={UiIcons.trash}
+          title="รายการที่ยกเลิกบันทึก"
+          hint="กู้คืนหรือลบถาวรจากเครื่อง"
+        />
+        {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
+
+        {!loading && visible.length === 0 ? (
+          <EmptyState
+            unframed
+            title="ถังขยะว่าง"
+            description="เมื่อยกเลิกบันทึกจากหน้าซัพพลายเออร์ รายการจะมาที่นี่"
+            icon={UiIcons.trash}
+          />
+        ) : (
+          <ul className={operateRecordListClass} aria-label="รายการในถังขยะ">
           {visible.map((row) => {
             const name = row.supplierName || UNKNOWN_SUPPLIER_LABEL;
             const deleted = formatDisplayDate(row.deletedAt);
@@ -183,8 +208,9 @@ export function TrashScreen() {
               </li>
             );
           })}
-        </ul>
-      )}
+          </ul>
+        )}
+      </BentoTile>
 
       <ConfirmDialog
         open={purgeTarget != null}

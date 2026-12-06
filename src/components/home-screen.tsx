@@ -33,7 +33,7 @@ const QuickPriceCompare = dynamic(
   { ssr: false },
 );
 import { UiIcons } from "@/components/icons";
-import { BentoTile, Card, EmptyState, IconActionButton } from "@/components/ui-surface";
+import { BentoTile, Card, EmptyState, IconActionButton, SectionHead } from "@/components/ui-surface";
 import { blankBillingLaunch, blankPoLaunch, blankQuoteLaunch, blankReceiptLaunch, blankTaxInvoiceLaunch } from "@/lib/po/blank";
 import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
@@ -154,6 +154,11 @@ export function HomeScreen() {
   return (
     <>
       <BentoTile span="bento-span-6" className="home-workspace-panel">
+        <SectionHead
+          icon={UiIcons.uploadFile}
+          title="นำเข้าและเปรียบเทียบ"
+          hint="PDF รูป หรือไฟล์ Office"
+        />
         <div className="home-primary-actions">
           <HomeUploadAction
             onError={setUploadMessage}
@@ -189,7 +194,11 @@ export function HomeScreen() {
           <HomeCameraAction onError={setUploadMessage} />
         </div>
         <hr className="home-section-rule" />
-        <h2 className="font-normal">สร้างเอกสารเปล่า</h2>
+        <SectionHead
+          icon={UiIcons.blankDoc}
+          title="สร้างเอกสารเปล่า"
+          hint="บันทึกแถวในชีตและไฟล์ใน Drive"
+        />
         <div
           className="home-secondary-actions home-doc-actions"
           onPointerEnter={prefetchSalesDocEditors}
@@ -259,7 +268,11 @@ export function HomeScreen() {
 
       {importQueueReady ? (
         <BentoTile plain span="bento-span-6" className="home-stacks-head">
-          <h2 className="font-normal">กลุ่มที่รอบันทึก</h2>
+          <SectionHead
+            icon={UiIcons.importFromFiles}
+            title="กลุ่มที่รอบันทึก"
+            hint="ตรวจยอดแล้วบันทึกลงชีตทีละกลุ่ม"
+          />
         </BentoTile>
       ) : null}
 
@@ -267,10 +280,10 @@ export function HomeScreen() {
         <BentoTile plain span="bento-span-6">
           <EmptyState
             unframed
-            title="ยังไม่มีกลุ่มนำเข้า"
-            description="อัปโหลดหรือถ่ายรูปใบเสนอราคา แล้วบันทึกลงชีตเป็นกลุ่ม"
-            icon={UiIcons.importFromFiles}
-            iconClassName="text-muted"
+            align="start"
+            showIcon={false}
+            title="ยังไม่มีกลุ่มรอบันทึก"
+            description="เลือกอัปโหลดไฟล์ ถ่ายรูป หรือเทียบราคาจากแถวด้านบน ระบบจัดเป็นกลุ่มให้ก่อนบันทึกลงชีต"
           />
         </BentoTile>
       ) : null}

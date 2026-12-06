@@ -118,8 +118,10 @@ export function HomeUploadAction({
         }}
       />
       <IconActionButton
+        emphasis
         icon={UiIcons.uploadFile}
-        label="อัปโหลด"
+        iconClassName="text-emerald"
+        label="อัปโหลดไฟล์"
         className="home-bento-action-btn"
         aria-controls={uploadFileInputId}
         onClick={() => fileRef.current?.click()}
@@ -164,6 +166,7 @@ export function HomeCameraAction({
       <IconActionButton
         disabled={busy}
         icon={UiIcons.camera}
+        iconClassName="text-amber"
         label={busy ? "กำลังประมวลผล…" : "ถ่ายรูป"}
         className="home-bento-action-btn"
         onClick={() => setCameraOpen(true)}

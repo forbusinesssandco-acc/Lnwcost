@@ -149,6 +149,7 @@ export function QuickCompareOpenIcon({
     <IconActionButton
       label="เทียบราคา"
       icon={UiIcons.quickCompare}
+      iconClassName="text-olive"
       emphasis={open}
       className="home-bento-action-btn"
       aria-expanded={open}

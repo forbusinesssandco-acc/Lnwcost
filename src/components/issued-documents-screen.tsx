@@ -17,6 +17,7 @@ import {
   operateRecordListClass,
   operateRecordRowClass,
 } from "@/components/ui";
+import { BentoTile, SectionHead } from "@/components/ui-surface";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { formatBaht } from "@/utils/format";
@@ -194,47 +195,69 @@ export function IssuedDocumentsScreen() {
 
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
-      <div className="space-y-4">
-        <PageHeader title="เอกสารที่สร้าง" hint="อ่านจากชีตและ Drive" icon={UiIcons.documents} />
-        <EmptyState
-          unframed
-          title="ยังไม่พร้อมดูรายการ"
-          description="ล็อกอินและเชื่อม Google Sheet ในตั้งค่าก่อน"
-          action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ไปตั้งค่า</PrimaryCtaLink>}
-        />
+      <div className="bento-home pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader
+            title="เอกสารที่สร้าง"
+            hint="แถวในชีต Sales Doc และ PDF ใน Drive"
+            icon={UiIcons.documents}
+          />
+        </BentoTile>
+        <BentoTile span="bento-span-6" className="operate-list-panel">
+          <EmptyState
+            unframed
+            title="ยังไม่ได้เชื่อมชีต"
+            description="เข้าสู่ระบบและเลือกชีตหลักในตั้งค่าก่อน"
+            action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ไปตั้งค่า</PrimaryCtaLink>}
+          />
+        </BentoTile>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <PageHeader title="เอกสารที่สร้าง" hint="บันทึกผ่านระบบเท่านั้น" icon={UiIcons.documents} />
-        <GlassHintIconButton
-          hint="รีเฟรช"
-          ariaLabel="รีเฟรชรายการเอกสาร"
-          disabled={refreshing || cancelProgressOpen}
-          onClick={() => {
-            if (refreshing) return;
-            setRefreshing(true);
-            void load(true).finally(() => setRefreshing(false));
-          }}
-        >
-          <LucideGlyph icon={UiIcons.refresh} size={18} className={refreshing ? "animate-spin" : undefined} />
-        </GlassHintIconButton>
-      </div>
+    <div className="bento-home pb-6 md:pb-8">
+      <BentoTile plain span="bento-span-6">
+        <div className="flex items-start justify-between gap-3">
+          <PageHeader
+            title="เอกสารที่สร้าง"
+            hint="แถวในชีต Sales Doc และ PDF ใน Drive"
+            icon={UiIcons.documents}
+          />
+          <GlassHintIconButton
+            hint="รีเฟรช"
+            ariaLabel="รีเฟรชรายการเอกสาร"
+            disabled={refreshing || cancelProgressOpen}
+            onClick={() => {
+              if (refreshing) return;
+              setRefreshing(true);
+              void load(true).finally(() => setRefreshing(false));
+            }}
+          >
+            <LucideGlyph icon={UiIcons.refresh} size={18} className={refreshing ? "animate-spin" : undefined} />
+          </GlassHintIconButton>
+        </div>
+      </BentoTile>
       {message && inferNoticeKind(message) !== "success" ? (
-        <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner>
+        <BentoTile span="bento-span-6">
+          <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner>
+        </BentoTile>
       ) : null}
-      {rows.length === 0 ? (
-        <EmptyState
-          unframed
-          title="ยังไม่มีเอกสาร"
-          description="สร้างจากหน้าหลัก แล้วกลับมาดาวน์โหลด PDF ที่นี่"
-          action={<PrimaryCtaLink href="/" icon={UiIcons.home}>ไปหน้าหลัก</PrimaryCtaLink>}
+      <BentoTile span="bento-span-6" className="operate-list-panel">
+        <SectionHead
+          icon={UiIcons.documents}
+          title="รายการเอกสาร"
+          hint="ดาวน์โหลด PDF หรือเปิดใน Drive"
         />
-      ) : (
-        <ul className={operateRecordListClass} aria-label="เอกสารที่สร้าง">
+        {rows.length === 0 ? (
+          <EmptyState
+            unframed
+            title="ยังไม่มีเอกสารที่ออกเอง"
+            description="สร้างใบสั่งซื้อหรือใบเสนอราคาจากหน้าหลัก รายการจะปรากฏที่นี่หลังบันทึก"
+            action={<PrimaryCtaLink href="/" icon={UiIcons.home}>ไปหน้าหลัก</PrimaryCtaLink>}
+          />
+        ) : (
+          <ul className={operateRecordListClass} aria-label="เอกสารที่สร้าง">
             {rows.map((row) => {
               const amountLine = issuedDocAmountLine(row);
               const scheduleLine = issuedDocScheduleLine(row);
@@ -289,8 +312,9 @@ export function IssuedDocumentsScreen() {
               </li>
             );
             })}
-        </ul>
-      )}
+          </ul>
+        )}
+      </BentoTile>
       <ConfirmDialog
         open={cancelTarget !== null}
         onDismiss={() => setCancelTarget(null)}

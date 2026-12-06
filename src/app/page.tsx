@@ -1,5 +1,4 @@
 import dynamic from "next/dynamic";
-import { HomeStaticHeader } from "@/components/home-static-header";
 import { brand } from "@/config/brand";
 
 function HomeFallback() {
@@ -35,7 +34,7 @@ export default function Page() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       <div className="bento-home pb-6 md:pb-8">
-        <HomeStaticHeader />
+        <h1 className="sr-only">หน้าหลัก</h1>
         <HomeScreen />
       </div>
     </>

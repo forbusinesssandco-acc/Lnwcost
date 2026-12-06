@@ -1805,7 +1805,7 @@ export function HomeImportStack({
         {expanded ? (
           <button
             type="button"
-            className={`absolute inset-x-0 top-0 z-[1] h-[calc(6rem+1.5rem)] touch-manipulation rounded-3xl rounded-b-none md:h-[calc(2.75rem+2rem)] ${focusRing}`}
+            className={`absolute inset-x-0 top-0 z-[1] h-[calc(6rem+1.5rem)] touch-manipulation rounded-3xl rounded-b-none bg-transparent hover:bg-transparent md:h-[calc(2.75rem+2rem)] ${focusRing}`}
             aria-expanded={expanded}
             aria-controls={stackPanelId}
             onClick={() => setExpanded(false)}

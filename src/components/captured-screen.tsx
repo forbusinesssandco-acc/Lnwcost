@@ -20,6 +20,7 @@ import {
   operateRecordListClass,
   operateRecordRowClass,
 } from "@/components/ui";
+import { BentoTile, SectionHead } from "@/components/ui-surface";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { driveFolderTitle } from "@/lib/sync-target-labels";
 import { unsyncOwnedDocsClient } from "@/lib/sheets/unsync-owned-docs-client";
@@ -209,58 +210,75 @@ export function CapturedScreen() {
 
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
-      <div className="space-y-4">
-        <PageHeader title={SUPPLIER_LABEL} hint="จากชีตหลัก" icon={UiIcons.suppliers} />
-        <EmptyState
-          unframed
-          title="ยังไม่ได้เชื่อมชีต"
-          description="ตั้งค่าชีตก่อนดูข้อมูล"
-          icon={UiIcons.settings}
-          action={
-            <PrimaryCtaLink href="/settings" icon={UiIcons.settings}>
-              ตั้งค่า
-            </PrimaryCtaLink>
-          }
-        />
+      <div className="bento-home pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader title={SUPPLIER_LABEL} hint="จากชีตหลัก" icon={UiIcons.suppliers} />
+        </BentoTile>
+        <BentoTile span="bento-span-6" className="operate-list-panel">
+          <EmptyState
+            unframed
+            title="ยังไม่ได้เชื่อมชีต"
+            description="เลือกชีตหลักในตั้งค่าก่อนดูรายการซัพพลายเออร์"
+            icon={UiIcons.settings}
+            action={
+              <PrimaryCtaLink href="/settings" icon={UiIcons.settings}>
+                ตั้งค่า
+              </PrimaryCtaLink>
+            }
+          />
+        </BentoTile>
       </div>
     );
   }
 
   const unsyncBusy = unsyncProgressOpen || Boolean(unsyncingSupplierKey);
+  const supplierHint = title.trim()
+    ? `ชีต ${title.trim()}`
+    : "รวมจากใบเสนอราคาและบิลที่บันทึกแล้ว";
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title={SUPPLIER_LABEL}
-        hint={title ? title : "จากใบเสนอราคาและบิลในชีต"}
-        icon={UiIcons.suppliers}
-      />
-      {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
+    <div className="bento-home pb-6 md:pb-8">
+      <BentoTile plain span="bento-span-6">
+        <PageHeader title={SUPPLIER_LABEL} hint={supplierHint} icon={UiIcons.suppliers} />
+      </BentoTile>
+      {message ? (
+        <BentoTile span="bento-span-6">
+          <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner>
+        </BentoTile>
+      ) : null}
 
-      <Field label="ค้นหา" htmlFor="supplier-search">
-        <TextInput
-          id="supplier-search"
-          type="search"
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="ชื่อหรือที่อยู่ซัพพลายเออร์"
-          disabled={unsyncBusy}
+      <BentoTile span="bento-span-6" className="operate-list-panel">
+        <SectionHead
+          icon={UiIcons.suppliers}
+          title="รายการซัพพลายเออร์"
+          hint="ยกเลิกบันทึกทีละรายการได้"
         />
-      </Field>
+        <Field label="ค้นหา" htmlFor="supplier-search">
+          <TextInput
+            id="supplier-search"
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="ชื่อหรือที่อยู่"
+            disabled={unsyncBusy}
+          />
+        </Field>
 
-      {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
+        {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
 
-      {!loading && supplierCards.length === 0 ? (
-        <EmptyState
-          unframed
-          title={quotes.length === 0 ? "ยังไม่มีใบ" : "ไม่พบผลลัพธ์"}
-          description={
-            quotes.length === 0 ? "บันทึกใบเสนอราคาจากหน้าหลัก" : "ปรับคำค้นหาแล้วลองอีกครั้ง"
-          }
-          icon={UiIcons.recordBill}
-        />
-      ) : (
-        <ul className={operateRecordListClass} aria-label="รายการซัพพลายเออร์">
+        {!loading && supplierCards.length === 0 ? (
+          <EmptyState
+            unframed
+            title={quotes.length === 0 ? "ยังไม่มีซัพพลายเออร์ในชีต" : "ไม่พบผลลัพธ์"}
+            description={
+              quotes.length === 0
+                ? "นำเข้าใบเสนอราคาจากหน้าหลัก แล้วบันทึกลงชีต"
+                : "เปลี่ยนคำค้นหาแล้วลองอีกครั้ง"
+            }
+            icon={UiIcons.recordBill}
+          />
+        ) : (
+          <ul className={operateRecordListClass} aria-label="รายการซัพพลายเออร์">
           {supplierCards.map((card) => {
             const unsyncing = unsyncingSupplierKey === card.supplierKey;
             return (
@@ -281,8 +299,9 @@ export function CapturedScreen() {
               </li>
             );
           })}
-        </ul>
-      )}
+          </ul>
+        )}
+      </BentoTile>
 
       <ConfirmDialog
         open={unsyncConfirmCard != null && !unsyncProgressOpen}

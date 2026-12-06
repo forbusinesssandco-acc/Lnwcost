@@ -393,9 +393,13 @@ export function SettingsScreen() {
 
   return (
     <>
-      <div className="bento-home bento-settings">
+      <div className="bento-home bento-settings pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader title="ตั้งค่า" icon={UiIcons.settings} />
+          <PageHeader
+            title="ตั้งค่า"
+            hint="บัญชี Google ชีต โฟลเดอร์ Drive และโปรไฟล์บริษัท"
+            icon={UiIcons.settings}
+          />
         </BentoTile>
 
         <BentoTile span="bento-span-6" className="settings-status-strip">

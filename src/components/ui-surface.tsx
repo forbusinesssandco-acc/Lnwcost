@@ -97,6 +97,8 @@ export function EmptyState({
   iconClassName = "text-emerald",
   action,
   unframed = false,
+  align = "center",
+  showIcon = true,
 }: {
   title: string;
   description?: string;
@@ -105,13 +107,27 @@ export function EmptyState({
   action?: ReactNode;
   /** ไม่ใช้การ์ด glass — ข้อความเปล่าเฉย ๆ */
   unframed?: boolean;
+  /** ชิดซ้าย (เช่น รายการว่างใต้หัวข้อ Operate) */
+  align?: "center" | "start";
+  showIcon?: boolean;
 }) {
-  const layout = "flex flex-col items-center px-4 py-10 text-center";
+  const layout =
+    align === "start"
+      ? "flex flex-col items-start py-4 text-start"
+      : "flex flex-col items-center px-4 py-10 text-center";
   const body = (
     <>
-      <LucideGlyph icon={icon} size={36} className={`shrink-0 ${iconClassName}`} aria-hidden />
-      <h2 className="mt-4 text-base text-ink">{title}</h2>
-      {description ? <p className="mt-2 max-w-sm text-pretty text-sm text-muted">{description}</p> : null}
+      {showIcon ? (
+        <LucideGlyph icon={icon} size={36} className={`shrink-0 ${iconClassName}`} aria-hidden />
+      ) : null}
+      <h2 className={`text-base text-ink ${showIcon ? "mt-4" : ""}`}>{title}</h2>
+      {description ? (
+        <p
+          className={`mt-2 text-pretty text-sm text-muted ${align === "start" ? "max-w-prose" : "max-w-sm"}`}
+        >
+          {description}
+        </p>
+      ) : null}
       {action ? <div className="mt-6 w-full min-w-[11rem] max-w-[16rem]">{action}</div> : null}
     </>
   );

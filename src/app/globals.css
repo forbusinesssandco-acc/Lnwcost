@@ -951,21 +951,14 @@ select:not([multiple]):not([size]) {
   scroll-margin-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 }
 
-.bento-home .home-import-stack.home-import-stack--collapsed.glass-card.bento-tile {
-  border: 1px solid var(--line);
-  box-shadow: 0 6px 20px rgba(58, 82, 120, 0.06);
+.bento-home .home-import-stack.glass-card.bento-tile:not(.home-import-stack--collapsed) {
+  background: var(--operate-surface);
 }
 
-@media (hover: hover) {
-  .bento-home .home-import-stack.glass-card.bento-tile:hover {
-    background: var(--glass-fill-strong);
-    border-color: var(--line);
-  }
-
-  .bento-home .home-import-stack.home-import-stack--collapsed.glass-card.bento-tile:hover {
-    background: var(--glass-fill-strong);
-    border-color: var(--line);
-  }
+.bento-home .home-import-stack.home-import-stack--collapsed.glass-card.bento-tile {
+  background: var(--operate-surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgba(58, 82, 120, 0.06);
 }
 
 .home-import-stack-body {
@@ -1229,6 +1222,18 @@ select:not([multiple]):not([size]) {
     opacity: 1;
   }
 
+  /* หน้าหลัก — อย่าให้กฎ glass-btn ด้านบนทำพื้นหลังโปร่ง (โทนฟ้าหาย) */
+  .bento-home .home-bento-action-btn.glass-btn:hover:not(:disabled),
+  .bento-home .home-bento-action-btn.glass-btn-quiet:hover:not(:disabled),
+  .bento-home .home-bento-action-btn.glass-btn-emphasis:hover:not(:disabled),
+  .bento-home .home-doc-action-btn.glass-btn:hover:not(:disabled),
+  .bento-home .home-doc-action-btn.glass-btn-quiet:hover:not(:disabled) {
+    background: var(--operate-action-surface);
+    border-color: var(--operate-action-border);
+    box-shadow: var(--operate-action-shadow);
+    opacity: 1;
+  }
+
   .home-import-stack button.home-import-compare-baseline-option.glass-btn-quiet.tone-surface--positive:hover:not(:disabled) {
     background: var(--tone-positive-bg);
     background-color: var(--tone-positive-bg);
@@ -1239,9 +1244,12 @@ select:not([multiple]):not([size]) {
     transform: translateX(2px);
   }
 
-  .glass-chrome:hover {
-    background: rgba(255, 255, 255, 0.8);
-    border-color: rgba(255, 255, 255, 0.48);
+  /* พื้น glass คงที่เมื่อชี้ — Operate ใช้ scale ที่ปุ่ม/รายการ แทนการฟอกพื้น */
+  .glass.glass-chrome:hover,
+  .shell-rail.glass.glass-chrome:hover {
+    background: var(--glass-fill-strong);
+    border-color: var(--glass-edge);
+    box-shadow: 0 8px 32px rgba(58, 82, 120, 0.08);
   }
 
   .nav-item:not(.nav-item-active):hover {
@@ -1254,13 +1262,30 @@ select:not([multiple]):not([size]) {
   }
 
   .glass-card:hover {
-    background: rgba(255, 255, 255, 0.8);
-    border-color: rgba(255, 255, 255, 0.45);
+    background: var(--glass-fill-strong);
+    border-color: var(--glass-edge);
+    box-shadow: 0 8px 32px rgba(58, 82, 120, 0.08);
   }
 
-  .home-workspace-panel.glass-card:hover {
+  /* แผง bento + แผงนำเข้า — พื้น/ขอบ/เงาคงที่เมื่อชี้ */
+  .bento-home .glass-card.bento-tile:hover {
+    background: var(--operate-surface);
+    border-color: var(--operate-surface-border);
+    box-shadow: 0 8px 32px rgba(58, 82, 120, 0.08);
+  }
+
+  .bento-home .home-import-stack.glass-card.bento-tile:hover {
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .bento-home .home-import-stack.home-import-stack--collapsed.glass-card.bento-tile:hover {
     border-color: var(--line);
-    background: var(--glass-fill-strong);
+    box-shadow: 0 6px 20px rgba(58, 82, 120, 0.06);
+  }
+
+  .home-import-stack .home-import-seller > summary:hover {
+    background: transparent;
   }
 }
 
@@ -1534,6 +1559,50 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   grid-template-columns: minmax(0, 1fr);
   grid-auto-flow: dense;
   contain: layout;
+  --operate-surface: color-mix(in srgb, var(--pastel-mint-soft) 14%, var(--glass-fill-strong));
+  --operate-surface-border: var(--glass-edge-muted);
+  --operate-action-surface: color-mix(in srgb, var(--pastel-mint-soft) 22%, rgba(255, 255, 255, 0.78));
+  --operate-action-border: var(--line);
+  --operate-action-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 8px 24px rgba(0, 48, 112, 0.08);
+  /* alias หน้าหลัก */
+  --home-action-surface: var(--operate-action-surface);
+  --home-action-border: var(--operate-action-border);
+  --home-action-shadow: var(--operate-action-shadow);
+}
+
+.bento-home .glass-card.bento-tile:not(.home-import-stack) {
+  background: var(--operate-surface);
+  border-color: var(--operate-surface-border);
+  box-shadow: 0 8px 32px rgba(58, 82, 120, 0.08);
+}
+
+.shell-rail.glass.glass-chrome {
+  isolation: isolate;
+}
+
+.shell-rail-support {
+  background: transparent;
+  margin-inline: -0.375rem;
+  padding-inline: 0.375rem;
+}
+
+.shell-rail-line-open.glass-btn:hover,
+.shell-rail-line-id-copy.glass-btn:hover,
+.shell-rail-qr-thumb.glass-btn:hover {
+  background: transparent;
+}
+
+@media (hover: hover) {
+  .shell-rail-line-open.glass-btn.spring:hover:not(:disabled) > *,
+  .shell-rail-line-id-copy.glass-btn.spring:hover:not(:disabled) > * {
+    transform: scale(var(--icon-hover-scale-dense));
+  }
+
+  .shell-rail-qr-thumb.glass-btn.spring:hover:not(:disabled) > img {
+    transform: scale(var(--icon-hover-scale));
+  }
 }
 
 @media (max-width: 767px) {
@@ -1544,6 +1613,12 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
 }
 
 .home-workspace-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.operate-list-panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
@@ -1590,6 +1665,8 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   max-height: none;
   padding-inline: 0.45rem;
   padding-block: 0.6rem;
+  backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
+  -webkit-backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
 }
 
 .bento-home .home-doc-action-btn.glass-btn > span.text-xs {
@@ -1646,7 +1723,18 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
 }
 
 .home-stacks-head {
-  padding-top: var(--space-xs);
+  padding-top: var(--space-sm);
+  padding-bottom: 0;
+}
+
+/* ปุ่มไทล์ bento ทุกหน้า Operate (หน้าหลัก, Project, เอกสาร, ฯลฯ) */
+.bento-home .home-bento-action-btn.glass-btn,
+.bento-home .home-doc-action-btn.glass-btn {
+  background: var(--operate-action-surface);
+  border: 1px solid var(--operate-action-border);
+  box-shadow: var(--operate-action-shadow);
+  backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
+  -webkit-backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
 }
 
 .home-primary-actions .home-bento-action-btn.glass-btn {
@@ -1654,6 +1742,12 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   min-height: 4rem;
   max-height: 4rem;
   box-sizing: border-box;
+}
+
+.bento-home .home-bento-action-btn.glass-btn-emphasis,
+.bento-home .home-primary-actions .home-bento-action-btn.glass-btn-emphasis {
+  --operate-action-border: color-mix(in srgb, var(--emerald) 30%, var(--line));
+  border-color: var(--operate-action-border);
 }
 
 .bento-home .home-bento-action-btn.glass-btn:focus-visible,
@@ -1682,27 +1776,11 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
 
 .bento-settings .home-bento-action-btn.glass-btn {
   width: 100%;
-  background: #ffffff;
-  border: 1px solid var(--line);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 10px 28px rgba(0, 48, 112, 0.12);
-  backdrop-filter: blur(var(--glass-blur-light)) saturate(1.2);
-  -webkit-backdrop-filter: blur(var(--glass-blur-light)) saturate(1.2);
   cursor: pointer;
 }
 
-@media (hover: hover) {
-  .bento-settings .home-bento-action-btn.glass-btn:hover:not(:disabled) {
-    background: #ffffff;
-    border-color: rgba(0, 88, 168, 0.32);
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.95) inset,
-      0 14px 32px rgba(0, 48, 112, 0.14);
-  }
-}
-
-.bento-settings .home-bento-action-btn.glass-btn:active:not(:disabled) {
+.bento-home .home-bento-action-btn.glass-btn:active:not(:disabled),
+.bento-home .home-doc-action-btn.glass-btn:active:not(:disabled) {
   transform: scale(0.98);
   box-shadow: 0 4px 14px rgba(0, 48, 112, 0.1);
 }
@@ -2310,6 +2388,41 @@ body:has([data-lnw-overlay]) .site-legal-footer {
     background: color-mix(in srgb, var(--pastel-mint) 72%, var(--color-muted));
     border: none;
     box-shadow: 0 6px 16px rgba(58, 82, 120, 0.12);
+  }
+
+  .bento-home .glass-card.bento-tile:not(.home-import-stack) {
+    background: var(--glass-fallback);
+    border-color: var(--line);
+    box-shadow: 0 1px 3px rgba(58, 82, 120, 0.06);
+  }
+
+  .bento-home .home-import-stack.glass-card.bento-tile:not(.home-import-stack--collapsed) {
+    background: var(--glass-fallback);
+  }
+
+  @media (hover: hover) {
+    .glass.glass-chrome:hover,
+    .shell-rail.glass.glass-chrome:hover {
+      background: var(--glass-fallback);
+      border-color: var(--line);
+      box-shadow: 0 1px 3px rgba(58, 82, 120, 0.06);
+    }
+
+    .glass-card:hover,
+    .bento-home .glass-card.bento-tile:hover {
+      background: var(--glass-fallback);
+      border-color: var(--line);
+      box-shadow: 0 1px 3px rgba(58, 82, 120, 0.06);
+    }
+
+    .bento-home .home-import-stack.glass-card.bento-tile:hover {
+      box-shadow: none;
+    }
+
+    .bento-home .home-import-stack.home-import-stack--collapsed.glass-card.bento-tile:hover {
+      border-color: var(--line);
+      box-shadow: 0 1px 3px rgba(58, 82, 120, 0.06);
+    }
   }
 }
 
