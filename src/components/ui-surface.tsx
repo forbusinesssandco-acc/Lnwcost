@@ -94,12 +94,14 @@ export function EmptyState({
   title,
   description,
   icon = UiIcons.emptyList,
+  iconClassName = "text-emerald",
   action,
   unframed = false,
 }: {
   title: string;
   description?: string;
   icon?: LucideIcon;
+  iconClassName?: string;
   action?: ReactNode;
   /** ไม่ใช้การ์ด glass — ข้อความเปล่าเฉย ๆ */
   unframed?: boolean;
@@ -107,7 +109,7 @@ export function EmptyState({
   const layout = "flex flex-col items-center px-4 py-10 text-center";
   const body = (
     <>
-      <LucideGlyph icon={icon} size={36} className="shrink-0 text-emerald" aria-hidden />
+      <LucideGlyph icon={icon} size={36} className={`shrink-0 ${iconClassName}`} aria-hidden />
       <h2 className="mt-4 text-base text-ink">{title}</h2>
       {description ? <p className="mt-2 max-w-sm text-pretty text-sm text-muted">{description}</p> : null}
       {action ? <div className="mt-6 w-full min-w-[11rem] max-w-[16rem]">{action}</div> : null}

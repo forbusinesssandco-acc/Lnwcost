@@ -104,6 +104,14 @@ Source: [benjitaylor/skills](https://github.com/benjitaylor/skills) — skill `s
 - **Use for:** OG/social art, docs heroes, animated product walkthroughs — **not** Operate routes in `src/app/**` (those stay real components + glassmorphism).
 - **Update:** `npx skills add benjitaylor/skills --skill stageshow -y`
 
+## Taste Skill (company / landing pages)
+
+Source: [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) — skill `design-taste-frontend` in `.agents/skills/design-taste-frontend` (junction: `.cursor/skills/design-taste-frontend`).
+
+- **Use for:** เว็บบริษัท / landing นอกแอป (art direction, รูปจริง, checker ในเบราว์เซอร์) — **ไม่**แทน Impeccable บน Operate routes ใน `src/app/**`
+- **Runtime:** Node 22+, Chrome/Edge (`CHROME_PATH` ถ้าอยู่ที่อื่น); ffmpeg ถ้าต้องการ WebP/crop รูป hero
+- **Update:** `npx skills add https://github.com/Leonxlnx/taste-skill --skill design-taste-frontend -y --agent cursor`
+
 ## Humanizer (prose)
 
 Source: [blader/humanizer](https://github.com/blader/humanizer) — `.agents/skills/humanizer` (junction: `.cursor/skills/humanizer`). Invoke: `/humanizer` or “humanize ไฟล์/ข้อความนี้”. ไฟล์: แก้เฉพาะ prose; แนบตัวอย่างการเขียนถ้าต้องการจับเสียง. Rules: `.cursor/rules/humanizer-copy.mdc` (ข้อความใน `src/`), `.cursor/rules/notice-overlay-copy.mdc` (หน้าต่างย่อย/แบนเนอร์/แจ้งเตือน — ภาษาทางการ ระบุชนิดเอกสาร). Update: `npx skills add blader/humanizer --skill humanizer --agent cursor -y`

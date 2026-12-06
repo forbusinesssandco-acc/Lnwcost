@@ -33,7 +33,7 @@ const QuickPriceCompare = dynamic(
   { ssr: false },
 );
 import { UiIcons } from "@/components/icons";
-import { BentoTile, Card, EmptyState, IconActionButton, SectionHead } from "@/components/ui-surface";
+import { BentoTile, Card, EmptyState, IconActionButton } from "@/components/ui-surface";
 import { blankBillingLaunch, blankPoLaunch, blankQuoteLaunch, blankReceiptLaunch, blankTaxInvoiceLaunch } from "@/lib/po/blank";
 import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
@@ -189,7 +189,7 @@ export function HomeScreen() {
           <HomeCameraAction onError={setUploadMessage} />
         </div>
         <hr className="home-section-rule" />
-        <SectionHead icon={UiIcons.blankDoc} title="สร้างเอกสารเปล่า" />
+        <h2 className="font-normal">สร้างเอกสารเปล่า</h2>
         <div
           className="home-secondary-actions home-doc-actions"
           onPointerEnter={prefetchSalesDocEditors}
@@ -259,7 +259,7 @@ export function HomeScreen() {
 
       {importQueueReady ? (
         <BentoTile plain span="bento-span-6" className="home-stacks-head">
-          <SectionHead icon={UiIcons.pendingStacks} title="กลุ่มที่รอบันทึก" />
+          <h2 className="font-normal">กลุ่มที่รอบันทึก</h2>
         </BentoTile>
       ) : null}
 
@@ -268,8 +268,9 @@ export function HomeScreen() {
           <EmptyState
             unframed
             title="ยังไม่มีกลุ่มนำเข้า"
-            description="อัปโหลดไฟล์หรือถ่ายรูปใบเสนอราคา ระบบจะจัดเป็นกลุ่มให้บันทึกลงชีต"
+            description="อัปโหลดหรือถ่ายรูปใบเสนอราคา แล้วบันทึกลงชีตเป็นกลุ่ม"
             icon={UiIcons.importFromFiles}
+            iconClassName="text-muted"
           />
         </BentoTile>
       ) : null}
