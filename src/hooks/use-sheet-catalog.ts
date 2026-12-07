@@ -37,9 +37,11 @@ export function useSheetCatalog(signedIn: boolean, spreadsheetId: string) {
 
   useEffect(() => {
     if (!signedIn || !spreadsheetId) {
-      setSuppliers([]);
-      setCustomers([]);
-      setItems([]);
+      queueMicrotask(() => {
+        setSuppliers([]);
+        setCustomers([]);
+        setItems([]);
+      });
       return;
     }
     let cancelled = false;

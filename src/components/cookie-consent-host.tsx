@@ -103,14 +103,8 @@ function CookiePreferencesDialog({
   onSave: (record: CookieConsentRecord) => void;
 }) {
   const titleId = useId();
-  const [analytics, setAnalytics] = useState(false);
-  const [marketing, setMarketing] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setAnalytics(initial?.analytics ?? false);
-    setMarketing(initial?.marketing ?? false);
-  }, [initial?.analytics, initial?.marketing, open]);
+  const [analytics, setAnalytics] = useState(() => initial?.analytics ?? false);
+  const [marketing, setMarketing] = useState(() => initial?.marketing ?? false);
 
   return (
     <DismissibleOverlay
@@ -217,6 +211,7 @@ export function CookieConsentHost() {
         </div>
       ) : null}
       <CookiePreferencesDialog
+        key={prefsOpen ? (consentRaw ?? "none") : "closed"}
         open={prefsOpen}
         initial={stored}
         onDismiss={() => setPrefsOpen(false)}

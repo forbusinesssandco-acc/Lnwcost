@@ -35,13 +35,17 @@ export function useIssuedDocPreviewBlob(
 
   useLayoutEffect(() => {
     if (!enabled || !cacheKey) {
-      setBlob(null);
-      setFailed(false);
+      queueMicrotask(() => {
+        setBlob(null);
+        setFailed(false);
+      });
       return;
     }
     const cached = readCachedIssuedDocFormatPreview(cacheKey);
-    setBlob(cached ?? null);
-    setFailed(false);
+    queueMicrotask(() => {
+      setBlob(cached ?? null);
+      setFailed(false);
+    });
   }, [cacheKey, enabled, cacheEpoch]);
 
   useEffect(() => {

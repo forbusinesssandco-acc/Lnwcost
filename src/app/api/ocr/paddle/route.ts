@@ -8,7 +8,7 @@ import { z } from "zod";
 import { sniffImage } from "@/lib/image";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { recordActivity } from "@/lib/db/users";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 
 const bodySchema = z.object({
   dataBase64: z.string().min(32).max(6_000_000),
@@ -20,19 +20,25 @@ type PendingJob = {
   timer: ReturnType<typeof setTimeout>;
 };
 
-let paddleWorker: Promise<{ send: (imagePath: string) => Promise<string> }> | null = null;
+let paddleWorker: Promise<{
+  send: (imagePath: string) => Promise<string>;
+}> | null = null;
 
 function startPaddleWorker(): { send: (imagePath: string) => Promise<string> } {
   const python = path.join(process.cwd(), ".tools", "py312", "python.exe");
   const script = path.join(process.cwd(), "scripts", "paddle-ocr.py");
-  const child: ChildProcessWithoutNullStreams = spawn(python, [script, "--serve"], {
-    windowsHide: true,
-    env: {
-      ...process.env,
-      KMP_BLOCKTIME: "0",
-      FLAGS_use_mkldnn: process.env.FLAGS_use_mkldnn ?? "1",
+  const child: ChildProcessWithoutNullStreams = spawn(
+    python,
+    [script, "--serve"],
+    {
+      windowsHide: true,
+      env: {
+        ...process.env,
+        KMP_BLOCKTIME: "0",
+        FLAGS_use_mkldnn: process.env.FLAGS_use_mkldnn ?? "1",
+      },
     },
-  });
+  );
   const lines = createInterface({ input: child.stdout });
   const pending: PendingJob[] = [];
   let ready = false;
@@ -51,7 +57,12 @@ function startPaddleWorker(): { send: (imagePath: string) => Promise<string> } {
   lines.on("line", (line) => {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{")) return;
-    let message: { ready?: boolean; ok?: boolean; text?: string; error?: string };
+    let message: {
+      ready?: boolean;
+      ok?: boolean;
+      text?: string;
+      error?: string;
+    };
     try {
       message = JSON.parse(trimmed) as typeof message;
     } catch {
@@ -101,12 +112,18 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "extract", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/ocr/paddle";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบก่อนอ่านรูป" }, { status: 401 });
-  }
-  await recordActivity({ googleSub: session.sub, email: session.email, kind: "ocr", route });
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบก่อนอ่านรูป",
+  );
+  if (session instanceof NextResponse) return session;
+  await recordActivity({
+    googleSub: session.sub,
+    email: session.email,
+    kind: "ocr",
+    route,
+  });
   let dir = "";
   try {
     const parsed = bodySchema.safeParse(await request.json());
@@ -118,9 +135,13 @@ export async function POST(request: Request) {
     const kind = sniffImage(bytes);
     if (bytes.length === 0 || bytes.length > 4_000_000 || !kind) {
       logDone(guard.requestId, route, 415);
-      return NextResponse.json({ error: "รับเฉพาะ JPG, PNG, WEBP" }, { status: 415 });
+      return NextResponse.json(
+        { error: "รับเฉพาะ JPG, PNG, WEBP" },
+        { status: 415 },
+      );
     }
-    const ext = kind === "image/png" ? "png" : kind === "image/webp" ? "webp" : "jpg";
+    const ext =
+      kind === "image/png" ? "png" : kind === "image/webp" ? "webp" : "jpg";
     dir = await mkdtemp(path.join(tmpdir(), "lnwcost-paddle-"));
     const imagePath = path.join(dir, `receipt.${ext}`);
     await writeFile(imagePath, bytes);
@@ -129,7 +150,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ text });
   } catch {
     logDone(guard.requestId, route, 502);
-    return NextResponse.json({ error: "PaddleOCR อ่านรูปไม่สำเร็จ" }, { status: 502 });
+    return NextResponse.json(
+      { error: "PaddleOCR อ่านรูปไม่สำเร็จ" },
+      { status: 502 },
+    );
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true });
   }

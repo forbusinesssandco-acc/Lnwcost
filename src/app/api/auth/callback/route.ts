@@ -1,9 +1,18 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { isUserBanned, recordActivity, upsertUserFromOAuth } from "@/lib/db/users";
+import {
+  isUserBanned,
+  recordActivity,
+  upsertUserFromOAuth,
+} from "@/lib/db/users";
 import { exchangeCode, fetchProfile } from "@/lib/security/google-auth";
 import { appOrigin, guardRequest, logDone } from "@/lib/security/guard";
-import { clearOAuthState, readOAuthState, rememberSession, writeSession } from "@/lib/security/session";
+import {
+  clearOAuthState,
+  readOAuthState,
+  rememberSession,
+  writeSession,
+} from "@/lib/security/session";
 
 function sameSecret(left: string, right: string): boolean {
   const a = Buffer.from(left);
@@ -30,15 +39,33 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/settings?error=oauth", origin));
   }
   try {
-    const tokens = await exchangeCode(code, `${origin}/api/auth/callback`, pending.verifier);
+    const tokens = await exchangeCode(
+      code,
+      `${origin}/api/auth/callback`,
+      pending.verifier,
+    );
     const profile = await fetchProfile(tokens.accessToken);
-    await upsertUserFromOAuth({ sub: profile.sub, email: profile.email, name: profile.name });
+    await upsertUserFromOAuth({
+      sub: profile.sub,
+      email: profile.email,
+      name: profile.name,
+    });
     if (await isUserBanned(profile.sub)) {
-      await recordActivity({ googleSub: profile.sub, email: profile.email, kind: "blocked", route: "/api/auth/callback" });
+      await recordActivity({
+        googleSub: profile.sub,
+        email: profile.email,
+        kind: "blocked",
+        route: "/api/auth/callback",
+      });
       logDone(guard.requestId, "/api/auth/callback", 302);
       return NextResponse.redirect(new URL("/settings?error=banned", origin));
     }
-    await recordActivity({ googleSub: profile.sub, email: profile.email, kind: "login", route: "/api/auth/callback" });
+    await recordActivity({
+      googleSub: profile.sub,
+      email: profile.email,
+      kind: "login",
+      route: "/api/auth/callback",
+    });
     await writeSession({
       sub: profile.sub,
       email: profile.email,

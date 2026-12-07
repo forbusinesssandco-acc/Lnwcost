@@ -87,10 +87,6 @@ async function readMarkupPct(token: string, spreadsheetId: string, costTab: stri
   return parseMarkupCell(cellAt(row, markupPct)) ?? DEFAULT_PROJECT_MARKUP_PCT;
 }
 
-function countExpenseRows(values: string[][]): number {
-  return listExpenseRowsFromGrid(values).length;
-}
-
 async function ensureProjectCostTabNumberFormat(
   token: string,
   spreadsheetId: string,

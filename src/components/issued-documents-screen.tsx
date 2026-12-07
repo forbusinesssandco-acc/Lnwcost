@@ -121,7 +121,7 @@ export function IssuedDocumentsScreen() {
   );
 
   useEffect(() => {
-    void load();
+    queueMicrotask(() => { void load(); });
   }, [load]);
 
   async function download(row: IssuedDocRow) {

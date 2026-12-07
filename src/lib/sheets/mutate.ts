@@ -23,7 +23,7 @@ import {
 } from "@/lib/sheets/issued-doc-tabs";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { cellsFor, mergeExistingRow, type SyncRecords } from "@/lib/sheets/rows";
-import { dedupeTabGrid, repairAllGrids } from "@/lib/sheets/sheet-dedupe";
+import { dedupeTabGrid } from "@/lib/sheets/sheet-dedupe";
 
 export { repairAllGrids } from "@/lib/sheets/sheet-dedupe";
 

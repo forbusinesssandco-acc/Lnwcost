@@ -146,7 +146,7 @@ export async function recordActivity(entry: {
   kind: "login" | "ocr" | "blocked" | "terms_accept";
   route: string;
 }): Promise<void> {
-  console.log(JSON.stringify({ activity: entry.kind, sub: entry.googleSub, email: entry.email, route: entry.route }));
+  console.log(JSON.stringify({ activity: entry.kind, sub: entry.googleSub, route: entry.route }));
   if (!isDbConfigured()) return;
   try {
     await ensureSchema();

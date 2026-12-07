@@ -189,7 +189,8 @@ export function nextDocSequenceFromRule(rule: DocNumberRule, numbers: string[], 
 export function consumeNextSeqOnceRule(rule: DocNumberRule, isoDate: string): DocNumberRule {
   const date = poIsoDate(isoDate);
   if (!rule.nextSeqOnce || rule.nextSeqOnce.date !== date) return rule;
-  const { nextSeqOnce: _, ...rest } = rule;
+  const rest = { ...rule };
+  delete rest.nextSeqOnce;
   return rest;
 }
 

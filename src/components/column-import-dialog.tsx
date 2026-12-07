@@ -13,7 +13,6 @@ import {
   sectionOfField,
   type ColumnPair,
   type HeaderGroup,
-  type MapSection,
 } from "@/lib/import/column-map";
 import { HomeImportProgress } from "@/components/home-import-progress";
 import { selectedFiles } from "@/lib/capture-file-picker";
@@ -154,30 +153,32 @@ export function ColumnImportDialog({
       return;
     }
     importSmooth.aim(importProgress.percent, importProgress.creepCap ?? null);
-  }, [importProgress, importSmooth.aim, importSmooth.clear]);
+  }, [importProgress, importSmooth]);
 
   useEffect(() => {
     if (!open) return;
-    setStep("source");
-    setKind("sheet");
-    setSheetInput("");
-    setFiles([]);
-    setPending(false);
-    setError("");
-    setPreview(null);
-    setGroupIndex(0);
-    setGroupPairs([]);
-    setShowSure(false);
-    setDestMode(linkedSheets.length > 0 ? "merge" : "new");
-    setDestTitle("");
-    setDestSpreadsheetId(activeSpreadsheetId || linkedSheets[0]?.id || "");
-    setSchemaIds(linkedSheets.length > 0 ? null : []);
-    setResultNote("");
-    setDuplicateOpen(false);
-    setImportProgress(null);
-    importPercentRef.current = 0;
-    importAbortRef.current = null;
-    importCancellingRef.current = false;
+    queueMicrotask(() => {
+      setStep("source");
+      setKind("sheet");
+      setSheetInput("");
+      setFiles([]);
+      setPending(false);
+      setError("");
+      setPreview(null);
+      setGroupIndex(0);
+      setGroupPairs([]);
+      setShowSure(false);
+      setDestMode(linkedSheets.length > 0 ? "merge" : "new");
+      setDestTitle("");
+      setDestSpreadsheetId(activeSpreadsheetId || linkedSheets[0]?.id || "");
+      setSchemaIds(linkedSheets.length > 0 ? null : []);
+      setResultNote("");
+      setDuplicateOpen(false);
+      setImportProgress(null);
+      importPercentRef.current = 0;
+      importAbortRef.current = null;
+      importCancellingRef.current = false;
+    });
   }, [open, activeSpreadsheetId, linkedSheets]);
 
   useEffect(() => {
@@ -200,7 +201,7 @@ export function ColumnImportDialog({
     };
   }, [open, linkedSheets]);
 
-  const currentPairs = groupPairs[groupIndex] ?? [];
+  const currentPairs = useMemo(() => groupPairs[groupIndex] ?? [], [groupIndex, groupPairs]);
   const unsurePairs = currentPairs.filter((pair) => pair.confidence !== "sure" && pair.sourceHeader.trim());
   const surePairs = currentPairs.filter((pair) => pair.confidence === "sure");
   const canImportGroup = mappingReady(currentPairs);
@@ -222,13 +223,15 @@ export function ColumnImportDialog({
 
   useEffect(() => {
     if (schemaIds === null) return;
-    if (compatibleSheets.length === 0) {
-      setDestMode("new");
-      return;
-    }
-    if (!compatibleSheets.some((sheet) => sheet.id === destSpreadsheetId)) {
-      setDestSpreadsheetId(compatibleSheets[0]?.id ?? "");
-    }
+    queueMicrotask(() => {
+      if (compatibleSheets.length === 0) {
+        setDestMode("new");
+        return;
+      }
+      if (!compatibleSheets.some((sheet) => sheet.id === destSpreadsheetId)) {
+        setDestSpreadsheetId(compatibleSheets[0]?.id ?? "");
+      }
+    });
   }, [schemaIds, compatibleSheets, destSpreadsheetId]);
 
   function openFilePicker(accept: string) {
@@ -550,7 +553,7 @@ export function ColumnImportDialog({
         written,
         skipped,
       });
-    } catch (error) {
+    } catch {
       if (signal.aborted) return;
       setError("นำเข้าไม่สำเร็จ");
       setImportProgress((prev) => (prev ? { ...prev, status: "error" } : prev));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldCalculator } from "@/components/field-calculator";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -8,7 +8,6 @@ import {
   Button,
   EditableGroupNameInput,
   editableGroupNameFieldClass,
-  IconActionButton,
   SectionHead,
   TextInput,
   focusRing,
@@ -37,7 +36,6 @@ import {
   defaultQuickCompareRows,
   loadStoredQuickCompareSession,
   saveQuickCompareSession,
-  type QuickCompareSession,
 } from "@/components/quick-price-compare-session";
 
 export {
@@ -222,15 +220,17 @@ export function QuickPriceCompare({
   const addVatOnPromoteRef = useRef(addVatOnPromote);
   const rowTotalsIncludeVatRef = useRef(rowTotalsIncludeVat);
   const sessionHydratedRef = useRef(false);
-  rowsRef.current = rows;
-  groupNameRef.current = groupName;
-  addVatOnPromoteRef.current = addVatOnPromote;
-  rowTotalsIncludeVatRef.current = rowTotalsIncludeVat;
+  useLayoutEffect(() => {
+    rowsRef.current = rows;
+    groupNameRef.current = groupName;
+    addVatOnPromoteRef.current = addVatOnPromote;
+    rowTotalsIncludeVatRef.current = rowTotalsIncludeVat;
+  }, [addVatOnPromote, groupName, rowTotalsIncludeVat, rows]);
 
   const open = openProp ?? openInternal;
 
   useEffect(() => {
-    if (!open) setCalc(null);
+    if (!open) queueMicrotask(() => setCalc(null));
   }, [open]);
   const applyStoredSession = useCallback(() => {
     const parsed = loadStoredQuickCompareSession();
@@ -258,14 +258,16 @@ export function QuickPriceCompare({
   }, []);
 
   useEffect(() => {
-    applyStoredSession();
-    if (openProp === undefined) setOpenInternal(sessionStorage.getItem(QUICK_COMPARE_OPEN_KEY) === "1");
-    setReady(true);
+    queueMicrotask(() => {
+      applyStoredSession();
+      if (openProp === undefined) setOpenInternal(sessionStorage.getItem(QUICK_COMPARE_OPEN_KEY) === "1");
+      setReady(true);
+    });
   }, [applyStoredSession, openProp]);
 
   useEffect(() => {
     if (!open || !ready) return;
-    applyStoredSession();
+    queueMicrotask(() => applyStoredSession());
   }, [open, ready, applyStoredSession]);
 
   useEffect(() => {

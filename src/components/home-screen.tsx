@@ -75,8 +75,10 @@ export function HomeScreen() {
 
   useEffect(() => {
     const session = parseHomeImportSession(sessionStorage.getItem(HOME_IMPORT_SESSION_KEY));
-    setImportStacks(session.stacks);
-    setImportQueueReady(true);
+    queueMicrotask(() => {
+      setImportStacks(session.stacks);
+      setImportQueueReady(true);
+    });
   }, [app.signedIn]);
 
   useEffect(() => {

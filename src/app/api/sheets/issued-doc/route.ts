@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 import { buildIssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { syncIssuedSalesDocument } from "@/lib/sheets/google";
 import { parseSpreadsheetId, supplierIdFromName } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
-const cleaned = (max: number) => z.string().max(max).transform((value) => value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim());
+const cleaned = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .transform((value) =>
+      value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim(),
+    );
 
 const lineSchema = z.object({
   id: z.string().min(8).max(200),
@@ -52,15 +58,19 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/issued-doc";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนบันทึก" }, { status: 401 });
-  }
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนบันทึก",
+  );
+  if (session instanceof NextResponse) return session;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ข้อมูลใบไม่ครบหรือรูปแบบผิด" }, { status: 400 });
+    return NextResponse.json(
+      { error: "ข้อมูลใบไม่ครบหรือรูปแบบผิด" },
+      { status: 400 },
+    );
   }
   const spreadsheetId = parseSpreadsheetId(parsed.data.spreadsheetId);
   if (!spreadsheetId) {
@@ -82,10 +92,18 @@ export async function POST(request: Request) {
     now,
   });
   try {
-    const result = await syncIssuedSalesDocument(session.accessToken, spreadsheetId, records, session.sub);
+    const result = await syncIssuedSalesDocument(
+      session.accessToken,
+      spreadsheetId,
+      records,
+      session.sub,
+    );
     if (!result.ok) {
       logDone(guard.requestId, route, result.status ?? 403);
-      return NextResponse.json({ error: "บันทึกใบลงชีตไม่ได้ (สิทธิ์ไม่พอหรือชีตถูกล็อก)" }, { status: result.status ?? 403 });
+      return NextResponse.json(
+        { error: "บันทึกใบลงชีตไม่ได้ (สิทธิ์ไม่พอหรือชีตถูกล็อก)" },
+        { status: result.status ?? 403 },
+      );
     }
     logDone(guard.requestId, route, 200);
     return NextResponse.json({
@@ -95,6 +113,9 @@ export async function POST(request: Request) {
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }

@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { DriveError, driveFileIdFromUrl, driveFolderIdFromUrl, findPdfInFolderByName } from "@/lib/drive/files";
+import {
+  DriveError,
+  driveFileIdFromUrl,
+  driveFolderIdFromUrl,
+  findPdfInFolderByName,
+} from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 import {
   cancelIssuedDocument,
   readIssuedLineCountsByDocId,
@@ -22,8 +27,10 @@ const cancelBodySchema = z.object({
 
 function driveFailure(error: unknown): { status: number; error: string } {
   if (error instanceof DriveError) {
-    if (error.status === 401) return { status: 401, error: "เซสชัน Google หมดอายุ เข้าสู่ระบบใหม่" };
-    if (error.status === 403) return { status: 403, error: "ลบไฟล์ใน Drive ไม่ได้ ออกจากระบบแล้วเข้าใหม่" };
+    if (error.status === 401)
+      return { status: 401, error: "เซสชัน Google หมดอายุ เข้าสู่ระบบใหม่" };
+    if (error.status === 403)
+      return { status: 403, error: "ลบไฟล์ใน Drive ไม่ได้ ออกจากระบบแล้วเข้าใหม่" };
   }
   return { status: 502, error: "ติดต่อ Google Drive ไม่ได้" };
 }
@@ -46,7 +53,10 @@ type IssuedDocPayload = {
   remarks: string;
 };
 
-function rowToDocument(row: Record<string, string>, lineCount: number): IssuedDocPayload | null {
+function rowToDocument(
+  row: Record<string, string>,
+  lineCount: number,
+): IssuedDocPayload | null {
   const driveUrl = (row.drive_url ?? "").trim();
   const driveFileId = driveFileIdFromUrl(driveUrl);
   if (!driveFileId) return null;
@@ -73,12 +83,15 @@ export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/issued-docs";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนอ่านชีต" }, { status: 401 });
-  }
-  const spreadsheetId = parseSpreadsheetId(new URL(request.url).searchParams.get("spreadsheetId") ?? "");
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนอ่านชีต",
+  );
+  if (session instanceof NextResponse) return session;
+  const spreadsheetId = parseSpreadsheetId(
+    new URL(request.url).searchParams.get("spreadsheetId") ?? "",
+  );
   if (!spreadsheetId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
@@ -95,17 +108,25 @@ export async function GET(request: Request) {
         return rowToDocument(row, lineCounts.get(docId) ?? 0);
       })
       .filter((row): row is IssuedDocPayload => row != null);
-    const knownNumbers = new Set(documents.map((row) => row.number.trim()).filter(Boolean));
+    const knownNumbers = new Set(
+      documents.map((row) => row.number.trim()).filter(Boolean),
+    );
 
     const purchaseExtras = await Promise.all(
       purchaseRows.map(async (purchase) => {
         if (knownNumbers.has(purchase.poNumber)) return null;
         const folderId = driveFolderIdFromUrl(purchase.folderUrl);
         if (!folderId) return null;
-        const file = await findPdfInFolderByName(session.accessToken, folderId, `${purchase.poNumber}.pdf`);
+        const file = await findPdfInFolderByName(
+          session.accessToken,
+          folderId,
+          `${purchase.poNumber}.pdf`,
+        );
         if (!file) return null;
         return {
-          salesDocId: purchase.purchaseId ? `purchase:${purchase.purchaseId}` : `purchase:${purchase.poNumber}`,
+          salesDocId: purchase.purchaseId
+            ? `purchase:${purchase.purchaseId}`
+            : `purchase:${purchase.poNumber}`,
           kind: "po",
           number: purchase.poNumber,
           docDate: purchase.purchasedAt,
@@ -129,13 +150,18 @@ export async function GET(request: Request) {
       knownNumbers.add(extra.number.trim());
     }
 
-    documents.sort((a, b) => (b.createdAt || b.number).localeCompare(a.createdAt || a.number, "th"));
+    documents.sort((a, b) =>
+      (b.createdAt || b.number).localeCompare(a.createdAt || a.number, "th"),
+    );
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ documents });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }
 
@@ -143,15 +169,21 @@ export async function DELETE(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/issued-docs";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนยกเลิกเอกสาร" }, { status: 401 });
-  }
-  const parsed = cancelBodySchema.safeParse(await request.json().catch(() => null));
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนยกเลิกเอกสาร",
+  );
+  if (session instanceof NextResponse) return session;
+  const parsed = cancelBodySchema.safeParse(
+    await request.json().catch(() => null),
+  );
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ข้อมูลยกเลิกเอกสารไม่ครบ" }, { status: 400 });
+    return NextResponse.json(
+      { error: "ข้อมูลยกเลิกเอกสารไม่ครบ" },
+      { status: 400 },
+    );
   }
   const spreadsheetId = parseSpreadsheetId(parsed.data.spreadsheetId);
   if (!spreadsheetId) {
@@ -159,7 +191,9 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   const salesDocId = parsed.data.salesDocId?.trim() ?? "";
-  const purchaseId = salesDocId.startsWith("purchase:") ? salesDocId.slice("purchase:".length).trim() : "";
+  const purchaseId = salesDocId.startsWith("purchase:")
+    ? salesDocId.slice("purchase:".length).trim()
+    : "";
   try {
     await cancelIssuedDocument(session.accessToken, spreadsheetId, {
       createdBy: session.sub,
@@ -173,23 +207,36 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: true });
   } catch (error) {
     const status =
-      error instanceof Error && "status" in error && typeof (error as { status?: unknown }).status === "number"
+      error instanceof Error &&
+      "status" in error &&
+      typeof (error as { status?: unknown }).status === "number"
         ? (error as { status: number }).status
         : null;
     if (status === 403 || status === 404) {
       logDone(guard.requestId, route, status);
       return NextResponse.json(
-        { error: error instanceof Error ? error.message : "ยกเลิกเอกสารไม่สำเร็จ" },
+        {
+          error: error instanceof Error ? error.message : "ยกเลิกเอกสารไม่สำเร็จ",
+        },
         { status },
       );
     }
-    if (error instanceof DriveError || (error instanceof Error && error.message === "drive_failed")) {
+    if (
+      error instanceof DriveError ||
+      (error instanceof Error && error.message === "drive_failed")
+    ) {
       const failure = driveFailure(error);
       logDone(guard.requestId, route, failure.status);
-      return NextResponse.json({ error: failure.error }, { status: failure.status });
+      return NextResponse.json(
+        { error: failure.error },
+        { status: failure.status },
+      );
     }
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }

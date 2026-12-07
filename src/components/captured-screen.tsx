@@ -96,7 +96,7 @@ export function CapturedScreen() {
   }, [sheets.signedIn, sheets.spreadsheetId]);
 
   useEffect(() => {
-    void loadCaptured();
+    queueMicrotask(() => { void loadCaptured(); });
   }, [loadCaptured]);
 
   useEffect(() => {

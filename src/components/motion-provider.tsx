@@ -9,7 +9,7 @@ import {
   type Transition,
 } from "framer-motion";
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 const loadMotionFeatures = () => import("@/lib/motion-features").then((mod) => mod.default);
 
@@ -61,12 +61,15 @@ function RouteMotionInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
   const entered = useRef(new Set<string>());
-  const firstPaint = !entered.current.has(pathname);
-  if (firstPaint) entered.current.add(pathname);
+  const [skipInitial, setSkipInitial] = useState(true);
+  useLayoutEffect(() => {
+    setSkipInitial(!entered.current.has(pathname));
+    entered.current.add(pathname);
+  }, [pathname]);
   return (
     <m.div
       key={pathname}
-      initial={reduce || firstPaint ? false : { opacity: 0, y: 3 }}
+      initial={reduce || skipInitial ? false : { opacity: 0, y: 3 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduce ? { duration: 0 } : lnwSpringRoute}
     >

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isDbConfigured } from "@/lib/db/client";
 import { setUserSpreadsheetId } from "@/lib/db/users";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 
 const bodySchema = z.object({
@@ -16,13 +16,17 @@ export async function PUT(request: Request) {
   const route = "/api/user/spreadsheet";
   if (!isDbConfigured()) {
     logDone(guard.requestId, route, 503);
-    return NextResponse.json({ error: "ยังไม่ตั้ง DATABASE_URL สำหรับเก็บชีต" }, { status: 503 });
+    return NextResponse.json(
+      { error: "ยังไม่ตั้ง DATABASE_URL สำหรับเก็บชีต" },
+      { status: 503 },
+    );
   }
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบก่อนบันทึกชีต" }, { status: 401 });
-  }
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบก่อนบันทึกชีต",
+  );
+  if (session instanceof NextResponse) return session;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
@@ -42,5 +46,7 @@ export async function PUT(request: Request) {
   }
   const user = await setUserSpreadsheetId(session.sub, spreadsheetId);
   logDone(guard.requestId, route, 200);
-  return NextResponse.json({ spreadsheetId: user?.spreadsheetId ?? spreadsheetId });
+  return NextResponse.json({
+    spreadsheetId: user?.spreadsheetId ?? spreadsheetId,
+  });
 }

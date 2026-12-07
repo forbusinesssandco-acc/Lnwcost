@@ -12,7 +12,7 @@ import { Button, Field, IconActionButton, TextInput, ThaiDateInput } from "@/com
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
-import { draftToPricing, newLine, readLine, assignDocumentFacts } from "@/lib/draft";
+import { draftToPricing, newLine } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
 import type { DraftDocument, DraftLine, DraftPayment, VatMode } from "@/types/procurement";
@@ -42,7 +42,7 @@ export function QuickReviewPanel({
 
   useEffect(() => {
     if (!queueId || !app.signedIn) {
-      setDraft(null);
+      queueMicrotask(() => { setDraft(null); });
       return;
     }
     void getQueueItem(queueId).then((item) => {

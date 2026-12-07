@@ -1,0 +1,83 @@
+# รายการข้อมูลส่วนบุคคล (ตรวจจากโค้ด)
+
+เอกสารนี้ให้ผู้ตรวจสอบภายนอกไล่ยืนยันได้ว่าแอปเก็บเฉพาะข้อมูลที่จำเป็นต่อบริการ ไม่เก็บรหัสผ่าน และไม่ถือสำเนาถาวรของเนื้อหาจัดซื้อบนเซิร์ฟเวอร์ (ยกเว้นเมตาดาต้าเล็กน้อยเมื่อเปิดฐานข้อมูล)
+
+นโยบายผู้ใช้: [`/privacy`](../src/app/privacy/page.tsx) (ข้อความใน `src/components/legal/privacy-prose.tsx`)
+
+## สิ่งที่ระบบไม่เก็บ
+
+| รายการ | วิธีตรวจ |
+|--------|---------|
+| รหัสผ่าน Google / รหัสผ่านแอป | ไม่มีฟอร์มรหัสผ่าน — ล็อกอินผ่าน OAuth เท่านั้น (`src/app/api/auth/google/route.ts`, `callback/route.ts`) |
+| บัตรเครดิต / เลขบัตรประชาชน | ไม่มีฟิลด์/ตาราง — `grep` ใน `src/` ไม่มี flow รับค่าเหล่านี้ |
+| สำเนาไฟล์จัดซื้อถาวรบนดิสก์เซิร์ฟเวอร์ | คำขออ่านเอกสารประมวลผลในหน่วยความจำ; Paddle OCR เขียนชั่วคราวใน `tmpdir` แล้วลบใน `finally` (`src/app/api/ocr/paddle/route.ts`) |
+| เนื้อหาบรรทัด/ราคาใน log มาตรฐาน | `logDone` บันทึกแค่ `requestId`, `route`, `status` (`src/lib/security/guard.ts`) |
+
+## ข้อมูลที่เก็บ (จำเป็นต่อบริการ)
+
+### 1. คุกกี้ HttpOnly (เข้ารหัสด้วย `SESSION_SECRET`)
+
+นิยาม: `src/lib/security/session.ts`, `src/lib/legal/terms-acceptance.server.ts`
+
+| ชื่อ | เนื้อหา | อายุโดยประมาณ |
+|-----|---------|----------------|
+| `lnwcost_session` | Google `sub`, อีเมล, ชื่อ, OAuth `accessToken` / `refreshToken`, หมดอายุโทเคน | 30 วัน |
+| `lnwcost_accounts` | รายการบัญชีที่จำไว้ (sub, อีเมล, ชื่อ, `refreshToken`) สูงสุด 8 | 30 วัน |
+| `lnwcost_oauth_state` | state + PKCE verifier ระหว่าง redirect | 10 นาที |
+| `lnwcost_legal` | แผนที่ `sub` → เวอร์ชันข้อกำหนดที่ยอมรับ | ~400 วัน |
+
+ไม่เก็บรหัสผ่านในคุกกี้ — มีเฉพาะโทเคน OAuth จาก Google ตามสิทธิ์ที่ผู้ใช้อนุญาต
+
+### 2. Postgres (เฉพาะเมื่อตั้ง `DATABASE_URL`)
+
+สคีมา: `src/lib/db/users.ts`
+
+| ตาราง / คอลัมน์ | วัตถุประสงค์ |
+|-----------------|-------------|
+| `users` | `google_sub`, `email`, `name`, `spreadsheet_id`, `terms_*`, `banned_at` — บัญชี ชีตเริ่มต้น ยอมรับข้อกำหนด ระงับ abuse |
+| `activity` | `google_sub`, `email`, `kind`, `route`, `created_at` — เหตุการณ์ `login`, `ocr`, `blocked`, `terms_accept` |
+
+ไม่เก็บรายการสินค้า/ราคาในฐานนี้ — ข้อมูลจัดซื้ออยู่ที่ชีตของผู้ใช้ (`docs/DATA_MODEL.md`)
+
+### 3. Log แพลตฟอร์ม (เช่น Vercel)
+
+| แหล่ง | เนื้อหา |
+|-------|---------|
+| `logDone` | รหัสคำขอ, path, HTTP status เท่านั้น |
+| `recordActivity` | `kind`, `sub`, `route` (ไม่ใส่อีเมลในบรรทัด log) |
+| `recordActivity` + DB | แถวในตาราง `activity` ยังมีอีเมลเพื่อผู้ดูแลระบบ |
+
+### 4. เบราว์เซอร์ของผู้ใช้ (ไม่อยู่บนเซิร์ฟเวอร์แอป)
+
+| ที่เก็บ | ไฟล์อ้างอิง | หมายเหตุ |
+|---------|-------------|----------|
+| IndexedDB `lnwcost` | `src/lib/offline/db.ts` | คิวเอกสาร, บริษัทชั่วคราว, ถังขยะบนเครื่อง |
+| `localStorage` | `src/components/app-state.tsx`, `src/lib/cookie-consent/`, ฯลฯ | consent AI, รายชื่อชีต, คุกกี้ preference |
+| `sessionStorage` | `home-screen`, quick-compare | งานค้างบนแท็บ |
+
+### 5. ผู้ให้บริการภายนอก (ตามการกระทำของผู้ใช้)
+
+- **Google** — Sheet, Drive, OAuth (นโยบาย Google)
+- **Vercel** — โฮสต์
+- **OCR/AI** — เฉพาะเมื่อผู้ใช้เปิดความยินยอม AI; รายละเอียดท่อ: `docs/OCR.md`
+
+## API ที่เปิดเผยข้อมูลบัญชี
+
+| Route | ใครเรียกได้ | คืนอะไร |
+|-------|-------------|---------|
+| `GET /api/auth/session` | เซสชันปัจจุบัน | `sub`, `email`, `name`, สถานะ legal |
+| `GET /api/admin/abuse` | อีเมลใน `ADMIN_EMAILS` เท่านั้น | `activity` ล่าสุด (มีอีเมล) |
+
+## ขั้นตอนตรวจสอบแบบสั้น (auditor)
+
+1. อ่าน `src/lib/security/session.ts` — โครงสร้าง `SessionData` / คุกกี้
+2. อ่าน `src/lib/db/users.ts` — ตารางและ `recordActivity`
+3. อ่าน `src/lib/security/guard.ts` — รูปแบบ log คำขอ
+4. ค้น `writeFile` / `fs.` ใน `src/app/api/` — ควรมีเฉพาะ OCR ชั่วคราว
+5. เปรียบเทียบกับ `src/components/legal/privacy-prose.tsx` และ UI แถบคุกกี้ (`src/components/cookie-consent-host.tsx`)
+
+## ความเสี่ยงที่ยังต้องรับทราบ (ไม่ใช่ “เก็บสุ่มเสี่ยง” แต่เป็นข้อมูลจำเป็น)
+
+- โทเคน Google ในคุกกี้เข้ารหัส — จำเป็นต่อซิงก์ชีต; ปกป้องด้วย `SESSION_SECRET`, HttpOnly, HTTPS บน production
+- คิว/ไฟล์บนอุปกรณ์ผู้ใช้ — ผู้ใช้ควบคุมผ่านเบราว์เซอร์หรือออกจากระบบพร้อมยืนยัน
+- เมื่อเปิด DB — อีเมลใน `activity` สำหรับการสืบ abuse; จำกัดการอ่านด้วย `ADMIN_EMAILS`

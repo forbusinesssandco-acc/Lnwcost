@@ -50,7 +50,7 @@ export function DismissibleOverlay({
 
   useEffect(() => {
     openRef.current = open;
-    if (open) setScrollLock(true);
+    if (open) queueMicrotask(() => setScrollLock(true));
   }, [open]);
 
   useEffect(() => {

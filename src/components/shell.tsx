@@ -143,7 +143,7 @@ function ShellAccountAccess({
     if (!open || !signedIn) return;
     const cached = driveShortcutCache.get(app.accountId);
     if (cached) {
-      setDriveShortcut(cached);
+      queueMicrotask(() => { setDriveShortcut(cached); });
       return;
     }
     let cancelled = false;
@@ -337,7 +337,7 @@ function AccountDock({ signedIn, account }: { signedIn: boolean; account: string
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
-    setPortalTarget(document.body);
+    queueMicrotask(() => { setPortalTarget(document.body); });
   }, []);
 
   const dock = (

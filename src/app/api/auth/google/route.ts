@@ -11,7 +11,11 @@ export async function GET(request: Request) {
     logDone(guard.requestId, "/api/auth/google", 400);
     return NextResponse.json({ error: "คำขอถูกปฏิเสธ" }, { status: 400 });
   }
-  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !process.env.SESSION_SECRET) {
+  if (
+    !process.env.GOOGLE_CLIENT_ID ||
+    !process.env.GOOGLE_CLIENT_SECRET ||
+    !process.env.SESSION_SECRET
+  ) {
     logDone(guard.requestId, "/api/auth/google", 503);
     return NextResponse.redirect(new URL("/settings?error=oauth", origin));
   }

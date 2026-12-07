@@ -4,8 +4,7 @@ import { draftToPricing } from "@/lib/draft";
 import type { DraftDocument } from "@/types/procurement";
 import { syncBodySchema, draftSchema } from "@/lib/draft-schema";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { legalAcceptanceBlocked } from "@/lib/security/require-legal";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 import { supplierIdFromName } from "@/lib/sheets/ids";
 import { SheetsError, syncRecords } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
@@ -17,35 +16,46 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/sync";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนบันทึก" }, { status: 401 });
-  }
-  const legalBlocked = await legalAcceptanceBlocked(session);
-  if (legalBlocked) {
-    logDone(guard.requestId, route, 403);
-    return legalBlocked;
-  }
-  const parsed = syncBodySchema.safeParse(await request.json().catch(() => null));
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนบันทึก",
+  );
+  if (session instanceof NextResponse) return session;
+  const parsed = syncBodySchema.safeParse(
+    await request.json().catch(() => null),
+  );
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
     const field = parsed.error.issues[0]?.path.join(".") || "draft";
-    return NextResponse.json({ error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` }, { status: 400 });
+    return NextResponse.json(
+      { error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` },
+      { status: 400 },
+    );
   }
   const batched = Boolean(parsed.data.drafts);
   const incoming: DraftDocument[] = [];
   const ready: SyncRecords[] = [];
   const early: { docId: string; error: string }[] = [];
 
-  for (const raw of parsed.data.drafts ?? (parsed.data.draft ? [parsed.data.draft] : [])) {
+  for (const raw of parsed.data.drafts ??
+    (parsed.data.draft ? [parsed.data.draft] : [])) {
     const draftResult = draftSchema.safeParse(raw);
     if (!draftResult.success) {
-      const docId = typeof raw === "object" && raw && "docId" in raw && typeof raw.docId === "string" ? raw.docId : "";
+      const docId =
+        typeof raw === "object" &&
+        raw &&
+        "docId" in raw &&
+        typeof raw.docId === "string"
+          ? raw.docId
+          : "";
       if (!batched) {
         logDone(guard.requestId, route, 400);
         const field = draftResult.error.issues[0]?.path.join(".") || "draft";
-        return NextResponse.json({ error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` }, { status: 400 });
+        return NextResponse.json(
+          { error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` },
+          { status: 400 },
+        );
       }
       const field = draftResult.error.issues[0]?.path.join(".") || "draft";
       early.push({ docId, error: `ข้อมูลเอกสารไม่ครบหรือรูปแบบผิด (${field})` });
@@ -59,7 +69,10 @@ export async function POST(request: Request) {
     if (!draft.supplierName && pricing.lines.length === 0) {
       if (!batched) {
         logDone(guard.requestId, route, 422);
-        return NextResponse.json({ error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" }, { status: 422 });
+        return NextResponse.json(
+          { error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" },
+          { status: 422 },
+        );
       }
       early.push({ docId: draft.docId, error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" });
       continue;
@@ -68,17 +81,25 @@ export async function POST(request: Request) {
       if (!batched) {
         logDone(guard.requestId, route, 422);
         return NextResponse.json(
-          { error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังบันทึกไม่ได้", issues: pricing.issues },
+          {
+            error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังบันทึกไม่ได้",
+            issues: pricing.issues,
+          },
           { status: 422 },
         );
       }
-      early.push({ docId: draft.docId, error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังบันทึกไม่ได้" });
+      early.push({
+        docId: draft.docId,
+        error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังบันทึกไม่ได้",
+      });
       continue;
     }
     ready.push(
       buildSyncRecords(draft, pricing, {
         createdBy: session.sub,
-        supplierId: draft.supplierName.trim() ? supplierIdFromName(draft.supplierName) : "",
+        supplierId: draft.supplierName.trim()
+          ? supplierIdFromName(draft.supplierName)
+          : "",
         now: new Date().toISOString(),
       }),
     );
@@ -86,15 +107,26 @@ export async function POST(request: Request) {
 
   try {
     const written = ready.length
-      ? await syncRecords(session.accessToken, parsed.data.spreadsheetId, ready, session.sub)
+      ? await syncRecords(
+          session.accessToken,
+          parsed.data.spreadsheetId,
+          ready,
+          session.sub,
+        )
       : [];
     const results = [
-      ...early.map((result) => ({ docId: result.docId, ok: false, error: result.error })),
+      ...early.map((result) => ({
+        docId: result.docId,
+        ok: false,
+        error: result.error,
+      })),
       ...written.map((result) => ({
         docId: result.docId,
         ok: result.ok,
         unchanged: result.unchanged === true,
-        error: result.ok ? undefined : sheetsFailure(new SheetsError(result.status ?? 502)).error,
+        error: result.ok
+          ? undefined
+          : sheetsFailure(new SheetsError(result.status ?? 502)).error,
       })),
     ];
     if (!batched) {
@@ -102,16 +134,25 @@ export async function POST(request: Request) {
       if (!result?.ok) {
         const status = written[0]?.status ?? 502;
         logDone(guard.requestId, route, status);
-        return NextResponse.json({ error: result?.error ?? "ติดต่อ Google Sheets ไม่ได้" }, { status });
+        return NextResponse.json(
+          { error: result?.error ?? "ติดต่อ Google Sheets ไม่ได้" },
+          { status },
+        );
       }
       logDone(guard.requestId, route, 200);
       return NextResponse.json({ ok: true });
     }
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ ok: results.every((result) => result.ok), results });
+    return NextResponse.json({
+      ok: results.every((result) => result.ok),
+      results,
+    });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }

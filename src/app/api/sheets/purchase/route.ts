@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
-import { listPurchasePresence, recordPurchase, revertPurchaseRecord } from "@/lib/sheets/google";
+import {
+  listPurchasePresence,
+  recordPurchase,
+  revertPurchaseRecord,
+} from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
 const revertBodySchema = z.object({
@@ -27,25 +31,35 @@ export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/purchase";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนอ่านประวัติซื้อ" }, { status: 401 });
-  }
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนอ่านประวัติซื้อ",
+  );
+  if (session instanceof NextResponse) return session;
   const url = new URL(request.url);
-  const spreadsheetId = parseSpreadsheetId(url.searchParams.get("spreadsheetId") ?? "");
+  const spreadsheetId = parseSpreadsheetId(
+    url.searchParams.get("spreadsheetId") ?? "",
+  );
   if (!spreadsheetId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
-    const presence = await listPurchasePresence(session.accessToken, spreadsheetId, session.sub);
+    const presence = await listPurchasePresence(
+      session.accessToken,
+      spreadsheetId,
+      session.sub,
+    );
     logDone(guard.requestId, route, 200);
     return NextResponse.json(presence);
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }
 
@@ -53,12 +67,15 @@ export async function DELETE(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/purchase";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนย้อนการซื้อ" }, { status: 401 });
-  }
-  const parsed = revertBodySchema.safeParse(await request.json().catch(() => null));
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนย้อนการซื้อ",
+  );
+  if (session instanceof NextResponse) return session;
+  const parsed = revertBodySchema.safeParse(
+    await request.json().catch(() => null),
+  );
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ข้อมูลย้อนการซื้อไม่ครบ" }, { status: 400 });
@@ -69,15 +86,21 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
-    const result = await revertPurchaseRecord(session.accessToken, spreadsheetId, {
-      purchaseId: parsed.data.purchaseId,
-      createdBy: session.sub,
-    });
+    const result = await revertPurchaseRecord(
+      session.accessToken,
+      spreadsheetId,
+      {
+        purchaseId: parsed.data.purchaseId,
+        createdBy: session.sub,
+      },
+    );
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ ok: true, lineCount: result.lineCount });
   } catch (error) {
     const status =
-      error instanceof Error && "status" in error && typeof (error as { status?: unknown }).status === "number"
+      error instanceof Error &&
+      "status" in error &&
+      typeof (error as { status?: unknown }).status === "number"
         ? (error as { status: number }).status
         : null;
     if (status === 404 || status === 403) {
@@ -89,7 +112,10 @@ export async function DELETE(request: Request) {
     }
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }
 
@@ -97,12 +123,15 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/purchase";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนบันทึกการซื้อ" }, { status: 401 });
-  }
-  const parsed = purchaseBodySchema.safeParse(await request.json().catch(() => null));
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนบันทึกการซื้อ",
+  );
+  if (session instanceof NextResponse) return session;
+  const parsed = purchaseBodySchema.safeParse(
+    await request.json().catch(() => null),
+  );
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ข้อมูลการซื้อไม่ครบ" }, { status: 400 });
@@ -136,7 +165,9 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     const status =
-      error instanceof Error && "status" in error && typeof (error as { status?: unknown }).status === "number"
+      error instanceof Error &&
+      "status" in error &&
+      typeof (error as { status?: unknown }).status === "number"
         ? (error as { status: number }).status
         : null;
     if (status === 404 || status === 422) {
@@ -148,6 +179,9 @@ export async function POST(request: Request) {
     }
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }

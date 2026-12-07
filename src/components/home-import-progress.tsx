@@ -28,7 +28,7 @@ export function HomeImportProgress({
   useEffect(() => {
     smooth.start();
     return () => smooth.clear();
-  }, [smooth.start, smooth.clear]);
+  }, [smooth]);
 
   useEffect(() => {
     if (reversing) return;
@@ -48,7 +48,7 @@ export function HomeImportProgress({
     progress.status,
     progress.total,
     reversing,
-    smooth.aim,
+    smooth,
   ]);
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export function HomeImportProgress({
       retreatingRef.current = false;
       onReverseComplete?.();
     });
-  }, [reversing, onReverseComplete, smooth.retreat]);
+  }, [reversing, onReverseComplete, smooth]);
 
   const percent = smooth.display ?? progress.percent;
   const percentShown = Math.round(percent);

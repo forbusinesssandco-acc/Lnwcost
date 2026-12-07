@@ -133,8 +133,10 @@ export function useQuickCompareOpenState() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setOpen(sessionStorage.getItem(OPEN_KEY) === "1");
-    setReady(true);
+    queueMicrotask(() => {
+      setOpen(sessionStorage.getItem(OPEN_KEY) === "1");
+      setReady(true);
+    });
   }, []);
 
   const setOpenPersisted = useCallback((next: boolean) => {

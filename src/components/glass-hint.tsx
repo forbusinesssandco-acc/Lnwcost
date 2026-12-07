@@ -42,7 +42,7 @@ export function GlassHint({
   const hoverCapable = useRef(true);
 
   useEffect(() => {
-    setPortalReady(true);
+    queueMicrotask(() => { setPortalReady(true); });
     hoverCapable.current = window.matchMedia("(hover: hover)").matches;
   }, []);
 

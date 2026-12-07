@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEventHandler } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEventHandler } from "react";
 import { createPortal } from "react-dom";
 import { FixedPopoverMotion } from "@/components/popover-motion";
 import { TextInput } from "@/components/ui";
@@ -53,17 +53,21 @@ export function SheetSuggest<T extends { name: string }>({
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const query = value.trim().toLowerCase();
-  const matches = (item: T) => query.length === 0 || item.name.toLowerCase().includes(query);
-  const sections = groups
-    ? groups
-        .map((group) => ({ label: group.label, options: group.options.filter(matches).slice(0, 8) }))
-        .filter((group) => group.options.length > 0)
-    : open
-      ? [{ label: "", options: options.filter(matches).slice(0, 12) }]
-      : [];
-  const shown = open ? sections : [];
+  const shown = useMemo(() => {
+    const match = (item: T) => query.length === 0 || item.name.toLowerCase().includes(query);
+    const sections = groups
+      ? groups
+          .map((group) => ({ label: group.label, options: group.options.filter(match).slice(0, 8) }))
+          .filter((group) => group.options.length > 0)
+      : open
+        ? [{ label: "", options: options.filter(match).slice(0, 12) }]
+        : [];
+    return open ? sections : [];
+  }, [groups, open, options, query]);
   const shownRef = useRef(shown);
-  shownRef.current = shown;
+  useLayoutEffect(() => {
+    shownRef.current = shown;
+  }, [shown]);
 
   const alignMenu = useCallback(() => {
     const anchor = rootRef.current;
@@ -95,7 +99,7 @@ export function SheetSuggest<T extends { name: string }>({
   }
 
   useEffect(() => {
-    setPortalReady(true);
+    queueMicrotask(() => { setPortalReady(true); });
   }, []);
 
   useLayoutEffect(() => {
@@ -145,6 +149,7 @@ export function SheetSuggest<T extends { name: string }>({
                   <button
                     type="button"
                     role="option"
+                    aria-selected={item.name.trim() === value.trim()}
                     className={`flex min-h-11 w-full flex-col items-start justify-center rounded-xl px-3 py-1.5 text-left text-sm hover:bg-[var(--tone-positive-bg)] ${
                       item.name.trim() === value.trim() ? "bg-[var(--tone-positive-bg)]" : ""
                     }`}

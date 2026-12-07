@@ -86,9 +86,11 @@ export function LegalTermsGate() {
   const open = app.ready && app.signedIn && !app.legalTermsOk;
 
   useEffect(() => {
-    setChecked(false);
-    setError("");
-    setReader(null);
+    queueMicrotask(() => {
+      setChecked(false);
+      setError("");
+      setReader(null);
+    });
   }, [app.accountId, app.legalRequiredVersion]);
 
   const submit = async () => {

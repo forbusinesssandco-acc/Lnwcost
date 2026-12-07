@@ -61,7 +61,7 @@ export function TrashScreen() {
   }, [sheets.signedIn, sheets.accountId]);
 
   useEffect(() => {
-    void loadTrash();
+    queueMicrotask(() => { void loadTrash(); });
   }, [loadTrash]);
 
   const visible = items;

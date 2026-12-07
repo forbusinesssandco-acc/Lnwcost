@@ -39,7 +39,7 @@ export function SettingsListDialogShell({
 
   useLayoutEffect(() => {
     if (!open) {
-      setScrollBody(false);
+      queueMicrotask(() => { setScrollBody(false); });
       return;
     }
     const el = bodyRef.current;

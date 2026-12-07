@@ -75,7 +75,7 @@ export function GlassSelect({
   }, [menuMinWidth, options.length]);
 
   useEffect(() => {
-    setPortalReady(true);
+    queueMicrotask(() => { setPortalReady(true); });
   }, []);
 
   useLayoutEffect(() => {

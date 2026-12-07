@@ -10,13 +10,18 @@ import {
   trashDriveFolder,
 } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 import { DRIVE_ID, parseDriveId } from "@/lib/sheets/spreadsheet-id";
 
-function driveFailure(error: unknown, action: string): { status: number; error: string } {
+function driveFailure(
+  error: unknown,
+  action: string,
+): { status: number; error: string } {
   if (error instanceof DriveError) {
-    if (error.status === 401) return { status: 401, error: "เซสชัน Google หมดอายุ เข้าสู่ระบบใหม่" };
-    if (error.status === 403) return { status: 403, error: "ใช้ Drive ไม่ได้ ออกจากระบบแล้วเข้าใหม่" };
+    if (error.status === 401)
+      return { status: 401, error: "เซสชัน Google หมดอายุ เข้าสู่ระบบใหม่" };
+    if (error.status === 403)
+      return { status: 403, error: "ใช้ Drive ไม่ได้ ออกจากระบบแล้วเข้าใหม่" };
   }
   return { status: 502, error: action };
 }
@@ -25,13 +30,16 @@ export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
   if (guard.blocked) return guard.blocked;
   const route = "/api/drive/folder";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อน" }, { status: 401 });
-  }
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อน",
+  );
+  if (session instanceof NextResponse) return session;
   const url = new URL(request.url);
-  const parentOf = url.searchParams.has("parentOf") ? parseDriveId(url.searchParams.get("parentOf") ?? "") : null;
+  const parentOf = url.searchParams.has("parentOf")
+    ? parseDriveId(url.searchParams.get("parentOf") ?? "")
+    : null;
   if (url.searchParams.has("parentOf")) {
     if (!parentOf) {
       logDone(guard.requestId, route, 400);
@@ -44,7 +52,10 @@ export async function GET(request: Request) {
     } catch (error) {
       const failure = driveFailure(error, "อ่านโฟลเดอร์ของไฟล์ไม่ได้");
       logDone(guard.requestId, route, failure.status);
-      return NextResponse.json({ error: failure.error }, { status: failure.status });
+      return NextResponse.json(
+        { error: failure.error },
+        { status: failure.status },
+      );
     }
   }
   try {
@@ -59,7 +70,10 @@ export async function GET(request: Request) {
   } catch (error) {
     const failure = driveFailure(error, "อ่านโฟลเดอร์ใน Drive ไม่ได้");
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }
 
@@ -77,22 +91,33 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/drive/folder";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบก่อนจัดการโฟลเดอร์" }, { status: 401 });
-  }
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบก่อนจัดการโฟลเดอร์",
+  );
+  if (session instanceof NextResponse) return session;
   const body = await request.json().catch(() => null);
   const rename = renameSchema.safeParse(body);
   if (rename.success) {
     try {
-      await renameDriveFolder(session.accessToken, rename.data.folderId, rename.data.name);
+      await renameDriveFolder(
+        session.accessToken,
+        rename.data.folderId,
+        rename.data.name,
+      );
       logDone(guard.requestId, route, 200);
-      return NextResponse.json({ id: rename.data.folderId, name: rename.data.name });
+      return NextResponse.json({
+        id: rename.data.folderId,
+        name: rename.data.name,
+      });
     } catch (error) {
       const failure = driveFailure(error, "เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ");
       logDone(guard.requestId, route, failure.status);
-      return NextResponse.json({ error: failure.error }, { status: failure.status });
+      return NextResponse.json(
+        { error: failure.error },
+        { status: failure.status },
+      );
     }
   }
   const create = createSchema.safeParse(body);
@@ -101,7 +126,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "ชื่อโฟลเดอร์ไม่ถูกต้อง" }, { status: 400 });
   }
   try {
-    const existing = await findDriveFolderByName(session.accessToken, create.data.name);
+    const existing = await findDriveFolderByName(
+      session.accessToken,
+      create.data.name,
+    );
     if (existing) {
       logDone(guard.requestId, route, 200);
       return NextResponse.json({
@@ -121,7 +149,10 @@ export async function POST(request: Request) {
   } catch (error) {
     const failure = driveFailure(error, "สร้างโฟลเดอร์ไม่สำเร็จ");
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }
 
@@ -129,12 +160,15 @@ export async function DELETE(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/drive/folder";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบก่อนลบโฟลเดอร์" }, { status: 401 });
-  }
-  const folderId = parseDriveId(new URL(request.url).searchParams.get("folderId") ?? "");
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบก่อนลบโฟลเดอร์",
+  );
+  if (session instanceof NextResponse) return session;
+  const folderId = parseDriveId(
+    new URL(request.url).searchParams.get("folderId") ?? "",
+  );
   if (!folderId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ยังไม่ได้เลือกโฟลเดอร์" }, { status: 400 });
@@ -146,6 +180,9 @@ export async function DELETE(request: Request) {
   } catch (error) {
     const failure = driveFailure(error, "ลบโฟลเดอร์ไม่สำเร็จ");
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }

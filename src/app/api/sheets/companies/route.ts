@@ -1,15 +1,25 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { requireSession } from "@/lib/security/session";
-import { readTable, SheetsError, syncCompanyRecords } from "@/lib/sheets/google";
+import { requireSessionForApp } from "@/lib/security/require-legal";
+import {
+  readTable,
+  SheetsError,
+  syncCompanyRecords,
+} from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { TAB_NAMES } from "@/constants/sheets";
 import { sheetsFailure } from "@/lib/sheets/messages";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { ISSUED_DOC_LAYOUT_IDS } from "@/lib/po/issued-doc-layouts";
 import { buildCompanySyncRows } from "@/lib/sheets/rows";
-const cleaned = (max: number) => z.string().max(max).transform((value) => value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim());
+const cleaned = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .transform((value) =>
+      value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim(),
+    );
 
 const docNumberRuleSchema = z.object({
   prefix: z.string().max(20),
@@ -51,24 +61,34 @@ export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/companies";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนอ่านชีต" }, { status: 401 });
-  }
-  const spreadsheetId = parseSpreadsheetId(new URL(request.url).searchParams.get("spreadsheetId") ?? "");
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนอ่านชีต",
+  );
+  if (session instanceof NextResponse) return session;
+  const spreadsheetId = parseSpreadsheetId(
+    new URL(request.url).searchParams.get("spreadsheetId") ?? "",
+  );
   if (!spreadsheetId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
-    const rows = await readTable(session.accessToken, spreadsheetId, TAB_NAMES.companies);
+    const rows = await readTable(
+      session.accessToken,
+      spreadsheetId,
+      TAB_NAMES.companies,
+    );
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ rows });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }
 
@@ -76,29 +96,43 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/companies";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนบันทึก" }, { status: 401 });
-  }
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนบันทึก",
+  );
+  if (session instanceof NextResponse) return session;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ข้อมูลบริษัทไม่ครบหรือรูปแบบผิด" }, { status: 400 });
+    return NextResponse.json(
+      { error: "ข้อมูลบริษัทไม่ครบหรือรูปแบบผิด" },
+      { status: 400 },
+    );
   }
   const rows = buildCompanySyncRows(parsed.data.companies);
   try {
-    const result = await syncCompanyRecords(session.accessToken, parsed.data.spreadsheetId, rows);
+    const result = await syncCompanyRecords(
+      session.accessToken,
+      parsed.data.spreadsheetId,
+      rows,
+    );
     if (!result.ok) {
       const failure = sheetsFailure(new SheetsError(result.status ?? 502));
       logDone(guard.requestId, route, failure.status);
-      return NextResponse.json({ error: failure.error }, { status: failure.status });
+      return NextResponse.json(
+        { error: failure.error },
+        { status: failure.status },
+      );
     }
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ ok: true, count: rows.length });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }

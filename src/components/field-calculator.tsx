@@ -96,7 +96,7 @@ export function FieldCalculator({
   const dismiss = () => setShow(false);
 
   useEffect(() => {
-    setPortalReady(true);
+    queueMicrotask(() => { setPortalReady(true); });
   }, []);
 
   useLayoutEffect(() => {

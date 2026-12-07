@@ -2,8 +2,10 @@ import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
 import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 function companySyncPayload(company: CompanyRecord) {
-  const { logo: _logo, signature: _signature, ...rest } = company;
-  return rest;
+  const copy = { ...company };
+  delete copy.logo;
+  delete copy.signature;
+  return copy;
 }
 
 export async function pushCompaniesToSheet(spreadsheetId: string, companies?: CompanyRecord[]): Promise<boolean> {

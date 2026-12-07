@@ -89,7 +89,7 @@ export async function ingestCaptureFile(
         draft.note = draft.lines.length > 0 ? "อ่านด้วย PaddleOCR" : draft.note;
         readImage = true;
       }
-    } catch (error) {
+    } catch {
       throwIfAborted(signal);
       draft.note = "";
     }
@@ -112,7 +112,7 @@ export async function ingestCaptureFile(
           draft.note = draft.lines.length > 0 ? "อ่านด้วย Vision" : draft.note;
           readImage = true;
         }
-      } catch (error) {
+      } catch {
         throwIfAborted(signal);
         draft.note = "";
       }

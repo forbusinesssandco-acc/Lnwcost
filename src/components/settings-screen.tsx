@@ -102,8 +102,10 @@ export function SettingsScreen() {
 
   useEffect(() => {
     if (!app.signedIn) {
-      setLinkedSheets([]);
-      setFolders([]);
+      queueMicrotask(() => {
+        setLinkedSheets([]);
+        setFolders([]);
+      });
       return;
     }
     const load = () => setLinkedSheets(readLinkedSheets(app.accountId));
@@ -152,12 +154,16 @@ export function SettingsScreen() {
 
   useEffect(() => {
     if (!sheetListOpen) {
-      setSchemaIds(linkedSheets.length === 0 ? [] : null);
-      setSchemaChecking(false);
+      queueMicrotask(() => {
+        setSchemaIds(linkedSheets.length === 0 ? [] : null);
+        setSchemaChecking(false);
+      });
       return;
     }
     if (!app.signedIn) return;
-    void syncSheetListFromDrive(false);
+    queueMicrotask(() => {
+      void syncSheetListFromDrive(false);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per dialog open
   }, [sheetListOpen, app.signedIn, app.accountId]);
 
@@ -350,7 +356,7 @@ export function SettingsScreen() {
 
   useEffect(() => {
     if (!folderListOpen || !app.signedIn) return;
-    void refreshFolderList();
+    queueMicrotask(() => { void refreshFolderList(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per dialog open
   }, [folderListOpen, app.signedIn, app.accountId]);
 

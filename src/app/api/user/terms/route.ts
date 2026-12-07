@@ -66,19 +66,27 @@ export async function POST(request: Request) {
       acceptedVersion: saved.version,
       acceptedAt: saved.acceptedAt,
     });
-    response.cookies.set(LEGAL_COOKIE_NAME, saved.sealedCookie, legalCookieOptions());
+    response.cookies.set(
+      LEGAL_COOKIE_NAME,
+      saved.sealedCookie,
+      legalCookieOptions(),
+    );
     return response;
   } catch (error) {
     if (error instanceof Error && error.message === "legal_version_mismatch") {
       logDone(guard.requestId, route, 409);
       return NextResponse.json(
-        { error: "เวอร์ชันข้อกำหนดไม่ตรงกับฉบับปัจจุบัน โปรดรีเฟรชหน้าแล้วลองใหม่", code: "legal_version_mismatch" },
+        {
+          error: "เวอร์ชันข้อกำหนดไม่ตรงกับฉบับปัจจุบัน โปรดรีเฟรชหน้าแล้วลองใหม่",
+          code: "legal_version_mismatch",
+        },
         { status: 409 },
       );
     }
     console.error(
       JSON.stringify({
-        legal_terms_error: error instanceof Error ? error.message : String(error),
+        legal_terms_error:
+          error instanceof Error ? error.message : String(error),
       }),
     );
     logDone(guard.requestId, route, 500);

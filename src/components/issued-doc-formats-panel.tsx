@@ -180,9 +180,9 @@ export function IssuedDocFormatsPanel({
   const previewRevision = company ? issuedDocFormatPreviewRevision(company) : "";
   const [previewCacheEpoch, setPreviewCacheEpoch] = useState(0);
   const previewCompanyRef = useRef(company);
-  previewCompanyRef.current = company;
 
   useLayoutEffect(() => {
+    previewCompanyRef.current = company;
     const active = previewCompanyRef.current;
     if (!active?.id) {
       setPreviewCacheEpoch(0);
@@ -215,7 +215,7 @@ export function IssuedDocFormatsPanel({
       timerCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [company?.id, previewRevision]);
+  }, [company, company?.id, previewRevision]);
 
   const previewFileName = `${issuedDocKindLabel(ISSUED_DOC_FORMAT_PREVIEW_KIND)}.pdf`;
   const thumbClass = layout === "rail"

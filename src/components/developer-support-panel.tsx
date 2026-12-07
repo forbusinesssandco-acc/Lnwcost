@@ -107,6 +107,7 @@ function SupportLineIdRow({ lineId }: { lineId: string }) {
               <LucideGlyph icon={UiIcons.close} size={20} className="text-ink" />
             </GlassHintIconButton>
           </header>
+          {/* eslint-disable-next-line @next/next/no-img-element -- static QR from /public */}
           <img
             src={support.lineQrSrc}
             alt={`QR LINE ${lineId}`}
@@ -139,6 +140,7 @@ function SupportPromptPayQr() {
         aria-haspopup="dialog"
         aria-expanded={open}
       >
+        {/* eslint-disable-next-line @next/next/no-img-element -- static QR from /public */}
         <img
           src={src}
           alt=""
@@ -151,6 +153,7 @@ function SupportPromptPayQr() {
       </button>
       <DismissibleOverlay open={open} onDismiss={() => setOpen(false)} contentClassName={lnwOverlayPanelFit}>
         <div className="glass-card max-w-[min(22rem,calc(100vw-1rem))] rounded-3xl p-3 sm:p-4">
+          {/* eslint-disable-next-line @next/next/no-img-element -- static QR from /public */}
           <img
             src={src}
             alt={alt}

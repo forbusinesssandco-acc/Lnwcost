@@ -83,7 +83,11 @@ export function clearHomeImportSessionStorage(): void {
 export function serializeHomeImportSession(session: HomeImportSession): string | null {
   const stacks = session.stacks
     .filter((stack) => stack.queueIds.length > 0)
-    .map(({ expandOnMount: _omit, ...stack }) => stack);
+    .map((stack) => {
+      const copy = { ...stack };
+      delete copy.expandOnMount;
+      return copy;
+    });
   if (stacks.length === 0) return null;
   return JSON.stringify({ stacks });
 }

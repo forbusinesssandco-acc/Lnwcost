@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { lnwSpringLayout, motion } from "@/components/motion-provider";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type SyntheticEvent } from "react";
+import { lnwSpringLayout } from "@/components/motion-provider";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
 const LazyPoEditor = dynamic(
   () => import("@/components/po-editor").then((m) => ({ default: m.PoEditor })),
@@ -30,10 +30,7 @@ import {
   focusRing,
   GlassHintIconButton,
   LineItemDetail,
-  QtyStepper,
   ThaiDateInput,
-  Field,
-  TextInput,
 } from "@/components/ui";
 import { elementScrollsVertically, pageShouldScrollForWheel } from "@/lib/page-scroll";
 import { selectedFiles } from "@/lib/capture-file-picker";
@@ -70,14 +67,13 @@ import {
 import {
   isRetiredBundleLinkedSheet,
   forgetSheet,
-  fetchActiveSpreadsheetTitleNames,
   readLinkedSheets,
   rememberSheet,
   sheetsForAccount,
   type LinkedSheet,
 } from "@/lib/linked-sheets";
-import { DATABASE_SHEET_TITLE, defaultSheetBase, suggestedSheetTitle } from "@/lib/sheet-title";
-import { normalizeFlexibleDate, todayIsoDate } from "@/lib/dates";
+import { DATABASE_SHEET_TITLE, defaultSheetBase } from "@/lib/sheet-title";
+import { todayIsoDate } from "@/lib/dates";
 import { tryDec, money } from "@/lib/money";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
@@ -96,10 +92,6 @@ const SHEET_PRESENCE_GRACE_MS = 20_000;
 
 function parsePurchaseQty(value: string): number {
   return parseQtyNumber(value);
-}
-
-function formatPurchaseQty(value: number): string {
-  return formatQtyAmount(value);
 }
 
 const presenceCache = new Map<string, { at: number; ids: string[] }>();
@@ -192,14 +184,6 @@ type QuoteView = {
   /** เทียบเร็ว — แสดงเมื่อยอดบนการ์ดไม่ใช่ราคารวม VAT (เช่น รวม VAT 1,070) */
   compareAmountHint?: string;
 };
-
-function purchaseLineNameWithoutIndex(name: string, sequence: number): string {
-  const trimmed = name.trim();
-  const lead = trimmed.match(/^(\d+)[.)]?\s+/);
-  if (!lead) return trimmed;
-  if (Number(lead[1]) === sequence) return trimmed.slice(lead[0].length).trim() || trimmed;
-  return trimmed;
-}
 
 type SellerGroup = {
   seller: string;
@@ -418,8 +402,6 @@ function bestScrollAfterSellerCollapse(
 ): number | null {
   const scrollY = window.scrollY;
   const vh = window.innerHeight;
-  const viewTop = scrollY + SELLER_SCROLL_MARGIN;
-  const viewBottom = scrollY + vh - SELLER_SCROLL_MARGIN;
   const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
   const closedIndex = siblings.indexOf(closed);
   if (closedIndex < 0) return null;
@@ -728,18 +710,18 @@ export function HomeImportStack({
 
   useEffect(() => {
     if (!app.signedIn || !app.accountId) {
-      setResolvedSheetTitle("");
+      queueMicrotask(() => { setResolvedSheetTitle(""); });
       return;
     }
     const targetId = (pickedSheetId || app.spreadsheetId).trim();
     if (!targetId) {
-      setResolvedSheetTitle("");
+      queueMicrotask(() => setResolvedSheetTitle(""));
       return;
     }
     const cached = linkedSheetsList.find((row) => row.id === targetId);
     const cachedTitle = cached?.title?.trim();
     if (cached && cachedTitle && cachedTitle !== cached.id && !isOpaqueSpreadsheetLabel(cachedTitle)) {
-      setResolvedSheetTitle(cachedTitle);
+      queueMicrotask(() => setResolvedSheetTitle(cachedTitle));
       return;
     }
     let cancelled = false;
@@ -762,6 +744,7 @@ export function HomeImportStack({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- app.setSpreadsheetId stable; avoid whole app object
   }, [app.accountId, app.signedIn, app.spreadsheetId, app.setSpreadsheetId, linkedSheetsList, pickedSheetId]);
 
   const syncSheetLabel = useMemo(() => {
@@ -774,7 +757,7 @@ export function HomeImportStack({
       return DATABASE_SHEET_TITLE;
     }
     return linkedSheetTitle(linkedSheetsList, targetId, resolvedSheetTitle);
-  }, [app.accountId, app.spreadsheetId, linkedSheetsList, pickedSheetId, resolvedSheetTitle]);
+  }, [app.spreadsheetId, linkedSheetsList, pickedSheetId, resolvedSheetTitle]);
 
   const syncFolderLabel = useMemo(
     () => driveFolderTitle(driveFolders, pickedFolderId),
@@ -838,7 +821,7 @@ export function HomeImportStack({
   const [compareBaselineRank, setCompareBaselineRank] = useState(2);
 
   useEffect(() => {
-    setGroupNameDraft(groupName);
+    queueMicrotask(() => { setGroupNameDraft(groupName); });
   }, [groupName]);
 
   const openStack = useCallback(() => setExpanded(true), []);
@@ -938,7 +921,7 @@ export function HomeImportStack({
     return () => {
       cancelled = true;
     };
-  }, [queueIds, app.items, app.online]);
+  }, [queueIds, app.items, app.online, app.signedIn, app.spreadsheetId]);
 
   const byUnit = useMemo(() => ranksByUnitPrice(quotes), [quotes]);
 
@@ -982,10 +965,12 @@ export function HomeImportStack({
   }, [quotes, compareBaselineRank, byUnit]);
 
   useEffect(() => {
-    setCompareBaselineRank((current) => {
-      if (distinctRankCount < 2) return 2;
-      if (current < 2) return 2;
-      return current > distinctRankCount ? distinctRankCount : current;
+    queueMicrotask(() => {
+      setCompareBaselineRank((current) => {
+        if (distinctRankCount < 2) return 2;
+        if (current < 2) return 2;
+        return current > distinctRankCount ? distinctRankCount : current;
+      });
     });
   }, [distinctRankCount]);
 
@@ -1063,7 +1048,7 @@ export function HomeImportStack({
 
   useEffect(() => {
     if (source !== "upload" || syncing) return;
-    void refreshSheetPresence();
+    queueMicrotask(() => { void refreshSheetPresence(); });
   }, [refreshSheetPresence, syncing, queueIds.length, source]);
 
   useEffect(() => {
@@ -1148,8 +1133,8 @@ export function HomeImportStack({
 
   useEffect(() => {
     if (source !== "upload" || syncing) return;
-    void refreshPurchasedPresence(true);
-  }, [refreshPurchasedPresence, queueIds.length, source, sheetSaved]);
+    queueMicrotask(() => { void refreshPurchasedPresence(true); });
+  }, [refreshPurchasedPresence, queueIds.length, source, sheetSaved, syncing]);
 
   function purchasedItemsFor(docId: string): Set<string> {
     return new Set(purchasedItemIdsByDoc[docId] ?? []);
@@ -1363,76 +1348,6 @@ export function HomeImportStack({
     await saveToSheet(spreadsheetId, scope);
   }
 
-  async function ensureSaveFolderId(): Promise<string | undefined> {
-    if (pickedFolderId) return pickedFolderId;
-    return undefined;
-  }
-
-  async function resolveActiveSpreadsheet(): Promise<LinkedSheet | null> {
-    const activeId = app.spreadsheetId.trim();
-    if (activeId) {
-      const local = readLinkedSheets(app.accountId).find((row) => row.id === activeId);
-      if (local?.title && local.title !== local.id && !isRetiredBundleLinkedSheet(local.title)) {
-        return local;
-      }
-      const response = await fetch(
-        `/api/sheets/history?spreadsheetId=${encodeURIComponent(activeId)}&view=owner`,
-      );
-      const data = (await response.json().catch(() => ({}))) as { title?: string };
-      const title = data.title?.trim() ?? "";
-      if (response.ok && title && !isRetiredBundleLinkedSheet(title)) {
-        rememberSheet(app.accountId, { id: activeId, title });
-        return { id: activeId, title };
-      }
-      app.setSpreadsheetId("");
-    }
-    const first = readLinkedSheets(app.accountId)[0];
-    if (first) {
-      app.setSpreadsheetId(first.id);
-      return first;
-    }
-    return null;
-  }
-
-  function pickableSheets(accountId: string, currentId: string): LinkedSheet[] {
-    return sheetsForAccount(accountId, currentId).filter((row) => {
-      const title = row.title.trim();
-      return title && title !== row.id && !isOpaqueSpreadsheetLabel(title);
-    });
-  }
-
-  async function requestSheetSync() {
-    if (savingRef.current || sheetSaved) return;
-    if (!app.online) {
-      showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
-      return;
-    }
-    if (!app.signedIn) {
-      showSyncMessage("ล็อกอินก่อนบันทึก");
-      return;
-    }
-    await resolveActiveSpreadsheet();
-    const known = pickableSheets(app.accountId, app.spreadsheetId);
-    if (known.length >= 1) {
-      setPickedFolderId("");
-      setPickedSheetId(app.spreadsheetId || known[0]!.id);
-      setPickSheets(known);
-      void fetch("/api/drive/folder")
-        .then((response) => response.json())
-        .then((data: { folders?: { id: string; name: string }[] }) => {
-          const rows = data.folders ?? [];
-          setDriveFolders(rows);
-          void ensureSaveFolderId();
-        })
-        .catch(() => setDriveFolders([]));
-      return;
-    }
-    const remote = await fetchActiveSpreadsheetTitleNames();
-    const taken = remote ?? readLinkedSheets(app.accountId).map((row) => row.title);
-    setCreateName(suggestedSheetTitle(taken));
-    setCreateOpen(true);
-  }
-
   async function createThenSync() {
     const title = createName.trim();
     if (!title) return;
@@ -1476,7 +1391,6 @@ export function HomeImportStack({
     setSyncNotice(null);
     let ok = 0;
     let failed = 0;
-    let unchanged = 0;
     let lastError = "";
     let processed = 0;
     try {
@@ -1537,7 +1451,6 @@ export function HomeImportStack({
             updatedAt: new Date().toISOString(),
           });
           if (sameData) {
-            unchanged += 1;
             skipped.push(item.fileName || item.draft.docNumber || item.draft.docId);
           } else if (succeeded) {
             ok += 1;

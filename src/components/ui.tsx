@@ -248,11 +248,11 @@ export function ThaiDateInput({
   const [popoverAt, setPopoverAt] = useState<{ top: number; left: number } | null>(null);
 
   useEffect(() => {
-    setPortalReady(true);
+    queueMicrotask(() => { setPortalReady(true); });
   }, []);
 
   useEffect(() => {
-    if (!focused) setText(format(value));
+    if (!focused) queueMicrotask(() => setText(format(value)));
   }, [focused, format, value]);
 
   const alignPopover = useCallback(() => {
@@ -298,7 +298,6 @@ export function ThaiDateInput({
         autoComplete="off"
         disabled={disabled}
         value={text}
-        aria-expanded={open}
         aria-haspopup="dialog"
         className={`${thaiDateFieldClass(compact)} ${inputClassName}`}
         onFocus={() => {

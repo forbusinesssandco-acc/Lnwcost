@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { VisionNotConfiguredError, visionDocumentRead } from "@/lib/ocr/google-vision";
+import {
+  VisionNotConfiguredError,
+  visionDocumentRead,
+} from "@/lib/ocr/google-vision";
 import { visionConfigured } from "@/lib/ocr/vision-document";
 import { sniffImage } from "@/lib/image";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { recordActivity } from "@/lib/db/users";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 
 const bodySchema = z.object({
   dataBase64: z.string().min(32).max(6_000_000),
@@ -15,16 +18,25 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "extract", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/ocr/vision";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบก่อนอ่านรูป" }, { status: 401 });
-  }
-  await recordActivity({ googleSub: session.sub, email: session.email, kind: "ocr", route });
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบก่อนอ่านรูป",
+  );
+  if (session instanceof NextResponse) return session;
+  await recordActivity({
+    googleSub: session.sub,
+    email: session.email,
+    kind: "ocr",
+    route,
+  });
   try {
     if (!visionConfigured()) {
       logDone(guard.requestId, route, 503);
-      return NextResponse.json({ error: "ยังไม่ตั้งค่า Google Vision" }, { status: 503 });
+      return NextResponse.json(
+        { error: "ยังไม่ตั้งค่า Google Vision" },
+        { status: 503 },
+      );
     }
     const parsed = bodySchema.safeParse(await request.json());
     if (!parsed.success) {
@@ -34,7 +46,10 @@ export async function POST(request: Request) {
     const bytes = Buffer.from(parsed.data.dataBase64, "base64");
     if (bytes.length === 0 || bytes.length > 4_000_000 || !sniffImage(bytes)) {
       logDone(guard.requestId, route, 415);
-      return NextResponse.json({ error: "รับเฉพาะ JPG, PNG, WEBP" }, { status: 415 });
+      return NextResponse.json(
+        { error: "รับเฉพาะ JPG, PNG, WEBP" },
+        { status: 415 },
+      );
     }
     const read = await visionDocumentRead(bytes);
     logDone(guard.requestId, route, 200);
@@ -42,7 +57,10 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof VisionNotConfiguredError) {
       logDone(guard.requestId, route, 503);
-      return NextResponse.json({ error: "ยังไม่ตั้งค่า Google Vision" }, { status: 503 });
+      return NextResponse.json(
+        { error: "ยังไม่ตั้งค่า Google Vision" },
+        { status: 503 },
+      );
     }
     logDone(guard.requestId, route, 502);
     return NextResponse.json({ error: "Vision อ่านรูปไม่สำเร็จ" }, { status: 502 });

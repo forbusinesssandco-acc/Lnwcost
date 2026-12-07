@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Fragment, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PROJECT_COST_HEADERS } from "@/constants/projects";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -269,32 +269,37 @@ export const ProjectExpenseGrid = forwardRef<
   const autosaveReadyRef = useRef(false);
   const lastPersistedDraftRef = useRef<string | null>(null);
   const expensesRef = useRef(expenses);
-  expensesRef.current = expenses;
+  useLayoutEffect(() => {
+    expensesRef.current = expenses;
+  }, [expenses]);
 
   useEffect(() => {
     if (!spreadsheetId || !title) return;
     autosaveReadyRef.current = false;
     const snapshot = readProjectExpenseDraft(accountId, spreadsheetId, title);
-    if (snapshot?.slots.length) {
-      lastPersistedDraftRef.current = JSON.stringify(snapshot);
-      setDraftSlots(
-        snapshot.slots.map((entry) => {
-          const slot = newDraftSlot(entry.markupPct);
-          return { ...slot, draft: { ...entry.draft }, markupPct: entry.markupPct };
-        }),
-      );
-    } else {
-      lastPersistedDraftRef.current = null;
-      setDraftSlots([newDraftSlot(markupPct)]);
-    }
+    queueMicrotask(() => {
+      if (snapshot?.slots.length) {
+        lastPersistedDraftRef.current = JSON.stringify(snapshot);
+        setDraftSlots(
+          snapshot.slots.map((entry) => {
+            const slot = newDraftSlot(entry.markupPct);
+            return { ...slot, draft: { ...entry.draft }, markupPct: entry.markupPct };
+          }),
+        );
+      } else {
+        lastPersistedDraftRef.current = null;
+        setDraftSlots([newDraftSlot(markupPct)]);
+      }
+    });
     const readyTimer = window.setTimeout(() => {
       autosaveReadyRef.current = true;
     }, 500);
     return () => window.clearTimeout(readyTimer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload draft on sheet/project key only
   }, [accountId, spreadsheetId, title]);
 
   useEffect(() => {
-    setDraftSlots((slots) => slots.map((slot) => ({ ...slot, markupPct })));
+    queueMicrotask(() => { setDraftSlots((slots) => slots.map((slot) => ({ ...slot, markupPct }))); });
   }, [markupPct]);
 
   useEffect(() => {
@@ -498,16 +503,8 @@ export const ProjectExpenseGrid = forwardRef<
         return { removed, error: lastError || undefined };
       },
     }),
-    [
-      accountId,
-      draftSlots,
-      hasIncompleteStarted,
-      markupPct,
-      onChange,
-      spreadsheetId,
-      syncedBatchSheetRows,
-      title,
-    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ensureProjectOnSheet/postDraftSlot close over latest grid state
+    [accountId, draftSlots, hasIncompleteStarted, markupPct, onChange, spreadsheetId, syncedBatchSheetRows, title],
   );
 
   function requestRemoveDraft(slotId: string) {
@@ -1246,7 +1243,7 @@ function CalcMarkupPctField({
   const [focused, setFocused] = useState(false);
 
   useEffect(() => {
-    if (!focused) setText(formatMarkupPctText(value));
+    if (!focused) queueMicrotask(() => setText(formatMarkupPctText(value)));
   }, [focused, value]);
 
   const commit = (raw: string) => {

@@ -111,7 +111,9 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   }, [sheets.accountId, sheets.signedIn, sheets.spreadsheetId, title]);
 
   useEffect(() => {
-    load();
+    queueMicrotask(() => {
+      void load();
+    });
   }, [load]);
 
   async function saveExpensesToSheet() {
@@ -373,12 +375,16 @@ function FadingAutosaveStatusNotice({
 
   useEffect(() => {
     if (status.kind === "idle") {
-      setCollapse(false);
-      setMounted(false);
+      queueMicrotask(() => {
+        setCollapse(false);
+        setMounted(false);
+      });
       return;
     }
-    setMounted(true);
-    setCollapse(false);
+    queueMicrotask(() => {
+      setMounted(true);
+      setCollapse(false);
+    });
     const start = window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => setCollapse(true));
     });

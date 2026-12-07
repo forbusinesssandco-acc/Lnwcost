@@ -6,7 +6,6 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import { PageFeedback } from "@/components/page-feedback";
-import { inferNoticeKind } from "@/lib/notice-kind";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { SheetSuggest, sheetSuggestAreaClass } from "@/components/sheet-suggest";
@@ -112,12 +111,6 @@ const poLineText = "text-[0.6875rem] font-normal leading-[1.125rem]";
 const poLineTitleText = "text-sm font-normal leading-snug";
 const poLineMetricRow = "inline-flex h-[1.125rem] items-center";
 const poLineMetricLabelClass = `${poLineText} shrink-0 font-[var(--font-sarabun)] text-muted`;
-const poLineMetricValueClass = (numeric?: boolean, numericFull?: boolean) =>
-  `${poLineText} shrink-0 text-ink ${
-    numeric
-      ? `num tabular-nums ${numericFull ? "whitespace-nowrap" : "max-w-[9ch] truncate"}`
-      : "font-[var(--font-sarabun)]"
-  }`;
 const poLineMetricShell = `${poLineShell} inline-flex min-h-8 w-fit max-w-full shrink-0 items-center gap-1.5 overflow-visible px-2 py-1`;
 /** Same vertical footprint as metric chips, without border (e.g. รวม). */
 const poLineMetricReadoutShell = "inline-flex min-h-8 w-fit max-w-none shrink-0 items-center gap-1.5 overflow-visible px-2 py-1";
@@ -536,7 +529,7 @@ function PoForm({
 
   useEffect(() => {
     if (!app.spreadsheetId || partyOptions.length === 0) return;
-    syncPartyFieldsFromSheet(false);
+    queueMicrotask(() => syncPartyFieldsFromSheet(false));
   }, [app.spreadsheetId, partyOptions, sellerName, syncPartyFieldsFromSheet]);
   const [orderProgressOpen, setOrderProgressOpen] = useState(false);
   const [orderProgressTitle, setOrderProgressTitle] = useState("กำลังบันทึก");
@@ -546,7 +539,8 @@ function PoForm({
   const orderProgressLiveRef = useRef(false);
   const orderProgressReversingRef = useRef(false);
   const orderAbortRef = useRef<AbortController | null>(null);
-  const orderProgressCtrl = useRef(
+  // eslint-disable-next-line react-hooks/refs -- progress controller reads live gate only inside animation frames
+  const [orderProgressCtrl] = useState(() =>
     createSmoothPercent((value) => {
       if (orderProgressLiveRef.current) setOrderProgressPercent(value);
     }),
@@ -557,8 +551,8 @@ function PoForm({
   const aimOrderProgress = useCallback((percent: number, step: string) => {
     if (orderProgressReversingRef.current) return;
     setOrderProgressStep(step);
-    orderProgressCtrl.current.aim(percent);
-  }, []);
+    orderProgressCtrl.aim(percent);
+  }, [orderProgressCtrl]);
 
   const beginOrderProgress = useCallback((step: string, title = "กำลังบันทึก") => {
     orderProgressLiveRef.current = true;
@@ -566,18 +560,18 @@ function PoForm({
     setOrderProgressReversing(false);
     setOrderProgressTitle(title);
     setOrderProgressOpen(true);
-    orderProgressCtrl.current.reset(0);
+    orderProgressCtrl.reset(0);
     setOrderProgressStep(step);
-    orderProgressCtrl.current.aim(2);
-  }, []);
+    orderProgressCtrl.aim(2);
+  }, [orderProgressCtrl]);
 
   const closeOrderProgress = useCallback(() => {
     orderProgressLiveRef.current = false;
-    orderProgressCtrl.current.stop();
+    orderProgressCtrl.stop();
     setOrderProgressOpen(false);
     setOrderProgressReversing(false);
     orderProgressReversingRef.current = false;
-  }, []);
+  }, [orderProgressCtrl]);
 
   const cancelOrderProgress = useCallback(() => {
     if (orderProgressReversingRef.current) return;
@@ -585,8 +579,8 @@ function PoForm({
     orderProgressReversingRef.current = true;
     setOrderProgressReversing(true);
     setOrderProgressStep("กำลังยกเลิก");
-    orderProgressCtrl.current.aim(0, true);
-  }, []);
+    orderProgressCtrl.aim(0, true);
+  }, [orderProgressCtrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -648,13 +642,15 @@ function PoForm({
 
   useEffect(() => {
     if (folders.length === 0) return;
-    setSellerAddress((addr) => {
-      const trimmed = addr.trim();
-      if (!trimmed || trimmed.includes("\n")) return addr;
-      const matchesFolder = folders.some((folder) => folder.name === trimmed);
-      const looksLikeAddress = /[\/]|\d{3,}|ถนน|หมู่|ต\.|อ\.|จ\.|แขวง|เขต|เมือง|กรุงเทพ|จังหวัด/i.test(trimmed);
-      if (matchesFolder && !looksLikeAddress) return "";
-      return addr;
+    queueMicrotask(() => {
+      setSellerAddress((addr) => {
+        const trimmed = addr.trim();
+        if (!trimmed || trimmed.includes("\n")) return addr;
+        const matchesFolder = folders.some((folder) => folder.name === trimmed);
+        const looksLikeAddress = /[\/]|\d{3,}|ถนน|หมู่|ต\.|อ\.|จ\.|แขวง|เขต|เมือง|กรุงเทพ|จังหวัด/i.test(trimmed);
+        if (matchesFolder && !looksLikeAddress) return "";
+        return addr;
+      });
     });
   }, [folders, sellerAddress]);
 
@@ -669,19 +665,21 @@ function PoForm({
 
   useEffect(() => {
     if (!company) {
-      setSignatureSlots(null);
+      queueMicrotask(() => { setSignatureSlots(null); });
       return;
     }
     const config = SALES_DOC_EDITOR[mode];
-    setSignatureSlots(
-      defaultSignatureSlotDrafts(
-        config.signatureLabels,
-        config.companySignatureIndex,
-        company,
-        launch.buyerName,
-      ),
-    );
-  }, [company?.id, mode, launch.buyerName]);
+    queueMicrotask(() => {
+      setSignatureSlots(
+        defaultSignatureSlotDrafts(
+          config.signatureLabels,
+          config.companySignatureIndex,
+          company,
+          launch.buyerName,
+        ),
+      );
+    });
+  }, [company?.id, mode, launch.buyerName, company]);
 
   function patchSignatureSlot(index: 0 | 1 | 2, partial: Partial<SignatureSlotEditorDraft>) {
     setSignatureSlots((current) => {
@@ -729,7 +727,7 @@ function PoForm({
     const isoDate = normalizeFlexibleDate(docDate);
     if (!launch || !company || numberTouched || !isoDate) return;
     const kind = modeConfig.issuedDocKind;
-    setNumber(allocateCompanyDocNumber(company, kind, [], isoDate));
+    queueMicrotask(() => { setNumber(allocateCompanyDocNumber(company, kind, [], isoDate)); });
 
     let cancelled = false;
     void (async () => {

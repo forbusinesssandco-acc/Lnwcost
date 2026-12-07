@@ -75,7 +75,7 @@ function DocumentLightbox({
   }, []);
 
   useEffect(() => {
-    setImageFit(null);
+    queueMicrotask(() => { setImageFit(null); });
   }, [url]);
 
   useEffect(() => {
@@ -161,8 +161,8 @@ function DocumentLightbox({
                   onLoad={(event) => {
                     const img = event.currentTarget;
                     const { maxW, maxH } = imageLightboxFitMax();
-                    let w = img.naturalWidth;
-                    let h = img.naturalHeight;
+                    const w = img.naturalWidth;
+                    const h = img.naturalHeight;
                     if (w < 1 || h < 1) return;
                     const ratio = Math.min(maxW / w, maxH / h, 1);
                     setImageFit({ w: w * ratio, h: h * ratio });
@@ -253,7 +253,7 @@ export function ImportQuoteDocumentPreview({
   const supplierSlot = bundledSupplierSlot(cacheKey);
 
   useEffect(() => {
-    setPortalReady(true);
+    queueMicrotask(() => { setPortalReady(true); });
   }, []);
 
   const closeLightbox = useCallback(() => {
@@ -268,8 +268,10 @@ export function ImportQuoteDocumentPreview({
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
       }
-      setUrl(null);
-      setPdfBytes(null);
+      queueMicrotask(() => {
+        setUrl(null);
+        setPdfBytes(null);
+      });
       return;
     }
     const pdfFile = isPdf(mimeType, fileName);
@@ -287,9 +289,9 @@ export function ImportQuoteDocumentPreview({
       }
       const next = URL.createObjectURL(source);
       objectUrlRef.current = next;
-      setUrl(next);
+      queueMicrotask(() => setUrl(next));
     } else {
-      setUrl(objectUrlRef.current);
+      queueMicrotask(() => setUrl(objectUrlRef.current));
     }
 
     if (pdfFile) {
@@ -297,7 +299,7 @@ export function ImportQuoteDocumentPreview({
         if (!bytesCancelled) setPdfBytes(bytes);
       });
     } else {
-      setPdfBytes(null);
+      queueMicrotask(() => setPdfBytes(null));
     }
     return () => {
       bytesCancelled = true;
@@ -306,11 +308,13 @@ export function ImportQuoteDocumentPreview({
 
   useEffect(() => {
     if (!pdfBytes || supplierSlot == null) {
-      setStartPage(1);
-      setPageReady(Boolean(pdfBytes) || supplierSlot == null);
+      queueMicrotask(() => {
+        setStartPage(1);
+        setPageReady(Boolean(pdfBytes) || supplierSlot == null);
+      });
       return;
     }
-    setPageReady(false);
+    queueMicrotask(() => setPageReady(false));
     let cancelled = false;
     void quotationStartPages(pdfBytes)
       .then((pages) => {

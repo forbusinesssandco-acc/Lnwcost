@@ -37,7 +37,7 @@ export function CameraCaptureOverlay({
   const [cameraLive, setCameraLive] = useState(false);
 
   useEffect(() => {
-    if (open) setCameraLive(true);
+    if (open) queueMicrotask(() => setCameraLive(true));
   }, [open]);
 
   useEffect(() => {
@@ -75,12 +75,12 @@ export function CameraCaptureOverlay({
       }
     })();
 
+    const videoEl = videoRef.current;
     return () => {
       cancelled = true;
       setReady(false);
       stream?.getTracks().forEach((track) => track.stop());
-      const video = videoRef.current;
-      if (video) video.srcObject = null;
+      if (videoEl) videoEl.srcObject = null;
     };
   }, [cameraLive, onDismiss, onError]);
 

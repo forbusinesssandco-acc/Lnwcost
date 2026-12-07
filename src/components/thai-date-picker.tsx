@@ -42,7 +42,7 @@ export function ThaiCalendarPopover({
   const [view, setView] = useState<MonthView>(() => defaultView(value));
 
   useEffect(() => {
-    setView(defaultView(value));
+    queueMicrotask(() => { setView(defaultView(value)); });
   }, [value]);
 
   const cells = useMemo(() => monthDayGrid(view.year, view.month), [view.month, view.year]);

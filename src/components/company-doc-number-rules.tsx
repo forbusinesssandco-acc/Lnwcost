@@ -526,7 +526,9 @@ function DocNumberRulesForm({
   );
 
   useEffect(() => {
-    if (!ISSUED_DOC_KINDS.includes(activeKind)) setActiveKind(ISSUED_DOC_KINDS[0]);
+    if (!ISSUED_DOC_KINDS.includes(activeKind)) {
+      queueMicrotask(() => setActiveKind(ISSUED_DOC_KINDS[0]));
+    }
   }, [activeKind]);
   const todayIso = localCalendarIsoDate();
 
@@ -608,8 +610,9 @@ export function CompanyDocNumberRulesModal({
 
   useEffect(() => {
     if (!open) return;
-    setLocalRules(withDefaultDocNumberRules(rules));
-  }, [open]); // rules: snapshot when overlay opens only
+    queueMicrotask(() => { setLocalRules(withDefaultDocNumberRules(rules)); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rules: snapshot when overlay opens only
+  }, [open]);
 
   function dismissWithoutSave() {
     onValidationError?.(null);

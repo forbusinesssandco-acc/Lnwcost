@@ -26,6 +26,9 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | [`DESIGN.md`](../DESIGN.md) | โทนภาพ Impeccable + tokens |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Routes, state, APIs, modules, invariants |
 | [`DATA_MODEL.md`](DATA_MODEL.md) | Google Sheet schema, DraftDocument, คิว offline |
+| [`PRIVACY_INVENTORY.md`](PRIVACY_INVENTORY.md) | รายการข้อมูลส่วนบุคคล + จุดอ้างอิงโค้ดสำหรับผู้ตรวจสอบ |
+| [`API_ROUTE_AUDIT.md`](API_ROUTE_AUDIT.md) | ไล่ทุก API route + สรุป env production Vercel |
+| [`DOMAIN.md`](DOMAIN.md) | สถานะ `lnwcost.com` และขั้นตอนชี้ DNS ไป Vercel |
 | [`SPEC.md`](SPEC.md) | Spec เต็ม + grill footnotes |
 | [`OCR.md`](OCR.md) | ท่อ ingest → `DraftDocument` |
 | [`ROUTE_MAP.md`](ROUTE_MAP.md) | ชื่อ scaffold เดิม → โค้ดปัจจุบัน |

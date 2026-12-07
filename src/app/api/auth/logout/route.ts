@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { clearSession, forgetAccount, readSession } from "@/lib/security/session";
+import {
+  clearSession,
+  forgetAccount,
+  readSession,
+} from "@/lib/security/session";
 
 export async function POST(request: Request) {
   const guard = guardRequest(request, "auth", true);

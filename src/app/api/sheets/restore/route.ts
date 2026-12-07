@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
-import { requireSession } from "@/lib/security/session";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 import { deleteSheetTrashFromServer } from "@/lib/db/sheet-trash";
 import { restoreOwnedDocuments } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
@@ -24,13 +24,16 @@ export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
   if (guard.blocked) return guard.blocked;
   const route = "/api/sheets/restore";
-  const session = await requireSession();
-  if (!session) {
-    logDone(guard.requestId, route, 401);
-    return NextResponse.json({ error: "เข้าสู่ระบบก่อนกู้คืน" }, { status: 401 });
-  }
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบก่อนกู้คืน",
+  );
+  if (session instanceof NextResponse) return session;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
-  const spreadsheetId = parsed.success ? parseSpreadsheetId(parsed.data.spreadsheetId) : null;
+  const spreadsheetId = parsed.success
+    ? parseSpreadsheetId(parsed.data.spreadsheetId)
+    : null;
   if (!parsed.success || !spreadsheetId) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ข้อมูลกู้คืนไม่ครบ" }, { status: 400 });
@@ -50,6 +53,9 @@ export async function POST(request: Request) {
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
-    return NextResponse.json({ error: failure.error }, { status: failure.status });
+    return NextResponse.json(
+      { error: failure.error },
+      { status: failure.status },
+    );
   }
 }

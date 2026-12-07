@@ -42,11 +42,11 @@ function CompanyMark({
   const [url, setUrl] = useState("");
   useEffect(() => {
     if (!logo) {
-      setUrl("");
+      queueMicrotask(() => { setUrl(""); });
       return;
     }
     const next = URL.createObjectURL(logo);
-    setUrl(next);
+    queueMicrotask(() => setUrl(next));
     return () => URL.revokeObjectURL(next);
   }, [logo]);
   const box = preview ? previewClass : "size-11";

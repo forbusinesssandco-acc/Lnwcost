@@ -6,7 +6,6 @@ import {
   formatQuickCompareFieldInput,
   applyQuickCompareVatToRows,
   normalizeQuickCompareSessionVatRows,
-  quickComparePreVatFromGross,
   quickCompareRepairDoubleVatTotal,
   quickCompareTotalIsSingleVatGross,
   quickCompareTotalWithVat,

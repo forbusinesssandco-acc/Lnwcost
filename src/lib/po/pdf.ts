@@ -1,6 +1,6 @@
 import fontkit from "@pdf-lib/fontkit";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
-import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
+import { PDFDocument, rgb, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import { formatDisplayDate } from "@/lib/dates";
 import { bahtText } from "@/lib/po/baht-text";
 import { poTotals } from "@/lib/po/money";

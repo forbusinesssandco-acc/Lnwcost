@@ -45,7 +45,7 @@ function SiteLegalFooterPanel({ placement }: { placement: "fixed" | "inline" }) 
 export function SiteLegalFooter({ placement = "fixed" }: { placement?: "fixed" | "inline" }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
-    setMounted(true);
+    queueMicrotask(() => { setMounted(true); });
   }, []);
   const panel = <SiteLegalFooterPanel placement={placement} />;
   if (placement === "inline") return panel;

@@ -54,8 +54,10 @@ export function PdfCanvasThumbnail({
     if (!cacheKey) return;
     const cached = getCachedPdfThumbnail(cacheKey);
     if (cached) {
-      setShot(cached);
-      setFailed(false);
+      queueMicrotask(() => {
+        setShot(cached);
+        setFailed(false);
+      });
     }
   }, [cacheKey, previewCacheEpoch]);
 
@@ -63,8 +65,10 @@ export function PdfCanvasThumbnail({
     if (cacheKey) {
       const cached = getCachedPdfThumbnail(cacheKey);
       if (cached) {
-        setShot(cached);
-        setFailed(false);
+        queueMicrotask(() => {
+          setShot(cached);
+          setFailed(false);
+        });
         if (bytes) return;
       }
     }
@@ -176,8 +180,10 @@ export function PdfCanvasViewer({
   useEffect(() => {
     let cancelled = false;
     const created: string[] = [];
-    setShots([]);
-    setStatus("loading");
+    queueMicrotask(() => {
+      setShots([]);
+      setStatus("loading");
+    });
     void (async () => {
       try {
         const maxWidth = maxCssWidth ?? defaultViewerMaxCssWidth();
