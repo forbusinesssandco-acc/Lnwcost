@@ -244,15 +244,16 @@ body {
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Hover hints — solid white pill (portaled via GlassHint in glass-hint.tsx) */
+/* Hover hints — solid white pill, always one line.
+   In-flow in the fixed wrapper: position:fixed + transform shrinks the box to 0 and wraps Thai per character during enter. */
 .glass-hint-tooltip {
   pointer-events: none;
-  position: fixed;
-  z-index: 200;
-  max-width: min(18rem, calc(100vw - 1rem));
-  white-space: normal;
+  display: block;
+  width: max-content;
+  max-width: none;
+  white-space: nowrap;
   text-align: center;
-  text-wrap: balance;
+  text-wrap: nowrap;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: #ffffff;
@@ -273,14 +274,16 @@ body {
 }
 
 .glass-hint-tooltip.glass-hint-tooltip--formula {
+  width: max-content;
   max-width: min(20rem, calc(100vw - 1rem));
+  white-space: normal;
+  text-wrap: pretty;
   border-radius: 1rem;
   padding: 0.5rem 0.875rem;
   text-align: left;
   font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--ink);
-  text-wrap: pretty;
 }
 
 .glass-btn > * {
