@@ -162,9 +162,15 @@ async function seedCompanies(): Promise<void> {
   localStorage.setItem(SEED_FLAG, "1");
 }
 
-export function ensureCompanies(): Promise<CompanyRecord[]> {
+/** ข้อมูลบริษัทในเครื่องแสดงได้เฉพาะหลังเข้าสู่ระบบ */
+export function ensureCompanies(signedIn: boolean): Promise<CompanyRecord[]> {
+  if (!signedIn) return Promise.resolve([]);
   boot ??= seedCompanies();
   return boot.then(() => listCompanies());
+}
+
+export function resetCompaniesBoot(): void {
+  boot = null;
 }
 
 function taxDigits(value: string): string {

@@ -37,6 +37,7 @@ import {
 } from "@/components/ui";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
+import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
 import { lineItemDisplayFromParts, purchaseLineDescription } from "@/lib/line-item-display";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import { draftToPricing } from "@/lib/draft";
@@ -862,7 +863,7 @@ export function HomeImportStack({
     let cancelled = false;
     const byId = new Map(app.items.map((item) => [item.id, item]));
     void (async () => {
-      const localCompanies = (await ensureCompanies()).map((row) => ({
+      const localCompanies = (await ensureCompanies(app.signedIn)).map((row) => ({
         legalName: row.legalName,
         taxId: row.taxId,
       }));
@@ -877,7 +878,7 @@ export function HomeImportStack({
       if (cancelled) return;
       if (painted.length > 0) setQuotes(painted);
 
-      const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
+      const rows = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
       if (cancelled) return;
       const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
       const next: QuoteView[] = [];
@@ -1127,7 +1128,7 @@ export function HomeImportStack({
   }
 
   async function quoteWithResolvedSeller(quote: QuoteView): Promise<QuoteView> {
-    const companies = await ensureCompaniesWithSheet(app.spreadsheetId);
+    const companies = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
     const identities = companies.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
     const item = await getQueueItem(quote.id);
     if (!item) return quote;
@@ -1195,7 +1196,7 @@ export function HomeImportStack({
     qtyMap: Record<string, string>,
     buyerName?: string,
   ) {
-    const rows = await ensureCompaniesWithSheet(app.spreadsheetId);
+    const rows = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
     if (rows.length === 0) {
       router.push("/settings?company=required");
       return;
@@ -1452,7 +1453,7 @@ export function HomeImportStack({
         showSyncMessage("บันทึกครบแล้ว");
         return;
       }
-      const companies = await ensureCompaniesWithSheet(app.spreadsheetId);
+      const companies = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
       const skipped: string[] = [];
       for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
         const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
@@ -1695,6 +1696,8 @@ export function HomeImportStack({
         accountId: app.accountId,
         online: app.online,
         consent: app.consent,
+        signedIn: app.signedIn,
+        visionConfigured: app.visionConfigured,
       });
       if (batch.ids.length > 0) {
         await app.refreshQueue();
@@ -1951,6 +1954,9 @@ export function HomeImportStack({
                   <div className="home-import-compare-meta mt-2 flex min-h-[7.75rem] flex-1 flex-col gap-1.5">
                     {source !== "quick-compare" ? (
                       <p className="line-clamp-2 min-h-[2.75rem] text-sm leading-snug">{quote.seller}</p>
+                    ) : null}
+                    {quote.note === VISION_LOGIN_NOTE ? (
+                      <p className="text-xs text-[var(--color-destructive)]">{quote.note}</p>
                     ) : null}
                     <p className="num w-full text-center text-sm tracking-tight">
                       {quote.total > 0 ? withoutZeroFraction(quote.totalLabel) : "—"}

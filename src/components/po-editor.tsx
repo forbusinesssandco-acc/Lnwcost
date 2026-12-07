@@ -918,7 +918,7 @@ function PoForm({
     if (!spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
     const document = issuedSheetDocument(driveUrl);
     if (!document) return { ok: false, error: "ข้อมูลบริษัทไม่ครบ" };
-    const rows = await ensureCompaniesWithSheet(spreadsheetId);
+    const rows = await ensureCompaniesWithSheet(spreadsheetId, app.signedIn);
     await pushCompaniesToSheet(spreadsheetId, rows);
     return pushIssuedDocToSheet(spreadsheetId, document);
   }

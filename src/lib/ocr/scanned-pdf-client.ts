@@ -4,6 +4,7 @@ import { chooseProcurementParse } from "@/lib/ocr/choose-parse";
 import { markdownTableFromWords, type PlacedWord } from "@/lib/ocr/vision-layout";
 import { draftHasQuoteData } from "@/lib/quote-data-key";
 import { presentDocumentFields } from "@/lib/parse/document-facts";
+import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
 import type { DraftDocument } from "@/types/procurement";
 
 /** Scanned PDF: server raster (pdf-to-img) often fails on Vercel; the browser canvas already works. */
@@ -37,7 +38,7 @@ export async function fillScannedPdfInBrowser(
     error?: string;
   };
   if (!response.ok || !data.text?.trim()) {
-    if (data.error) draft.note = data.error;
+    draft.note = response.status === 401 ? VISION_LOGIN_NOTE : (data.error ?? draft.note);
     return false;
   }
   const parsed = chooseProcurementParse(data.text, markdownTableFromWords(data.words ?? []));

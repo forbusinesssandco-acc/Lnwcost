@@ -111,6 +111,13 @@ export function saveQuickCompareSession(session: QuickCompareSession) {
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
 }
 
+export function clearQuickCompareSessionStorage(): void {
+  if (typeof sessionStorage === "undefined") return;
+  sessionStorage.removeItem(STORAGE_KEY);
+  sessionStorage.removeItem(STORAGE_KEY_LEGACY);
+  sessionStorage.removeItem(OPEN_KEY);
+}
+
 export function resetQuickCompareVatToggleInSession() {
   const parsed = loadStoredQuickCompareSession();
   if (!parsed) return;

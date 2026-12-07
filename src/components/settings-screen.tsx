@@ -103,6 +103,7 @@ export function SettingsScreen() {
   useEffect(() => {
     if (!app.signedIn) {
       setLinkedSheets([]);
+      setFolders([]);
       return;
     }
     const load = () => setLinkedSheets(readLinkedSheets(app.accountId));

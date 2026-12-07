@@ -7,7 +7,7 @@ function companySyncPayload(company: CompanyRecord) {
 }
 
 export async function pushCompaniesToSheet(spreadsheetId: string, companies?: CompanyRecord[]): Promise<boolean> {
-  const rows = companies ?? (await ensureCompanies());
+  const rows = companies ?? (await ensureCompanies(true));
   if (!spreadsheetId.trim() || rows.length === 0) return false;
   const response = await fetch("/api/sheets/companies", {
     method: "POST",

@@ -10,6 +10,7 @@ import { compressImage } from "@/lib/image";
 import { deleteQueueItem, getQueueItem, putQueueItem, queueId } from "@/lib/offline/db";
 import { draftHasQuoteData } from "@/lib/quote-data-key";
 import { parseTabular } from "@/lib/parse/tabular";
+import { VISION_LOGIN_NOTE, visionRequiresLogin } from "@/lib/ocr/vision-login-copy";
 import type { AiConsent } from "@/types/procurement";
 import type { DraftDocument, SourceKind } from "@/types/procurement";
 
@@ -32,6 +33,8 @@ export type IngestContext = {
   accountId: string;
   online: boolean;
   consent: AiConsent;
+  signedIn: boolean;
+  visionConfigured: boolean;
 };
 
 export type IngestResult =
@@ -92,22 +95,27 @@ export async function ingestCaptureFile(
     }
   }
   if (image && !readImage && ctx.online && typeof window !== "undefined") {
-    step("อ่านข้อความ (Vision)");
-    try {
-      const response = await fetch("/api/ocr/vision", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
-        signal,
-      });
-      const data = (await response.json().catch(() => ({}))) as { text?: string };
-      if (response.ok && data.text && (await localOcr()).applyOcrText(draft, data.text)) {
-        draft.note = draft.lines.length > 0 ? "อ่านด้วย Vision" : draft.note;
-        readImage = true;
+    if (visionRequiresLogin(ctx.visionConfigured, ctx.signedIn)) {
+      draft.note = VISION_LOGIN_NOTE;
+    } else {
+      step("อ่านข้อความ (Vision)");
+      try {
+        const response = await fetch("/api/ocr/vision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
+          signal,
+        });
+        const data = (await response.json().catch(() => ({}))) as { text?: string; error?: string };
+        if (response.status === 401) draft.note = VISION_LOGIN_NOTE;
+        else if (response.ok && data.text && (await localOcr()).applyOcrText(draft, data.text)) {
+          draft.note = draft.lines.length > 0 ? "อ่านด้วย Vision" : draft.note;
+          readImage = true;
+        }
+      } catch (error) {
+        throwIfAborted(signal);
+        draft.note = "";
       }
-    } catch (error) {
-      throwIfAborted(signal);
-      draft.note = "";
     }
   }
   if (image && !readImage && typeof window !== "undefined") {
@@ -120,7 +128,10 @@ export async function ingestCaptureFile(
     }
   }
   if (readImage || image) {
-    if (image && !readImage && !draft.note) draft.note = "อ่านใบเสร็จไม่ได้ กรอกเองได้";
+    if (image && !readImage) {
+      if (visionRequiresLogin(ctx.visionConfigured, ctx.signedIn)) draft.note = VISION_LOGIN_NOTE;
+      else if (!draft.note) draft.note = "อ่านใบเสร็จไม่ได้ กรอกเองได้";
+    }
   } else if (isAnydocFileName(file.name)) {
     if (!ctx.online && (source === "xlsx" || source === "csv")) {
       step("อ่านตารางในไฟล์");
@@ -133,8 +144,12 @@ export async function ingestCaptureFile(
       if (ctx.online && typeof window !== "undefined") {
         const { fillScannedPdfInBrowser, pdfDraftNeedsBrowserVision } = await import("@/lib/ocr/scanned-pdf-client");
         if (pdfDraftNeedsBrowserVision(file.name, drafts)) {
-          step("อ่านข้อความ (Vision)");
-          await fillScannedPdfInBrowser(drafts[0]!, bytes, signal);
+          if (visionRequiresLogin(ctx.visionConfigured, ctx.signedIn)) {
+            drafts[0]!.note = VISION_LOGIN_NOTE;
+          } else {
+            step("อ่านข้อความ (Vision)");
+            await fillScannedPdfInBrowser(drafts[0]!, bytes, signal);
+          }
         }
       }
     }
@@ -142,6 +157,8 @@ export async function ingestCaptureFile(
     draft.note = "ปิดอ่านรูปด้วย AI เปิดสวิตช์แล้วส่งใหม่ หรือกรอกเอง";
   } else if (!ctx.online) {
     draft.note = "ออฟไลน์ จะอ่านรูปเมื่อเชื่อมต่อ";
+  } else if (visionRequiresLogin(ctx.visionConfigured, ctx.signedIn)) {
+    draft.note = VISION_LOGIN_NOTE;
   } else {
     step("อ่านด้วย AI");
     const response = await fetch("/api/extract", {
@@ -164,7 +181,10 @@ export async function ingestCaptureFile(
       statedTotal?: string;
       lines?: { name: string; quantity: string; unit: string; amount: string; freeQuantity?: string }[];
     };
-    if (!response.ok) draft.note = data.error ?? "อ่านรูปไม่สำเร็จ";
+    if (!response.ok) {
+      draft.note =
+        response.status === 401 ? VISION_LOGIN_NOTE : (data.error ?? "อ่านรูปไม่สำเร็จ");
+    }
     else {
       draft.supplierName = data.supplierName ?? "";
       draft.docType = data.docType ?? "bill";

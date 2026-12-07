@@ -114,3 +114,25 @@ export function queueId(accountId: string, hash: string): string {
 export function queuePreviewBlob(item: QueueRecord): Blob | undefined {
   return item.blob ?? item.previewBlob;
 }
+
+const ALL_STORES = [
+  STORE,
+  COMPANY_STORE,
+  ISSUED_PO_STORE,
+  ISSUED_QUOTE_STORE,
+  TRASH_STORE,
+  ISSUED_FORMAT_PREVIEW_STORE,
+] as const;
+
+/** ล้างข้อมูลแอปใน IndexedDB บนเครื่องนี้ — ใช้ตอนออกจากระบบหลังยืนยัน */
+export async function wipeAppIndexedDb(): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  const db = await openAppDb();
+  const tx = db.transaction(ALL_STORES, "readwrite");
+  for (const name of ALL_STORES) tx.objectStore(name).clear();
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}

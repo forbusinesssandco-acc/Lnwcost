@@ -41,10 +41,12 @@ export async function reconcileCompaniesSheet(spreadsheetId: string): Promise<{ 
 
 /** โหลดจาก IndexedDB แล้วดึง doc_number_rules จากชีตเมื่อเชื่อมอยู่ */
 export async function ensureCompaniesWithSheet(
-  spreadsheetId?: string,
+  spreadsheetId: string | undefined,
+  signedIn: boolean,
   options?: { reconcile?: boolean },
 ): Promise<Awaited<ReturnType<typeof ensureCompanies>>> {
-  await ensureCompanies();
+  if (!signedIn) return [];
+  await ensureCompanies(true);
   if (spreadsheetId?.trim()) {
     try {
       if (options?.reconcile) {
@@ -83,9 +85,13 @@ export function loadSettingsCompanies(
   if (pending) return pending;
 
   const run = (async () => {
-    const local = await ensureCompanies();
+    if (!signedIn) {
+      onRows?.([]);
+      return [];
+    }
+    const local = await ensureCompanies(true);
     onRows?.(local);
-    if (!signedIn || !spreadsheetId?.trim()) return local;
+    if (!spreadsheetId?.trim()) return local;
 
     let rows = local;
     try {

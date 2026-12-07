@@ -70,6 +70,8 @@ export function HomeUploadAction({
           accountId: app.accountId,
           online: app.online,
           consent: app.consent,
+          signedIn: app.signedIn,
+          visionConfigured: app.visionConfigured,
         },
         (progress) => {
           jobProgressRef.current.set(jobId, progress);
@@ -149,6 +151,8 @@ export function HomeCameraAction({
         accountId: app.accountId,
         online: app.online,
         consent: app.consent,
+        signedIn: app.signedIn,
+        visionConfigured: app.visionConfigured,
       });
       if (!result.ok) {
         onError?.(result.message);

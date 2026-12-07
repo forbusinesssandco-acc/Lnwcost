@@ -75,6 +75,11 @@ export function parseHomeImportSession(raw: string | null): HomeImportSession {
   return { stacks: [] };
 }
 
+export function clearHomeImportSessionStorage(): void {
+  if (typeof sessionStorage === "undefined") return;
+  sessionStorage.removeItem(HOME_IMPORT_SESSION_KEY);
+}
+
 export function serializeHomeImportSession(session: HomeImportSession): string | null {
   const stacks = session.stacks
     .filter((stack) => stack.queueIds.length > 0)

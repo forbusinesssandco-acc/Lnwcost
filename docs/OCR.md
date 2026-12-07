@@ -44,6 +44,8 @@ flowchart TD
 
 ทุกเส้นทางที่ได้ข้อความ/ตาราง **จบที่ parser เดียว**: `parseProcurementMarkdown` (`procurement-markdown.ts`) หรือ `chooseProcurementParse` เมื่อ Vision ส่งทั้ง **plain text** และ **layout markdown** (`vision-layout.ts`)
 
+**เซสชัน:** `/api/ocr/vision`, `/api/extract` และ PDF สแกนในเบราว์เซอร์ ต้อง `requireSession` เมื่อมี `GOOGLE_VISION_API_KEY` — ผู้ใช้ที่ยังไม่ล็อกอินจะได้ `draft.note` จาก `VISION_LOGIN_NOTE` ใน `vision-login-copy.ts` (`capture-ingest.ts`, `scanned-pdf-client.ts`); Tesseract ในเครื่องยังลองได้
+
 ---
 
 ## การแปลง PDF / Office (`convertDocumentBytes`)

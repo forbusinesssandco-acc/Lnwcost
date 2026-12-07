@@ -155,7 +155,7 @@ export function IssuedDocFormatsPanel({
     if (companiesProp) return;
     let cancelled = false;
     const load = () => {
-      void ensureCompaniesWithSheet(app.spreadsheetId, { reconcile: false }).then((rows) => {
+      void ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn, { reconcile: false }).then((rows) => {
         if (cancelled) return;
         const next = pickDefaultCompany(rows);
         setRailCompany((prev) => {

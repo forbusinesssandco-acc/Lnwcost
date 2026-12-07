@@ -314,7 +314,7 @@ function ShellAccountAccess({
           if (!logoutPending) setConfirmLogout(false);
         }}
         title="ออกจากระบบ?"
-        description="ข้อมูลในชีตยังอยู่"
+        description="ข้อมูลค้างบนเครื่องนี้ (คิวซิงก์ บริษัทในแอป) จะถูกลบถาวร ข้อมูลในชีตและ Drive ไม่เปลี่ยน"
         confirmLabel={logoutPending ? "กำลังออกจากระบบ…" : "ออกจากระบบ"}
         pending={logoutPending}
         dismissOnEscape={!logoutPending}

@@ -20,7 +20,7 @@ export function useSettingsCompanies(spreadsheetId: string, signedIn: boolean) {
   }, [spreadsheetId, signedIn]);
 
   const refreshCompanies = useCallback(async () => {
-    const rows = await ensureCompaniesWithSheet(spreadsheetId, {
+    const rows = await ensureCompaniesWithSheet(spreadsheetId, signedIn, {
       reconcile: Boolean(signedIn && spreadsheetId.trim()),
     });
     setCompanies(rows);

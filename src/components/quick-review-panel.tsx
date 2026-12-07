@@ -41,12 +41,15 @@ export function QuickReviewPanel({
   const pricing = useMemo(() => (draft ? priceBill(draftToPricing(draft)) : null), [draft]);
 
   useEffect(() => {
-    if (!queueId) return;
+    if (!queueId || !app.signedIn) {
+      setDraft(null);
+      return;
+    }
     void getQueueItem(queueId).then((item) => {
       setDraft(item?.draft ?? null);
       if (item?.error) setMessage(item.error);
     });
-  }, [queueId]);
+  }, [queueId, app.signedIn]);
 
   function patchLine(rowId: string, patch: Partial<DraftLine>) {
     setDraft((current) =>

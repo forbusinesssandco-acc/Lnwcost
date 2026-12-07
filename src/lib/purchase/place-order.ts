@@ -91,7 +91,7 @@ async function ensureQuoteOnSheet(
   }
   const item = await getQueueItem(queueId);
   if (!item) return "ไม่พบใบนี้ในรายการนำเข้า";
-  const companies = await ensureCompanies();
+  const companies = await ensureCompanies(true);
   const draft = detachOwnCompany(item.draft, companies);
   throwIfAborted(signal);
   const response = await fetch("/api/sheets/sync", {

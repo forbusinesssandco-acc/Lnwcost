@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { clearLoggedOutClientStorage, wipeClientDataOnLogout } from "@/lib/logged-out-client";
 import { bufferToBase64 } from "@/lib/hash";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
@@ -17,6 +18,7 @@ interface SessionState {
   ready: boolean;
   configured: boolean;
   dbConfigured: boolean;
+  visionConfigured: boolean;
   sub: string;
   email: string;
   name: string;
@@ -37,6 +39,7 @@ interface QueueState {
 interface AppValue {
   ready: boolean;
   configured: boolean;
+  visionConfigured: boolean;
   signedIn: boolean;
   accountId: string;
   email: string;
@@ -62,6 +65,7 @@ const serverSession: SessionState = {
   ready: false,
   configured: false,
   dbConfigured: false,
+  visionConfigured: false,
   sub: "",
   email: "",
   name: "",
@@ -94,6 +98,7 @@ function loadSession(force = false): Promise<void> {
         const data = (await response.json()) as {
           configured?: boolean;
           dbConfigured?: boolean;
+          visionConfigured?: boolean;
           user?: { sub: string; email: string; name: string; spreadsheetId?: string | null } | null;
           accounts?: AccountChoice[];
         };
@@ -122,6 +127,7 @@ function loadSession(force = false): Promise<void> {
           ready: true,
           configured: Boolean(data.configured),
           dbConfigured,
+          visionConfigured: Boolean(data.visionConfigured),
           sub,
           email: data.user?.email ?? "",
           name: data.user?.name ?? "",
@@ -152,11 +158,12 @@ async function refreshSession() {
 function clearSignedInSession() {
   sessionLoadId += 1;
   sessionRequest = null;
-  const { configured, dbConfigured, accounts } = sessionState;
+  const { configured, dbConfigured, visionConfigured, accounts } = sessionState;
   sessionState = {
     ready: true,
     configured,
     dbConfigured,
+    visionConfigured,
     sub: "",
     email: "",
     name: "",
@@ -224,6 +231,16 @@ let refreshChain: Promise<void> = Promise.resolve();
 
 async function refreshQueue(accountId: string, signedIn: boolean) {
   const run = refreshChain.then(async () => {
+    if (!signedIn) {
+      const guest = await listQueue("__local__");
+      queueState = {
+        key: accountId,
+        items: guest.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
+        localCount: 0,
+      };
+      emit(queueListeners);
+      return;
+    }
     const [own, local] = await Promise.all([
       listQueue(accountId),
       signedIn ? listQueue("__local__") : Promise.resolve([] as QueueRecord[]),
@@ -258,15 +275,26 @@ function subscribeOnline(listener: Listener) {
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const session = useSyncExternalStore(subscribeSession, () => sessionState, () => serverSession);
+  const signedIn = Boolean(session.sub);
   const accountId = session.sub || "__local__";
-  const prefs = useSyncExternalStore(subscribePrefs, () => prefsFor(accountId), () => EMPTY_PREFS);
+  const prefs = useSyncExternalStore(
+    subscribePrefs,
+    () => (session.sub ? prefsFor(session.sub) : EMPTY_PREFS),
+    () => EMPTY_PREFS,
+  );
+  const wasSignedInRef = useRef(false);
   const queue = useSyncExternalStore(subscribeQueue, () => queueState, () => queueState);
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   const visibleQueue = queue.key === accountId ? queue : { key: accountId, items: [], localCount: 0 };
 
   useEffect(() => {
-    scheduleAfterPaint(() => void refreshQueue(accountId, Boolean(session.sub)));
-  }, [accountId, session.sub]);
+    scheduleAfterPaint(() => void refreshQueue(accountId, signedIn));
+  }, [accountId, signedIn]);
+
+  useEffect(() => {
+    if (wasSignedInRef.current && !signedIn) clearLoggedOutClientStorage();
+    wasSignedInRef.current = signedIn;
+  }, [signedIn]);
 
   useEffect(() => {
     if (!online) return;
@@ -285,16 +313,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
         changed = true;
       }
-      if (!cancelled && changed) await refreshQueue(accountId, Boolean(session.sub));
+      if (!cancelled && changed) await refreshQueue(accountId, signedIn);
     })();
     scheduleAfterPaint(run);
     return () => {
       cancelled = true;
     };
-  }, [accountId, online, session.sub]);
+  }, [accountId, online, signedIn]);
 
   useEffect(() => {
-    if (!online || !prefs.consent.ocr) return;
+    if (!signedIn || !online || !prefs.consent.ocr) return;
     let cancelled = false;
     const run = () => void (async () => {
       const { assignDocumentFacts, readLine } = await import("@/lib/draft");
@@ -344,29 +372,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
         changed = true;
       }
-      if (!cancelled && changed) await refreshQueue(accountId, Boolean(session.sub));
+      if (!cancelled && changed) await refreshQueue(accountId, signedIn);
     })();
     scheduleAfterPaint(run);
     return () => {
       cancelled = true;
     };
-  }, [accountId, online, prefs.consent.ocr, session.sub]);
+  }, [accountId, online, prefs.consent.ocr, signedIn]);
 
   const value = useMemo<AppValue>(
     () => ({
       ready: session.ready,
       configured: session.configured,
-      signedIn: Boolean(session.sub),
+      visionConfigured: session.visionConfigured,
+      signedIn,
       accountId,
       email: session.email,
       name: session.name,
       online,
       consent: prefs.consent,
-      setConsent: (consent) => writePrefs(accountId, { ...prefsFor(accountId), consent }),
+      setConsent: (consent) => {
+        if (!session.sub) return;
+        writePrefs(session.sub, { ...prefsFor(session.sub), consent });
+      },
       spreadsheetId: session.spreadsheetId,
       setSpreadsheetId: setSpreadsheetIdForSession,
       items: visibleQueue.items,
-      refreshQueue: () => refreshQueue(accountId, Boolean(session.sub)),
+      refreshQueue: () => refreshQueue(accountId, signedIn),
       localCount: visibleQueue.localCount,
       moveLocalQueue: async () => {
         if (!session.sub) return;
@@ -393,16 +425,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return null;
       },
       logout: async () => {
+        const hadSub = Boolean(sessionState.sub);
         try {
           await fetch("/api/auth/logout", { method: "POST" });
         } catch {
           /* offline */
         }
+        if (hadSub) {
+          await wipeClientDataOnLogout();
+          clearSignedInSession();
+          await refreshQueue("__local__", false);
+        }
         await refreshSession();
-        if (sessionState.sub) clearSignedInSession();
       },
     }),
-    [accountId, online, prefs.consent, session, visibleQueue.items, visibleQueue.localCount],
+    [accountId, online, prefs.consent, session, signedIn, visibleQueue.items, visibleQueue.localCount],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

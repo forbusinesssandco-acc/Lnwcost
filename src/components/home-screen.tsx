@@ -65,11 +65,19 @@ export function HomeScreen() {
   const quickCompareEditQueueIdsRef = useRef<string[]>([]);
   const uploadCancelRef = useRef<Record<string, () => void>>({});
 
+  const closeBlankSalesDocs = useCallback(() => {
+    setPoLaunch(null);
+    setQuoteLaunch(null);
+    setTaxInvoiceLaunch(null);
+    setBillingLaunch(null);
+    setReceiptLaunch(null);
+  }, []);
+
   useEffect(() => {
     const session = parseHomeImportSession(sessionStorage.getItem(HOME_IMPORT_SESSION_KEY));
     setImportStacks(session.stacks);
     setImportQueueReady(true);
-  }, []);
+  }, [app.signedIn]);
 
   useEffect(() => {
     if (!importQueueReady) return;
@@ -104,18 +112,14 @@ export function HomeScreen() {
     [quickCompare],
   );
 
-  const closeBlankSalesDocs = useCallback(() => {
-    setPoLaunch(null);
-    setQuoteLaunch(null);
-    setTaxInvoiceLaunch(null);
-    setBillingLaunch(null);
-    setReceiptLaunch(null);
-  }, []);
-
   const openBlankSalesDoc = useCallback(
     (open: () => void) => {
       prefetchSalesDocEditors();
-      void ensureCompanies().then((rows) => {
+      if (!app.signedIn) {
+        setUploadMessage("สร้างเอกสารต้องเข้าสู่ระบบด้วย Google ก่อน");
+        return;
+      }
+      void ensureCompanies(true).then((rows) => {
         if (rows.length === 0 && !app.spreadsheetId?.trim()) {
           router.push("/settings?company=required");
           return;
@@ -124,7 +128,7 @@ export function HomeScreen() {
         open();
       });
     },
-    [app.spreadsheetId, closeBlankSalesDocs, router],
+    [app.signedIn, app.spreadsheetId, closeBlankSalesDocs, router],
   );
 
   const promoteQuickCompare = useCallback(
