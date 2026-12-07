@@ -29,6 +29,8 @@ async function ensureSchema(): Promise<void> {
         CREATE INDEX IF NOT EXISTS users_updated_at_idx ON users (updated_at)
       `;
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TIMESTAMPTZ`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version TEXT`;
       await sql`
         CREATE TABLE IF NOT EXISTS activity (
           id BIGSERIAL PRIMARY KEY,
@@ -141,7 +143,7 @@ export async function setUserBanned(googleSub: string, banned: boolean): Promise
 export async function recordActivity(entry: {
   googleSub: string;
   email: string;
-  kind: "login" | "ocr" | "blocked";
+  kind: "login" | "ocr" | "blocked" | "terms_accept";
   route: string;
 }): Promise<void> {
   console.log(JSON.stringify({ activity: entry.kind, sub: entry.googleSub, email: entry.email, route: entry.route }));
@@ -179,6 +181,49 @@ export async function recentActivity(limit = 50): Promise<
     route: row.route,
     createdAt: row.created_at,
   }));
+}
+
+export async function getUserTermsAcceptance(
+  googleSub: string,
+): Promise<{ version: string; acceptedAt: string } | null> {
+  if (!isDbConfigured()) return null;
+  await ensureSchema();
+  const sql = getSql();
+  if (!sql) return null;
+  const rows = await sql`
+    SELECT terms_version, terms_accepted_at
+    FROM users
+    WHERE google_sub = ${googleSub}
+    LIMIT 1
+  `;
+  const row = rows[0] as { terms_version: string | null; terms_accepted_at: string | null } | undefined;
+  if (!row?.terms_version || !row.terms_accepted_at) return null;
+  return { version: row.terms_version, acceptedAt: row.terms_accepted_at };
+}
+
+export async function setUserTermsAcceptance(
+  profile: { sub: string; email: string; name: string },
+  version: string,
+  acceptedAt: string,
+): Promise<{ version: string; acceptedAt: string } | null> {
+  if (!isDbConfigured()) return null;
+  await ensureSchema();
+  const sql = getSql();
+  if (!sql) return null;
+  const rows = await sql`
+    INSERT INTO users (google_sub, email, name, terms_version, terms_accepted_at)
+    VALUES (${profile.sub}, ${profile.email}, ${profile.name}, ${version}, ${acceptedAt})
+    ON CONFLICT (google_sub) DO UPDATE SET
+      email = EXCLUDED.email,
+      name = EXCLUDED.name,
+      terms_version = EXCLUDED.terms_version,
+      terms_accepted_at = EXCLUDED.terms_accepted_at,
+      updated_at = NOW()
+    RETURNING terms_version, terms_accepted_at
+  `;
+  const row = rows[0] as { terms_version: string; terms_accepted_at: string } | undefined;
+  if (!row?.terms_version || !row.terms_accepted_at) return null;
+  return { version: row.terms_version, acceptedAt: row.terms_accepted_at };
 }
 
 export async function setUserSpreadsheetId(googleSub: string, spreadsheetId: string | null): Promise<UserRow | null> {

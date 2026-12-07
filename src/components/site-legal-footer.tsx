@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { GlassTextLink } from "@/components/ui";
+import { GlassTextLink, focusRing } from "@/components/ui";
+import { openCookiePreferences } from "@/lib/cookie-consent/preferences";
 
 function SiteLegalFooterPanel({ placement }: { placement: "fixed" | "inline" }) {
   const placementClass =
@@ -25,6 +26,16 @@ function SiteLegalFooterPanel({ placement }: { placement: "fixed" | "inline" }) 
         >
           <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
           <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
+          <button
+            type="button"
+            className={`glass-btn glass-btn-quiet spring flex min-h-11 w-full items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation ${focusRing}`}
+            onClick={() => openCookiePreferences()}
+          >
+            <span>การตั้งค่าคุกกี้</span>
+            <span className="text-muted" aria-hidden>
+              ›
+            </span>
+          </button>
         </nav>
       </div>
     </footer>

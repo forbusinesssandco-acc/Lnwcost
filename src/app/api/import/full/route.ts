@@ -7,6 +7,7 @@ import { draftsFromFile, importDrafts, importSheetMapped } from "@/lib/import/fu
 import { IMPORT_FILE_BYTES_MAX, IMPORT_FILE_MAX } from "@/lib/import/limits";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { guardRequest, logDone } from "@/lib/security/guard";
+import { legalAcceptanceBlocked } from "@/lib/security/require-legal";
 import { requireSession } from "@/lib/security/session";
 import {
   activeSpreadsheetTitleNames,
@@ -61,6 +62,11 @@ export async function POST(request: Request) {
   if (!session) {
     logDone(guard.requestId, route, 401);
     return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนนำเข้า" }, { status: 401 });
+  }
+  const legalBlocked = await legalAcceptanceBlocked(session);
+  if (legalBlocked) {
+    logDone(guard.requestId, route, 403);
+    return legalBlocked;
   }
   try {
     const form = await request.formData();

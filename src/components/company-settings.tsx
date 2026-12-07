@@ -323,8 +323,10 @@ export function CompanySettings({
       <div className="flex flex-col gap-3">
         <button
           type="button"
-          className={`settings-add-company settings-company-row spring flex min-h-12 w-full max-w-[20rem] items-center gap-2.5 rounded-2xl px-4 text-sm text-ink touch-manipulation sm:w-auto ${focusRing}`}
+          disabled={!app.signedIn}
+          className={`settings-add-company settings-company-row spring flex min-h-12 w-full max-w-[20rem] items-center gap-2.5 rounded-2xl px-4 text-sm text-ink touch-manipulation disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto ${focusRing}`}
           onClick={() => {
+            if (!app.signedIn) return;
             const next = emptyCompany();
             next.isDefault = companies.length === 0;
             openCompanyDraft(next, true);

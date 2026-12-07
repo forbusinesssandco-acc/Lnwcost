@@ -424,6 +424,7 @@ export function SettingsScreen() {
               onClick={openCreateSheet}
             />
             <IconActionButton
+              disabled={!app.signedIn}
               icon={UiIcons.fileSheet}
               iconClassName="text-ok"
               label="นำเข้าข้อมูล"

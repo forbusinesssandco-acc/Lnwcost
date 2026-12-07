@@ -16,6 +16,8 @@ import { createPortal } from "react-dom";
 import { AppProvider, useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeveloperSupportPanel } from "@/components/developer-support-panel";
+import { CookieConsentHost } from "@/components/cookie-consent-host";
+import { LegalTermsGate } from "@/components/legal-terms-gate";
 import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
@@ -527,6 +529,8 @@ function Frame({ children }: { children: ReactNode }) {
 
   const frame = (
     <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
+      <CookieConsentHost />
+      <LegalTermsGate />
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
         ข้ามไปเนื้อหา
       </a>

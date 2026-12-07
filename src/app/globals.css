@@ -1964,6 +1964,11 @@ body:has([data-lnw-overlay]) .site-legal-footer {
   pointer-events: none;
 }
 
+body:has(.cookie-consent-banner) .site-legal-footer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* Overlay panel — flex child must not grow past contentClassName max-width (Tailwind max-w-full fights min()). */
 [data-lnw-overlay] > .lnw-overlay-panel:not(.lnw-overlay-panel--fit),
 [data-lnw-overlay] > [data-lnw-overlay-panel]:not(.lnw-overlay-panel--fit) {
@@ -2248,14 +2253,14 @@ body:has([data-lnw-overlay]) .site-legal-footer {
   min-height: 0;
 }
 
-/* Scrollbars — themed from palette (prefer on overflow regions with scroll) */
+/* Horizontal strip. Do not set overflow-y: clip/hidden: next to overflow-x: auto it computes to hidden and eats vertical wheel, so the page cannot scroll. */
 .lnw-scrollbar-h {
   overflow-x: auto;
-  overflow-y: clip;
   max-width: 100%;
   min-width: 0;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(74, 147, 130, 0.55) rgba(146, 165, 190, 0.14);
 }

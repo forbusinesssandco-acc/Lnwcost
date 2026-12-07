@@ -35,6 +35,7 @@ import {
   Field,
   TextInput,
 } from "@/components/ui";
+import { elementScrollsVertically, pageShouldScrollForWheel } from "@/lib/page-scroll";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
 import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
@@ -375,6 +376,21 @@ function sameQuoteSnapshot(left: QuoteView[], right: QuoteView[]): boolean {
 }
 
 const SELLER_SCROLL_MARGIN = 96;
+
+function verticalScrollOwner(target: EventTarget | null, boundary: HTMLElement): boolean {
+  let node = target instanceof Element ? target : null;
+  while (node) {
+    if (
+      node instanceof HTMLElement &&
+      elementScrollsVertically(getComputedStyle(node).overflowY, node.scrollHeight, node.clientHeight)
+    ) {
+      return true;
+    }
+    if (node === boundary) break;
+    node = node.parentElement;
+  }
+  return false;
+}
 
 function runAfterLayout(fn: () => void) {
   requestAnimationFrame(() => {
@@ -847,6 +863,34 @@ export function HomeImportStack({
     const timer = window.setTimeout(scrollToStack, 120);
     return () => window.clearTimeout(timer);
   }, [expanded, reduceMotion]);
+
+  useEffect(() => {
+    const root = stackTileRef.current;
+    if (!root) return;
+
+    const onWheel = (event: WheelEvent) => {
+      const blocksPageScroll = verticalScrollOwner(event.target, root);
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+      const deltaY = event.deltaY * scale;
+      const deltaX = event.deltaX * (event.deltaMode === 2 ? window.innerWidth : scale);
+      if (!pageShouldScrollForWheel({
+        deltaX,
+        deltaY,
+        ctrlKey: event.ctrlKey,
+        shiftKey: event.shiftKey,
+        blocksPageScroll,
+      })) {
+        return;
+      }
+      const scroller = document.scrollingElement;
+      if (!scroller) return;
+      scroller.scrollTop += deltaY;
+      event.preventDefault();
+    };
+
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
+  }, [expanded]);
 
   function commitGroupName() {
     const trimmed = groupNameDraft.trim();
@@ -1894,10 +1938,10 @@ export function HomeImportStack({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
-            className="overflow-hidden"
+            className="overflow-clip"
           >
       <div className="space-y-4 pt-4">
-        <div className="home-import-stack-body overflow-hidden rounded-2xl">
+        <div className="home-import-stack-body overflow-clip rounded-2xl">
         <div
           className={`home-import-documents lnw-scrollbar-h scroll-mt-24 p-3 pb-4 md:p-4 md:pb-5${
             source === "quick-compare" ? " home-import-compare-strip" : ""
@@ -2002,7 +2046,7 @@ export function HomeImportStack({
               return (
               <details
                 key={group.seller}
-                className="home-import-seller overflow-hidden rounded-2xl open:[&_summary]:border-b open:[&_summary]:border-line/50 open:[&_summary]:bg-white/40 open:[&_summary_.import-lines-chevron]:rotate-180"
+                className="home-import-seller overflow-clip rounded-2xl open:[&_summary]:border-b open:[&_summary]:border-line/50 open:[&_summary]:bg-white/40 open:[&_summary_.import-lines-chevron]:rotate-180"
                 id={index === 0 ? "home-import-lines" : undefined}
                 onToggle={scrollDetailsOnToggle}
               >
@@ -2038,7 +2082,7 @@ export function HomeImportStack({
                   {group.quotes.map((quote) => (
                     <div
                       key={quote.id}
-                      className="home-import-quote-sheet overflow-hidden rounded-xl border border-line/50 bg-white/55 shadow-[0_4px_14px_rgba(58,82,120,0.05)]"
+                      className="home-import-quote-sheet overflow-clip rounded-xl border border-line/50 bg-white/55 shadow-[0_4px_14px_rgba(58,82,120,0.05)]"
                     >
                       {quote.driveUrl ? (
                         <a

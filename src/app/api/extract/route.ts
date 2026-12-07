@@ -9,6 +9,7 @@ import { visionConfigured } from "@/lib/ocr/vision-document";
 import { sniffImage } from "@/lib/image";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { recordActivity } from "@/lib/db/users";
+import { legalAcceptanceBlocked } from "@/lib/security/require-legal";
 import { requireSession } from "@/lib/security/session";
 
 const bodySchema = z.object({
@@ -25,6 +26,11 @@ export async function POST(request: Request) {
   if (!session) {
     logDone(guard.requestId, route, 401);
     return NextResponse.json({ error: "เข้าสู่ระบบก่อนอ่านรูป" }, { status: 401 });
+  }
+  const legalBlocked = await legalAcceptanceBlocked(session);
+  if (legalBlocked) {
+    logDone(guard.requestId, route, 403);
+    return legalBlocked;
   }
   await recordActivity({ googleSub: session.sub, email: session.email, kind: "ocr", route });
   try {

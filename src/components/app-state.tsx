@@ -5,6 +5,7 @@ import { clearLoggedOutClientStorage, wipeClientDataOnLogout } from "@/lib/logge
 import { bufferToBase64 } from "@/lib/hash";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
+import { legalGateRequired } from "@/lib/legal/terms-acceptance-shared";
 import type { AiConsent, DraftDocument } from "@/types/procurement";
 import { EMPTY_CONSENT } from "@/types/procurement";
 
@@ -24,6 +25,8 @@ interface SessionState {
   name: string;
   spreadsheetId: string;
   accounts: AccountChoice[];
+  legalRequiredVersion: string;
+  legalAcceptedVersion: string;
 }
 
 interface Prefs {
@@ -54,9 +57,13 @@ interface AppValue {
   localCount: number;
   moveLocalQueue: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  confirmLegalTerms: (acceptedVersion: string) => void;
   accounts: AccountChoice[];
   switchAccount: (sub: string) => Promise<string | null>;
   logout: () => Promise<void>;
+  legalRequiredVersion: string;
+  legalAcceptedVersion: string;
+  legalTermsOk: boolean;
 }
 
 const AppContext = createContext<AppValue | null>(null);
@@ -71,6 +78,8 @@ const serverSession: SessionState = {
   name: "",
   spreadsheetId: "",
   accounts: [],
+  legalRequiredVersion: "",
+  legalAcceptedVersion: "",
 };
 
 type Listener = () => void;
@@ -101,6 +110,10 @@ function loadSession(force = false): Promise<void> {
           visionConfigured?: boolean;
           user?: { sub: string; email: string; name: string; spreadsheetId?: string | null } | null;
           accounts?: AccountChoice[];
+          legal?: {
+            requiredVersion?: string;
+            acceptedVersion?: string | null;
+          };
         };
         const sub = data.user?.sub ?? "";
         const dbConfigured = Boolean(data.dbConfigured);
@@ -133,6 +146,8 @@ function loadSession(force = false): Promise<void> {
           name: data.user?.name ?? "",
           spreadsheetId,
           accounts: data.accounts ?? [],
+          legalRequiredVersion: data.legal?.requiredVersion ?? "",
+          legalAcceptedVersion: data.legal?.acceptedVersion ?? "",
         };
         emit(sessionListeners);
       } catch {
@@ -155,6 +170,12 @@ async function refreshSession() {
   await loadSession(true);
 }
 
+function confirmLegalTerms(acceptedVersion: string) {
+  if (!sessionState.sub || !acceptedVersion) return;
+  sessionState = { ...sessionState, legalAcceptedVersion: acceptedVersion };
+  emit(sessionListeners);
+}
+
 function clearSignedInSession() {
   sessionLoadId += 1;
   sessionRequest = null;
@@ -169,6 +190,8 @@ function clearSignedInSession() {
     name: "",
     spreadsheetId: "",
     accounts,
+    legalRequiredVersion: "",
+    legalAcceptedVersion: "",
   };
   emit(sessionListeners);
 }
@@ -422,8 +445,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const data = (await response.json().catch(() => ({}))) as { error?: string };
         if (!response.ok) return data.error ?? "สลับบัญชีไม่สำเร็จ";
         await refreshSession();
+        await refreshQueue(sessionState.sub, Boolean(sessionState.sub));
         return null;
       },
+      confirmLegalTerms,
       logout: async () => {
         const hadSub = Boolean(sessionState.sub);
         try {
@@ -438,6 +463,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         await refreshSession();
       },
+      legalRequiredVersion: session.legalRequiredVersion,
+      legalAcceptedVersion: session.legalAcceptedVersion,
+      legalTermsOk: !legalGateRequired(signedIn, session.legalRequiredVersion, session.legalAcceptedVersion),
     }),
     [accountId, online, prefs.consent, session, signedIn, visibleQueue.items, visibleQueue.localCount],
   );

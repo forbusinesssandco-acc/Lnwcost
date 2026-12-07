@@ -4,6 +4,7 @@ import { draftToPricing } from "@/lib/draft";
 import type { DraftDocument } from "@/types/procurement";
 import { syncBodySchema, draftSchema } from "@/lib/draft-schema";
 import { guardRequest, logDone } from "@/lib/security/guard";
+import { legalAcceptanceBlocked } from "@/lib/security/require-legal";
 import { requireSession } from "@/lib/security/session";
 import { supplierIdFromName } from "@/lib/sheets/ids";
 import { SheetsError, syncRecords } from "@/lib/sheets/google";
@@ -20,6 +21,11 @@ export async function POST(request: Request) {
   if (!session) {
     logDone(guard.requestId, route, 401);
     return NextResponse.json({ error: "เข้าสู่ระบบด้วย Google ก่อนบันทึก" }, { status: 401 });
+  }
+  const legalBlocked = await legalAcceptanceBlocked(session);
+  if (legalBlocked) {
+    logDone(guard.requestId, route, 403);
+    return legalBlocked;
   }
   const parsed = syncBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

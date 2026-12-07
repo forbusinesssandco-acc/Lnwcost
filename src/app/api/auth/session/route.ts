@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { isDbConfigured } from "@/lib/db/client";
+import { getLegalAcceptance, requiredLegalVersion } from "@/lib/legal/terms-acceptance.server";
 import { getUserByGoogleSub } from "@/lib/db/users";
 import { visionConfigured } from "@/lib/ocr/vision-document";
 import { readAccounts, rememberSession, requireSession } from "@/lib/security/session";
@@ -13,6 +14,7 @@ export async function GET(request: Request) {
   const accounts = await readAccounts();
   const dbConfigured = isDbConfigured();
   const prefs = session && dbConfigured ? await getUserByGoogleSub(session.sub) : null;
+  const legal = session ? await getLegalAcceptance(session.sub) : null;
   logDone(guard.requestId, "/api/auth/session", 200);
   return NextResponse.json({
     configured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.SESSION_SECRET),
@@ -31,5 +33,10 @@ export async function GET(request: Request) {
       email: account.email,
       name: account.name,
     })),
+    legal: {
+      requiredVersion: requiredLegalVersion(),
+      acceptedVersion: legal?.version ?? null,
+      acceptedAt: legal?.acceptedAt ?? null,
+    },
   });
 }
