@@ -12,7 +12,6 @@ const LazyPoEditor = dynamic(
 );
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -67,11 +66,15 @@ import {
 import {
   isRetiredBundleLinkedSheet,
   forgetSheet,
-  readLinkedSheets,
   rememberSheet,
   sheetsForAccount,
   type LinkedSheet,
 } from "@/lib/linked-sheets";
+import {
+  importSheetDisplayTitle,
+  resolveImportSaveTarget,
+} from "@/lib/import-save-target";
+import { GlassSelect } from "@/components/glass-select";
 import { DATABASE_SHEET_TITLE, defaultSheetBase } from "@/lib/sheet-title";
 import { todayIsoDate } from "@/lib/dates";
 import { tryDec, money } from "@/lib/money";
@@ -671,19 +674,18 @@ export function HomeImportStack({
   /** null = ทั้งกลุ่ม, [id] = หนึ่งใบ — ใช้เลือก thumbnail ที่อยู่ในขอบเขต */
   const [unsyncTargetIds, setUnsyncTargetIds] = useState<string[] | null>(null);
   const [syncTargetIds, setSyncTargetIds] = useState<string[] | null>(null);
-  const syncScopeRef = useRef<string[] | null>(null);
   const [saveConfirmQueueIds, setSaveConfirmQueueIds] = useState<string[] | null>(null);
+  const [saveResolving, setSaveResolving] = useState(false);
+  const [pickSheets, setPickSheets] = useState<LinkedSheet[] | null>(null);
+  const [pickedSheetId, setPickedSheetId] = useState("");
+  const [saveTarget, setSaveTarget] = useState<{ id: string; title: string } | null>(null);
   const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
   const [sameFileOpen, setSameFileOpen] = useState(false);
   const [duplicateNames, setDuplicateNames] = useState<string[]>([]);
   const [driveFolders, setDriveFolders] = useState<{ id: string; name: string }[]>([]);
   const [pickedFolderId, setPickedFolderId] = useState("");
-  const [pickedSheetId, setPickedSheetId] = useState("");
   const [syncing, setSyncing] = useState(false);
-  const [pickSheets, setPickSheets] = useState<LinkedSheet[] | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [createName, setCreateName] = useState("");
   const [sheetDocIds, setSheetDocIds] = useState<Set<string> | null>(null);
   const [purchasedDocIds, setPurchasedDocIds] = useState<Set<string>>(new Set());
   const [purchasedItemIdsByDoc, setPurchasedItemIdsByDoc] = useState<Record<string, string[]>>({});
@@ -713,7 +715,7 @@ export function HomeImportStack({
       queueMicrotask(() => { setResolvedSheetTitle(""); });
       return;
     }
-    const targetId = (pickedSheetId || app.spreadsheetId).trim();
+    const targetId = app.spreadsheetId.trim();
     if (!targetId) {
       queueMicrotask(() => setResolvedSheetTitle(""));
       return;
@@ -745,10 +747,10 @@ export function HomeImportStack({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- app.setSpreadsheetId stable; avoid whole app object
-  }, [app.accountId, app.signedIn, app.spreadsheetId, app.setSpreadsheetId, linkedSheetsList, pickedSheetId]);
+  }, [app.accountId, app.signedIn, app.spreadsheetId, app.setSpreadsheetId, linkedSheetsList]);
 
   const syncSheetLabel = useMemo(() => {
-    const targetId = app.spreadsheetId || pickedSheetId;
+    const targetId = app.spreadsheetId;
     if (
       !targetId.trim() ||
       resolvedSheetTitle.trim() === DATABASE_SHEET_TITLE ||
@@ -757,7 +759,7 @@ export function HomeImportStack({
       return DATABASE_SHEET_TITLE;
     }
     return linkedSheetTitle(linkedSheetsList, targetId, resolvedSheetTitle);
-  }, [app.spreadsheetId, linkedSheetsList, pickedSheetId, resolvedSheetTitle]);
+  }, [app.spreadsheetId, linkedSheetsList, resolvedSheetTitle]);
 
   const syncFolderLabel = useMemo(
     () => driveFolderTitle(driveFolders, pickedFolderId),
@@ -1253,20 +1255,6 @@ export function HomeImportStack({
     void openPo(quote, available, qtyMap);
   }
 
-  function openSaveConfirm(queueIdsScope: string[] | null) {
-    setSaveConfirmQueueIds(queueIdsScope);
-    setConfirmSave(true);
-  }
-
-  async function spreadsheetReachable(spreadsheetId: string): Promise<boolean> {
-    const id = spreadsheetId.trim();
-    if (!id) return false;
-    const response = await fetch(
-      `/api/sheets/history?spreadsheetId=${encodeURIComponent(id)}&view=owner`,
-    );
-    return response.ok;
-  }
-
   function dropDeadSpreadsheetId(spreadsheetId: string) {
     const id = spreadsheetId.trim();
     if (!id) return;
@@ -1274,57 +1262,51 @@ export function HomeImportStack({
     if (app.spreadsheetId.trim() === id) app.setSpreadsheetId("");
   }
 
-  async function ensureDatabaseSpreadsheetId(): Promise<string | null> {
-    const title = DATABASE_SHEET_TITLE;
-    const linked = readLinkedSheets(app.accountId);
-    const filesResponse = await fetch("/api/sheets/files");
-    const filesData = (await filesResponse.json().catch(() => ({}))) as {
-      files?: { id: string; title: string }[];
-      trashedIds?: string[];
-    };
-    const trashed = new Set(filesData.trashedIds ?? []);
-    const candidate = (id: string | undefined) => Boolean(id?.trim() && !trashed.has(id.trim()));
-
-    const byTitle = linked.find((row) => row.title.trim() === title);
-    if (byTitle?.id && candidate(byTitle.id)) {
-      if (await spreadsheetReachable(byTitle.id)) return byTitle.id;
-      dropDeadSpreadsheetId(byTitle.id);
-    } else if (byTitle?.id) {
-      dropDeadSpreadsheetId(byTitle.id);
+  async function beginSaveFlow(queueIdsScope: string[] | null) {
+    if (savingRef.current || sheetSaved || saveResolving) return;
+    if (!app.online) {
+      showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
+      return;
     }
-
-    const adopted = (filesData.files ?? []).find((file) => file.title.trim() === title);
-    if (adopted?.id && candidate(adopted.id) && (await spreadsheetReachable(adopted.id))) {
-      rememberSheet(app.accountId, { id: adopted.id, title });
-      return adopted.id;
+    if (!app.signedIn) {
+      showSyncMessage("ล็อกอินก่อนบันทึก");
+      return;
     }
-
-    const activeId = app.spreadsheetId.trim();
-    if (activeId && candidate(activeId)) {
-      const response = await fetch(
-        `/api/sheets/history?spreadsheetId=${encodeURIComponent(activeId)}&view=owner`,
-      );
-      const data = (await response.json().catch(() => ({}))) as { title?: string };
-      const activeTitle = data.title?.trim() ?? "";
-      if (response.ok && activeTitle === title) {
-        rememberSheet(app.accountId, { id: activeId, title });
-        return activeId;
+    setSaveResolving(true);
+    try {
+      const result = await resolveImportSaveTarget({
+        accountId: app.accountId,
+        activeSpreadsheetId: app.spreadsheetId,
+        onDropDead: dropDeadSpreadsheetId,
+      });
+      if (!result) {
+        showSyncMessage("สร้างชีตไม่สำเร็จ");
+        return;
       }
-      if (!response.ok) dropDeadSpreadsheetId(activeId);
-    } else if (activeId) {
-      dropDeadSpreadsheetId(activeId);
+      setSaveConfirmQueueIds(queueIdsScope);
+      if (result.kind === "pick") {
+        setPickedSheetId(result.defaultId);
+        setPickSheets(result.compatible);
+        return;
+      }
+      setSaveTarget({ id: result.spreadsheetId, title: result.sheetTitle });
+      setConfirmSave(true);
+    } finally {
+      setSaveResolving(false);
     }
+  }
 
-    const response = await fetch("/api/sheets/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title }),
-    });
-    const data = (await response.json().catch(() => ({}))) as { error?: string; spreadsheetId?: string; title?: string };
-    if (!response.ok || !data.spreadsheetId) return null;
-    const createdTitle = data.title?.trim() || title;
-    rememberSheet(app.accountId, { id: data.spreadsheetId, title: createdTitle });
-    return data.spreadsheetId;
+  function openSaveConfirm(queueIdsScope: string[] | null) {
+    void beginSaveFlow(queueIdsScope);
+  }
+
+  function confirmPickSheetForSave() {
+    const rows = pickSheets;
+    if (!rows?.length) return;
+    const sheet = rows.find((row) => row.id === pickedSheetId) ?? rows[0]!;
+    setPickSheets(null);
+    setSaveTarget({ id: sheet.id, title: importSheetDisplayTitle(sheet) });
+    setConfirmSave(true);
   }
 
   async function confirmAndSaveFromDialog(scope: string[] | null) {
@@ -1337,41 +1319,16 @@ export function HomeImportStack({
       showSyncMessage("ล็อกอินก่อนบันทึก");
       return;
     }
-    setConfirmSave(false);
-    setSaveConfirmQueueIds(null);
-    const spreadsheetId = await ensureDatabaseSpreadsheetId();
+    const spreadsheetId = saveTarget?.id.trim() ?? "";
     if (!spreadsheetId) {
-      showSyncMessage("สร้างชีตไม่สำเร็จ");
+      showSyncMessage("เลือกชีตก่อนบันทึก");
       return;
     }
+    setConfirmSave(false);
+    setSaveConfirmQueueIds(null);
+    setSaveTarget(null);
     app.setSpreadsheetId(spreadsheetId);
     await saveToSheet(spreadsheetId, scope);
-  }
-
-  async function createThenSync() {
-    const title = createName.trim();
-    if (!title) return;
-    setCreateOpen(false);
-    setSyncing(true);
-    try {
-      const response = await fetch("/api/sheets/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, titles: [] }),
-      });
-      const data = (await response.json()) as { error?: string; spreadsheetId?: string; title?: string };
-      if (!response.ok || !data.spreadsheetId) {
-        showSyncMessage(data.error ?? "สร้างชีตไม่สำเร็จ");
-        return;
-      }
-      const createdTitle = data.title?.trim() || title;
-      rememberSheet(app.accountId, { id: data.spreadsheetId, title: createdTitle });
-      app.setSpreadsheetId(data.spreadsheetId);
-      await saveToSheet(data.spreadsheetId, syncScopeRef.current);
-      syncScopeRef.current = null;
-    } finally {
-      if (!savingRef.current) setSyncing(false);
-    }
   }
 
   async function saveToSheet(spreadsheetId: string, onlyQueueIds: string[] | null = null) {
@@ -1703,9 +1660,9 @@ export function HomeImportStack({
       </GlassHintIconButton>
       {source === "upload" ? (
         <ImportStackSheetSyncButton
-          syncing={syncing}
+          syncing={syncing || saveResolving}
           sheetSaved={sheetSaved}
-          syncPercent={syncing ? syncSmooth.display : null}
+          syncPercent={syncing || saveResolving ? syncSmooth.display : null}
           onClick={() => openSaveConfirm(null)}
         />
       ) : null}
@@ -2027,16 +1984,6 @@ export function HomeImportStack({
       </div>
     </BentoTile>
 
-    <SheetCreateDialog
-      open={createOpen}
-      name={createName}
-      onName={setCreateName}
-      onDismiss={() => {
-        setCreateOpen(false);
-      }}
-      onConfirm={() => void createThenSync()}
-    />
-
     <DismissibleOverlay
       open={groupPurchaseOpen}
       onDismiss={() => {
@@ -2113,38 +2060,37 @@ export function HomeImportStack({
     </DismissibleOverlay>
 
     <DismissibleOverlay
-      open={pickSheets != null}
+      open={pickSheets !== null}
       onDismiss={() => {
+        if (saveResolving || syncing) return;
         setPickSheets(null);
+        setSaveConfirmQueueIds(null);
       }}
-      contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
+      contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
     >
-      <div role="dialog" aria-modal="true" aria-label="ยืนยันชีตที่จะบันทึก" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <h2 className="font-normal">บันทึกลงชีต</h2>
-        <ul className="flex flex-col gap-2">
-          {(pickSheets ?? []).map((sheet) => {
-            const current = sheet.id === (pickedSheetId || app.spreadsheetId);
-            const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "ชีต";
-            return (
-              <li key={sheet.id}>
-                <button
-                  type="button"
-                  className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border px-3 text-start text-sm touch-manipulation ${focusRing} ${current ? "border-[rgba(0,88,168,0.32)] bg-[var(--pastel-mint)] text-ink" : "border-[var(--line)] bg-white"}`}
-                  onClick={() => setPickedSheetId(sheet.id)}
-                >
-                  <span className="truncate">{label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="grid grid-cols-2 gap-2">
+      <div role="dialog" aria-modal="true" aria-label="เลือกชีตปลายทาง" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
+        <h2 className="font-normal">เลือกชีตปลายทาง</h2>
+        <p className="text-sm text-muted">เฉพาะชีตที่หัวคอลัมน์ตรงกับแอป</p>
+        <div className="space-y-1">
+          <p className="text-xs text-muted">ชีต</p>
+          <GlassSelect
+            value={pickedSheetId}
+            options={(pickSheets ?? []).map((sheet) => ({
+              value: sheet.id,
+              label: importSheetDisplayTitle(sheet),
+            }))}
+            onChange={setPickedSheetId}
+          />
+        </div>
+        <div className="flex gap-2">
           <Button
             type="button"
             variant="cancel"
-            className="min-h-11"
+            className="min-h-11 flex-1"
+            disabled={saveResolving || syncing}
             onClick={() => {
               setPickSheets(null);
+              setSaveConfirmQueueIds(null);
             }}
           >
             ยกเลิก
@@ -2152,20 +2098,11 @@ export function HomeImportStack({
           <Button
             type="button"
             variant="primary"
-            className="min-h-11"
-            disabled={!pickedSheetId}
-            onClick={() => {
-              const sheetId = pickedSheetId;
-              setPickSheets(null);
-              app.setSpreadsheetId(sheetId);
-              const scope = syncScopeRef.current;
-              syncScopeRef.current = null;
-              void (async () => {
-                await saveToSheet(sheetId, scope);
-              })();
-            }}
+            className="min-h-11 flex-1"
+            disabled={saveResolving || syncing || !(pickSheets?.length ?? 0)}
+            onClick={confirmPickSheetForSave}
           >
-            บันทึก
+            ต่อไป
           </Button>
         </div>
       </div>
@@ -2201,20 +2138,20 @@ export function HomeImportStack({
       onDismiss={() => {
         setConfirmSave(false);
         setSaveConfirmQueueIds(null);
+        setSaveTarget(null);
       }}
       title={saveConfirmCopy.title}
       description={
-        <div className="sync-target-summary w-full space-y-2 text-start">
-          <p className="text-sm leading-snug">
-            <span className="text-muted">ชีต </span>
-            <span className="text-ink">{DATABASE_SHEET_TITLE}</span>
-          </p>
+        <SyncTargetSummary
+          sheetName={saveTarget?.title ?? DATABASE_SHEET_TITLE}
+          folderName={syncFolderLabel}
+        >
           {saveConfirmCopy.details.map((line) => (
             <p key={line} className="text-sm text-muted">
               {line}
             </p>
           ))}
-        </div>
+        </SyncTargetSummary>
       }
       descriptionClassName="w-full max-w-none"
       wide

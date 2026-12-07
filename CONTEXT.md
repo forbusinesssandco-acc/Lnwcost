@@ -75,6 +75,9 @@ _Avoid_: `sales_documents` / `sales_document_lines`
 **Import stack**:
 กลุ่มเอกสารบนหน้าหลักที่รอซิงก์ชุดเดียวกัน — `sessionStorage` คีย์ `lnwcost:home-import-queue` (`src/lib/home-import-session.ts`)
 
+**บันทึกลงชีตจากกลุ่มนำเข้า** (`home-import-stack` + `src/lib/import-save-target.ts`):
+ก่อนยืนยัน ระบบหาชีตที่ schema ตรง — ชีตที่ใช้อยู่ (ถ้าตรง) → ชื่อ `ฐานข้อมูล` → ชีตแรกที่ตรง; ถ้ามี ≥2 ชีตตรง ให้เลือกใน overlay; ถ้าไม่มีเลย สร้างหรือรับชีต `ฐานข้อมูล` แล้วเปิด `ConfirmDialog` พร้อมชื่อชีตจริง
+
 **Quick compare**:
 เทียบราคาต่อหน่วยแบบเร็วใน overlay ไม่จำเป็นต้องซิงก์ทันที อาจเก็บแถวลงคิว offline ได้
 
