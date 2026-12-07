@@ -57,24 +57,50 @@ describe("calcFromField", () => {
 
 describe("placeBesideAnchor", () => {
   const panel = { width: 200, height: 280 };
-  const viewport = { width: 800, height: 700 };
+  const frame = {
+    x: 0,
+    y: 0,
+    width: 800,
+    height: 700,
+    padTop: 8,
+    padLeft: 8,
+    padBottom: 8,
+    padRight: 8,
+  };
 
   it("sits to the right of the field when it fits", () => {
-    const at = placeBesideAnchor({ top: 200, right: 300, bottom: 248, left: 180 }, panel, viewport);
+    const at = placeBesideAnchor({ top: 200, right: 300, bottom: 248, left: 180 }, panel, frame);
     expect(at.left).toBe(308);
     expect(at.top).toBe(200);
   });
 
   it("drops below when neither side fits", () => {
-    const at = placeBesideAnchor({ top: 40, right: 390, bottom: 88, left: 8 }, panel, { width: 400, height: 700 });
+    const at = placeBesideAnchor(
+      { top: 40, right: 390, bottom: 88, left: 8 },
+      panel,
+      { ...frame, width: 400 },
+    );
     expect(at.top).toBe(96);
     expect(at.left).toBe(8);
   });
 
   it("stays attached to the field, not the dialog edge", () => {
     const anchor = { top: 227, right: 327, bottom: 275, left: 215 };
-    const at = placeBesideAnchor(anchor, { width: 248, height: 321 }, { width: 879, height: 598 });
+    const at = placeBesideAnchor(anchor, { width: 248, height: 321 }, { ...frame, width: 879, height: 598 });
     expect(at.left).toBe(335);
     expect(at.top).toBe(227);
+  });
+
+  it("respects bottom padding so the panel stays in frame", () => {
+    const anchor = { top: 400, right: 200, bottom: 448, left: 120 };
+    const tallPanel = { width: 200, height: 300 };
+    const padBottom = 8 + 28 + 92;
+    const at = placeBesideAnchor(anchor, tallPanel, {
+      ...frame,
+      width: 390,
+      height: 640,
+      padBottom,
+    });
+    expect(at.top + tallPanel.height).toBeLessThanOrEqual(640 - padBottom);
   });
 });

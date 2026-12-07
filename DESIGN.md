@@ -265,7 +265,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `n
 
 ### Chips / Status
 
-- **StatusChip:** `status-chip-{ok|warn|neutral}` + tonal dot (`bg-emerald` / `bg-amber` / `bg-muted`), `rounded-full`, `min-h-8`, glass background.
+- **Status chips:** `status-chip-{ok|warn|neutral}` on glass surfaces (e.g. callout `Card` on home).
 - **Queue badge:** `glass-chip` pill on nav icon, `text-[10px]`, Inter nums.
 
 ### Navigation
@@ -276,7 +276,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `n
 
 ### Links / Tiles
 
-- **ActionTile / GlassTextLink / PrimaryCtaLink / IconAction*:** `glass-btn` quiet or emphasis; icons via `LucideGlyph` only — **no** secondary glass behind glyphs (CTA glass is the touch target).
+- **GlassTextLink / PrimaryCtaLink / IconAction*:** `glass-btn` quiet or emphasis; icons via `LucideGlyph` only — **no** secondary glass behind glyphs (CTA glass is the touch target).
 
 ### PriceTicket (signature)
 

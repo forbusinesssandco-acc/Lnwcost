@@ -1,3 +1,4 @@
+import { mobileBrowserChromeBottomPx } from "@/lib/browser-chrome-bottom";
 import { Decimal } from "@/lib/money";
 
 export type CalcOp = "+" | "−" | "×" | "÷";
@@ -142,33 +143,89 @@ export function calcPress(model: CalcModel, key: CalcKey): { model: CalcModel; c
 export type AnchorBox = { top: number; right: number; bottom: number; left: number };
 export type PanelSize = { width: number; height: number };
 
+export type PlacementFrame = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  padTop: number;
+  padLeft: number;
+  padBottom: number;
+  padRight: number;
+};
+
+/** พื้นที่วาง popover — visual viewport + แถบเบราว์เซอร์/นำทางมือถือ */
+export function readPlacementFrame(margin = 8): PlacementFrame {
+  if (typeof window === "undefined") {
+    return {
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 700,
+      padTop: margin,
+      padLeft: margin,
+      padBottom: margin,
+      padRight: margin,
+    };
+  }
+  const vv = window.visualViewport;
+  if (!vv) {
+    return {
+      x: 0,
+      y: 0,
+      width: window.innerWidth,
+      height: window.innerHeight,
+      padTop: margin,
+      padLeft: margin,
+      padBottom: margin,
+      padRight: margin,
+    };
+  }
+  const chromeBottom = mobileBrowserChromeBottomPx(window.innerHeight, vv.offsetTop, vv.height);
+  const mobileNav = window.matchMedia("(max-width: 767px)").matches ? 92 : 0;
+  return {
+    x: vv.offsetLeft,
+    y: vv.offsetTop,
+    width: vv.width,
+    height: vv.height,
+    padTop: margin,
+    padLeft: margin,
+    padBottom: margin + chromeBottom + mobileNav,
+    padRight: margin,
+  };
+}
+
 /** วางชิดช่องที่เปิด — ขวา → ซ้าย → ล่าง → บน */
 export function placeBesideAnchor(
   anchor: AnchorBox,
   panel: PanelSize,
-  viewport: PanelSize,
+  frame: PlacementFrame,
   gap = 8,
-  margin = 8,
 ): { top: number; left: number } {
-  const maxLeft = Math.max(margin, viewport.width - panel.width - margin);
-  const maxTop = Math.max(margin, viewport.height - panel.height - margin);
+  const { x, y, width, height, padTop, padLeft, padBottom, padRight } = frame;
+  const rightEdge = x + width - padRight;
+  const bottomEdge = y + height - padBottom;
+  const minLeft = x + padLeft;
+  const minTop = y + padTop;
+  const maxLeft = Math.max(minLeft, rightEdge - panel.width);
+  const maxTop = Math.max(minTop, bottomEdge - panel.height);
   const clamp = (left: number, top: number) => ({
-    top: Math.round(Math.min(Math.max(top, margin), maxTop)),
-    left: Math.round(Math.min(Math.max(left, margin), maxLeft)),
+    top: Math.round(Math.min(Math.max(top, minTop), maxTop)),
+    left: Math.round(Math.min(Math.max(left, minLeft), maxLeft)),
   });
 
   const rightLeft = anchor.right + gap;
-  if (rightLeft + panel.width <= viewport.width - margin) {
+  if (rightLeft + panel.width <= rightEdge) {
     return clamp(rightLeft, anchor.top);
   }
 
   const leftPos = anchor.left - panel.width - gap;
-  if (leftPos >= margin) {
+  if (leftPos >= minLeft) {
     return clamp(leftPos, anchor.top);
   }
 
   const belowTop = anchor.bottom + gap;
-  if (belowTop + panel.height <= viewport.height - margin) {
+  if (belowTop + panel.height <= bottomEdge) {
     return clamp(anchor.left, belowTop);
   }
 

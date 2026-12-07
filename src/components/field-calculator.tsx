@@ -9,6 +9,7 @@ import {
   calcPress,
   calcReadout,
   placeBesideAnchor,
+  readPlacementFrame,
   type CalcKey,
 } from "@/lib/field-calculator";
 
@@ -85,7 +86,7 @@ export function FieldCalculator({
     placeBesideAnchor(
       anchor.getBoundingClientRect(),
       { width: 248, height: 312 },
-      { width: window.innerWidth, height: window.innerHeight },
+      readPlacementFrame(),
     ),
   );
   const [portalReady, setPortalReady] = useState(false);
@@ -104,18 +105,23 @@ export function FieldCalculator({
         placeBesideAnchor(
           rect,
           { width: panel.offsetWidth, height: panel.offsetHeight },
-          { width: window.innerWidth, height: window.innerHeight },
+          readPlacementFrame(),
         ),
       );
     };
     place();
     const frame = requestAnimationFrame(place);
+    const vv = window.visualViewport;
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
+    vv?.addEventListener("resize", place);
+    vv?.addEventListener("scroll", place);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
+      vv?.removeEventListener("resize", place);
+      vv?.removeEventListener("scroll", place);
     };
   }, [anchor]);
 
