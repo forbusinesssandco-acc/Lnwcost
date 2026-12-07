@@ -24,6 +24,7 @@ import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { brand } from "@/config/brand";
 import { support } from "@/config/support";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
+import { browserChromeBottomPx } from "@/lib/browser-chrome-bottom";
 import { scheduleAfterPaint } from "@/lib/idle";
 
 const links = [
@@ -289,7 +290,7 @@ function ShellMainBody({
 }) {
   return (
     <>
-      <MobileBar brand={brand.name} />
+      <MobileBar signedIn={app.signedIn} account={app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ"} />
       {app.signedIn && app.localCount > 0 ? (
         <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
           <p className="text-sm">คิวยังไม่ผูกบัญชี</p>
@@ -308,10 +309,10 @@ function ShellMainBody({
   );
 }
 
-function MobileBar({ brand: name }: { brand: string }) {
+function MobileBar({ signedIn, account }: { signedIn: boolean; account: string }) {
   return (
-    <div className="shell-mobile-bar glass relative z-[10] mb-4 flex min-h-11 items-center gap-3 rounded-2xl px-3.5 py-2.5 md:hidden">
-      <p className="min-w-0 truncate font-normal text-emerald">{name}</p>
+    <div className="shell-mobile-bar mb-4 w-full md:hidden [&_.account-switch]:w-full [&_.account-switch]:max-w-none [&_.account-switch]:justify-start">
+      <ShellAccountAccess signedIn={signedIn} account={account} />
     </div>
   );
 }
@@ -548,6 +549,25 @@ function Frame({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     scheduleAfterPaint(() => setMotionReady(true));
+  }, []);
+
+  useLayoutEffect(() => {
+    const vv = window.visualViewport;
+    const apply = () => {
+      const bottom =
+        vv != null && readMobileMq() ? browserChromeBottomPx(window.innerHeight, vv.offsetTop, vv.height) : 0;
+      document.documentElement.style.setProperty("--browser-chrome-bottom", `${bottom}px`);
+    };
+    apply();
+    vv?.addEventListener("resize", apply);
+    vv?.addEventListener("scroll", apply);
+    window.addEventListener("resize", apply);
+    return () => {
+      vv?.removeEventListener("resize", apply);
+      vv?.removeEventListener("scroll", apply);
+      window.removeEventListener("resize", apply);
+      document.documentElement.style.removeProperty("--browser-chrome-bottom");
+    };
   }, []);
 
   const mainBody = motionReady ? (

@@ -66,7 +66,8 @@ const suggestEntryInput = `${entryInput} glass-combobox-field !text-left !trunca
 
 const markupPctShell = `glass-chip flex w-full items-center justify-center gap-1 ${entryInput} focus-within:!ring-1 focus-within:!ring-emerald/25`;
 
-const ITEM_FIELD_BOX = "min-w-[16rem] w-[24rem] max-w-[32rem] shrink-0";
+const ITEM_FIELD_BOX =
+  "w-full min-w-0 max-w-full md:min-w-[16rem] md:w-[24rem] md:max-w-[32rem] md:shrink-0";
 
 /** ความสูงหัวช่องร่วมกัน — แถวค่าอยู่แนวเดียวกับช่องกรอก */
 const FIELD_LABEL_SLOT = "mb-0.5 flex min-h-8 items-end";
@@ -98,7 +99,7 @@ const ENTRY_ROW1_FIELDS: EntryFieldSpec[] = [
   {
     col: COL.supplier,
     label: () => PROJECT_COST_HEADERS[COL.supplier]!,
-    boxClass: "min-w-[11rem] w-[18rem] max-w-[24rem] shrink-0",
+    boxClass: "w-full min-w-0 max-w-full md:min-w-[11rem] md:w-[18rem] md:max-w-[24rem] md:shrink-0",
     labelLeft: true,
     suggest: "supplier",
     row: 1,

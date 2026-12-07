@@ -124,8 +124,18 @@ body {
   }
 }
 
-/* Never render account in scrollable main (e.g. old MobileBar). */
-#content .account-switch {
+/* Account lives in the mobile bar; the floating dock is desktop-only. */
+@media (max-width: 767px) {
+  .shell-account-dock {
+    display: none !important;
+  }
+
+  #content {
+    padding-top: 0.75rem;
+  }
+}
+
+#content .shell-account-dock .account-switch {
   display: none !important;
 }
 
@@ -1103,9 +1113,9 @@ select:not([multiple]):not([size]) {
 }
 
 .shell-account-dock .account-menu {
-  position: fixed;
-  top: calc(max(var(--shell-rail-inset), env(safe-area-inset-top, 0px)) + var(--touch-min) + 0.35rem);
-  right: max(var(--content-margin-end), env(safe-area-inset-right, 0px));
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
   left: auto;
   z-index: 90;
   margin-top: 0;
@@ -1470,7 +1480,7 @@ select:not([multiple]):not([size]) {
 nav.mobile-shell-nav.liquid-glass-pill {
   position: fixed;
   z-index: 50;
-  bottom: max(1rem, env(safe-area-inset-bottom));
+  bottom: calc(max(1rem, env(safe-area-inset-bottom, 0px)) + var(--browser-chrome-bottom, 0px));
   left: 50%;
   width: min(calc(100vw - 1.5rem), 21rem);
   transform: translateX(-50%);
@@ -1516,6 +1526,58 @@ nav.mobile-shell-nav.glass-pill.glass-pill-shrunk {
 
 nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   display: none;
+}
+
+/* One row of six. Desktop sidebar is unchanged (this nav is md:hidden). */
+@media (max-width: 767px) {
+  nav.mobile-shell-nav.liquid-glass-pill {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: stretch;
+    width: min(calc(100vw - 0.5rem), 28rem);
+    overflow: hidden;
+    padding-inline: 0.15rem;
+  }
+
+  #content {
+    padding-bottom: calc(13rem + var(--browser-chrome-bottom, 0px));
+  }
+
+  nav.mobile-shell-nav.glass-pill .nav-item,
+  nav.mobile-shell-nav.glass-pill .nav-item[aria-current="page"] {
+    flex: 1 1 auto;
+    min-width: max-content;
+    width: auto;
+    min-height: 2.75rem;
+    padding: 0.32rem 0.12rem 0.26rem;
+    gap: 0.08rem;
+  }
+
+  nav.mobile-shell-nav .nav-item-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: max-content;
+    max-width: none;
+    min-width: max-content;
+  }
+
+  nav.mobile-shell-nav.glass-pill .nav-item,
+  nav.mobile-shell-nav .nav-label {
+    font-size: 0.75rem;
+    line-height: 1.15;
+  }
+
+  nav.mobile-shell-nav .nav-label {
+    display: block;
+    width: auto;
+    max-width: none;
+    white-space: nowrap;
+    text-align: center;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: normal;
+  }
 }
 
 /* Mobile nav — liquid glass pill + sliding blob (baseline) */
@@ -1725,23 +1787,45 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
 
 @media (max-width: 767px) {
   .bento-home .home-doc-actions {
-    display: flex;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+    overflow: visible;
     gap: 10px;
-    padding-bottom: 2px;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .bento-home .home-doc-actions::-webkit-scrollbar {
-    display: none;
+    padding-bottom: 0;
   }
 
   .bento-home .home-doc-action-btn.glass-btn {
-    flex: 0 0 7rem;
-    scroll-snap-align: start;
+    flex: none;
+    flex-direction: column;
+    width: 100%;
+    height: auto;
+    min-height: 4.75rem;
+    max-height: none;
+    padding-inline: 0.65rem;
+    padding-block: 0.7rem;
+  }
+
+  .home-bento-action-btn.glass-btn > span,
+  .bento-home .home-doc-action-btn.glass-btn > span {
+    font-size: 0.875rem;
+    line-height: 1.3;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .home-primary-actions .home-bento-action-btn.glass-btn > span {
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .po-line-row .text-\[0\.6875rem\] {
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  .po-line-row .h-\[1\.125rem\] {
+    height: auto;
+    min-height: 1.35rem;
   }
 }
 

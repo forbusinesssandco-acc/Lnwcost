@@ -341,24 +341,22 @@ export function CompanySettings({
           <li key={company.id}>
             <button
               type="button"
-              className={`settings-company-row h-16 w-full rounded-2xl px-4 py-2 text-start touch-manipulation ${focusRing}`}
+              className={`settings-company-row min-h-16 w-full rounded-2xl px-4 py-3 text-start touch-manipulation ${focusRing}`}
               onClick={() => {
                 openCompanyDraft(company, false);
               }}
             >
-              <span className="flex w-full min-w-0 items-center gap-3">
+              <span className="flex w-full min-w-0 items-start gap-3">
                 <CompanyMark logo={company.logo} />
                 <span className="min-w-0 flex-1">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="text-sm text-balance text-ink break-words">{company.legalName}</span>
-                    {company.isDefault ? (
-                      <span className="company-default-badge shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
-                        ค่าเริ่มต้น
-                      </span>
-                    ) : null}
-                  </span>
+                  <span className="block text-sm text-balance text-ink break-words">{company.legalName}</span>
                   {company.branch ? (
                     <span className="mt-0.5 block truncate text-xs text-muted">{company.branch}</span>
+                  ) : null}
+                  {company.isDefault ? (
+                    <span className="company-default-badge mt-1 inline-block shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
+                      ค่าเริ่มต้น
+                    </span>
                   ) : null}
                 </span>
               </span>
