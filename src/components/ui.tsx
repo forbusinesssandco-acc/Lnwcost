@@ -676,18 +676,9 @@ export const EditableGroupNameInput = forwardRef<
   );
 });
 
-export function PageHeader({
-  title,
-  hint,
-  icon,
-}: {
-  title: string;
-  hint?: string;
-  icon?: LucideIcon;
-}) {
-  const caption = hint;
+export function PageHeader({ title, icon }: { title: string; icon?: LucideIcon }) {
   return (
-    <header className={`flex gap-3 ${caption ? "items-start" : "items-center"}`}>
+    <header className="flex items-center gap-3">
       {icon ? (
         <span className="inline-flex shrink-0 text-ink" aria-hidden>
           <LucideGlyph icon={icon} size={28} />
@@ -695,7 +686,6 @@ export function PageHeader({
       ) : null}
       <div className="min-w-0">
         <h1 className="text-[1.75rem] leading-tight text-balance md:text-[2rem]">{title}</h1>
-        {caption ? <p className="mt-0.5 max-w-md text-sm text-muted">{caption}</p> : null}
       </div>
     </header>
   );

@@ -160,11 +160,7 @@ export function ProjectsScreen() {
     return (
       <div className="bento-home pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader
-            title="Project"
-            hint="แท็บงานในชีต มาร์กอัปและค่าใช้จ่ายกรอกมือ"
-            icon={UiIcons.projects}
-          />
+          <PageHeader title="Project" icon={UiIcons.projects} />
         </BentoTile>
         <BentoTile span="bento-span-6" className="operate-list-panel">
           <EmptyState
@@ -183,11 +179,7 @@ export function ProjectsScreen() {
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <PageHeader
-            title="Project"
-            hint="แท็บงานในชีต มาร์กอัปและค่าใช้จ่ายกรอกมือ"
-            icon={UiIcons.projects}
-          />
+          <PageHeader title="Project" icon={UiIcons.projects} />
           <Button type="button" variant="primary" className="min-h-11 shrink-0" onClick={() => setCreateOpen(true)}>
             <LucideGlyph icon={UiIcons.addCompareRow} size={20} />
             สร้าง Project
@@ -202,7 +194,7 @@ export function ProjectsScreen() {
       ) : null}
 
       <BentoTile span="bento-span-6" className="operate-list-panel">
-        <SectionHead icon={UiIcons.projects} title="รายการ Project" hint="กดชื่อเพื่อเปิดแท็บงานในชีต" />
+        <SectionHead title="รายการ Project" hint="กดชื่อเพื่อเปิดแท็บงานในชีต" />
         {projects.length === 0 ? (
           <EmptyState
             unframed
@@ -318,7 +310,7 @@ export function ProjectsScreen() {
                     id="project-title"
                     value={newTitle}
                     onChange={(event) => setNewTitle(event.target.value)}
-                    placeholder="เช่น QA Jig Nissen"
+                    placeholder="เช่น โครงการ 1"
                     autoComplete="off"
                     disabled={creating}
                     aria-disabled={creating}

@@ -319,7 +319,7 @@ export function CompanySettings({
 
   const body = (
     <>
-      <SectionHead icon={UiIcons.building} title="บริษัท" />
+      <SectionHead title="บริษัท" />
       <div className="flex flex-col gap-3">
         <button
           type="button"

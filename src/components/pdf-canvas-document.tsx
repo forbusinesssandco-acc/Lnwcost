@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { rasterizePdf, renderPdfThumbnail } from "@/lib/pdf/client-render";
+import {
+  readStoredIssuedFormatPreviewThumb,
+  rememberStoredIssuedFormatPreviewThumb,
+} from "@/lib/po/issued-doc-format-preview-store";
 import { getCachedPdfThumbnail, setCachedPdfThumbnail, type ThumbnailShot } from "@/lib/pdf/thumbnail-cache";
 
 function canvasToShot(
@@ -31,17 +35,29 @@ export function PdfCanvasThumbnail({
   className = "",
   maxCssWidth = 200,
   pageNumber = 1,
+  persistIssuedFormatPreview = false,
+  previewCacheEpoch = 0,
 }: {
-  bytes: ArrayBuffer;
+  bytes?: ArrayBuffer;
   cacheKey?: string;
   className?: string;
   maxCssWidth?: number;
   pageNumber?: number;
+  /** เก็บ JPEG ใน IndexedDB — ใช้กับตัวอย่างรูปแบบเอกสารในตั้งค่า */
+  persistIssuedFormatPreview?: boolean;
+  previewCacheEpoch?: number;
 }) {
-  const [shot, setShot] = useState<ThumbnailShot | null>(() =>
-    cacheKey ? (getCachedPdfThumbnail(cacheKey) ?? null) : null,
-  );
+  const [shot, setShot] = useState<ThumbnailShot | null>(null);
   const [failed, setFailed] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!cacheKey) return;
+    const cached = getCachedPdfThumbnail(cacheKey);
+    if (cached) {
+      setShot(cached);
+      setFailed(false);
+    }
+  }, [cacheKey, previewCacheEpoch]);
 
   useEffect(() => {
     if (cacheKey) {
@@ -49,27 +65,57 @@ export function PdfCanvasThumbnail({
       if (cached) {
         setShot(cached);
         setFailed(false);
-        return;
+        if (bytes) return;
       }
     }
 
     let cancelled = false;
     let localUrl: string | null = null;
-    setFailed(false);
-    setShot(null);
+
+    async function adoptShot(next: ThumbnailShot) {
+      localUrl = next.url;
+      if (cancelled) {
+        URL.revokeObjectURL(next.url);
+        return true;
+      }
+      if (cacheKey) setCachedPdfThumbnail(cacheKey, next);
+      setShot(next);
+      setFailed(false);
+      return true;
+    }
 
     void (async () => {
+      if (persistIssuedFormatPreview && cacheKey && !getCachedPdfThumbnail(cacheKey)) {
+        const stored = await readStoredIssuedFormatPreviewThumb(cacheKey).catch(() => null);
+        if (stored && (await adoptShot(stored))) return;
+      }
+
+      if (!bytes) return;
+
+      if (shot && cacheKey && getCachedPdfThumbnail(cacheKey)) return;
+
+      setFailed(false);
+
       try {
         const rendered = await renderPdfThumbnail(bytes, maxCssWidth, pageNumber);
         if (cancelled) return;
-        const next = await canvasToShot(rendered.canvas, rendered.cssWidth, rendered.cssHeight);
-        localUrl = next.url;
-        if (cancelled) {
-          URL.revokeObjectURL(next.url);
-          return;
+        const jpeg = await new Promise<Blob>((resolve, reject) => {
+          rendered.canvas.toBlob(
+            (blob) => (blob ? resolve(blob) : reject(new Error("blob"))),
+            "image/jpeg",
+            0.84,
+          );
+        });
+        if (cancelled) return;
+        const next: ThumbnailShot = {
+          url: URL.createObjectURL(jpeg),
+          width: rendered.cssWidth,
+          height: rendered.cssHeight,
+        };
+        if (persistIssuedFormatPreview && cacheKey) {
+          rememberStoredIssuedFormatPreviewThumb(cacheKey, next, jpeg);
         }
-        if (cacheKey) setCachedPdfThumbnail(cacheKey, next);
-        setShot(next);
+        await adoptShot(next);
       } catch {
         if (!cancelled) setFailed(true);
       }
@@ -81,7 +127,8 @@ export function PdfCanvasThumbnail({
         URL.revokeObjectURL(localUrl);
       }
     };
-  }, [bytes, cacheKey, maxCssWidth, pageNumber]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- shot seeded from sync memory/IDB
+  }, [bytes, cacheKey, maxCssWidth, pageNumber, persistIssuedFormatPreview, previewCacheEpoch]);
 
   if (failed) {
     return <span className={`flex items-center justify-center text-xs text-muted ${className}`}>PDF</span>;

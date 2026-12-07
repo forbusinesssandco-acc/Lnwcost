@@ -30,7 +30,7 @@ import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { poTotals } from "@/lib/po/money";
 import { formatQuickCompareFieldInput } from "@/lib/quick-compare";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
-import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
+import { ensureCompaniesWithSheet, loadSettingsCompanies } from "@/lib/sheets/pull-companies";
 import {
   listIssuedPos,
   listIssuedQuotes,
@@ -452,6 +452,7 @@ function PoForm({
   const [companyId, setCompanyId] = useState("");
   const [number, setNumber] = useState("");
   const [numberTouched, setNumberTouched] = useState(false);
+  const numberTouchedRef = useRef(false);
   const [docDate, setDocDate] = useState(launch.docDate);
   const [deliveryDate, setDeliveryDate] = useState("");
   const [paymentTerms, setPaymentTerms] = useState("");
@@ -590,20 +591,27 @@ function PoForm({
   useEffect(() => {
     let cancelled = false;
     let seededPaymentTerms = false;
+    const applyCompanyRows = (rows: CompanyRecord[]) => {
+      if (cancelled) return;
+      setCompanies(rows);
+      setCompanyId((prev) => {
+        if (prev && rows.some((row) => row.id === prev)) return prev;
+        const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+        return preferred?.id ?? "";
+      });
+      if (!seededPaymentTerms) {
+        seededPaymentTerms = true;
+        const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+        setPaymentTerms(preferred?.paymentTerms ?? "");
+      }
+    };
     const load = () => {
-      void ensureCompaniesWithSheet(app.spreadsheetId).then((rows) => {
-        if (cancelled) return;
-        setCompanies(rows);
-        setCompanyId((prev) => {
-          if (prev && rows.some((row) => row.id === prev)) return prev;
-          const preferred = rows.find((row) => row.isDefault) ?? rows[0];
-          return preferred?.id ?? "";
-        });
-        if (!seededPaymentTerms) {
-          seededPaymentTerms = true;
-          const preferred = rows.find((row) => row.isDefault) ?? rows[0];
-          setPaymentTerms(preferred?.paymentTerms ?? "");
-        }
+      void loadSettingsCompanies(
+        app.signedIn ? app.spreadsheetId : undefined,
+        app.signedIn,
+        applyCompanyRows,
+      ).then((rows) => {
+        applyCompanyRows(rows);
       });
     };
     load();
@@ -612,7 +620,7 @@ function PoForm({
       cancelled = true;
       window.removeEventListener("focus", load);
     };
-  }, [app.spreadsheetId]);
+  }, [app.spreadsheetId, app.signedIn]);
 
   useEffect(() => {
     if (!app.signedIn) return;
@@ -714,20 +722,26 @@ function PoForm({
   }, [items, sellerName]);
 
   useEffect(() => {
+    numberTouchedRef.current = numberTouched;
+  }, [numberTouched]);
+
+  useEffect(() => {
     const isoDate = normalizeFlexibleDate(docDate);
     if (!launch || !company || numberTouched || !isoDate) return;
+    const kind = modeConfig.issuedDocKind;
+    setNumber(allocateCompanyDocNumber(company, kind, [], isoDate));
+
     let cancelled = false;
     void (async () => {
-      const kind = modeConfig.issuedDocKind;
-      await purgeUnsavedIssuedDocs(company.id, kind);
-      if (cancelled) return;
-      const numbers = await collectIssuedNumbersForKind(company.id, kind, {
-        spreadsheetId: app.signedIn ? app.spreadsheetId : undefined,
-      });
-      if (cancelled) return;
       const rules = companyDocNumberRules(company);
       const rule = rules[kind];
       const hadOnce = Boolean(rule.nextSeqOnce && rule.nextSeqOnce.date === isoDate);
+      await purgeUnsavedIssuedDocs(company.id, kind);
+      if (cancelled || numberTouchedRef.current) return;
+      const numbers = await collectIssuedNumbersForKind(company.id, kind, {
+        spreadsheetId: app.signedIn ? app.spreadsheetId : undefined,
+      });
+      if (cancelled || numberTouchedRef.current) return;
       setNumber(allocateCompanyDocNumber(company, kind, numbers, isoDate));
       if (hadOnce) {
         const nextRule = consumeNextSeqOnceRule(rule, isoDate);

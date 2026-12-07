@@ -22,12 +22,14 @@ export function SettingsSheetListDialog({
   onEditCommit,
   onEditCancel,
   onRemove,
+  activeSpreadsheetId,
 }: {
   open: boolean;
   onDismiss: () => void;
   titleId: string;
   refreshing?: boolean;
   onRefresh?: () => void;
+  activeSpreadsheetId: string;
   usableSheets: LinkedSheet[] | null;
   schemaChecking: boolean;
   editingId: string | null;
@@ -74,10 +76,18 @@ export function SettingsSheetListDialog({
           {usableSheets.map((sheet) => {
             const editing = editingId === sheet.id;
             const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
+            const isMain = Boolean(activeSpreadsheetId) && sheet.id === activeSpreadsheetId;
             return (
               <SettingsResourceRow
                 key={sheet.id}
                 label={label}
+                badge={
+                  isMain ? (
+                    <span className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--tone-positive-bg)] px-2 py-0.5 text-xs text-ink">
+                      ชีตหลัก
+                    </span>
+                  ) : null
+                }
                 editing={editing}
                 editField={
                   <TextInput

@@ -5,14 +5,14 @@ import { useApp } from "@/components/app-state";
 import { useSettingsCompanies } from "@/hooks/use-settings-companies";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { UiIcons } from "@/components/icons";
 import { ColumnImportDialog } from "@/components/column-import-dialog";
 import { SettingsFolderListDialog } from "@/components/settings-folder-list-dialog";
 import { SettingsSheetListDialog } from "@/components/settings-sheet-list-dialog";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
 import { CompanySettings } from "@/components/company-settings";
 import { IssuedDocFormatsPanel } from "@/components/issued-doc-formats-panel";
+import { DeveloperSupportPanel } from "@/components/developer-support-panel";
 import { SiteLegalFooter } from "@/components/site-legal-footer";
 import { PageFeedback } from "@/components/page-feedback";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
@@ -35,13 +35,9 @@ import {
 } from "@/lib/sheets/schema-client";
 import {
   BentoTile,
-  Button,
-  GlassHintIconButton,
   IconActionButton,
   PageHeader,
   SectionHead,
-  StatusChip,
-  focusRing,
 } from "@/components/ui";
 
 function sheetListKey(accountId: string) {
@@ -100,10 +96,7 @@ export function SettingsScreen() {
   const [removeTarget, setRemoveTarget] = useState<LinkedSheet | null>(null);
   const [removing, setRemoving] = useState(false);
   const sheetListTitleId = useId();
-  const mainSheetPickTitleId = useId();
-  const [mainSheetPickOpen, setMainSheetPickOpen] = useState(false);
   const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
-  const activeSheet = linkedSheets.find((row) => row.id === app.spreadsheetId) ?? null;
   const usableSheets =
     schemaIds === null ? null : linkedSheets.filter((sheet) => schemaIds.includes(sheet.id));
 
@@ -183,7 +176,7 @@ export function SettingsScreen() {
   }, [app.signedIn, app.accountId, app.spreadsheetId, linkedSheets]);
 
   useEffect(() => {
-    if (!app.signedIn || (!mainSheetPickOpen && !sheetListOpen)) return;
+    if (!app.signedIn || !sheetListOpen) return;
     const pending = linkedSheets.filter((row) => !row.title.trim() || row.title === row.id);
     if (pending.length === 0) return;
     let cancelled = false;
@@ -207,7 +200,7 @@ export function SettingsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [app.signedIn, app.accountId, linkedSheets, mainSheetPickOpen, sheetListOpen]);
+  }, [app.signedIn, app.accountId, linkedSheets, sheetListOpen]);
 
   async function refreshSheetsFromDrive() {
     if (!app.signedIn) return;
@@ -408,51 +401,15 @@ export function SettingsScreen() {
     }
   }
 
-  const activeSheetLabel =
-    activeSheet && activeSheet.title !== activeSheet.id ? activeSheet.title : "ยังไม่เลือกชีต";
-
   return (
     <>
       <div className="bento-home bento-settings pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader
-            title="ตั้งค่า"
-            hint="บัญชี Google ชีต โฟลเดอร์ Drive และโปรไฟล์บริษัท"
-            icon={UiIcons.settings}
-          />
-        </BentoTile>
-
-        <BentoTile span="bento-span-6" className="settings-status-strip">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusChip tone={app.signedIn ? "ok" : "warn"}>
-              {app.signedIn ? (
-                <>
-                  เข้าสู่ระบบแล้ว <span className="num text-muted">{app.email}</span>
-                </>
-              ) : (
-                "ยังไม่ได้เข้าสู่ระบบ — ใช้ปุ่มด้านบนขวา"
-              )}
-            </StatusChip>
-            {!app.configured ? <StatusChip tone="warn">ยังไม่ตั้ง OAuth</StatusChip> : null}
-            {app.signedIn ? (
-              <StatusChip
-                tone={app.spreadsheetId ? "ok" : "neutral"}
-                aria-haspopup="dialog"
-                aria-expanded={mainSheetPickOpen}
-                aria-label={`ชีตหลัก ${activeSheetLabel}`}
-                onClick={() => {
-                  setMainSheetPickOpen(true);
-                  void refreshSheetsFromDrive();
-                }}
-              >
-                ชีตหลัก <span className="max-w-[12rem] truncate">{activeSheetLabel}</span>
-              </StatusChip>
-            ) : null}
-          </div>
+          <PageHeader title="ตั้งค่า" icon={UiIcons.settings} />
         </BentoTile>
 
         <BentoTile span="bento-span-6" className="home-workspace-panel settings-sheet-panel">
-          <SectionHead icon={UiIcons.fileSheet} title="Google Sheet" />
+          <SectionHead title="Google Sheet" />
           <div className="home-primary-actions settings-primary-actions">
             <IconActionButton
               emphasis
@@ -467,7 +424,7 @@ export function SettingsScreen() {
             />
             <IconActionButton
               icon={UiIcons.fileSheet}
-              iconClassName="text-olive"
+              iconClassName="text-ok"
               label="นำเข้าข้อมูล"
               className="home-bento-action-btn"
               aria-haspopup="dialog"
@@ -476,7 +433,7 @@ export function SettingsScreen() {
             />
           </div>
           <hr className="home-section-rule" />
-          <SectionHead icon={UiIcons.driveFolder} title="รายการที่เชื่อมแล้ว" />
+          <SectionHead title="รายการที่เชื่อมแล้ว" />
           <div className="home-secondary-actions settings-secondary-actions">
             <IconActionButton
               disabled={!app.signedIn}
@@ -522,6 +479,10 @@ export function SettingsScreen() {
             <PageFeedback message={message} onDismiss={() => setMessage("")} />
           </BentoTile>
         ) : null}
+
+        <BentoTile span="bento-span-6" className="settings-developer-support md:hidden">
+          <DeveloperSupportPanel className="shell-rail-support flex flex-col pt-1" />
+        </BentoTile>
 
         <BentoTile span="bento-span-6" className="settings-legal-panel min-w-0">
           <SiteLegalFooter placement="inline" />
@@ -579,6 +540,7 @@ export function SettingsScreen() {
         open={sheetListOpen}
         onDismiss={() => setSheetListOpen(false)}
         titleId={sheetListTitleId}
+        activeSpreadsheetId={app.spreadsheetId}
         refreshing={sheetListRefreshing}
         onRefresh={() => void syncSheetListFromDrive(true)}
         usableSheets={usableSheets}
@@ -595,95 +557,6 @@ export function SettingsScreen() {
         onEditCancel={() => setEditingId(null)}
         onRemove={setRemoveTarget}
       />
-
-      <DismissibleOverlay
-        open={mainSheetPickOpen}
-        onDismiss={() => setMainSheetPickOpen(false)}
-        contentClassName="mx-auto w-full max-w-[min(24rem,calc(100%-0.5rem))]"
-      >
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={mainSheetPickTitleId}
-          className="glass-card space-y-3 rounded-3xl p-4 sm:p-5"
-        >
-          <div className="flex items-center gap-3">
-            <span className="inline-flex shrink-0 text-ink" aria-hidden>
-              <LucideGlyph icon={UiIcons.fileSheet} size={22} />
-            </span>
-            <h2 id={mainSheetPickTitleId} className="min-w-0 flex-1 font-normal">
-              เลือกชีตหลัก
-            </h2>
-            <GlassHintIconButton
-              hint="สร้างชีต"
-              ariaLabel="สร้างชีตใหม่"
-              onClick={() => {
-                setMainSheetPickOpen(false);
-                openCreateSheet();
-              }}
-            >
-              <LucideGlyph icon={UiIcons.plus} size={16} />
-            </GlassHintIconButton>
-          </div>
-          {linkedSheets.length === 0 ? (
-            <p className="text-sm text-muted">ยังไม่มีชีตที่เชื่อมกับบัญชีนี้</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {linkedSheets.map((sheet) => {
-                const current = sheet.id === app.spreadsheetId;
-                const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
-                return (
-                  <li key={sheet.id}>
-                    <button
-                      type="button"
-                      className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border px-3 text-start text-sm touch-manipulation ${focusRing} ${current ? "border-[rgba(0,88,168,0.32)] bg-[var(--pastel-mint)] text-ink" : "border-[var(--line)] bg-white"}`}
-                      aria-pressed={current}
-                      onClick={() => {
-                        app.setSpreadsheetId(sheet.id);
-                        setMainSheetPickOpen(false);
-                      }}
-                    >
-                      <span className="truncate">{label}</span>
-                      {current ? <span className="shrink-0 text-xs text-muted">ใช้อยู่</span> : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {linkedSheets.length === 0 ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant="primary"
-                className="min-h-11"
-                onClick={() => {
-                  setMainSheetPickOpen(false);
-                  openCreateSheet();
-                }}
-              >
-                สร้างชีต
-              </Button>
-              <Button
-                type="button"
-                variant="quiet"
-                className="min-h-11"
-                onClick={() => {
-                  setMainSheetPickOpen(false);
-                  setSheetConnectOpen(true);
-                }}
-              >
-                นำเข้าข้อมูล
-              </Button>
-            </div>
-          ) : null}
-          <div className="flex justify-end">
-            <Button type="button" variant="quiet" className="min-h-11" onClick={() => setMainSheetPickOpen(false)}>
-              ปิด
-            </Button>
-          </div>
-        </div>
-      </DismissibleOverlay>
 
       <ConfirmDialog
         open={folderRemove != null}

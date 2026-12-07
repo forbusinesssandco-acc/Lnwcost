@@ -6,6 +6,7 @@ export function SettingsResourceRow({
   label,
   labelId,
   href,
+  badge,
   editing,
   editField,
   actions,
@@ -13,6 +14,7 @@ export function SettingsResourceRow({
   label: ReactNode;
   labelId?: string;
   href?: string;
+  badge?: ReactNode;
   editing?: boolean;
   editField?: ReactNode;
   actions: ReactNode;
@@ -36,6 +38,7 @@ export function SettingsResourceRow({
           {label}
         </p>
       )}
+      {!editing && badge ? <div className="shrink-0">{badge}</div> : null}
       <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
     </li>
   );

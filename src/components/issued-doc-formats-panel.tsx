@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { CompanyDocNumberRulesModal } from "@/components/company-doc-number-rules";
-import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { SectionHead, focusRing } from "@/components/ui";
 import type { IssuedDocKind } from "@/constants/sheets";
+import { useFormatPreviewThumbShot } from "@/hooks/use-format-preview-thumb-shot";
 import { useIssuedDocPreviewBlob } from "@/hooks/use-issued-doc-preview-blob";
 import { saveCompany, type CompanyRecord } from "@/lib/companies/store";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { issuedDocFormatPreviewRevision } from "@/lib/po/issued-doc-format-preview";
+import {
+  hydrateIssuedFormatPreviewThumbsFromLocal,
+  warmIssuedFormatPreviewCaches,
+} from "@/lib/po/issued-doc-format-preview-warm";
 import {
   issuedDocLayoutList,
   normalizeIssuedDocLayoutId,
@@ -41,7 +45,7 @@ function IssuedDocLayoutThumb({
   thumbClass,
   previewFileName,
   compact,
-  previewEnabled,
+  previewCacheEpoch,
 }: {
   company: CompanyRecord;
   themeId: IssuedDocLayoutId;
@@ -51,59 +55,63 @@ function IssuedDocLayoutThumb({
   thumbClass: string;
   previewFileName: string;
   compact: boolean;
-  previewEnabled: boolean;
+  previewCacheEpoch: number;
 }) {
-  const { blob, cacheKey, loading, failed } = useIssuedDocPreviewBlob(
+  const { blob, cacheKey, failed } = useIssuedDocPreviewBlob(
     company,
     ISSUED_DOC_FORMAT_PREVIEW_KIND,
     themeId,
-    previewEnabled,
+    true,
+    previewCacheEpoch,
   );
+  const shot = useFormatPreviewThumbShot(
+    company,
+    ISSUED_DOC_FORMAT_PREVIEW_KIND,
+    themeId,
+    cacheKey,
+    previewCacheEpoch,
+  );
+  const showSpinner = !shot && !failed && Boolean(cacheKey);
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div
         className={`rounded-xl p-0.5 ${selected ? "ring-2 ring-[var(--emerald)] ring-offset-2 ring-offset-transparent" : ""}`}
       >
-        {blob || (previewEnabled && loading) ? (
-          <ImportQuoteDocumentPreview
-            blob={blob ?? undefined}
-            mimeType="application/pdf"
-            fileName={previewFileName}
-            cacheKey={cacheKey}
-            className={thumbClass}
-          />
-        ) : (
-          <div className={`relative z-0 shrink-0 ${thumbClass}`}>
-            <div
-              className="absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white"
-              role="status"
-              aria-live="polite"
-              aria-label={
-                failed ? "สร้างตัวอย่างเอกสารไม่ได้" : previewEnabled ? "กำลังโหลดตัวอย่างเอกสาร" : "ตัวอย่างเอกสาร"
-              }
-            >
-              {!previewEnabled ? (
-                <span className="flex size-full flex-col items-center justify-center gap-1 px-1 text-center text-[0.625rem] text-muted">
-                  <LucideGlyph icon={UiIcons.filePdf} size={22} />
-                </span>
-              ) : failed ? (
-                <span className="flex size-full flex-col items-center justify-center gap-1 px-1 text-center text-[0.625rem] text-muted">
-                  <LucideGlyph icon={UiIcons.filePdf} size={22} />
-                </span>
-              ) : (
-                <span className="flex size-full items-center justify-center">
-                  <LucideGlyph
-                    icon={UiIcons.loader}
-                    size={22}
-                    className={`animate-spin text-emerald ${loading ? "" : "opacity-40"}`}
-                    aria-hidden
-                  />
-                </span>
-              )}
-            </div>
-          </div>
-        )}
+        <div className={`${thumbClass} w-full overflow-hidden rounded-xl border border-line bg-white`}>
+          <button
+            type="button"
+            className={`group/thumb spring flex size-full min-h-full flex-col touch-manipulation ${focusRing}`}
+            onClick={() => {
+              if (!blob) return;
+              const url = URL.createObjectURL(blob);
+              window.open(url, "_blank", "noopener,noreferrer");
+              window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            }}
+            disabled={!shot}
+            aria-label={shot ? `เปิดตัวอย่าง ${previewFileName}` : "ตัวอย่างเอกสาร"}
+          >
+            {shot ? (
+              // eslint-disable-next-line @next/next/no-img-element -- cached format preview jpeg
+              <img src={shot.url} alt="" className="size-full object-cover object-top" />
+            ) : showSpinner ? (
+              <span
+                className="flex size-full items-center justify-center"
+                role="status"
+                aria-live="polite"
+                aria-label="กำลังโหลดตัวอย่างเอกสาร"
+              >
+                <LucideGlyph icon={UiIcons.loader} size={22} className="animate-spin text-emerald" aria-hidden />
+              </span>
+            ) : failed ? (
+              <span className="flex size-full items-center justify-center text-muted" role="status">
+                <LucideGlyph icon={UiIcons.filePdf} size={22} />
+              </span>
+            ) : (
+              <span className="flex size-full items-center justify-center" aria-hidden />
+            )}
+          </button>
+        </div>
       </div>
       <button
         type="button"
@@ -136,8 +144,6 @@ export function IssuedDocFormatsPanel({
   const [modalOpen, setModalOpen] = useState(false);
   const [modalKind, setModalKind] = useState<IssuedDocKind>("po");
   const [rulesError, setRulesError] = useState<string | null>(null);
-  const [previewWarmIds, setPreviewWarmIds] = useState<Set<IssuedDocLayoutId>>(() => new Set());
-
   const company = companiesProp ? pickDefaultCompany(companiesProp) : railCompany;
 
   const rules = useMemo(
@@ -170,23 +176,46 @@ export function IssuedDocFormatsPanel({
     };
   }, [app.signedIn, app.spreadsheetId, companiesProp]);
 
-  useEffect(() => {
-    if (!company) {
-      setPreviewWarmIds(new Set());
+  const layoutId = normalizeIssuedDocLayoutId(company?.issuedDocLayout);
+  const previewRevision = company ? issuedDocFormatPreviewRevision(company) : "";
+  const [previewCacheEpoch, setPreviewCacheEpoch] = useState(0);
+  const previewCompanyRef = useRef(company);
+  previewCompanyRef.current = company;
+
+  useLayoutEffect(() => {
+    const active = previewCompanyRef.current;
+    if (!active?.id) {
+      setPreviewCacheEpoch(0);
       return;
     }
-    const selected = normalizeIssuedDocLayoutId(company.issuedDocLayout);
-    setPreviewWarmIds((prev) => new Set(prev).add(selected));
-    const warmAll = () => setPreviewWarmIds(new Set(issuedDocLayoutList().map((theme) => theme.id)));
-    if (typeof requestIdleCallback === "function") {
-      const id = requestIdleCallback(warmAll, { timeout: 3000 });
-      return () => cancelIdleCallback(id);
-    }
-    const id = window.setTimeout(warmAll, 500);
-    return () => clearTimeout(id);
-  }, [company?.id, company?.issuedDocLayout]);
 
-  const layoutId = normalizeIssuedDocLayoutId(company?.issuedDocLayout);
+    const layoutIds = issuedDocLayoutList().map((theme) => theme.id);
+    let timerCancelled = false;
+
+    const timer = window.setTimeout(() => {
+      if (timerCancelled) return;
+      const current = previewCompanyRef.current;
+      if (!current?.id) return;
+      const warmCompanyId = current.id;
+
+      if (hydrateIssuedFormatPreviewThumbsFromLocal(current, ISSUED_DOC_FORMAT_PREVIEW_KIND, layoutIds)) {
+        setPreviewCacheEpoch((value) => value + 1);
+      }
+
+      void warmIssuedFormatPreviewCaches(current, ISSUED_DOC_FORMAT_PREVIEW_KIND, layoutIds)
+        .catch(() => undefined)
+        .finally(() => {
+          if (previewCompanyRef.current?.id === warmCompanyId) {
+            setPreviewCacheEpoch((value) => value + 1);
+          }
+        });
+    }, 300);
+
+    return () => {
+      timerCancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [company?.id, previewRevision]);
 
   const previewFileName = `${issuedDocKindLabel(ISSUED_DOC_FORMAT_PREVIEW_KIND)}.pdf`;
   const thumbClass = layout === "rail"
@@ -276,7 +305,7 @@ export function IssuedDocFormatsPanel({
               thumbClass={thumbClass}
               previewFileName={previewFileName}
               compact={rail}
-              previewEnabled={previewWarmIds.has(theme.id)}
+              previewCacheEpoch={previewCacheEpoch}
             />
           ))}
         </fieldset>

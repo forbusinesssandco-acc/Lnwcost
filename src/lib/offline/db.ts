@@ -2,12 +2,13 @@ import type { DraftDocument, QueueStatus } from "@/types/procurement";
 
 const DB_NAME = "lnwcost";
 const STORE = "queue";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 export const COMPANY_STORE = "companies";
 export const ISSUED_PO_STORE = "issued_pos";
 export const ISSUED_QUOTE_STORE = "issued_quotes";
 export const TRASH_STORE = "sheet_trash";
+export const ISSUED_FORMAT_PREVIEW_STORE = "issued_format_previews";
 
 export interface QueueRecord {
   id: string;
@@ -49,6 +50,9 @@ export function openAppDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(TRASH_STORE)) {
         const trash = db.createObjectStore(TRASH_STORE, { keyPath: "id" });
         trash.createIndex("accountId", "accountId", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(ISSUED_FORMAT_PREVIEW_STORE)) {
+        db.createObjectStore(ISSUED_FORMAT_PREVIEW_STORE, { keyPath: "id" });
       }
     };
     request.onsuccess = () => resolve(request.result);

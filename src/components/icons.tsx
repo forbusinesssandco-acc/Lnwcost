@@ -100,8 +100,15 @@ export function navRouteIcon(href: string): LucideIcon {
   return NAV_ICONS[href] ?? ListTree;
 }
 
-export function NavRouteIcon({ href }: { href: string }) {
-  return <LucideGlyph icon={navRouteIcon(href)} size={22} />;
+export function NavRouteIcon({ href, angular = false }: { href: string; angular?: boolean }) {
+  return (
+    <LucideGlyph
+      icon={navRouteIcon(href)}
+      size={22}
+      strokeLinecap={angular ? "square" : "round"}
+      strokeLinejoin={angular ? "miter" : "round"}
+    />
+  );
 }
 
 /**

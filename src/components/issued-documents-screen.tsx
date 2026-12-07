@@ -197,11 +197,7 @@ export function IssuedDocumentsScreen() {
     return (
       <div className="bento-home pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader
-            title="เอกสารที่สร้าง"
-            hint="แถวในชีต Sales Doc และ PDF ใน Drive"
-            icon={UiIcons.documents}
-          />
+          <PageHeader title="เอกสารที่สร้าง" icon={UiIcons.documents} />
         </BentoTile>
         <BentoTile span="bento-span-6" className="operate-list-panel">
           <EmptyState
@@ -219,11 +215,7 @@ export function IssuedDocumentsScreen() {
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
         <div className="flex items-start justify-between gap-3">
-          <PageHeader
-            title="เอกสารที่สร้าง"
-            hint="แถวในชีต Sales Doc และ PDF ใน Drive"
-            icon={UiIcons.documents}
-          />
+          <PageHeader title="เอกสารที่สร้าง" icon={UiIcons.documents} />
           <GlassHintIconButton
             hint="รีเฟรช"
             ariaLabel="รีเฟรชรายการเอกสาร"
@@ -245,7 +237,6 @@ export function IssuedDocumentsScreen() {
       ) : null}
       <BentoTile span="bento-span-6" className="operate-list-panel">
         <SectionHead
-          icon={UiIcons.documents}
           title="รายการเอกสาร"
           hint="ดาวน์โหลด PDF หรือเปิดใน Drive"
         />

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Suspense,
-  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -16,16 +15,23 @@ import {
 import { createPortal } from "react-dom";
 import { AppProvider, useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
-import { LineSupportIcon, LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
+import { DeveloperSupportPanel } from "@/components/developer-support-panel";
+import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { brand } from "@/config/brand";
-import { support } from "@/config/support";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { browserChromeBottomPx } from "@/lib/browser-chrome-bottom";
+import {
+  GOOGLE_DRIVE_HOME,
+  googleSpreadsheetEditUrl,
+  preferredLnwcostDriveUrl,
+} from "@/lib/google-external-links";
+import { loadPoFont } from "@/lib/po/pdf";
 import { scheduleAfterPaint } from "@/lib/idle";
+
+const driveShortcutCache = new Map<string, string>();
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
@@ -128,6 +134,32 @@ function ShellAccountAccess({
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const reduceMotion = useReducedMotion();
+  const [driveShortcut, setDriveShortcut] = useState(GOOGLE_DRIVE_HOME);
+  const mainSheetUrl = googleSpreadsheetEditUrl(app.spreadsheetId);
+
+  useEffect(() => {
+    if (!open || !signedIn) return;
+    const cached = driveShortcutCache.get(app.accountId);
+    if (cached) {
+      setDriveShortcut(cached);
+      return;
+    }
+    let cancelled = false;
+    void fetch("/api/drive/folder")
+      .then((response) => response.json())
+      .then((data: { folders?: { id: string; name: string; url?: string }[] }) => {
+        if (cancelled) return;
+        const url = preferredLnwcostDriveUrl(data.folders ?? []);
+        driveShortcutCache.set(app.accountId, url);
+        setDriveShortcut(url);
+      })
+      .catch(() => {
+        if (!cancelled) setDriveShortcut(GOOGLE_DRIVE_HOME);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, signedIn, app.accountId]);
 
   useEffect(() => {
     if (!open) return;
@@ -217,23 +249,60 @@ function ShellAccountAccess({
               </button>
             );
           })}
+          <hr className="my-1 border-[var(--line)]" />
+          <a
+            href={driveShortcut}
+            target="_blank"
+            rel="noopener noreferrer"
+            role="menuitem"
+            className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
+            onClick={() => setOpen(false)}
+          >
+            <LucideGlyph icon={UiIcons.driveFolder} size={20} className="shrink-0 text-ink" />
+            <span className="min-w-0 flex-1">Google Drive</span>
+          </a>
+          {mainSheetUrl ? (
+            <a
+              href={mainSheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              role="menuitem"
+              className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
+              onClick={() => setOpen(false)}
+            >
+              <LucideGlyph icon={UiIcons.fileSheet} size={20} className="shrink-0 text-ink" />
+              <span className="min-w-0 flex-1">ชีตหลัก</span>
+            </a>
+          ) : (
+            <Link
+              href="/settings"
+              role="menuitem"
+              className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
+              onClick={() => setOpen(false)}
+            >
+              <LucideGlyph icon={UiIcons.fileSheet} size={20} className="shrink-0 text-ink" />
+              <span className="min-w-0 flex-1">ชีตหลัก</span>
+            </Link>
+          )}
           <a
             href="/api/auth/google"
             role="menuitem"
-            className={`account-menu-item text-sm touch-manipulation ${focusRing}`}
+            className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
           >
-            เพิ่มบัญชี
+            <LucideGlyph icon={UiIcons.signIn} size={20} className="shrink-0 text-ink" />
+            <span className="min-w-0 flex-1">เพิ่มบัญชี</span>
           </a>
           <button
             type="button"
             role="menuitem"
-            className={`account-menu-item text-sm text-[var(--color-destructive)] touch-manipulation ${focusRing}`}
+            className={`account-menu-item gap-2 text-sm text-[var(--color-destructive)] touch-manipulation ${focusRing}`}
             onClick={() => {
               setOpen(false);
               setConfirmLogout(true);
             }}
           >
-            ออกจากระบบ
+            <LucideGlyph icon={UiIcons.signOut} size={20} className="shrink-0 text-[var(--color-destructive)]" />
+            <span className="min-w-0 flex-1 text-start">ออกจากระบบ</span>
           </button>
           {note ? <p className="px-3 py-1 text-xs text-muted">{note}</p> : null}
           </motion.div>
@@ -343,7 +412,7 @@ function NavLinkItems({
             href={link.href}
             prefetch={false}
             aria-current={active ? "page" : undefined}
-            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:shrink md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
+            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0 max-md:px-0 max-md:py-0 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:shrink md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
           >
             {pill && active ? (
               motionReady ? (
@@ -358,7 +427,7 @@ function NavLinkItems({
               )
             ) : null}
             <span
-              className={`nav-item-body relative z-[1] inline-flex shrink-0 items-center ${pill ? "flex-col gap-0.5" : "gap-2"} ${compact && !pill ? "md:gap-1.5" : ""}`}
+              className={`nav-item-body relative z-[1] inline-flex shrink-0 items-center ${pill ? "flex-col gap-0 max-md:gap-0" : "gap-2"} ${compact && !pill ? "md:gap-1.5" : ""}`}
             >
               <span className="inline-flex">
                 <NavRouteIcon href={link.href} />
@@ -401,143 +470,9 @@ function NavLinksPathname({
   return <NavLinkItems pathname={pathname} pill={pill} compact={compact} motionReady={motionReady} />;
 }
 
-type ShellRailCopyPhase = "idle" | "check" | "revert";
-
-function ShellRailCopyIcon({ phase }: { phase: ShellRailCopyPhase }) {
-  const checkVisible = phase === "check";
-  const showCheck = phase === "check" || phase === "revert";
-  return (
-    <span className="relative inline-flex size-4 items-center justify-center" aria-hidden>
-      <LucideGlyph
-        icon={UiIcons.copy}
-        size={16}
-        className={`absolute text-muted transition-opacity duration-[850ms] ease-in-out motion-reduce:transition-none ${
-          showCheck && checkVisible ? "opacity-0" : "opacity-100"
-        }`}
-      />
-      <LucideGlyph
-        icon={UiIcons.check}
-        size={16}
-        className={`absolute text-ok transition-opacity duration-[850ms] ease-in-out motion-reduce:transition-none ${
-          checkVisible ? "opacity-100" : "opacity-0"
-        }`}
-      />
-    </span>
-  );
-}
-
-function ShellRailLineIdRow({ lineId, lineUrl }: { lineId: string; lineUrl?: string }) {
-  const [copyPhase, setCopyPhase] = useState<ShellRailCopyPhase>("idle");
-  const copyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-
-  useEffect(() => {
-    return () => {
-      copyTimersRef.current.forEach((timer) => clearTimeout(timer));
-    };
-  }, []);
-
-  const copyLineId = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(lineId);
-      copyTimersRef.current.forEach((timer) => clearTimeout(timer));
-      copyTimersRef.current = [];
-      setCopyPhase("check");
-      copyTimersRef.current.push(
-        setTimeout(() => setCopyPhase("revert"), 1750),
-        setTimeout(() => setCopyPhase("idle"), 3000),
-      );
-    } catch {
-      /* clipboard blocked */
-    }
-  }, [lineId]);
-
-  const copied = copyPhase !== "idle";
-
-  return (
-    <div className="shell-rail-line-id flex min-h-9 items-center rounded-xl border border-[var(--line)]/50 bg-canvas/80 px-1.5">
-      <div className="flex w-8 shrink-0 justify-start">
-        {lineUrl ? (
-          <a
-            href={lineUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`shell-rail-line-open glass-btn glass-btn-ghost spring flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
-            aria-label="แจ้งปัญหาผ่านไลน์"
-          >
-            <LineSupportIcon size={20} />
-          </a>
-        ) : null}
-      </div>
-      <span className="min-w-0 flex-1 truncate px-1 text-center text-[0.6875rem] text-ink" title={lineId}>
-        {lineId}
-      </span>
-      <button
-        type="button"
-        onClick={() => void copyLineId()}
-        className={`shell-rail-line-id-copy glass-btn glass-btn-ghost spring flex size-8 shrink-0 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
-        aria-label={copied ? "คัดลอกไอดีไลน์แล้ว" : `คัดลอกไอดีไลน์ ${lineId}`}
-      >
-        <ShellRailCopyIcon phase={copyPhase} />
-      </button>
-    </div>
-  );
-}
-
-function ShellRailPromptPayQr() {
-  const [open, setOpen] = useState(false);
-  const src = support.promptPayQrSrc;
-  const alt = "QR PromptPay สำหรับสนับสนุนนักพัฒนา";
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`shell-rail-qr-thumb glass-btn glass-btn-ghost spring mt-1.5 flex w-full justify-center rounded-xl p-0 touch-manipulation ${focusRing}`}
-        aria-label={`ขยาย${alt}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-      >
-        <img
-          src={src}
-          alt=""
-          width={136}
-          height={170}
-          className="pointer-events-none max-h-[8rem] w-full rounded-xl border border-[var(--line)]/40 bg-canvas object-contain"
-          loading="lazy"
-          decoding="async"
-        />
-      </button>
-      <DismissibleOverlay open={open} onDismiss={() => setOpen(false)} contentClassName={lnwOverlayPanelFit}>
-        <div className="glass-card max-w-[min(22rem,calc(100vw-1rem))] rounded-3xl p-3 sm:p-4">
-          <img
-            src={src}
-            alt={alt}
-            width={352}
-            height={440}
-            className="mx-auto max-h-[min(70dvh,28rem)] w-full object-contain"
-            decoding="async"
-          />
-          <p className="mt-2 text-center text-xs text-muted">สามารถส่งรูปและข้อความให้ผู้พัฒนาทาง LINE ได้ตลอด 24 ชม.</p>
-        </div>
-      </DismissibleOverlay>
-    </>
-  );
-}
-
 function ShellRailSupport() {
-  const lineUrl = support.lineUrl;
-  const lineId = support.lineId;
   return (
-    <div className="shell-rail-support mt-auto flex min-h-0 shrink-0 flex-col border-t border-[var(--line)]/55 pt-2 pb-1">
-      <p className="text-center text-xs text-muted">สนับสนุนผู้พัฒนา</p>
-      <ShellRailPromptPayQr />
-      {lineId ? (
-        <div className="shell-rail-support-foot mt-auto pt-1.5">
-          <ShellRailLineIdRow lineId={lineId} lineUrl={lineUrl || undefined} />
-        </div>
-      ) : null}
-    </div>
+    <DeveloperSupportPanel className="shell-rail-support mt-auto flex min-h-0 shrink-0 flex-col border-t border-[var(--line)]/55 pt-2 pb-1" />
   );
 }
 
@@ -549,6 +484,16 @@ function Frame({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     scheduleAfterPaint(() => setMotionReady(true));
+  }, []);
+
+  useEffect(() => {
+    if (app.signedIn) void loadPoFont();
+  }, [app.signedIn]);
+
+  useLayoutEffect(() => {
+    if (document.body.style.cursor === "none") {
+      document.body.style.removeProperty("cursor");
+    }
   }, []);
 
   useLayoutEffect(() => {

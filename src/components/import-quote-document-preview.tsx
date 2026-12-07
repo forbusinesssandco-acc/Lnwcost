@@ -189,6 +189,8 @@ export function ImportQuoteDocumentPreview({
   fileName,
   className = "h-40 w-32",
   cacheKey,
+  persistIssuedFormatPreview = false,
+  previewCacheEpoch = 0,
   onRemove,
   onUnsync,
   onSync,
@@ -211,6 +213,9 @@ export function ImportQuoteDocumentPreview({
   className?: string;
   /** Stable id for PDF thumbnail cache (e.g. queue item id). */
   cacheKey?: string;
+  /** เก็บ thumbnail ใน IndexedDB (รูปแบบเอกสารในตั้งค่า) */
+  persistIssuedFormatPreview?: boolean;
+  previewCacheEpoch?: number;
   /** ลบเอกสารนี้จากกลุ่ม (ปุ่มถังขยะมุมขวาบน) */
   onRemove?: () => void;
   /** บันทึกเฉพาะใบนี้ลงชีตฐานข้อมูล */
@@ -454,16 +459,20 @@ export function ImportQuoteDocumentPreview({
           // eslint-disable-next-line @next/next/no-img-element -- blob preview from IndexedDB
           <img src={url} alt="" className="size-full object-cover object-top" />
         ) : null}
-        {pdf && pdfBytes && pageReady ? (
+        {pdf &&
+        cacheKey &&
+        (persistIssuedFormatPreview || (pdfBytes && pageReady)) ? (
           <PdfCanvasThumbnail
-            bytes={pdfBytes}
-            cacheKey={cacheKey ? `${cacheKey}:p${startPage}` : undefined}
+            bytes={pdfBytes && pageReady ? pdfBytes : undefined}
+            cacheKey={`${cacheKey}:p${startPage}`}
             maxCssWidth={200}
             pageNumber={startPage}
+            persistIssuedFormatPreview={persistIssuedFormatPreview}
+            previewCacheEpoch={previewCacheEpoch}
             className="size-full"
           />
         ) : null}
-        {!url ? (
+        {!url && !(persistIssuedFormatPreview && cacheKey) ? (
           placeholderLabel?.trim() ? (
             <span className="home-compare-thumb-label flex size-full items-center justify-center px-3 py-3 text-center text-ink">
               <span

@@ -212,7 +212,7 @@ export function CapturedScreen() {
     return (
       <div className="bento-home pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader title={SUPPLIER_LABEL} hint="จากชีตหลัก" icon={UiIcons.suppliers} />
+          <PageHeader title={SUPPLIER_LABEL} icon={UiIcons.suppliers} />
         </BentoTile>
         <BentoTile span="bento-span-6" className="operate-list-panel">
           <EmptyState
@@ -232,14 +232,10 @@ export function CapturedScreen() {
   }
 
   const unsyncBusy = unsyncProgressOpen || Boolean(unsyncingSupplierKey);
-  const supplierHint = title.trim()
-    ? `ชีต ${title.trim()}`
-    : "รวมจากใบเสนอราคาและบิลที่บันทึกแล้ว";
-
   return (
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
-        <PageHeader title={SUPPLIER_LABEL} hint={supplierHint} icon={UiIcons.suppliers} />
+        <PageHeader title={SUPPLIER_LABEL} icon={UiIcons.suppliers} />
       </BentoTile>
       {message ? (
         <BentoTile span="bento-span-6">
@@ -249,7 +245,6 @@ export function CapturedScreen() {
 
       <BentoTile span="bento-span-6" className="operate-list-panel">
         <SectionHead
-          icon={UiIcons.suppliers}
           title="รายการซัพพลายเออร์"
           hint="ยกเลิกบันทึกทีละรายการได้"
         />

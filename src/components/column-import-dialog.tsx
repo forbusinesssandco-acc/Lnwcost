@@ -574,8 +574,13 @@ export function ColumnImportDialog({
       }}
       contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
     >
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <header className="space-y-2.5">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="column-import-dialog glass-card flex h-fit w-full max-h-[min(88dvh,40rem)] flex-col overflow-hidden rounded-3xl max-md:max-h-[min(calc(100dvh-6.25rem-env(safe-area-inset-bottom,0px)-env(safe-area-inset-top,0px)),36rem)]"
+      >
+        <header className="shrink-0 space-y-2.5 px-4 py-3 sm:px-5">
           <div className="flex items-center gap-3">
             <span className="inline-flex shrink-0 text-ink" aria-hidden>
               <LucideGlyph icon={UiIcons.fileSheet} size={22} />
@@ -590,6 +595,7 @@ export function ColumnImportDialog({
           <ImportStepRail step={step} sheetFlow={kind === "sheet"} />
         </header>
 
+        <div className="column-import-dialog-body min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 sm:px-5">
         {step === "source" ? (
           <div className="space-y-4">
             <input
@@ -856,8 +862,9 @@ export function ColumnImportDialog({
                   : "เลือกไฟล์ก่อนนำเข้า"}
           </p>
         ) : null}
+        </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] px-4 py-3 sm:px-5">
           <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={onDismiss}>
             {step === "done" ? "ปิด" : "ยกเลิก"}
           </Button>
@@ -908,7 +915,7 @@ export function ColumnImportDialog({
               </Button>
             </>
           ) : null}
-        </div>
+        </footer>
       </div>
     </DismissibleOverlay>
     <ConfirmDialog

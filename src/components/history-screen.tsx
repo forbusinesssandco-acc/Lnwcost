@@ -24,8 +24,6 @@ export function HistoryScreen() {
   const sheets = useGoogleSheets();
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
   const [message, setMessage] = useState("");
-  const [title, setTitle] = useState("");
-
   useEffect(() => {
     if (!sheets.signedIn || !sheets.spreadsheetId) return;
     let cancelled = false;
@@ -37,7 +35,6 @@ export function HistoryScreen() {
           setMessage(data.error);
           return;
         }
-        setTitle(data.title ?? "");
         setQuotes(data.quotes ?? []);
       });
     return () => {
@@ -48,7 +45,7 @@ export function HistoryScreen() {
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="space-y-4">
-        <PageHeader title="ประวัติบิล" hint="อ่านจากชีต" icon={UiIcons.history} />
+        <PageHeader title="ประวัติบิล" icon={UiIcons.history} />
         <EmptyState
           title="ยังไม่ได้เชื่อมชีต"
           description="ตั้งค่าชีต"
@@ -61,11 +58,7 @@ export function HistoryScreen() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="ประวัติบิล"
-        hint={title ? title : "บิลที่บันทึกแล้ว"}
-        icon={UiIcons.history}
-      />
+      <PageHeader title="ประวัติบิล" icon={UiIcons.history} />
       {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
       {quotes.length === 0 ? (
         <EmptyState title="ยังไม่มีบิล" description="อัปโหลดแล้วบันทึก" icon={UiIcons.recordBill} />

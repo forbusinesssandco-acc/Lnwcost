@@ -40,12 +40,9 @@ export function TrashScreen() {
   const [restoreStep, setRestoreStep] = useState("");
   const [restoreDone, setRestoreDone] = useState<string | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<SheetTrashRecord | null>(null);
-  const [trashSynced, setTrashSynced] = useState(false);
-
   const loadTrash = useCallback(async () => {
     if (!sheets.signedIn) {
       setItems([]);
-      setTrashSynced(false);
       setLoading(false);
       return;
     }
@@ -53,7 +50,6 @@ export function TrashScreen() {
     try {
       const { items, server } = await listSheetTrashForAccount(sheets.accountId);
       setItems(items);
-      setTrashSynced(server);
       if (!server && items.length === 0) {
         setMessage("ถังขยะบนเครื่องนี้เท่านั้น — เปิดฐานข้อมูลบนเซิร์ฟเวอร์เพื่อ sync ข้ามอุปกรณ์");
       } else {
@@ -116,11 +112,7 @@ export function TrashScreen() {
     return (
       <div className="bento-home pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader
-            title="ถังขยะ"
-            hint="กู้คืนใบที่ยกเลิกบันทึกภายใน 30 วัน"
-            icon={UiIcons.trash}
-          />
+          <PageHeader title="ถังขยะ" icon={UiIcons.trash} />
         </BentoTile>
         <BentoTile span="bento-span-6" className="operate-list-panel">
           <EmptyState
@@ -137,15 +129,7 @@ export function TrashScreen() {
   return (
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
-        <PageHeader
-          title="ถังขยะ"
-          hint={
-            trashSynced
-              ? "sync ข้ามอุปกรณ์ · เก็บ 30 วัน"
-              : "เครื่องนี้เท่านั้นจนกว่าจะเปิดฐานข้อมูลบนเซิร์ฟเวอร์"
-          }
-          icon={UiIcons.trash}
-        />
+        <PageHeader title="ถังขยะ" icon={UiIcons.trash} />
       </BentoTile>
       {message ? (
         <BentoTile span="bento-span-6">
@@ -155,7 +139,6 @@ export function TrashScreen() {
 
       <BentoTile span="bento-span-6" className="operate-list-panel">
         <SectionHead
-          icon={UiIcons.trash}
           title="รายการที่ยกเลิกบันทึก"
           hint="กู้คืนหรือลบถาวรจากเครื่อง"
         />

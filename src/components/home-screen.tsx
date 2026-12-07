@@ -106,6 +106,7 @@ export function HomeScreen() {
 
   const openBlankSalesDoc = useCallback(
     (open: () => void) => {
+      prefetchSalesDocEditors();
       void ensureCompanies().then((rows) => {
         if (rows.length === 0 && !app.spreadsheetId?.trim()) {
           router.push("/settings?company=required");
