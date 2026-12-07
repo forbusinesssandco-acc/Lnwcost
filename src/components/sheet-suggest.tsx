@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEventHandler } from "react";
 import { createPortal } from "react-dom";
+import { FixedPopoverMotion } from "@/components/popover-motion";
 import { TextInput } from "@/components/ui";
 
 export const sheetSuggestAreaClass =
@@ -98,10 +99,7 @@ export function SheetSuggest<T extends { name: string }>({
   }, []);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setMenuAt(null);
-      return;
-    }
+    if (!open) return;
     alignMenu();
     const frame = requestAnimationFrame(() => alignMenu());
     return () => cancelAnimationFrame(frame);
@@ -212,11 +210,16 @@ export function SheetSuggest<T extends { name: string }>({
           onKeyDown={onKeyDown}
         />
       )}
-      {portalReady && open && menuAt && listbox
+      {portalReady && menuAt && listbox
         ? createPortal(
-            <div className="fixed z-[140]" style={{ top: menuAt.top, left: menuAt.left, width: menuAt.width }}>
+            <FixedPopoverMotion
+              show={open}
+              motionKey={inputId ? `${inputId}-suggest` : "sheet-suggest"}
+              className="fixed z-[140]"
+              style={{ top: menuAt.top, left: menuAt.left, width: menuAt.width }}
+            >
               {listbox}
-            </div>,
+            </FixedPopoverMotion>,
             document.body,
           )
         : null}

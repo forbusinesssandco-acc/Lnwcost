@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { FixedPopoverMotion } from "@/components/popover-motion";
 import { glassHintPosition } from "@/lib/glass-hint-position";
 
 export const glassHintTooltipClass = "glass-hint-tooltip";
@@ -89,20 +90,26 @@ export function GlassHint({
       >
         {children}
       </span>
-      {portalReady && visible && showHint
+      {portalReady
         ? createPortal(
-            <span
-              ref={tipRef}
-              role="tooltip"
-              className={`${glassHintTooltipClass} glass-hint-tooltip--open ${hintClassName}`.trim()}
+            <FixedPopoverMotion
+              show={visible && showHint}
+              motionKey="glass-hint"
+              className="fixed z-[200]"
               style={
                 at
                   ? { top: at.top, left: at.left }
                   : { top: -10_000, left: 0, visibility: "hidden" as const }
               }
             >
-              {hintContent ?? hint}
-            </span>,
+              <span
+                ref={tipRef}
+                role="tooltip"
+                className={`${glassHintTooltipClass} glass-hint-tooltip--open ${hintClassName}`.trim()}
+              >
+                {hintContent ?? hint}
+              </span>
+            </FixedPopoverMotion>,
             document.body,
           )
         : null}

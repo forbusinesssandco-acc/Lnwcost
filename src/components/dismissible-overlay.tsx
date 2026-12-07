@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { lnwFadeScrim, lnwSpringOverlay } from "@/components/motion-provider";
 import { focusRing } from "@/components/ui";
@@ -24,6 +24,8 @@ type DismissibleOverlayProps = {
   zIndexClass?: string;
   dismissOnEscape?: boolean;
   dismissOnScrim?: boolean;
+  /** Runs after exit animation when `open` is false. */
+  onExitComplete?: () => void;
 };
 
 export function DismissibleOverlay({
@@ -35,6 +37,7 @@ export function DismissibleOverlay({
   zIndexClass = "z-[100]",
   dismissOnEscape = true,
   dismissOnScrim = true,
+  onExitComplete,
 }: DismissibleOverlayProps) {
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -42,20 +45,27 @@ export function DismissibleOverlay({
     () => false,
   );
   const reduce = useReducedMotion();
+  const openRef = useRef(open);
+  const [scrollLock, setScrollLock] = useState(open);
 
   useEffect(() => {
-    if (!open) return;
+    openRef.current = open;
+    if (open) setScrollLock(true);
+  }, [open]);
+
+  useEffect(() => {
+    if (!scrollLock) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && dismissOnEscape) onDismiss();
+      if (event.key === "Escape" && dismissOnEscape && openRef.current) onDismiss();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [dismissOnEscape, onDismiss, open]);
+  }, [dismissOnEscape, onDismiss, scrollLock]);
 
   if (!mounted) return null;
 
@@ -64,12 +74,18 @@ export function DismissibleOverlay({
       ? "items-end justify-center pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-0"
       : "items-center justify-center max-md:pb-[calc(5.75rem+0.5rem+env(safe-area-inset-bottom,0px))]";
 
-  const panelEnter = reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.992, y: 4 };
-  const panelAnimate = { opacity: 1, scale: 1, y: 0 };
-  const panelExit = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.994, y: 3 };
+  const panelEnter = reduce ? { scale: 1, y: 0 } : { scale: 0.992, y: 4 };
+  const panelAnimate = { scale: 1, y: 0 };
+  const panelExit = reduce ? { scale: 1, y: 0 } : { scale: 0.994, y: 3 };
 
   return createPortal(
-    <AnimatePresence initial={false}>
+    <AnimatePresence
+      initial={false}
+      onExitComplete={() => {
+        if (!openRef.current) setScrollLock(false);
+        onExitComplete?.();
+      }}
+    >
       {open ? (
         <m.div
           key="lnw-overlay"
@@ -80,14 +96,10 @@ export function DismissibleOverlay({
           exit={{ opacity: 0 }}
           transition={reduce ? { duration: 0 } : lnwFadeScrim}
         >
-          <m.button
+          <button
             type="button"
             aria-label="หุบ"
             className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={reduce ? { duration: 0 } : lnwFadeScrim}
             onClick={() => {
               if (dismissOnScrim) onDismiss();
             }}

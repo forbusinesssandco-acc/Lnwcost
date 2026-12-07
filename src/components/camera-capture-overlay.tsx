@@ -34,12 +34,14 @@ export function CameraCaptureOverlay({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
   const [shutterBusy, setShutterBusy] = useState(false);
+  const [cameraLive, setCameraLive] = useState(false);
 
   useEffect(() => {
-    if (!open) {
-      setReady(false);
-      return;
-    }
+    if (open) setCameraLive(true);
+  }, [open]);
+
+  useEffect(() => {
+    if (!cameraLive) return;
     let cancelled = false;
     let stream: MediaStream | null = null;
 
@@ -80,7 +82,7 @@ export function CameraCaptureOverlay({
       const video = videoRef.current;
       if (video) video.srcObject = null;
     };
-  }, [open, onDismiss, onError]);
+  }, [cameraLive, onDismiss, onError]);
 
   async function shutter() {
     const video = videoRef.current;
@@ -101,6 +103,12 @@ export function CameraCaptureOverlay({
     <DismissibleOverlay
       open={open}
       onDismiss={onDismiss}
+      onExitComplete={() => {
+        if (!open) {
+          setCameraLive(false);
+          setReady(false);
+        }
+      }}
       contentClassName="mx-auto w-full max-w-lg"
     >
       <div className="glass-card rounded-3xl p-3 md:p-4">

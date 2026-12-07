@@ -6,6 +6,7 @@ import { ThaiCalendarPopover } from "@/components/thai-date-picker";
 import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
 import { formatBaht, formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
 import { createPortal, flushSync } from "react-dom";
+import { FixedPopoverMotion } from "@/components/popover-motion";
 import Link from "next/link";
 import { ChevronEnd, LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
 import { GlassHint } from "@/components/glass-hint";
@@ -321,22 +322,25 @@ export function ThaiDateInput({
         }}
         onChange={(event) => setText(event.target.value)}
       />
-      {open && !disabled && portalReady && popoverAt != null
+      {!disabled && portalReady && popoverAt != null
         ? createPortal(
-            <div
-              ref={popoverRef}
+            <FixedPopoverMotion
+              show={open}
+              motionKey="thai-date-popover"
               className="fixed z-[140]"
               style={{ top: popoverAt.top, left: popoverAt.left }}
             >
-              <ThaiCalendarPopover
-                value={value}
-                onSelect={(iso) => {
-                  onChange(iso);
-                  setText(format(iso));
-                  setOpen(false);
-                }}
-              />
-            </div>,
+              <div ref={popoverRef}>
+                <ThaiCalendarPopover
+                  value={value}
+                  onSelect={(iso) => {
+                    onChange(iso);
+                    setText(format(iso));
+                    setOpen(false);
+                  }}
+                />
+              </div>
+            </FixedPopoverMotion>,
             document.body,
           )
         : null}

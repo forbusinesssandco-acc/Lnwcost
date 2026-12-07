@@ -206,7 +206,7 @@ function ShellAccountAccess({
         </span>
         <span className={`account-switch-mail truncate text-muted ${compact ? "text-xs" : "text-sm"}`}>{account}</span>
       </button>
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {open ? (
           <motion.div
             key="account-menu"

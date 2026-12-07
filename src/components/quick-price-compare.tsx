@@ -725,7 +725,6 @@ export function QuickPriceCompare({
         onClose={() => setCalc(null)}
         onCommit={(value) => {
           updateRow(calc.rowId, { [calc.field]: formatQuickCompareAmount(value) });
-          setCalc(null);
         }}
       />
     ) : null;

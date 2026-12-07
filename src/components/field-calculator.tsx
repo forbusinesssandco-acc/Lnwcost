@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { FixedPopoverMotion } from "@/components/popover-motion";
 import { focusRing } from "@/components/ui";
 import {
   calcFromField,
@@ -90,7 +91,9 @@ export function FieldCalculator({
     ),
   );
   const [portalReady, setPortalReady] = useState(false);
+  const [show, setShow] = useState(true);
   const readout = calcReadout(model);
+  const dismiss = () => setShow(false);
 
   useEffect(() => {
     setPortalReady(true);
@@ -135,12 +138,12 @@ export function FieldCalculator({
       if (event.key === "Escape") {
         event.stopImmediatePropagation();
         event.preventDefault();
-        onClose();
+        dismiss();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     const onPointer = (event: PointerEvent) => {
@@ -149,16 +152,19 @@ export function FieldCalculator({
       if (panelRef.current?.contains(target)) return;
       if (anchor.contains(target)) return;
       if (target instanceof Element && target.closest("[data-qc-calc-trigger]")) return;
-      onClose();
+      dismiss();
     };
     document.addEventListener("pointerdown", onPointer);
     return () => document.removeEventListener("pointerdown", onPointer);
-  }, [anchor, onClose]);
+  }, [anchor]);
 
   function press(key: CalcKey) {
     const next = calcPress(model, key);
     setModel(next.model);
-    if (next.commit) onCommit(next.commit);
+    if (next.commit) {
+      onCommit(next.commit);
+      dismiss();
+    }
   }
 
   const panel = (
@@ -168,7 +174,6 @@ export function FieldCalculator({
       aria-label="เครื่องคิดเลข"
       tabIndex={-1}
       className="w-[min(15.5rem,calc(100vw-1rem))] rounded-2xl border border-[var(--line)] bg-white p-2 shadow-lg outline-none"
-      style={{ position: "fixed", top: at.top, left: at.left, zIndex: 140 }}
       onKeyDown={(event) => {
         const key = keyFromEvent(event.nativeEvent);
         if (!key) return;
@@ -203,7 +208,7 @@ export function FieldCalculator({
           type="button"
           aria-label="ปิด"
           className={`glass-btn flex min-h-11 items-center justify-center rounded-xl touch-manipulation ${focusRing} tone-surface tone-surface--danger glass-btn-danger`}
-          onClick={onClose}
+          onClick={dismiss}
         >
           <LucideGlyph icon={UiIcons.close} size={18} />
         </button>
@@ -223,5 +228,16 @@ export function FieldCalculator({
   );
 
   if (!portalReady) return null;
-  return createPortal(panel, document.body);
+  return createPortal(
+    <FixedPopoverMotion
+      show={show}
+      motionKey="field-calculator"
+      className="fixed z-[140]"
+      style={{ top: at.top, left: at.left }}
+      onExitComplete={onClose}
+    >
+      {panel}
+    </FixedPopoverMotion>,
+    document.body,
+  );
 }
