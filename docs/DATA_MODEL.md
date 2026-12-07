@@ -1,0 +1,127 @@
+# Data model (ชีต + client)
+
+อ้างอิงคำศัพท์: [`CONTEXT.md`](../CONTEXT.md). แผนที่ API และ state: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## ชั้นความจริง (authority)
+
+| ชั้น | ที่อยู่ | เก็บอะไร | หมายเหตุ |
+|------|---------|----------|----------|
+| **Google Sheet** | สเปรดชีตที่ผู้ใช้เชื่อม | เอกสารจับ, บรรทัด, suppliers, history, เอกสารออก, purchases, companies | source of truth สำหรับข้อมูลจัดซื้อ |
+| **IndexedDB** | `src/lib/offline/db.ts` (`lnwcost` v5) | สโตร์ `queue`, `companies`, `issued_pos`, `issued_quotes`, `sheet_trash`, `issued_format_previews` | `accountId` มีเฉพาะ `queue` และ `sheet_trash` |
+| **sessionStorage** | `lnwcost:home-import-queue` | กลุ่ม import บนหน้าหลัก | ไม่ใช่คิวซิงก์เต็มรูป |
+| **localStorage** | `lnwcost:sheets:${accountId}`, consent | รายชื่อชีตที่ลิงก์, consent AI | |
+| **Postgres (optional)** | `DATABASE_URL` → `src/lib/db/` | user ↔ spreadsheet เริ่มต้น, ban, ถังขยะข้ามอุปกรณ์ | ไม่เก็บ line items แทนชีต |
+
+## แท็บระบบในชีต (`REQUIRED_TABS`)
+
+นิยามหัวคอลัมน์: `src/constants/sheets.ts` — แอป **self-heal** แท็บ/หัวคอลัมน์ผ่าน `src/lib/sheets/heal.ts` ให้ตรง `REQUIRED_TABS`.
+
+| แท็บ | คีย์ใน `TAB_NAMES` / ชื่อแท็บ | บทบาท |
+|------|-------------------------------|--------|
+| `companies` | companies | บริษัทของเรา (โลโก้ ลายเซ็น ที่อยู่ กฎเลขที่เอกสาร) |
+| `suppliers` | suppliers | ซัพพลายเออร์ / ผู้ขาย |
+| `customers` | customers | ลูกค้า (เอกสารออก PQT/inv/bn/rcpt) |
+| `quotes_and_bills` | quotes | หัวเอกสาร**จับ** — `doc_type`: `quote` \| `bill` |
+| `line_items` | lines | บรรทัดของเอกสารจับ + ราคาต่อหน่วยที่คำนวณแล้ว |
+| `price_history` | history | ประวัติราคาต่อหน่วย (จากซิงก์) |
+| `bank_accounts` | banks | บัญชีธนาคารจากเอกสารจับ |
+| `po_documents` / `po_document_lines` | — | ใบสั่งซื้อที่ออกเอง (`doc_kind: po`) |
+| `pqt_documents` / `pqt_document_lines` | — | ใบเสนอราคาที่ออกเอง (`ISSUED_DOC_KIND_LABEL.pqt`) |
+| `inv_documents` / `inv_document_lines` | — | ใบกำกับภาษี/ใบส่งสินค้า |
+| `bn_documents` / `bn_document_lines` | — | ใบวางบิล/ใบแจ้งหนี้ |
+| `rcpt_documents` / `rcpt_document_lines` | — | ใบเสร็จรับเงิน |
+| `purchases` / `purchase_lines` | purchases | บันทึกการซื้อผูกเอกสารจับ (ไม่ใช่ PO ที่ออก) |
+
+`IssuedDocKind`: `po` \| `pqt` \| `inv` \| `bn` \| `rcpt` — แท็บคู่ `{kind}_documents` / `{kind}_document_lines`.
+
+**Legacy:** `sales_documents` / `sales_document_lines` ย้ายตาม `doc_kind` แล้ว — อย่าอ้างใน UI ใหม่ (`issued-doc-tabs.ts`, heal/migrate).
+
+## แท็บงาน Project (ไม่ใช่ `REQUIRED_TABS`)
+
+ผู้ใช้สร้างแท็บชื่อโปรเจ็คในเวิร์กบุ๊กเดียวกัน:
+
+- แท็บค่าใช้จ่าย: หัวคอลัมน์ภาษาไทยใน `PROJECT_COST_HEADERS` (`src/constants/projects.ts`)
+- แท็บคู่ `{ชื่อโปรเจ็ค}__meta`: `PROJECT_META_HEADERS` (มาร์กอัป %, milestone ฯลฯ)
+
+กฎ: แถวค่าใช้จ่ายมาจาก `ProjectExpenseGrid` / `POST /api/sheets/projects/expense` เท่านั้น — **ไม่** ดึงจากซิงก์เอกสารจับ (ดู `CONTEXT.md` § Manual entry only, rule `project-expense-manual-only.mdc`).
+
+ฟังก์ชันช่วย: `isProjectCostTab`, `isProjectMetaTab`, `isSystemSheetTab` ใน `src/constants/projects.ts`.
+
+## โมเดล client: เอกสารจับ
+
+ไฟล์: `src/types/procurement.ts`
+
+| ชนิด | ความหมาย |
+|------|----------|
+| `DraftDocument` | แบบร่างก่อนซิงก์ — หัว + `lines[]` |
+| `DraftLine` | บรรทัดสินค้า (qty, unit, amount, ของแถม, VAT rate ฯลฯ) |
+| `DocType` | `quote` \| `bill` (จับจากซัพพลายเออร์) |
+| `VatMode` | `inclusive` \| `exclusive` \| `none` |
+| `SourceKind` | `camera`, `image`, `pdf`, `xlsx`, `csv`, `document`, `manual` |
+
+คำนวณเงิน: `src/lib/pricing-engine.ts` เท่านั้น — ผลลงคอลัมน์เช่น `effective_unit_price`, `calculated_total`, `totals_match` ตอนซิงก์.
+
+## คิว offline
+
+`QueueRecord` ใน `src/lib/offline/db.ts`:
+
+- `id`, `accountId`, `draft: DraftDocument`, `status`: `queued` \| `processing` \| `synced` \| `failed`
+- `blob` / `previewBlob` สำหรับไฟล์ต้นทาง (thumbnail คงไว้หลังซิงก์ได้)
+- เปิด review: `/review?id=...` → `review-screen.tsx`
+
+ซิงก์สำเร็จ: `POST /api/sheets/sync` เขียน `quotes_and_bills` + `line_items` (+ อัปเดต suppliers/history ตาม pipeline).
+
+## เอกสารออกเอง vs จับ vs การซื้อ
+
+```mermaid
+flowchart LR
+  subgraph captured [จับจากซัพพลายเออร์]
+    Q[quotes_and_bills doc_type quote/bill]
+    L[line_items]
+    Q --> L
+  end
+
+  subgraph issued [ออกเอง]
+    PO[po_documents]
+    PQT[pqt_documents]
+    OTH[inv / bn / rcpt]
+  end
+
+  subgraph purchase [บันทึกการซื้อ]
+    P[purchases]
+    PL[purchase_lines]
+    P --> PL
+  end
+
+  captured -.->|อาจสร้าง| purchase
+  PO -->|ผู้ขาย| suppliers
+  PQT -->|ลูกค้า| customers
+  OTH -->|ลูกค้า| customers
+```
+
+- **Captured quote** (`doc_type: quote`) ≠ **PQT** (`doc_kind: pqt` ที่เราออก)
+- **Issued PO** (`po_documents`) ≠ **Purchase** (`purchases` จากเอกสารจับ)
+- PDF เอกสารออก: Google Drive + แถวในแท็บ `{kind}_documents` — รายการ `GET /api/sheets/issued-docs` ยกเลิก `DELETE /api/sheets/issued-docs`
+
+## คีย์เชื่อมระหว่างแถว
+
+| คีย์ | ใช้ระหว่าง |
+|------|------------|
+| `doc_id` | หัวเอกสาร ↔ `line_items` / บรรทัดเอกสารออก |
+| `item_row_id` | ระบุบรรทัดภายในเอกสาร |
+| `supplier_id` / `supplier_name` | ผู้ขาย — อัปเดตจากซิงก์หรือ PO |
+| `customer_id` / `customer_name` | ลูกค้า — จาก PQT/inv ฯลฯ |
+| `company_id` | บริษัทของเราบนเอกสารออก |
+| `content_hash` | dedup เอกสารจับซ้ำ |
+
+รายละเอียดคอลัมน์แต่ละแท็บ: export arrays ใน `src/constants/sheets.ts` (`QUOTE_HEADERS`, `LINE_HEADERS`, `SALES_DOC_HEADERS`, …).
+
+## Consent และ ingest
+
+`AiConsent` (`ocr`, `match`, `future`) — UI มักใช้สวิตช์เดียว (`isAiConsentOn`). Server OCR/AI extract ต้องมี consent ตาม `docs/OCR.md`.
+
+ท่อไฟล์ → `DraftDocument`: `src/lib/capture-ingest.ts`, `parse/*`, `anydoc/*`, `ocr/*`.
+
+## ถังขยะ
+
+ยกเลิกแถวชีต: เก็บใน Postgres เมื่อมี `DATABASE_URL` มิฉะนั้น IndexedDB `sheet_trash` — กู้คืนภายใน 30 วัน (`/trash`, `/api/sheets/trash`, `/api/sheets/restore`).

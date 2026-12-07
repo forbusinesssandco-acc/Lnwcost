@@ -18,3 +18,23 @@ Maps the original Lnwcost scaffold names to this repository.
 | `/captured` (legacy path) | `src/app/captured/page.tsx` → redirect `/suppliers` |
 | Project tabs / expense grid | `/projects`, `/projects/[title]` + `projects-screen.tsx`, `project-expense-grid.tsx` |
 | Trash / recover cancelled | `/trash` + `trash-screen.tsx` |
+| `/capture`, `/compare`, `/queue` (removed) | รวมที่ `/` + `home-screen.tsx`, คิวใน `offline/db.ts` |
+| `HomeScreen` | `src/components/home-screen.tsx` (`src/app/page.tsx` static shell) |
+
+## App pages (shipped)
+
+| Path | Entry |
+|------|--------|
+| `/` | `src/app/page.tsx` → `home-screen.tsx` |
+| `/projects` | `projects/page.tsx` → `projects-screen.tsx` |
+| `/projects/[title]` | `projects/[title]/page.tsx` → `project-detail-route.tsx` |
+| `/documents` | `documents/page.tsx` → `issued-documents-screen.tsx` |
+| `/suppliers` | `suppliers/page.tsx` → `captured-screen.tsx` |
+| `/trash` | `trash/page.tsx` → `trash-screen.tsx` |
+| `/settings` | `settings/page.tsx` → `settings-screen.tsx` |
+| `/review` | `review/page.tsx` → `review-screen.tsx` |
+| `/history` | `history/page.tsx` → `history-screen.tsx` |
+| `/captured` | redirect → `/suppliers` |
+| `/privacy`, `/terms` | legal pages |
+
+API routes: 40 handlers under `src/app/api/**/route.ts` — ตารางกลุ่มใน `docs/ARCHITECTURE.md`.

@@ -114,7 +114,10 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 ## 8. PROJECT STRUCTURE
 
-See `docs/ROUTE_MAP.md` for paths that differ from the original scaffold names.
+- Doc index and read order: `docs/README.md`
+- Scaffold renames: `docs/ROUTE_MAP.md`
+- Routes, APIs, UI map: `docs/ARCHITECTURE.md`
+- Sheet tabs, `DraftDocument`, project tabs: `docs/DATA_MODEL.md`
 
 Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, hook `useGoogleSheets` (queue state via `useApp` / `app-state.tsx`).
 

@@ -1,6 +1,6 @@
 # Lnwcost
 
-**Agents:** คำศัพท์ในไฟล์นี้เป็น canonical ก่อนตั้งชื่อ UI/API/คอลัมน์ชีต — แผนที่ route, API และ module อยู่ `docs/ARCHITECTURE.md`; pitfalls สั้น ๆ ใน `AGENTS.md`
+**Agents:** คำศัพท์ในไฟล์นี้เป็น canonical ก่อนตั้งชื่อ UI/API/คอลัมน์ชีต — ดัชนีเอกสาร `docs/README.md`; แผนที่ route/API/module อยู่ `docs/ARCHITECTURE.md`; สคีมาชีตและคิว `docs/DATA_MODEL.md`; pitfalls สั้น ๆ ใน `AGENTS.md`
 
 โดเมนหลัก: จัดซื้อ SME ไทย — จับเอกสารราคา (บิล/ใบเสนอราคา), คำนวณราคาต่อหน่วยที่เทียบกันได้, ซิงก์ลง Google Sheet และออกเอกสารสั่งซื้อ/ใบเสนอราคาขายเมื่อต้องการ
 

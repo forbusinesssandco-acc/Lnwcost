@@ -12,7 +12,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - **Domain glossary:** `CONTEXT.md` — canonical terms (supplier vs company, captured quote vs issued PQT, sheet as source of truth). Use before naming UI, APIs, or sheet columns.
 - **OCR pipeline (mandatory):** `docs/OCR.md` — update in the same change as capture/parse/OCR logic; rule `.cursor/rules/ocr-pipeline.mdc`.
+- **Doc index:** `docs/README.md` — ลำดับอ่านและดัชนีไฟล์ทั้งหมด.
 - **Architecture map:** `docs/ARCHITECTURE.md` — routes, client stores, API groups, invariants, module index.
+- **Sheet + client data:** `docs/DATA_MODEL.md` — `REQUIRED_TABS`, `DraftDocument`, project tabs, authority layers.
 - **Product contract:** `PRODUCT.md` (agents + Impeccable) + `docs/SPEC.md` (implementation; `[^g*]` grill footnotes override main text).
 - **Scaffold renames:** `docs/ROUTE_MAP.md`.
 - **Pilot:** 4 Engineering Solution flows; all features free during pilot (`docs/SPEC.md` `[^g21]`–`[^g22]`).
@@ -24,8 +26,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 1. `CONTEXT.md` — naming (captured quote vs issued PQT, supplier vs company, ซัพพลายเออร์ in UI)
 2. `PRODUCT.md` + `DESIGN.md` — users, voice, glass UI constraints
 3. `docs/ARCHITECTURE.md` — routes, stores, API index, module entry points
-4. `docs/SPEC.md` — behavior contract; grill footnotes `[^g*]` override main text on conflict
-5. `docs/OCR.md` — mandatory with any capture/parse/OCR change (rule `ocr-pipeline.mdc`)
+4. `docs/DATA_MODEL.md` — sheet tabs, queue, captured vs issued vs purchases
+5. `docs/SPEC.md` — behavior contract; grill footnotes `[^g*]` override main text on conflict
+6. `docs/OCR.md` — mandatory with any capture/parse/OCR change (rule `ocr-pipeline.mdc`)
 
 **Repository layout**
 

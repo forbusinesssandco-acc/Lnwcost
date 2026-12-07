@@ -5,8 +5,11 @@
 1. `CONTEXT.md` — คำศัพท์โดเมน (supplier vs company, quote จับ vs PQT ออก)
 2. `PRODUCT.md` + `DESIGN.md` — ผู้ใช้ ข้อจำกัด โทน Operate
 3. เอกสารนี้ — แผนที่โค้ดและข้อมูล
-4. `docs/SPEC.md` — สัญญา implementation; footnote `[^g*]` จาก product grill **ชนะ** ข้อความหลักเมื่อขัด
-5. `docs/OCR.md` — เมื่อแตะ capture/parse/OCR
+4. `docs/DATA_MODEL.md` — แท็บชีต และไลฟ์ไซเคิลข้อมูล
+5. `docs/SPEC.md` — สัญญา implementation; footnote `[^g*]` จาก product grill **ชนะ** ข้อความหลักเมื่อขัด
+6. `docs/OCR.md` — เมื่อแตะ capture/parse/OCR
+
+ดัชนีรวม: `docs/README.md`
 
 ## Routes (shipped)
 
@@ -28,6 +31,23 @@
 
 หน้าจอหลักแต่ละ route อยู่ที่ `src/app/<route>/page.tsx` → `src/components/*-screen.tsx` (ยกเว้น `/` ใช้ `HomeScreen` ใน `home-screen.tsx`)
 
+## UI map (route → screen)
+
+| Path | `page.tsx` | Screen / host | Component สำคัญที่มักแตะ |
+|------|------------|---------------|---------------------------|
+| `/` | `src/app/page.tsx` | `home-screen.tsx` | `home-import-stack.tsx`, `quick-price-compare.tsx`, `home-sales-doc-host.tsx`, `po-editor.tsx` |
+| `/projects` | `src/app/projects/page.tsx` | `projects-screen.tsx` | สร้าง/ลบแท็บงานในชีต |
+| `/projects/[title]` | `src/app/projects/[title]/page.tsx` | `project-detail-route.tsx` → `project-detail-screen.tsx` | `project-expense-grid.tsx`, `project-expense-summary.tsx` |
+| `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog` |
+| `/suppliers` | `src/app/suppliers/page.tsx` | `captured-screen.tsx` | รายการ quote/bill จากชีต |
+| `/trash` | `src/app/trash/page.tsx` | `trash-screen.tsx` | กู้คืนแถวชีต |
+| `/settings` | `src/app/settings/page.tsx` | `settings-screen.tsx` | `company-settings.tsx`, `column-import-dialog.tsx`, dialogs ชีต/โฟลเดอร์ |
+| `/review` | `src/app/review/page.tsx` | `review-screen.tsx` | แก้ `DraftDocument` ก่อน sync |
+| `/history` | `src/app/history/page.tsx` | `history-screen.tsx` | อ่าน `price_history` |
+| `/privacy`, `/terms` | แต่ละโฟลเดอร์ | ใน `page.tsx` (legal prose) | Read mode — ไม่ใช่ Operate workflow |
+
+เลย์เอาต์ทุกหน้า: `src/components/shell.tsx` (nav + `useApp()` จาก `app-state.tsx`). Overlay มาตรฐาน: `confirm-dialog.tsx`, `dismissible-overlay.tsx`, `app-dialog-shell.tsx`.
+
 ## Client state
 
 | Layer | ที่อยู่ | เก็บอะไร |
@@ -37,7 +57,7 @@
 | sessionStorage | `src/lib/home-import-session.ts` (`lnwcost:home-import-queue`) | import stacks หน้าหลัก |
 | localStorage | `lnwcost:sheets:${accountId}`, `lnwcost:consent:${accountId}` | รายชื่อชีตที่เชื่อม, consent |
 
-**Source of truth ของข้อมูลจัดซื้อ:** Google Sheet. แท็บปัจจุบันคือ `REQUIRED_TABS` ใน `src/constants/sheets.ts`. ใบที่ออกอยู่ `{kind}_documents` / `{kind}_document_lines` (`src/lib/sheets/issued-doc-tabs.ts`). `sales_documents` เป็นแท็บเดิมที่ migrate แล้ว.
+**Source of truth ของข้อมูลจัดซื้อ:** Google Sheet — รายละเอียดแท็บและคีย์: `docs/DATA_MODEL.md`. แท็บระบบ: `REQUIRED_TABS` ใน `src/constants/sheets.ts`. ใบที่ออกอยู่ `{kind}_documents` / `{kind}_document_lines` (`src/lib/sheets/issued-doc-tabs.ts`). `sales_documents` เป็นแท็บเดิมที่ migrate แล้ว.
 
 **Postgres (Neon, optional `DATABASE_URL`):** ผูก user ↔ spreadsheet เริ่มต้น, รายการ ban, และถังขยะข้ามอุปกรณ์ (`src/lib/db/`). ไม่มี URL แล้วถังขยะอยู่ IndexedDB. ไม่แทนที่ชีตสำหรับ line items.
 
@@ -62,7 +82,7 @@
 | `/api/sheets/companies` | บริษัทของเรา ↔ ชีต |
 | `/api/sheets/purchase` | บันทึกการซื้อจากเอกสารที่จับ (`purchases` / `purchase_lines`) |
 | `/api/sheets/issued-doc` | push เอกสารออกทีละฉบับ |
-| `/api/sheets/issued-docs` | อ่านรายการ + ยกเลิกเอกสารออก (ลบ Drive + แถว) |
+| `/api/sheets/issued-docs` | `GET` รายการเอกสารออก; `DELETE` ยกเลิก (ลบ Drive + แถว) |
 | `/api/sheets/history` | price history / ownership views |
 | `/api/sheets/suppliers` | แถว suppliers จากชีต |
 | `/api/sheets/captured` | มุมมองเอกสารจับ (ใช้โดย `CapturedScreen`) |

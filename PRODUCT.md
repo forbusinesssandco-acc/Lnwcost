@@ -56,7 +56,7 @@ Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; la
 | `/history` | Unit-price history from the sheet (not in shell) |
 | `/settings` | Account, linked sheets, Drive folders, companies, column import |
 
-Domain vocabulary for agents: `CONTEXT.md`. Technical map: `docs/ARCHITECTURE.md`.
+Domain vocabulary: `CONTEXT.md`. Doc index: `docs/README.md`. Code map: `docs/ARCHITECTURE.md`. Sheet and queue model: `docs/DATA_MODEL.md`.
 
 ## Open decisions
 
