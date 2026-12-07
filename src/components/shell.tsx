@@ -22,7 +22,7 @@ import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { brand } from "@/config/brand";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
-import { browserChromeBottomPx } from "@/lib/browser-chrome-bottom";
+import { mobileBrowserChromeBottomPx } from "@/lib/browser-chrome-bottom";
 import {
   GOOGLE_DRIVE_HOME,
   googleSpreadsheetEditUrl,
@@ -500,7 +500,9 @@ function Frame({ children }: { children: ReactNode }) {
     const vv = window.visualViewport;
     const apply = () => {
       const bottom =
-        vv != null && readMobileMq() ? browserChromeBottomPx(window.innerHeight, vv.offsetTop, vv.height) : 0;
+        vv != null && readMobileMq()
+          ? mobileBrowserChromeBottomPx(window.innerHeight, vv.offsetTop, vv.height)
+          : 0;
       document.documentElement.style.setProperty("--browser-chrome-bottom", `${bottom}px`);
     };
     apply();

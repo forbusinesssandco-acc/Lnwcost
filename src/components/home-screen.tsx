@@ -104,6 +104,14 @@ export function HomeScreen() {
     [quickCompare],
   );
 
+  const closeBlankSalesDocs = useCallback(() => {
+    setPoLaunch(null);
+    setQuoteLaunch(null);
+    setTaxInvoiceLaunch(null);
+    setBillingLaunch(null);
+    setReceiptLaunch(null);
+  }, []);
+
   const openBlankSalesDoc = useCallback(
     (open: () => void) => {
       prefetchSalesDocEditors();
@@ -112,10 +120,11 @@ export function HomeScreen() {
           router.push("/settings?company=required");
           return;
         }
+        closeBlankSalesDocs();
         open();
       });
     },
-    [app.spreadsheetId, router],
+    [app.spreadsheetId, closeBlankSalesDocs, router],
   );
 
   const promoteQuickCompare = useCallback(

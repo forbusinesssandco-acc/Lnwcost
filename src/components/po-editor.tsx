@@ -368,7 +368,7 @@ function PoDocSignatureSlot({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] p-2.5">
+    <div className="flex flex-col gap-2 border-t border-[var(--line)] pt-3">
       <TextInput
         value={slot.label}
         disabled={disabled}
