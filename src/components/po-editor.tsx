@@ -579,6 +579,26 @@ function PoForm({
     orderProgressReversingRef.current = false;
   }, [orderProgressCtrl]);
 
+  const finishOrderProgress = useCallback(
+    (step: string, then?: () => void) => {
+      if (orderProgressReversingRef.current) {
+        window.setTimeout(() => {
+          closeOrderProgress();
+          then?.();
+        }, 450);
+        return;
+      }
+      setOrderProgressStep(step);
+      orderProgressCtrl.aim(100, false, () => {
+        window.setTimeout(() => {
+          closeOrderProgress();
+          then?.();
+        }, 280);
+      });
+    },
+    [closeOrderProgress, orderProgressCtrl],
+  );
+
   const cancelOrderProgress = useCallback(() => {
     if (orderProgressReversingRef.current) return;
     orderAbortRef.current?.abort();
@@ -1047,6 +1067,7 @@ function PoForm({
     beginOrderProgress("สร้างโฟลเดอร์และเอกสาร", "กำลังสั่งซื้อ");
     setBusy("order");
     let orderSucceeded = false;
+    let orderSuccessNote = "";
     try {
       const result = await placePurchaseFromPo({
         spreadsheetId,
@@ -1080,25 +1101,29 @@ function PoForm({
       const poDriveUrl = result.poFile?.url?.trim() ?? "";
       const issued = poDriveUrl ? await pushEditorToIssuedSheet(poDriveUrl, spreadsheetId) : null;
       const docsHint = issued?.ok ? " · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร" : "";
-      const sheetWarn =
-        poDriveUrl && issued && !issued.ok ? ` · บันทึกรายการเอกสาร: ${issued.error ?? "ไม่สำเร็จ"}` : "";
-      if (result.unchanged) {
-        setNote(`รายการนี้บันทึกการซื้อไว้แล้ว · โฟลเดอร์ใน Drive สร้างแล้ว${docsHint}${sheetWarn}`);
+      if (poDriveUrl && issued && !issued.ok) {
+        orderSuccessNote = `บันทึกชีตไม่สำเร็จ: ${issued.error ?? "ข้อมูลไม่ครบ"} · สั่งซื้อและไฟล์ใน Drive แล้ว`;
+      } else if (result.unchanged) {
+        orderSuccessNote = `รายการนี้บันทึกการซื้อไว้แล้ว · โฟลเดอร์ใน Drive สร้างแล้ว${docsHint}`;
       } else {
         const scopeNote = result.scope === "selected_lines" ? `${result.lineCount} รายการ` : "ทั้งใบ";
-        setNote(`สั่งซื้อแล้ว · บันทึกชีต (${scopeNote}) · โฟลเดอร์ Drive พร้อมใบ PO${docsHint}${sheetWarn}`);
+        orderSuccessNote = `สั่งซื้อแล้ว · บันทึกชีต (${scopeNote}) · โฟลเดอร์ Drive พร้อมใบ PO${docsHint}`;
       }
       onOrdered?.();
       orderSucceeded = true;
     } finally {
       orderAbortRef.current = null;
-      if (orderProgressReversingRef.current) {
+      setBusy("");
+      if (orderSucceeded) {
+        finishOrderProgress("บันทึกครบแล้ว", () => {
+          setNote(orderSuccessNote);
+          onClose();
+        });
+      } else if (orderProgressReversingRef.current) {
         window.setTimeout(() => closeOrderProgress(), 450);
       } else {
         closeOrderProgress();
       }
-      setBusy("");
-      if (orderSucceeded) onClose();
     }
   }
 
@@ -1165,16 +1190,15 @@ function PoForm({
     await remember({ url: data.url, id: data.id });
     const driveUrl = data.url?.trim();
     if (!driveUrl) {
-      setNote("เก็บไฟล์ใน Drive แล้ว · ไม่มีลิงก์ไฟล์สำหรับบันทึกชีต");
+      setNote("บันทึกชีตไม่สำเร็จ: ไม่มีลิงก์ไฟล์หลังอัปโหลด Drive · ไฟล์อยู่ใน Drive แล้ว");
       return false;
     }
     aimOrderProgress(72, "บันทึกลงชีต");
     const sheet = await pushEditorToIssuedSheet(driveUrl, spreadsheetId);
     if (!sheet.ok) {
-      setNote(`เก็บใน Drive แล้ว · ชีต: ${sheet.error ?? "บันทึกไม่สำเร็จ"}`);
+      setNote(`บันทึกชีตไม่สำเร็จ: ${sheet.error ?? "ข้อมูลไม่ครบ"} · ไฟล์อยู่ใน Drive แล้ว`);
       return false;
     }
-    setNote(`${modeConfig.sheetSavedNote} · ดาวน์โหลดได้ที่เมนูเอกสาร`);
     return true;
   }
 
@@ -1192,6 +1216,7 @@ function PoForm({
     setBusy("create");
     beginOrderProgress("เตรียมสร้างเอกสาร", `กำลังสร้าง${modeConfig.title}`);
     let created = false;
+    const createSuccessNote = `${modeConfig.sheetSavedNote} · ดาวน์โหลดได้ที่เมนูเอกสาร`;
     try {
       let parent = "";
       if (launch?.driveFileId) {
@@ -1216,11 +1241,16 @@ function PoForm({
       }
       aimOrderProgress(42, "อัปโหลด PDF");
       created = await uploadPdfToDrive(parent, spreadsheetId);
-      if (created) aimOrderProgress(100, "บันทึกครบแล้ว");
     } finally {
-      closeOrderProgress();
       setBusy("");
-      if (created) onClose();
+      if (created) {
+        finishOrderProgress("บันทึกครบแล้ว", () => {
+          setNote(createSuccessNote);
+          onClose();
+        });
+      } else {
+        closeOrderProgress();
+      }
     }
   }
 

@@ -515,7 +515,7 @@ function QuoteLinesTable({ quote }: { quote: QuoteView }) {
         <thead>
           <tr className="border-b border-line/60 text-muted">
             <th scope="col" className="num w-11 px-2 py-2.5 text-left md:px-3">
-              #
+              <span className="sr-only">ลำดับ</span>
             </th>
             <th scope="col" className="min-w-[14rem] px-2 py-2.5 text-left md:px-3">
               รายการ
@@ -541,12 +541,9 @@ function QuoteLinesTable({ quote }: { quote: QuoteView }) {
                 <LineItemDetail
                   name={display.primary}
                   spec={display.secondary}
-                  pricingMeta={{
-                    unit: line.unit,
-                    unitPrice: line.unitPrice,
-                    discount: line.discount,
-                    total: line.lineAmount,
-                  }}
+                  pricingMeta={{ unit: line.unit }}
+                  pricingChipsAfterSpec
+                  omitPricingKeys={["unitPrice", "discount", "total"]}
                 />
               </td>
               <td className="num px-2 py-2.5 text-right text-ink md:px-3">

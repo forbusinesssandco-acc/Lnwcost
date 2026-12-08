@@ -72,3 +72,24 @@ export function successModalCopy(message: string): { title: string; description?
   }
   return { title: trimmed };
 }
+
+const DEFAULT_FAILURE_TITLE = "ดำเนินการไม่สำเร็จ";
+
+export function failureModalCopy(
+  message: string,
+  kind: "error" | "warn",
+): { title: string; description?: string } {
+  const trimmed = message.trim();
+  if (!trimmed) return { title: kind === "warn" ? "ต้องตรวจสอบ" : DEFAULT_FAILURE_TITLE };
+  if (/^บันทึกชีตไม่สำเร็จ:/.test(trimmed) || /^เก็บใน Drive แล้ว\s*·\s*ชีต:/.test(trimmed)) {
+    return { title: "บันทึกชีตไม่สำเร็จ", description: trimmed };
+  }
+  if (kind === "warn") {
+    return trimmed.length > 44 || /[·\n]/.test(trimmed)
+      ? { title: "ต้องตรวจสอบ", description: trimmed }
+      : { title: trimmed };
+  }
+  return trimmed.length > 44 || /[·\n]/.test(trimmed)
+    ? { title: DEFAULT_FAILURE_TITLE, description: trimmed }
+    : { title: trimmed };
+}

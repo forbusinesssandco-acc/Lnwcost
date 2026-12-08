@@ -1,60 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { guardRequest, logDone } from "@/lib/security/guard";
-import { requireSessionForApp } from "@/lib/security/require-legal";
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { issuedDocDetailFromSheetRows } from "@/lib/po/launch-from-issued-doc";
 import { buildIssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { readIssuedSalesDocumentDetail, syncIssuedSalesDocument } from "@/lib/sheets/google";
 import { parseSpreadsheetId, supplierIdFromName } from "@/lib/sheets/ids";
+import { issuedDocPostBodySchema } from "@/lib/sheets/issued-doc-post-schema";
 import { sheetsFailure } from "@/lib/sheets/messages";
-
-const cleaned = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .transform((value) =>
-      value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim(),
-    );
-
-const lineSchema = z.object({
-  id: z.string().min(8).max(200),
-  description: cleaned(500),
-  quantity: cleaned(40),
-  unit: cleaned(40),
-  unitPrice: cleaned(40),
-  discount: cleaned(40),
-});
-
-const documentSchema = z.object({
-  companyId: z.string().uuid(),
-  kind: z.enum(["po", "pqt", "inv", "bn", "rcpt"]),
-  docNumber: cleaned(80),
-  docDate: cleaned(40),
-  deliveryDate: cleaned(40).optional(),
-  paymentTerms: cleaned(200).optional(),
-  remarks: cleaned(2000).optional(),
-  includeVat: z.boolean(),
-  driveUrl: cleaned(500).optional(),
-  partyName: cleaned(200),
-  partyAddress: cleaned(500),
-  partyTaxId: cleaned(20),
-  partyPhone: cleaned(40),
-  partyEmail: cleaned(120),
-  partyContact: cleaned(120).optional(),
-  companyName: cleaned(200),
-  companyAddress: cleaned(500),
-  companyTaxId: cleaned(20),
-  companyPhone: cleaned(40),
-  companyEmail: cleaned(120),
-  buyerName: cleaned(120),
-  lines: z.array(lineSchema).min(1).max(200),
-});
-
-const bodySchema = z.object({
-  spreadsheetId: z.string().min(8).max(120),
-  document: documentSchema,
-});
+import { guardRequest, logDone } from "@/lib/security/guard";
+import { requireSessionForApp } from "@/lib/security/require-legal";
 
 const readQuerySchema = z.object({
   spreadsheetId: z.string().min(8).max(120),
@@ -119,7 +73,7 @@ export async function POST(request: Request) {
     "เข้าสู่ระบบด้วย Google ก่อนบันทึก",
   );
   if (session instanceof NextResponse) return session;
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = issuedDocPostBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json(

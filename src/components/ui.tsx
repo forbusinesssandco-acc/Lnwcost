@@ -585,7 +585,10 @@ export function LineItemDetail({
   );
   const chipOptions = { omit: omitPricingKeys, showEmpty: showEmptyPricingKeys };
   const chipItems = lineItemPricingChipItems(mergedPricing, chipOptions);
-  const showChips = !hidePricingChips && chipItems.length >= 2;
+  const showChips =
+    !hidePricingChips &&
+    (chipItems.length >= 2 ||
+      (pricingChipsAfterSpec && chipItems.length === 1 && chipItems[0]?.label === "หน่วย"));
 
   const prose = proseAfterPricingStrip(secondary);
   const chips = showChips ? (
