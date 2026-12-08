@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
+import { ISSUED_DOC_KINDS } from "@/constants/sheets";
+import { issuedDocDetailFromSheetRows } from "@/lib/po/launch-from-issued-doc";
 import { buildIssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
-import { syncIssuedSalesDocument } from "@/lib/sheets/google";
+import { readIssuedSalesDocumentDetail, syncIssuedSalesDocument } from "@/lib/sheets/google";
 import { parseSpreadsheetId, supplierIdFromName } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
@@ -53,6 +55,59 @@ const bodySchema = z.object({
   spreadsheetId: z.string().min(8).max(120),
   document: documentSchema,
 });
+
+const readQuerySchema = z.object({
+  spreadsheetId: z.string().min(8).max(120),
+  kind: z.enum(ISSUED_DOC_KINDS),
+  salesDocId: z.string().min(1).max(300),
+});
+
+export async function GET(request: Request) {
+  const guard = guardRequest(request, "standard", false);
+  if (guard.blocked) return guard.blocked;
+  const route = "/api/sheets/issued-doc";
+  const session = await requireSessionForApp(
+    guard.requestId,
+    route,
+    "เข้าสู่ระบบด้วย Google ก่อนอ่านชีต",
+  );
+  if (session instanceof NextResponse) return session;
+  const url = new URL(request.url);
+  const parsed = readQuerySchema.safeParse({
+    spreadsheetId: url.searchParams.get("spreadsheetId") ?? "",
+    kind: url.searchParams.get("kind") ?? "",
+    salesDocId: url.searchParams.get("salesDocId") ?? "",
+  });
+  if (!parsed.success) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "ระบุชีต ชนิดใบ และ doc_id" }, { status: 400 });
+  }
+  const spreadsheetId = parseSpreadsheetId(parsed.data.spreadsheetId);
+  if (!spreadsheetId) {
+    logDone(guard.requestId, route, 400);
+    return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
+  }
+  try {
+    const rows = await readIssuedSalesDocumentDetail(
+      session.accessToken,
+      spreadsheetId,
+      parsed.data.kind,
+      parsed.data.salesDocId,
+    );
+    if (!rows) {
+      logDone(guard.requestId, route, 404);
+      return NextResponse.json({ error: "ไม่พบเอกสารในชีต" }, { status: 404 });
+    }
+    logDone(guard.requestId, route, 200);
+    return NextResponse.json({
+      document: issuedDocDetailFromSheetRows(parsed.data.kind, rows.document, rows.lines),
+    });
+  } catch (error) {
+    const failure = sheetsFailure(error);
+    logDone(guard.requestId, route, failure.status);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
+  }
+}
 
 export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);

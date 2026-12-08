@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { IssuedDocKind } from "@/constants/sheets";
+import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -19,7 +21,14 @@ import {
 } from "@/components/ui";
 import { BentoTile, SectionHead } from "@/components/ui-surface";
 import { inferNoticeKind } from "@/lib/notice-kind";
+import { issuedDocConvertTargets } from "@/lib/po/issued-doc-chain";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
+import {
+  launchFromIssuedDoc,
+  type IssuedDocDetailPayload,
+} from "@/lib/po/launch-from-issued-doc";
+import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
+import type { PoLaunch } from "@/lib/po/types";
 import { formatBaht } from "@/utils/format";
 
 type IssuedDocRow = {
@@ -79,6 +88,16 @@ function rememberIssuedDocs(spreadsheetId: string, rows: IssuedDocRow[], message
   issuedDocsCache.set(spreadsheetId, { rows, message });
 }
 
+type ConvertPrompt = {
+  row: IssuedDocRow;
+  targetKind: IssuedDocKind;
+  mode: SalesDocEditorMode;
+};
+
+function convertActionLabel(targetKind: IssuedDocKind): string {
+  return `แปลงเป็น${issuedDocKindLabel(targetKind)}`;
+}
+
 export function IssuedDocumentsScreen() {
   const sheets = useGoogleSheets();
   const [rows, setRows] = useState<IssuedDocRow[]>([]);
@@ -89,6 +108,34 @@ export function IssuedDocumentsScreen() {
   const [cancelProgressOpen, setCancelProgressOpen] = useState(false);
   const [cancelProgressStep, setCancelProgressStep] = useState("");
   const cancelSmooth = useSmoothPercent();
+  const [convertPrompt, setConvertPrompt] = useState<ConvertPrompt | null>(null);
+  const [convertLoading, setConvertLoading] = useState(false);
+  const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
+  const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
+  const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
+  const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
+  const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
+
+  const closeSalesDocEditors = useCallback(() => {
+    setPoLaunch(null);
+    setQuoteLaunch(null);
+    setTaxInvoiceLaunch(null);
+    setBillingLaunch(null);
+    setReceiptLaunch(null);
+  }, []);
+
+  const openSalesDocEditor = useCallback((mode: SalesDocEditorMode, launch: PoLaunch) => {
+    closeSalesDocEditors();
+    if (mode === "quote") setQuoteLaunch(launch);
+    else if (mode === "tax-invoice") setTaxInvoiceLaunch(launch);
+    else if (mode === "billing") setBillingLaunch(launch);
+    else if (mode === "receipt") setReceiptLaunch(launch);
+    else setPoLaunch(launch);
+  }, [closeSalesDocEditors]);
+
+  useEffect(() => {
+    prefetchSalesDocEditors();
+  }, []);
 
   const load = useCallback(
     async (force = false) => {
@@ -120,6 +167,11 @@ export function IssuedDocumentsScreen() {
     [sheets.signedIn, sheets.spreadsheetId],
   );
 
+  const refreshAfterEditor = useCallback(() => {
+    closeSalesDocEditors();
+    void load(true);
+  }, [closeSalesDocEditors, load]);
+
   useEffect(() => {
     queueMicrotask(() => { void load(); });
   }, [load]);
@@ -143,6 +195,37 @@ export function IssuedDocumentsScreen() {
       URL.revokeObjectURL(url);
     } finally {
       setDownloadingId("");
+    }
+  }
+
+  async function confirmConvert() {
+    const prompt = convertPrompt;
+    if (!prompt || !sheets.spreadsheetId || convertLoading) return;
+    setConvertLoading(true);
+    setMessage("");
+    try {
+      const params = new URLSearchParams({
+        spreadsheetId: sheets.spreadsheetId,
+        kind: prompt.row.kind,
+        salesDocId: prompt.row.salesDocId,
+      });
+      const response = await fetch(`/api/sheets/issued-doc?${params.toString()}`);
+      const data = (await response.json().catch(() => ({}))) as {
+        document?: IssuedDocDetailPayload;
+        error?: string;
+      };
+      if (!response.ok || !data.document) {
+        setMessage(data.error ?? "อ่านเอกสารจากชีตไม่ได้");
+        return;
+      }
+      if ((data.document.lines?.length ?? 0) === 0) {
+        setMessage("ไม่มีรายการในชีต — แปลงไม่ได้");
+        return;
+      }
+      openSalesDocEditor(prompt.mode, launchFromIssuedDoc(data.document));
+      setConvertPrompt(null);
+    } finally {
+      setConvertLoading(false);
     }
   }
 
@@ -238,7 +321,7 @@ export function IssuedDocumentsScreen() {
       <BentoTile span="bento-span-6" className="operate-list-panel">
         <SectionHead
           title="รายการเอกสาร"
-          hint="ดาวน์โหลด PDF หรือเปิดใน Drive"
+          hint="แปลงเป็นขั้นถัดไป ดาวน์โหลด PDF หรือเปิดใน Drive"
         />
         {rows.length === 0 ? (
           <EmptyState
@@ -253,6 +336,9 @@ export function IssuedDocumentsScreen() {
               const amountLine = issuedDocAmountLine(row);
               const scheduleLine = issuedDocScheduleLine(row);
               const remarksLine = issuedDocRemarks(row);
+              const convertTargets = issuedDocConvertTargets(row.kind);
+              const rowBusy =
+                downloadingId !== "" || cancelProgressOpen || convertLoading || convertPrompt !== null;
               return (
               <li key={row.salesDocId || row.driveFileId} className={operateRecordRowClass}>
                 <span className="inline-flex shrink-0 text-emerald" aria-hidden>
@@ -273,6 +359,24 @@ export function IssuedDocumentsScreen() {
                   {remarksLine ? <p className="mt-0.5 text-xs text-muted">{remarksLine}</p> : null}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {convertTargets.map((target) => (
+                    <Button
+                      key={`${row.salesDocId}-${target.targetKind}`}
+                      type="button"
+                      variant="quiet"
+                      className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
+                      disabled={rowBusy || !row.salesDocId}
+                      onClick={() =>
+                        setConvertPrompt({
+                          row,
+                          targetKind: target.targetKind,
+                          mode: target.mode,
+                        })
+                      }
+                    >
+                      {convertActionLabel(target.targetKind)}
+                    </Button>
+                  ))}
                   <a
                     href={row.driveUrl}
                     target="_blank"
@@ -285,7 +389,7 @@ export function IssuedDocumentsScreen() {
                     type="button"
                     variant="primary"
                     className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
-                    disabled={downloadingId !== "" || cancelProgressOpen}
+                    disabled={rowBusy}
                     onClick={() => void download(row)}
                   >
                     {downloadingId === row.driveFileId ? "กำลังดาวน์โหลด…" : "ดาวน์โหลด PDF"}
@@ -294,7 +398,7 @@ export function IssuedDocumentsScreen() {
                     type="button"
                     variant="danger"
                     className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
-                    disabled={downloadingId !== "" || cancelProgressOpen}
+                    disabled={rowBusy}
                     onClick={() => setCancelTarget(row)}
                   >
                     ยกเลิกเอกสาร
@@ -306,6 +410,27 @@ export function IssuedDocumentsScreen() {
           </ul>
         )}
       </BentoTile>
+      <ConfirmDialog
+        open={convertPrompt !== null}
+        onDismiss={() => {
+          if (!convertLoading) setConvertPrompt(null);
+        }}
+        title={
+          convertPrompt
+            ? `แปลงเป็น${issuedDocKindLabel(convertPrompt.targetKind)}?`
+            : ""
+        }
+        description={
+          convertPrompt
+            ? `${issuedDocKindLabel(convertPrompt.row.kind)} ${convertPrompt.row.number} · เปิดตัวแก้ไขพร้อมรายการจากชีต ตรวจเลขที่ก่อนบันทึก`
+            : undefined
+        }
+        confirmLabel="ดำเนินการ"
+        tone="neutral"
+        intent="save"
+        pending={convertLoading}
+        onConfirm={() => void confirmConvert()}
+      />
       <ConfirmDialog
         open={cancelTarget !== null}
         onDismiss={() => setCancelTarget(null)}
@@ -324,6 +449,18 @@ export function IssuedDocumentsScreen() {
         percent={cancelSmooth.display ?? 0}
         step={cancelProgressStep}
         reversing
+      />
+      <HomeSalesDocHost
+        poLaunch={poLaunch}
+        quoteLaunch={quoteLaunch}
+        taxInvoiceLaunch={taxInvoiceLaunch}
+        billingLaunch={billingLaunch}
+        receiptLaunch={receiptLaunch}
+        onPoClose={refreshAfterEditor}
+        onQuoteClose={refreshAfterEditor}
+        onTaxInvoiceClose={refreshAfterEditor}
+        onBillingClose={refreshAfterEditor}
+        onReceiptClose={refreshAfterEditor}
       />
     </div>
   );

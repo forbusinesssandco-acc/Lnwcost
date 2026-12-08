@@ -1597,6 +1597,28 @@ export async function readIssuedLineCountsByDocId(
   return counts;
 }
 
+/** หัวใบ + รายการจากแท็บตามชนิด — สำหรับแปลงเป็นขั้นถัดไป */
+export async function readIssuedSalesDocumentDetail(
+  token: string,
+  spreadsheetId: string,
+  kind: string,
+  salesDocId: string,
+): Promise<{ document: Record<string, string>; lines: Record<string, string>[] } | null> {
+  const docTab = issuedDocTabTitle(kind);
+  const lineTab = issuedDocLineTabTitle(kind);
+  const id = salesDocId.trim();
+  if (!docTab || !lineTab || !id) return null;
+  const values = await batchRead(token, spreadsheetId, [docTab, lineTab]);
+  const document = tableRows(values.get(docTab) ?? []).find(
+    (row) => (row.doc_id ?? row.sales_doc_id ?? "").trim() === id,
+  );
+  if (!document) return null;
+  const lines = tableRows(values.get(lineTab) ?? []).filter(
+    (row) => (row.doc_id ?? row.sales_doc_id ?? "").trim() === id,
+  );
+  return { document, lines };
+}
+
 export type PurchasePoRow = {
   purchaseId: string;
   poNumber: string;

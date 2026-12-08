@@ -66,6 +66,7 @@ import { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
 import { createLinkedSpreadsheet } from "@/lib/sheets/bootstrap-spreadsheet";
 import { createSmoothPercent } from "@/lib/smooth-percent";
 import { SheetBootstrapConfirm } from "@/components/sheet-bootstrap-confirm";
+import { PoReferenceDocumentsButton } from "@/components/po-reference-documents";
 
 export type { SalesDocEditorMode };
 
@@ -447,8 +448,8 @@ function PoForm({
   const [numberTouched, setNumberTouched] = useState(false);
   const numberTouchedRef = useRef(false);
   const [docDate, setDocDate] = useState(launch.docDate);
-  const [deliveryDate, setDeliveryDate] = useState("");
-  const [paymentTerms, setPaymentTerms] = useState("");
+  const [deliveryDate, setDeliveryDate] = useState(() => launch.dueDate?.trim() ?? "");
+  const [paymentTerms, setPaymentTerms] = useState(() => launch.paymentTerms?.trim() ?? "");
   const [remarks, setRemarks] = useState(() => launch.remarks?.trim() ?? "");
   const [includeVat, setIncludeVat] = useState(launch.includeVat);
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
@@ -1260,7 +1261,7 @@ function PoForm({
           {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
         <div className="po-editor-scroll po-editor-body mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
-        <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:items-stretch [&_label>span]:mb-1 [&_input.glass-chip]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
+        <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:items-stretch [&_label>span]:mb-1 [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
           <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
@@ -1391,13 +1392,18 @@ function PoForm({
               </Field>
             </div>
             <Field label="ผู้ติดต่อ" htmlFor="po-seller-contact">
-              <TextInput
+              <textarea
                 id="po-seller-contact"
                 name="vendor_contact_name"
                 autoComplete="name"
+                rows={1}
                 value={sellerContact}
                 onChange={(event) => setSellerContact(event.target.value.replace(/[\r\n]+/g, " "))}
                 onBlur={() => setSellerContact((value) => contactPersonOnly(value))}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+                className={`${sheetSuggestAreaClass} po-seller-contact-field resize-none`}
               />
             </Field>
           </div>
@@ -1458,6 +1464,9 @@ function PoForm({
         </div>
         </div>
         <footer className="po-editor-footer mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3 pb-1">
+          {launch.referenceDocs && launch.referenceDocs.length > 0 ? (
+            <PoReferenceDocumentsButton docs={launch.referenceDocs} disabled={busy !== ""} />
+          ) : null}
           <Button
             type="button"
             variant="quiet"
@@ -1467,27 +1476,15 @@ function PoForm({
           >
             แสดงตัวอย่าง
           </Button>
-          {canPlaceOrder ? (
-            <Button
-              type="button"
-              variant="primary"
-              className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
-              disabled={busy !== ""}
-              onClick={() => tryPlaceOrder()}
-            >
-              {busy === "order" ? "กำลังสั่งซื้อ…" : "สั่งซื้อ"}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="primary"
-              className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
-              disabled={busy !== ""}
-              onClick={() => tryCreateDocument()}
-            >
-              {busy === "create" ? "กำลังสร้าง…" : "สร้าง"}
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="primary"
+            className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
+            disabled={busy !== ""}
+            onClick={() => (canPlaceOrder ? tryPlaceOrder() : tryCreateDocument())}
+          >
+            {busy !== "" ? `กำลังสร้าง${modeConfig.title}…` : `สร้าง${modeConfig.title}`}
+          </Button>
         </footer>
       </div>
     </DismissibleOverlay>
@@ -1563,7 +1560,7 @@ function PoForm({
       }
       descriptionClassName="w-full max-w-none"
       wide
-      confirmLabel="สร้าง"
+      confirmLabel={`สร้าง${modeConfig.title}`}
       tone="neutral"
       intent="save"
       pending={busy === "create"}

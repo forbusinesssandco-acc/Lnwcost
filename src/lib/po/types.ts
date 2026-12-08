@@ -64,6 +64,17 @@ export type PoDocumentInput = {
 
 export type PoLaunchLine = PoLineInput & { id: string };
 
+/** เอกสารจับในกลุ่มนำเข้า — ดูอ้างอิงขณะออก PO */
+export type PoLaunchReferenceDoc = {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  docNumber?: string;
+  seller?: string;
+  docType?: "quote" | "bill";
+  driveFileId?: string;
+};
+
 export type PoLaunch = {
   lockLines: boolean;
   lockSeller: boolean;
@@ -72,6 +83,9 @@ export type PoLaunch = {
   billDiscount: string;
   /** ค่าตั้งต้นช่องหมายเหตุในเอกสาร */
   remarks?: string;
+  paymentTerms?: string;
+  /** วันส่ง / ครบกำหนดชำระ ตามชนิดใบ */
+  dueDate?: string;
   sellerName: string;
   sellerAddress: string;
   sellerTaxId: string;
@@ -92,5 +106,7 @@ export type PoLaunch = {
   /** จำนวนตามใบเสนอก่อนแก้ใน PO */
   sourceQtyByRowId?: Record<string, string>;
   purchaseState?: "none" | "partial" | "full";
+  /** ทุกใบในกลุ่มนำเข้า (เมื่อเปิด PO จากหน้าหลัก) */
+  referenceDocs?: PoLaunchReferenceDoc[];
   lines: PoLaunchLine[];
 };

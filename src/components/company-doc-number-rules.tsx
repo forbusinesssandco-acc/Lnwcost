@@ -644,7 +644,7 @@ export function CompanyDocNumberRulesModal({
         <header className="shrink-0 border-b border-[var(--line)] pb-3">
           <PageHeader title="รูปแบบเอกสาร" icon={UiIcons.docNumber} />
         </header>
-        <div className="company-form-body flex flex-col py-3 [&_label>span]:text-sm [&_input.glass-chip]:text-sm">
+        <div className="company-form-body flex flex-col py-3 [&_label>span]:text-sm [&_input.lnw-text-input]:text-sm">
           <DocNumberRulesForm
             key={initialKind ?? ISSUED_DOC_KINDS[0]}
             rules={localRules}

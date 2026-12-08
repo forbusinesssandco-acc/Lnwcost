@@ -1180,6 +1180,18 @@ export function HomeImportStack({
     return company?.buyerName.trim() ?? "";
   }
 
+  function referenceDocsForGroup(): PoLaunch["referenceDocs"] {
+    return quotes.map((row) => ({
+      id: row.id,
+      fileName: row.fileName,
+      mimeType: row.mimeType,
+      docNumber: row.docNumber,
+      seller: row.seller,
+      docType: row.docType,
+      driveFileId: row.driveFileId,
+    }));
+  }
+
   function launchFromQuote(quote: QuoteView, ids: string[], qtyMap: Record<string, string>): PoLaunch {
     const picked = new Set(ids);
     const sourceQtyByRowId: Record<string, string> = {};
@@ -1217,6 +1229,7 @@ export function HomeImportStack({
       sourceLineIds: quote.lines.map((line) => line.rowId).filter(Boolean),
       sourceQtyByRowId,
       purchaseState: quotePurchaseState(quote),
+      referenceDocs: referenceDocsForGroup(),
       lines,
     };
   }

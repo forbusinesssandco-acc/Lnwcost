@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
@@ -40,7 +40,7 @@ function imageLightboxFitMax(): { maxW: number; maxH: number } {
   };
 }
 
-function DocumentLightbox({
+export function DocumentLightbox({
   url,
   fileName,
   image,
@@ -48,6 +48,8 @@ function DocumentLightbox({
   pdfBytes,
   startPage,
   onClose,
+  picker,
+  ariaLabel = "ตัวอย่างเอกสาร",
 }: {
   url: string;
   fileName: string;
@@ -56,6 +58,9 @@ function DocumentLightbox({
   pdfBytes: ArrayBuffer | null;
   startPage: number;
   onClose: () => void;
+  /** เลือกเอกสารอื่นในกลุ่ม (แถวใต้หัวข้อ) */
+  picker?: ReactNode;
+  ariaLabel?: string;
 }) {
   const dialogTitleId = useId();
   const zoomLabelId = useId();
@@ -104,13 +109,15 @@ function DocumentLightbox({
       <div
         role="dialog"
         aria-modal="true"
+        aria-label={ariaLabel}
         aria-labelledby={dialogTitleId}
         aria-describedby={zoomLabelId}
         className={`flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border-0 bg-canvas shadow-lg ${
           pdfReady ? "h-[min(84dvh,46rem)]" : "h-[min(78dvh,42rem)] max-w-[min(94vw,40rem)]"
         }`}
       >
-        <header className="relative z-20 flex shrink-0 items-center gap-2 overflow-visible bg-canvas px-3 py-2.5 text-ink sm:px-4">
+        <header className="relative z-20 flex shrink-0 flex-col gap-2 overflow-visible bg-canvas px-3 py-2.5 text-ink sm:px-4">
+          <div className="flex w-full items-center gap-2">
           <p
             id={dialogTitleId}
             title={fileName}
@@ -138,6 +145,8 @@ function DocumentLightbox({
               <LucideGlyph icon={UiIcons.close} size={20} />
             </GlassHintIconButton>
           </div>
+          </div>
+          {picker ? <div className="w-full min-w-0">{picker}</div> : null}
         </header>
 
         <div className="relative min-h-0 flex-1">
