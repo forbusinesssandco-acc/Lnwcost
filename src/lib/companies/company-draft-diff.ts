@@ -30,7 +30,7 @@ const TEXT_FIELDS: { key: keyof Pick<
 >; label: string }[] = [
   { key: "legalName", label: "ชื่อบริษัท" },
   { key: "branch", label: "สาขา" },
-  { key: "buyerName", label: "ชื่อผู้สั่งซื้อ" },
+  { key: "buyerName", label: "ชื่อผู้ออกเอกสารหลัก" },
   { key: "address", label: "ที่อยู่" },
   { key: "phone", label: "โทรศัพท์" },
   { key: "taxId", label: "เลขประจำตัวผู้เสียภาษี" },
@@ -61,7 +61,8 @@ function displayBlobDigest(digest: string): string {
 function ruleSummary(rule: CompanyDocNumberRules[typeof ISSUED_DOC_KINDS[number]]): string {
   const prefix = rule.prefix.trim() || "—";
   const formula = rule.formula.trim() || "—";
-  return `${prefix} · ${formula}`;
+  const issuer = rule.issuerName?.trim();
+  return issuer ? `${prefix} · ${formula} · ${issuer}` : `${prefix} · ${formula}`;
 }
 
 function diffDocNumberRules(baseline: CompanyDocNumberRules, current: CompanyDocNumberRules): CompanyFieldChange[] {

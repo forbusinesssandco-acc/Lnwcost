@@ -1,5 +1,7 @@
-import type { PoDocumentInput, PoSignatureSlot } from "@/lib/po/types";
+import type { IssuedDocKind } from "@/constants/sheets";
 import type { CompanyRecord } from "@/lib/companies/store";
+import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
+import type { PoDocumentInput, PoSignatureSlot } from "@/lib/po/types";
 
 export type SignatureSlotEditorDraft = {
   label: string;
@@ -11,9 +13,10 @@ export function defaultSignatureSlotDrafts(
   signatureLabels: [string, string, string],
   companySignatureIndex: 0 | 1 | 2,
   company: CompanyRecord,
+  issuedDocKind: IssuedDocKind,
   launchBuyerName?: string,
 ): [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft] {
-  const issuerName = launchBuyerName?.trim() || company.buyerName.trim();
+  const issuerName = resolveIssuerNameForDocument(company, issuedDocKind, launchBuyerName);
   return signatureLabels.map((label, index) => ({
     label,
     name: index === companySignatureIndex ? issuerName : "",

@@ -29,10 +29,15 @@ export function rememberIssuedDocFormatPreview(key: string, blob: Blob): void {
 
 /** ไม่รวม nextSeqOnce / seqFloorByDate — ไม่ส่งผลต่อหน้าตา PDF ตัวอย่าง */
 export function issuedDocFormatPreviewRulesFingerprint(rules: CompanyDocNumberRules): string {
-  const slim: Record<string, { prefix: string; formula: string; seqPad: number }> = {};
+  const slim: Record<string, { prefix: string; formula: string; seqPad: number; issuerName: string }> = {};
   for (const kind of ISSUED_DOC_KINDS) {
     const rule = rules[kind];
-    slim[kind] = { prefix: rule.prefix, formula: rule.formula, seqPad: rule.seqPad };
+    slim[kind] = {
+      prefix: rule.prefix,
+      formula: rule.formula,
+      seqPad: rule.seqPad,
+      issuerName: rule.issuerName?.trim() ?? "",
+    };
   }
   return JSON.stringify(slim);
 }

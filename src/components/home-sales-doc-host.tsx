@@ -18,7 +18,7 @@ type HomeSalesDocEditorsProps = {
   onPoOrdered?: () => void;
 };
 
-const editorOverlayWidth = "mx-auto w-full max-w-[min(88rem,calc(100%-0.5rem))]";
+const editorOverlayWidth = "mx-auto w-full max-w-[min(82rem,calc(100%-0.5rem))]";
 
 export function prefetchSalesDocEditors() {
   void import("@/components/home-sales-doc-editors");
@@ -63,7 +63,7 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
 function EditorLoadingShell() {
   return (
     <div
-      className="po-editor-shell glass-card flex max-h-[calc(100dvh-1.5rem-5.75rem-env(safe-area-inset-bottom,0px))] min-h-[12rem] flex-col items-center justify-center rounded-3xl px-6 py-10 sm:max-h-[calc(100dvh-2rem)]"
+      className="po-editor-shell glass-card flex max-h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-bottom,0px)),44rem)] min-h-[12rem] flex-col items-center justify-center rounded-3xl px-6 py-10 sm:max-h-[min(calc(100dvh-3rem),44rem)]"
       role="status"
     >
       <p className="text-sm text-muted">กำลังเปิดตัวแก้ไขเอกสาร</p>

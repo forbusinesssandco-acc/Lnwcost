@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import {
+  companyIssuerNameForKind,
+  resolveIssuerNameForDocument,
   defaultCompanyDocNumberRules,
   defaultDocNumberRule,
   formatDocNumberFromRule,
@@ -8,6 +10,7 @@ import {
   nextDocSequenceFromRule,
   parseCompanyDocNumberRulesJson,
   validateCompanyDocNumberRules,
+  withDefaultDocNumberRules,
 } from "@/lib/po/doc-number-rules";
 
 describe("defaultCompanyDocNumberRules", () => {
@@ -88,5 +91,28 @@ describe("parseCompanyDocNumberRulesJson", () => {
     const rules = parseCompanyDocNumberRulesJson(JSON.stringify({ po: { prefix: "PX", formula: "PX-{SEQ}", seqPad: 3, seqReset: "day" } }));
     expect(rules?.po.prefix).toBe("PX");
     expect(rules?.pqt.prefix).toBe("PQT");
+  });
+});
+
+describe("companyIssuerNameForKind", () => {
+  it("uses per-kind name when set", () => {
+    const rules = withDefaultDocNumberRules();
+    rules.po = { ...rules.po, issuerName: "วรัญญา" };
+    rules.pqt = { ...rules.pqt, issuerName: "ปุณฑริกา" };
+    const company = { buyerName: "ค่าหลัก", docNumberRules: rules };
+    expect(companyIssuerNameForKind(company, "po")).toBe("วรัญญา");
+    expect(companyIssuerNameForKind(company, "pqt")).toBe("ปุณฑริกา");
+    expect(companyIssuerNameForKind(company, "inv")).toBe("ค่าหลัก");
+  });
+});
+
+describe("resolveIssuerNameForDocument", () => {
+  it("per-kind name overrides launch and global buyerName", () => {
+    const rules = withDefaultDocNumberRules();
+    rules.po = { ...rules.po, issuerName: "วรัญญา" };
+    const company = { buyerName: "ค่าหลัก", docNumberRules: rules };
+    expect(resolveIssuerNameForDocument(company, "po", "ค่าหลัก")).toBe("วรัญญา");
+    expect(resolveIssuerNameForDocument(company, "inv", "จาก launch")).toBe("จาก launch");
+    expect(resolveIssuerNameForDocument(company, "inv")).toBe("ค่าหลัก");
   });
 });

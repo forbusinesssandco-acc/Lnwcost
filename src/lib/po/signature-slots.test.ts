@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 import { defaultSignatureSlotDrafts, resolveSignatureSlots } from "@/lib/po/signature-slots";
 import type { PoDocumentInput } from "@/lib/po/types";
 
@@ -41,8 +42,23 @@ describe("defaultSignatureSlotDrafts", () => {
       ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้อนุมัติ"],
       1,
       company,
+      "inv",
     );
     expect(drafts[1]?.name).toBe("วรัญญา");
     expect(drafts[0]?.name).toBe("");
+  });
+
+  it("prefers per-kind issuer name over company default and launch snapshot", () => {
+    const rules = withDefaultDocNumberRules();
+    rules.pqt = { ...rules.pqt, issuerName: "ปุณฑริกา" };
+    const withRules = { ...company, buyerName: "ค่าหลัก", docNumberRules: rules };
+    const drafts = defaultSignatureSlotDrafts(
+      ["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติ"],
+      0,
+      withRules,
+      "pqt",
+      "ค่าหลัก",
+    );
+    expect(drafts[0]?.name).toBe("ปุณฑริกา");
   });
 });

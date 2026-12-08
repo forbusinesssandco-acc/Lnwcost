@@ -26,6 +26,7 @@ const docNumberRuleSchema = z.object({
   formula: z.string().max(200),
   seqPad: z.number().int().min(1).max(4),
   seqReset: z.literal("day"),
+  issuerName: cleaned(120).optional(),
   seqFloorByDate: z.record(z.string(), z.number()).optional(),
   nextSeqOnce: z.object({ date: z.string(), value: z.number() }).optional(),
   legacyHeads: z.array(z.string().max(80)).max(10).optional(),

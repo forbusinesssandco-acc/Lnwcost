@@ -122,6 +122,19 @@ export type ResolveImportSaveTargetResult =
   | { kind: "pick"; compatible: LinkedSheet[]; defaultId: string }
   | { kind: "ready"; spreadsheetId: string; sheetTitle: string };
 
+/** ชีตสำหรับบันทึกใบออก/สั่งซื้อ — ใช้ชีตที่เชื่อมแล้วก่อนเสนอสร้างใหม่ */
+export async function resolveIssuedDocSpreadsheetId(deps: ImportSaveTargetDeps): Promise<string | null> {
+  const active = deps.activeSpreadsheetId.trim();
+  if (active) {
+    const compatible = await listCompatibleImportSheets(deps.accountId, active);
+    if (compatible.some((row) => row.id === active)) return active;
+  }
+  const compatible = await listCompatibleImportSheets(deps.accountId, "");
+  const fromList = resolveDefaultImportSheetId(compatible, "");
+  if (fromList) return fromList;
+  return ensureDatabaseSpreadsheetId(deps);
+}
+
 export async function resolveImportSaveTarget(
   deps: ImportSaveTargetDeps,
 ): Promise<ResolveImportSaveTargetResult | null> {

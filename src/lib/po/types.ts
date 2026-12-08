@@ -94,7 +94,7 @@ export type PoLaunch = {
   sellerMobile?: string;
   sellerEmail: string;
   sellerContact: string;
-  /** ชื่อผู้สั่งซื้อเมื่อเปิดจากใบ PO (ค่าตั้งต้นจากตั้งค่าบริษัท) */
+  /** ชื่อผู้ออกเอกสารหลักเมื่อเปิดเอกสาร (ค่าตั้งต้นจากตั้งค่าบริษัท) */
   buyerName?: string;
   driveFileId?: string;
   /** เปิดจากใบเสนอราคาในกลุ่มนำเข้า */

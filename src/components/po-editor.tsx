@@ -48,10 +48,11 @@ import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { joinPartyPhones } from "@/lib/parties/format-phones";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { normalizeFlexibleDate } from "@/lib/dates";
-import { buildPurchaseOrderPdf, loadPoFont } from "@/lib/po/pdf";
+import { buildPurchaseOrderPdf, issuedDocPdfFileName, loadPoFont } from "@/lib/po/pdf";
 import {
   consumeNextSeqOnceRule,
 } from "@/lib/po/doc-number-rules";
+import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
@@ -63,6 +64,10 @@ import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
 import { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
+import { forgetSheet, readLinkedSheets, rememberSheet } from "@/lib/linked-sheets";
+import { importSheetDisplayTitle, resolveIssuedDocSpreadsheetId } from "@/lib/import-save-target";
+import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
+import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { createLinkedSpreadsheet } from "@/lib/sheets/bootstrap-spreadsheet";
 import { createSmoothPercent } from "@/lib/smooth-percent";
 import { SheetBootstrapConfirm } from "@/components/sheet-bootstrap-confirm";
@@ -70,10 +75,10 @@ import { PoReferenceDocumentsButton } from "@/components/po-reference-documents"
 
 export type { SalesDocEditorMode };
 
-function pdfBlob(bytes: Uint8Array): Blob {
+function pdfFile(bytes: Uint8Array, docNumber: string): File {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
-  return new Blob([copy], { type: "application/pdf" });
+  return new File([copy], issuedDocPdfFileName(docNumber), { type: "application/pdf" });
 }
 
 function qtyOf(value: string): number {
@@ -362,7 +367,7 @@ function PoDocSignatureSlot({
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t border-[var(--line)] pt-3">
+    <div className="flex flex-col gap-2">
       <TextInput
         value={slot.label}
         disabled={disabled}
@@ -659,10 +664,10 @@ function PoForm({
 
   const companyForPdf = useMemo(() => {
     if (!company) return null;
-    const fallbackBuyer = launch.buyerName?.trim() || company.buyerName.trim();
+    const fallbackBuyer = resolveIssuerNameForDocument(company, modeConfig.issuedDocKind, launch.buyerName);
     const issuerName = signatureSlots?.[modeConfig.companySignatureIndex]?.name.trim() || fallbackBuyer;
     return { ...company, buyerName: issuerName };
-  }, [company, launch.buyerName, signatureSlots, modeConfig.companySignatureIndex]);
+  }, [company, launch.buyerName, signatureSlots, modeConfig.companySignatureIndex, modeConfig.issuedDocKind]);
 
   useEffect(() => {
     if (!company) {
@@ -676,6 +681,7 @@ function PoForm({
           config.signatureLabels,
           config.companySignatureIndex,
           company,
+          config.issuedDocKind,
           launch.buyerName,
         ),
       );
@@ -797,7 +803,7 @@ function PoForm({
           );
           if (cancelled) return;
           bytesRef.current = bytes;
-          const url = URL.createObjectURL(pdfBlob(bytes));
+          const url = URL.createObjectURL(pdfFile(bytes, number));
           if (previewRef.current) URL.revokeObjectURL(previewRef.current);
           previewRef.current = url;
           setPreviewUrl(url);
@@ -922,6 +928,25 @@ function PoForm({
     return pushIssuedDocToSheet(spreadsheetId, document);
   }
 
+  function dropDeadSpreadsheet(spreadsheetId: string) {
+    forgetSheet(app.accountId, spreadsheetId);
+    if (app.spreadsheetId === spreadsheetId) app.setSpreadsheetId("");
+  }
+
+  async function resolveSpreadsheetForWrite(): Promise<string | null> {
+    const id = await resolveIssuedDocSpreadsheetId({
+      accountId: app.accountId,
+      activeSpreadsheetId: app.spreadsheetId,
+      onDropDead: dropDeadSpreadsheet,
+    });
+    if (!id) return null;
+    if (id !== app.spreadsheetId) {
+      app.setSpreadsheetId(id);
+      rememberSheet(app.accountId, { id, title: "" });
+    }
+    return id;
+  }
+
   async function createBootstrapSpreadsheet(): Promise<string | null> {
     const created = await createLinkedSpreadsheet();
     if ("error" in created) {
@@ -981,11 +1006,14 @@ function PoForm({
       setNote("ตัวอย่างยังไม่พร้อม");
       return;
     }
-    if (!app.spreadsheetId) {
-      openSheetBootstrap("order");
-      return;
-    }
-    void placeOrder();
+    void (async () => {
+      const spreadsheetId = app.spreadsheetId.trim() || (await resolveSpreadsheetForWrite());
+      if (!spreadsheetId) {
+        openSheetBootstrap("order");
+        return;
+      }
+      await placeOrder(spreadsheetId);
+    })();
   }
 
   async function placeOrder(spreadsheetId = app.spreadsheetId) {
@@ -1100,11 +1128,14 @@ function PoForm({
 
   function tryCreateDocument() {
     if (!canCreateDocument()) return;
-    if (!app.spreadsheetId) {
-      openSheetBootstrap("create");
-      return;
-    }
-    setConfirmCreateOpen(true);
+    void (async () => {
+      const spreadsheetId = app.spreadsheetId.trim() || (await resolveSpreadsheetForWrite());
+      if (!spreadsheetId) {
+        openSheetBootstrap("create");
+        return;
+      }
+      setConfirmCreateOpen(true);
+    })();
   }
 
   const createConfirmLineCount = useMemo(
@@ -1112,11 +1143,18 @@ function PoForm({
     [lines],
   );
 
+  const createConfirmSheetLabel = useMemo(() => {
+    const id = app.spreadsheetId.trim();
+    if (!id) return DATABASE_SHEET_TITLE;
+    const linked = readLinkedSheets(app.accountId).find((row) => row.id === id);
+    return importSheetDisplayTitle(linked ?? { id, title: "" });
+  }, [app.accountId, app.spreadsheetId, confirmCreateOpen]);
+
   async function uploadPdfToDrive(parent: string, spreadsheetId = app.spreadsheetId): Promise<boolean> {
     const bytes = bytesRef.current;
     if (!bytes || !company || !companyForPdf || !spreadsheetId) return false;
     const body = new FormData();
-    body.set("file", new File([pdfBlob(bytes)], `${number.trim()}.pdf`, { type: "application/pdf" }));
+    body.set("file", pdfFile(bytes, number));
     if (parent) body.set("folderId", parent);
     const response = await fetch("/api/drive/upload", { method: "POST", body });
     const data = (await response.json()) as { id?: string; url?: string; error?: string };
@@ -1143,8 +1181,12 @@ function PoForm({
   async function createDocument(spreadsheetId = app.spreadsheetId) {
     if (!canCreateDocument()) return;
     if (!spreadsheetId) {
-      openSheetBootstrap("create");
-      return;
+      const resolved = await resolveSpreadsheetForWrite();
+      if (!resolved) {
+        openSheetBootstrap("create");
+        return;
+      }
+      spreadsheetId = resolved;
     }
     setConfirmCreateOpen(false);
     setBusy("create");
@@ -1243,13 +1285,13 @@ function PoForm({
       onDismiss={() => {
         if (!busy && !previewOpen && !orderProgressOpen) onClose();
       }}
-      contentClassName="mx-auto w-full max-w-[min(88rem,calc(100%-0.5rem))]"
+      contentClassName="mx-auto w-full max-w-[min(82rem,calc(100%-0.5rem))]"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={modeConfig.title}
-        className="po-editor-shell relative glass-card flex max-h-[calc(100dvh-1.5rem-5.75rem-env(safe-area-inset-bottom,0px))] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:max-h-[calc(100dvh-2rem)] sm:px-5 lg:px-6"
+        className="po-editor-shell relative glass-card flex max-h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-bottom,0px)),44rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:max-h-[min(calc(100dvh-3rem),44rem)] sm:px-5 lg:px-6"
       >
         <div className="absolute top-3 right-3 z-20 sm:top-4 sm:right-5">
           <GlassHintIconButton hint="ปิด" ariaLabel="ปิด" disabled={busy !== ""} onClick={onClose}>
@@ -1261,13 +1303,13 @@ function PoForm({
           {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
         <div className="po-editor-scroll po-editor-body mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
-        <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:items-stretch [&_label>span]:mb-1 [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
+        <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:items-stretch [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm [&_button.glass-combobox-field>span]:text-sm [&_button.glass-combobox-field>span]:leading-normal">
           <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
             </div>
-            {companies.length > 1 ? (
-              <Field label="บริษัท">
+            {companies.length > 0 ? (
+              <Field label="บริษัท" htmlFor="po-company">
                 <GlassSelect
                   id="po-company"
                   value={companyId}
@@ -1279,9 +1321,7 @@ function PoForm({
                   }}
                 />
               </Field>
-            ) : (
-              <p className="text-sm text-balance text-ink break-words">{company?.legalName}</p>
-            )}
+            ) : null}
             <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
               <Field label="เลขที่เอกสาร">
                 <TextInput
@@ -1314,9 +1354,9 @@ function PoForm({
               />
             </Field>
             {signatureSlots ? (
-              <div className="space-y-2 border-t border-[var(--line)] pt-3">
-                <p className="text-sm text-ink">ลายเซ็นท้ายเอกสาร</p>
-                <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              <div className="border-t border-[var(--line)] pt-3">
+                <p className="border-b border-[var(--line)] pb-2 text-sm text-ink">ชื่อและลายเซ็นต์</p>
+                <div className="grid grid-cols-1 gap-3 pt-3 lg:grid-cols-3">
                   {signatureSlots.map((slot, index) => (
                     <PoDocSignatureSlot
                       key={index}
@@ -1392,22 +1432,17 @@ function PoForm({
               </Field>
             </div>
             <Field label="ผู้ติดต่อ" htmlFor="po-seller-contact">
-              <textarea
+              <TextInput
                 id="po-seller-contact"
                 name="vendor_contact_name"
                 autoComplete="name"
-                rows={1}
                 value={sellerContact}
                 onChange={(event) => setSellerContact(event.target.value.replace(/[\r\n]+/g, " "))}
                 onBlur={() => setSellerContact((value) => contactPersonOnly(value))}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.preventDefault();
-                }}
-                className={`${sheetSuggestAreaClass} po-seller-contact-field resize-none`}
               />
             </Field>
           </div>
-          <div className="po-editor-section po-editor-lines flex min-h-0 w-full min-w-0 flex-col min-h-[min(36dvh,16rem)] lg:min-h-[min(48dvh,26rem)]">
+          <div className="po-editor-section po-editor-lines flex min-h-0 w-full min-w-0 flex-col min-h-[min(32dvh,14rem)] lg:min-h-[min(40dvh,22rem)]">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.chart} title="รายการสินค้า" />
             </div>
@@ -1504,11 +1539,27 @@ function PoForm({
         aria-label={`ตัวอย่าง${modeConfig.title}`}
         className="glass-card flex h-full flex-col overflow-hidden rounded-3xl p-3"
       >
-        <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-normal">ตัวอย่าง{modeConfig.title}</h2>
-          <Button type="button" variant="cancel" className="min-h-11" onClick={() => setPreviewOpen(false)}>
-            ปิด
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="quiet"
+              className="min-h-11"
+              disabled={!previewUrl}
+              onClick={() => {
+                const link = document.createElement("a");
+                link.href = previewUrl;
+                link.download = issuedDocPdfFileName(number);
+                link.click();
+              }}
+            >
+              ดาวน์โหลด PDF
+            </Button>
+            <Button type="button" variant="cancel" className="min-h-11" onClick={() => setPreviewOpen(false)}>
+              ปิด
+            </Button>
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
           {previewUrl ? (
@@ -1557,9 +1608,11 @@ function PoForm({
               {modeConfig.partySectionTitle} {sellerName.trim()}
             </p>
           ) : null}
-          <p className="text-muted">
-            {createConfirmLineCount} รายการ · บันทึกลงชีตและเก็บ PDF ใน Drive
-          </p>
+          <SyncTargetSummary sheetName={createConfirmSheetLabel} showFolder={false}>
+            <p className="text-muted">
+              {createConfirmLineCount} รายการ · เก็บไฟล์ PDF ในโฟลเดอร์ Drive
+            </p>
+          </SyncTargetSummary>
         </div>
       }
       descriptionClassName="w-full max-w-none"

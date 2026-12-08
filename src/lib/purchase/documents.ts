@@ -1,4 +1,5 @@
 import type { CompanyRecord } from "@/lib/companies/store";
+import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
 import { allocateCompanyDocNumber } from "@/lib/companies/issued-numbers";
 import type { PoDocumentInput, PoLineInput } from "@/lib/po/types";
 import { formatPurchaseBundleFolderName } from "@/lib/drive/files";
@@ -41,7 +42,7 @@ export function poDocumentInput(
     remarks?: string;
   },
 ): PoDocumentInput {
-  const buyerName = options.buyerName?.trim() || company.buyerName.trim();
+  const buyerName = options.buyerName?.trim() || companyIssuerNameForKind(company, "po");
   return {
     company: {
       legalName: company.legalName,

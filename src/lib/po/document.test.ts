@@ -17,7 +17,7 @@ import {
 import { poTotals } from "@/lib/po/money";
 import { bahtText } from "@/lib/po/baht-text";
 import { buildBlankIssuedDocPreviewPdf } from "@/lib/po/blank-preview-pdf";
-import { buildPurchaseOrderPdf } from "@/lib/po/pdf";
+import { buildPurchaseOrderPdf, issuedDocPdfFileName } from "@/lib/po/pdf";
 import { SALES_DOC_EDITOR } from "@/lib/po/sales-doc-mode";
 
 describe("formatPoNumber", () => {
@@ -312,5 +312,12 @@ describe("buildBlankIssuedDocPreviewPdf", () => {
     const classic = await buildBlankIssuedDocPreviewPdf(company, ...args, "classic");
     const sunset = await buildBlankIssuedDocPreviewPdf(company, ...args, "sunset");
     expect(Buffer.compare(classic, sunset)).not.toBe(0);
+  });
+});
+
+describe("issuedDocPdfFileName", () => {
+  it("uses doc number with .pdf extension", () => {
+    expect(issuedDocPdfFileName("PO691208-01")).toBe("PO691208-01.pdf");
+    expect(issuedDocPdfFileName(" PO691208-01 ")).toBe("PO691208-01.pdf");
   });
 });

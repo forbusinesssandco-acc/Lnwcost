@@ -415,7 +415,7 @@ export function CompanySettings({
                   <Field label="สาขา">
                     <TextInput value={draft.branch} onChange={(event) => patch({ branch: event.target.value })} />
                   </Field>
-                  <Field label="ชื่อผู้สั่งซื้อ">
+                  <Field label="ชื่อผู้ออกเอกสารหลัก">
                     <TextInput value={draft.buyerName} onChange={(event) => patch({ buyerName: event.target.value })} />
                   </Field>
                 </div>

@@ -2386,6 +2386,12 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   border-bottom: 1px solid color-mix(in srgb, var(--line) 92%, transparent);
 }
 
+@media (min-width: 1024px) {
+  .po-editor-shell .po-editor-grid > .po-editor-section > .po-editor-section__head {
+    min-height: 2.625rem;
+  }
+}
+
 @media (max-width: 1023px) {
   .po-editor-shell .po-editor-section + .po-editor-section {
     margin-top: var(--space-xs);
@@ -2403,19 +2409,46 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   letter-spacing: -0.015em;
 }
 
-.po-editor-shell textarea.po-seller-contact-field {
+/* ช่องกรอกใน editor — สูงเต่ากว่า TextInput ทั่วไป ข้อความกึ่งกลางแนวตั้ง (ชนะ glass-chip ทั่วไป) */
+.po-editor-shell
+  .po-editor-body
+  input.lnw-text-input.glass-chip:not(.po-line-metric-input):not(.po-line-description),
+.po-editor-shell .po-editor-body textarea.glass-chip {
   box-sizing: border-box;
-  min-height: 3.5rem;
-  max-height: 3.5rem;
-  padding: 0.875rem 0.875rem 0.5rem 1.25rem;
-  line-height: 1.9;
-  overflow: hidden;
-  white-space: nowrap;
+  -webkit-appearance: none;
+  appearance: none;
+  height: auto !important;
+  max-height: none;
+  min-height: 2.875rem !important;
+  padding: 0.4375rem 0.875rem 0.4375rem 1.125rem !important;
+  line-height: 1.5 !important;
+  border-radius: 0.625rem !important;
+  text-indent: 0.0625rem;
+  overflow: visible !important;
+}
+
+.po-editor-shell .po-editor-body input.lnw-text-input.glass-chip.glass-combobox-field,
+.po-editor-shell .po-editor-body button.glass-chip.glass-combobox-field {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 2.875rem !important;
+  height: auto !important;
+  max-height: none;
+  padding: 0.4375rem 2.5rem 0.4375rem 1.125rem !important;
+  line-height: 1.5 !important;
+  border-radius: 0.625rem !important;
+}
+
+.po-editor-shell .po-editor-body button.glass-chip.glass-combobox-field > span {
+  line-height: 1.5;
+  padding-block: 0;
+  padding-inline-start: 0.25rem;
 }
 
 @media (min-width: 1024px) {
   .po-editor-shell .po-editor-grid {
-    grid-template-columns: minmax(0, 29.5rem) minmax(0, 24.5rem) minmax(16rem, 30rem);
+    grid-template-columns: minmax(0, 27.5rem) minmax(0, 22.5rem) minmax(15rem, 27rem);
     justify-content: start;
     column-gap: 1.25rem;
     row-gap: 1rem;

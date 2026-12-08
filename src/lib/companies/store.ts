@@ -15,9 +15,10 @@ export type CompanyRecord = {
   taxId: string;
   email: string;
   paymentTerms: string;
+  /** ชื่อผู้ออกเอกสารหลัก — ค่าตั้งต้นช่องลายเซ็นบริษัทบน PO/PQT ฯลฯ */
   buyerName: string;
   logo?: Blob;
-  /** ลายเซ็นผู้สั่งซื้อบนใบ PO */
+  /** ลายเซ็นผู้ออกเอกสารหลัก (ค่าตั้งต้นช่องลายเซ็นบนเอกสารออก) */
   signature?: Blob;
   docNumberRules?: CompanyDocNumberRules;
   /** รูปแบบหน้า PDF เอกสารออก — ซิงก์ชีตผ่านคอลัมน์ website */

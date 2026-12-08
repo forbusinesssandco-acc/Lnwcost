@@ -199,7 +199,7 @@ const thaiDateFieldClass = (compact: boolean) =>
   `glass-chip num max-w-full text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${
     compact
       ? "thai-date-field--compact w-[6.85rem] rounded-md px-1.5 text-sm"
-      : "min-h-12 w-full rounded-2xl px-3 text-base"
+      : "lnw-text-input w-full min-h-12 rounded-2xl px-3 py-2 text-base"
   }`;
 
 const THAI_CALENDAR_WIDTH_PX = 276;

@@ -77,14 +77,15 @@ import { tryDec, money } from "@/lib/money";
 import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
-import { ensureCompanies } from "@/lib/companies/store";
+import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
 import { mergeVendorFields } from "@/lib/import/merge-vendor-fields";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
 import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
-import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
+import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
+import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";
 import { defaultCompany } from "@/lib/purchase/documents";
 
@@ -1175,8 +1176,9 @@ export function HomeImportStack({
     };
   }
 
-  function resolvedPurchaseBuyerName(company: { buyerName: string } | null): string {
-    return company?.buyerName.trim() ?? "";
+  function resolvedIssuerNameForDoc(company: CompanyRecord | null, mode: SalesDocEditorMode): string {
+    if (!company) return "";
+    return companyIssuerNameForKind(company, SALES_DOC_EDITOR[mode].issuedDocKind);
   }
 
   function referenceDocsForGroup(): PoLaunch["referenceDocs"] {
@@ -1254,8 +1256,7 @@ export function HomeImportStack({
       return;
     }
     const enriched = await quoteWithResolvedSeller(quote);
-    const resolvedBuyer =
-      buyerName?.trim() || resolvedPurchaseBuyerName(defaultCompany(rows));
+    const resolvedBuyer = buyerName?.trim() || resolvedIssuerNameForDoc(defaultCompany(rows), mode);
     const launch: PoLaunch = {
       ...launchFromQuote(enriched, ids, qtyMap),
       buyerName: resolvedBuyer,

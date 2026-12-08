@@ -6,6 +6,8 @@ export type DocNumberRule = {
   formula: string;
   seqPad: number;
   seqReset: "day";
+  /** ชื่อผู้ออกเอกสารหลักต่อชนิด — ว่างใช้ค่าจากตั้งค่าบริษัท */
+  issuerName?: string;
   /** ลำดับขั้นต่ำต่อวันที่เอกสาร (คีย์ YYYY-MM-DD) */
   seqFloorByDate?: Record<string, number>;
   /** เลขถัดไปครั้งเดียว — ใช้ครั้งแรกที่สร้างเลขของวันนั้น */
@@ -126,7 +128,34 @@ export function validateDocNumberRule(rule: DocNumberRule): string | null {
   if (!SEQ_IN_FORMULA.test(formula)) return "สูตรต้องมี [SEQ]";
   if (rule.prefix.length > 20) return "ตัวย่อยาวเกินไป";
   if (rule.seqPad < 1 || rule.seqPad > 4) return "จำนวนหลักลำดับต้องอยู่ระหว่าง 1–4";
+  if ((rule.issuerName ?? "").length > 120) return "ชื่อผู้ออกเอกสารหลักยาวเกินไป";
   return null;
+}
+
+export function perKindIssuerName(
+  company: { docNumberRules?: Partial<CompanyDocNumberRules> | null },
+  kind: IssuedDocKind,
+): string {
+  return withDefaultDocNumberRules(company.docNumberRules)[kind].issuerName?.trim() ?? "";
+}
+
+/** ชื่อผู้ออกเอกสารหลักของชนิดนั้น — ว่างใช้ชื่อหลักในตั้งค่าบริษัท */
+export function companyIssuerNameForKind(
+  company: { buyerName: string; docNumberRules?: Partial<CompanyDocNumberRules> | null },
+  kind: IssuedDocKind,
+): string {
+  return perKindIssuerName(company, kind) || company.buyerName.trim();
+}
+
+/** ชื่อต่อชนิดในรูปแบบเอกสารชนะชื่อหลักและค่า launch เก่า */
+export function resolveIssuerNameForDocument(
+  company: { buyerName: string; docNumberRules?: Partial<CompanyDocNumberRules> | null },
+  kind: IssuedDocKind,
+  launchBuyerName?: string,
+): string {
+  const perKind = perKindIssuerName(company, kind);
+  if (perKind) return perKind;
+  return launchBuyerName?.trim() || company.buyerName.trim();
 }
 
 export function validateCompanyDocNumberRules(rules: CompanyDocNumberRules): string | null {

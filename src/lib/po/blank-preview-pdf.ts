@@ -1,5 +1,6 @@
 import type { IssuedDocKind } from "@/constants/sheets";
 import type { CompanyRecord } from "@/lib/companies/store";
+import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
 import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import { buildPurchaseOrderPdf } from "@/lib/po/pdf";
@@ -42,7 +43,7 @@ export async function buildBlankIssuedDocPreviewPdf(
         phone: company.phone,
         taxId: company.taxId,
         email: company.email,
-        buyerName: company.buyerName,
+        buyerName: companyIssuerNameForKind(company, kind),
       },
       logoPng,
       signaturePng: null,

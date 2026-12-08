@@ -438,6 +438,7 @@ function KindRulePanel({
   onChange: (next: DocNumberRule) => void;
 }) {
   const formulaId = useId();
+  const issuerNameId = useId();
   const formulaInputRef = useRef<HTMLDivElement>(null);
   const preview = useMemo(() => {
     const iso = normalizeFlexibleDate(previewDate) || "2026-11-20";
@@ -477,6 +478,18 @@ function KindRulePanel({
               />
             </div>
           </Field>
+          <div className="min-w-[9rem] flex-1">
+            <Field label="ชื่อผู้ออกเอกสารหลัก" htmlFor={issuerNameId}>
+              <TextInput
+                id={issuerNameId}
+                className={`${compactField} w-full`}
+                value={rule.issuerName ?? ""}
+                maxLength={120}
+                placeholder="ถ้าว่างจะใช้ชื่อในตั้งค่าบริษัท"
+                onChange={(event) => onChange({ ...rule, issuerName: event.target.value })}
+              />
+            </Field>
+          </div>
           <div className="ms-auto min-w-0 text-end">
             <span className="mb-1.5 block text-sm text-ink">ตัวอย่าง · อ้างอิงวันนี้</span>
             <span className={`glass-chip ${compactField} max-w-full justify-end truncate px-2.5 text-ink`}>

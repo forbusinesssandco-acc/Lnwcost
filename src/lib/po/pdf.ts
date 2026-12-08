@@ -161,6 +161,16 @@ function glyphToSvgPath(commands: GlyphCommand[], yOffset: number): string {
   return path;
 }
 
+/** ชื่อไฟล์ดาวน์โหลดจากเลขที่เอกสาร */
+export function issuedDocPdfFileName(docNumber: string): string {
+  const trimmed = docNumber
+    .trim()
+    .replace(/[\\/:*?"<>|]/g, "-")
+    .replace(/\s+/g, " ");
+  if (!trimmed) return "document.pdf";
+  return /\.pdf$/i.test(trimmed) ? trimmed : `${trimmed}.pdf`;
+}
+
 export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: Uint8Array): Promise<Uint8Array> {
   const layout = issuedDocLayoutTheme(input.issuedDocLayout);
   const M = layout.margin;
@@ -170,6 +180,11 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   const docTitle = input.docTitle?.trim() || (salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ");
   const totals = poTotals(input.lines, input.billDiscount, input.includeVat);
   const doc = await PDFDocument.create();
+  const numberLabel = input.number.trim();
+  if (numberLabel) {
+    doc.setTitle(numberLabel);
+    doc.setSubject(docTitle);
+  }
   doc.registerFontkit(fontkit);
   const font = await doc.embedFont(fontBytes, { subset: false });
   const shaped = await fontkit.create(fontBytes);
