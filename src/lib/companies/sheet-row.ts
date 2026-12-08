@@ -65,19 +65,18 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
     email: textField(row.email),
     branch,
     buyerName,
+    paymentTerms: textField(row.payment_terms),
+    bankName: textField(row.bank_name),
+    bankAccountNumber: textField(row.bank_account_number),
+    bankAccountName: textField(row.bank_account_name),
+    promptPayId: textField(row.prompt_pay_id),
+    quoteValidityText: textField(row.quote_validity_text),
+    quoteDepositTerms: textField(row.quote_deposit_terms),
+    quoteWorkScope: textField(row.quote_work_scope),
     createdAt: textField(row.created_at) || undefined,
     issuedDocLayout: layoutRaw ? normalizeIssuedDocLayoutId(layoutRaw) : undefined,
   };
   if (parsedRules) patch.docNumberRules = withDefaultDocNumberRules(parsedRules);
-
-  patch.paymentTerms = textField(row.payment_terms);
-  patch.bankName = textField(row.bank_name);
-  patch.bankAccountNumber = textField(row.bank_account_number);
-  patch.bankAccountName = textField(row.bank_account_name);
-  patch.promptPayId = textField(row.prompt_pay_id);
-  patch.quoteValidityText = textField(row.quote_validity_text);
-  patch.quoteDepositTerms = textField(row.quote_deposit_terms);
-  patch.quoteWorkScope = textField(row.quote_work_scope);
   const qr = textField(row.prompt_pay_qr);
   if (qr.startsWith("data:")) patch.promptPayQrDataUrl = qr;
   return patch;

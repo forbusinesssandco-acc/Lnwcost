@@ -7,6 +7,13 @@ export const SEED_COMPANY = {
   email: "",
   paymentTerms: "เงินสด",
   buyerName: "",
+  bankName: "",
+  bankAccountNumber: "",
+  bankAccountName: "",
+  promptPayId: "",
+  quoteValidityText: "",
+  quoteDepositTerms: "",
+  quoteWorkScope: "",
 } as const;
 
 export const SEED_LOGO_PATH = "/brand/4es-logo.png";
