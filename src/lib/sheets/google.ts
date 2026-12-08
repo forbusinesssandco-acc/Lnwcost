@@ -18,6 +18,7 @@ import {
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
+import { gridNeedsForWrites, gridResizeRequests } from "@/lib/sheets/sheet-grid-fit";
 import {
   applyCompanies,
   repairAllGrids,
@@ -70,6 +71,8 @@ export class SheetsError extends Error {
 interface SheetProps {
   title: string;
   sheetId: number;
+  columnCount?: number;
+  rowCount?: number;
 }
 
 const RETRYABLE = new Set([429, 500, 503]);
@@ -288,13 +291,24 @@ export async function readSpreadsheetColumnChunk(
 async function spreadsheetMeta(token: string, spreadsheetId: string): Promise<{ title: string; sheets: SheetProps[] }> {
   const data = await googleFetch<{
     properties?: { title?: string };
-    sheets?: { properties?: { title?: string; sheetId?: number } }[];
-  }>(token, `${SHEETS}/${spreadsheetId}?fields=properties.title,sheets.properties(sheetId,title)`);
+    sheets?: {
+      properties?: {
+        title?: string;
+        sheetId?: number;
+        gridProperties?: { columnCount?: number; rowCount?: number };
+      };
+    }[];
+  }>(
+    token,
+    `${SHEETS}/${spreadsheetId}?fields=properties.title,sheets.properties(sheetId,title,gridProperties(columnCount,rowCount))`,
+  );
   return {
     title: data.properties?.title ?? "",
     sheets: (data.sheets ?? []).map((sheet) => ({
       title: sheet.properties?.title ?? "",
       sheetId: sheet.properties?.sheetId ?? 0,
+      columnCount: sheet.properties?.gridProperties?.columnCount,
+      rowCount: sheet.properties?.gridProperties?.rowCount,
     })),
   };
 }
@@ -604,6 +618,22 @@ function headersCover(title: string, headerRow: string[]): boolean {
 
 type SheetsValueInputOption = "RAW" | "USER_ENTERED";
 
+async function ensureGridFitsWrites(
+  token: string,
+  spreadsheetId: string,
+  data: { range: string; values: string[][] }[],
+): Promise<void> {
+  const needs = gridNeedsForWrites(data);
+  if (needs.size === 0) return;
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const requests = gridResizeRequests(meta.sheets, needs);
+  if (requests.length === 0) return;
+  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+    method: "POST",
+    body: JSON.stringify({ requests }),
+  });
+}
+
 async function writeRanges(
   token: string,
   spreadsheetId: string,
@@ -611,6 +641,7 @@ async function writeRanges(
   valueInputOption: SheetsValueInputOption = "RAW",
 ): Promise<void> {
   if (data.length === 0) return;
+  await ensureGridFitsWrites(token, spreadsheetId, data);
   await googleFetch(token, `${SHEETS}/${spreadsheetId}/values:batchUpdate`, {
     method: "POST",
     body: JSON.stringify({ valueInputOption, data }),
