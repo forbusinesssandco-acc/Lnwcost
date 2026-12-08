@@ -32,6 +32,17 @@ import {
 } from "@/lib/google-external-links";
 import { loadPoFont } from "@/lib/po/pdf";
 import { scheduleAfterPaint } from "@/lib/idle";
+import { capturedDocIdentify } from "@/lib/notice-copy";
+import type { QueueRecord } from "@/lib/offline/db";
+
+function localQueueLineLabel(item: QueueRecord): string {
+  return capturedDocIdentify({
+    docType: item.draft.docType,
+    docNumber: item.draft.docNumber,
+    fileName: item.fileName,
+    supplierName: item.draft.supplierName,
+  });
+}
 
 const driveShortcutCache = new Map<string, string>();
 
@@ -359,21 +370,63 @@ function ShellMainBody({
   app: ReturnType<typeof useApp>;
   children: ReactNode;
 }) {
+  const [bindingLocalQueue, setBindingLocalQueue] = useState(false);
+  const [bindLocalQueueError, setBindLocalQueueError] = useState("");
+
   return (
     <>
       <MobileBar signedIn={app.signedIn} account={app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ"} />
       {app.signedIn && app.localCount > 0 ? (
-        <div className="glass-card mb-4 flex items-center justify-between gap-3 rounded-3xl p-3">
-          <p className="text-sm">คิวยังไม่ผูกบัญชี</p>
-          <button
-            type="button"
-            className={`glass-btn glass-btn-emphasis spring flex min-h-[3.5rem] min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-[1.25rem] px-2 touch-manipulation ${focusRing}`}
-            onClick={() => void app.moveLocalQueue()}
-          >
-            <NavRouteIcon href="/" />
-            <span className="text-[10px] text-muted">ย้ายคิว</span>
-          </button>
-        </div>
+        <section
+          className="glass-card mb-4 rounded-3xl p-3"
+          aria-labelledby="local-queue-banner-title"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <p id="local-queue-banner-title" className="text-sm">
+                อัปโหลดไว้ก่อนเข้าสู่ระบบ — ยังไม่อยู่ในคิวบัญชีนี้
+              </p>
+              <p className="text-muted mt-1 text-xs">กดผูกกับบัญชีนี้เพื่อย้ายรายการเข้าคิวหลัก</p>
+              {bindLocalQueueError ? (
+                <p className="text-amber-ink mt-1 text-xs" role="alert">
+                  {bindLocalQueueError}
+                </p>
+              ) : null}
+              <ul className="mt-2 space-y-1 text-sm" aria-label="รายการที่ยังไม่อยู่ในบัญชีนี้">
+                {app.localItems.map((item) => (
+                  <li key={item.id} className="truncate">
+                    {localQueueLineLabel(item)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              className={`glass-btn glass-btn-emphasis spring flex min-h-[3.5rem] min-w-[4.5rem] shrink-0 flex-col items-center justify-center gap-0.5 self-end rounded-[1.25rem] px-2 touch-manipulation sm:self-start ${focusRing}`}
+              disabled={bindingLocalQueue}
+              aria-busy={bindingLocalQueue}
+              onClick={() => {
+                if (bindingLocalQueue) return;
+                setBindingLocalQueue(true);
+                setBindLocalQueueError("");
+                void app
+                  .moveLocalQueue()
+                  .catch(() => {
+                    setBindLocalQueueError("ผูกกับบัญชีนี้ไม่สำเร็จ — ลองใหม่อีกครั้ง");
+                  })
+                  .finally(() => {
+                    setBindingLocalQueue(false);
+                  });
+              }}
+              aria-label="ผูกรายการคิวกับบัญชีนี้"
+            >
+              <NavRouteIcon href="/" />
+              <span className="text-[10px] text-muted">
+                {bindingLocalQueue ? "กำลังผูก…" : "ผูกกับบัญชีนี้"}
+              </span>
+            </button>
+          </div>
+        </section>
       ) : null}
       {children}
     </>

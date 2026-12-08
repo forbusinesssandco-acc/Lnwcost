@@ -5,6 +5,7 @@ import { clearLoggedOutClientStorage, wipeClientDataOnLogout } from "@/lib/logge
 import { bufferToBase64 } from "@/lib/hash";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
+import { mergeLocalQueueIntoAccount } from "@/lib/offline/merge-local-queue";
 import { legalGateRequired } from "@/lib/legal/terms-acceptance-shared";
 import type { AiConsent, DraftDocument } from "@/types/procurement";
 import { EMPTY_CONSENT } from "@/types/procurement";
@@ -36,6 +37,7 @@ interface Prefs {
 interface QueueState {
   key: string;
   items: QueueRecord[];
+  localItems: QueueRecord[];
   localCount: number;
 }
 
@@ -55,6 +57,7 @@ interface AppValue {
   items: QueueRecord[];
   refreshQueue: () => Promise<void>;
   localCount: number;
+  localItems: QueueRecord[];
   moveLocalQueue: () => Promise<void>;
   refreshSession: () => Promise<void>;
   confirmLegalTerms: (acceptedVersion: string) => void;
@@ -247,7 +250,7 @@ function setSpreadsheetIdForSession(sheet: string) {
   }
 }
 
-let queueState: QueueState = { key: "", items: [], localCount: 0 };
+let queueState: QueueState = { key: "", items: [], localItems: [], localCount: 0 };
 const queueListeners = new Set<Listener>();
 
 let refreshChain: Promise<void> = Promise.resolve();
@@ -259,6 +262,7 @@ async function refreshQueue(accountId: string, signedIn: boolean) {
       queueState = {
         key: accountId,
         items: guest.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
+        localItems: [],
         localCount: 0,
       };
       emit(queueListeners);
@@ -268,10 +272,12 @@ async function refreshQueue(accountId: string, signedIn: boolean) {
       listQueue(accountId),
       signedIn ? listQueue("__local__") : Promise.resolve([] as QueueRecord[]),
     ]);
+    const localSorted = local.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     queueState = {
       key: accountId,
       items: own.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
-      localCount: local.length,
+      localItems: localSorted,
+      localCount: localSorted.length,
     };
     emit(queueListeners);
   });
@@ -308,7 +314,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const wasSignedInRef = useRef(false);
   const queue = useSyncExternalStore(subscribeQueue, () => queueState, () => queueState);
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
-  const visibleQueue = queue.key === accountId ? queue : { key: accountId, items: [], localCount: 0 };
+  const visibleQueue =
+    queue.key === accountId ? queue : { key: accountId, items: [], localItems: [], localCount: 0 };
 
   useEffect(() => {
     scheduleAfterPaint(() => void refreshQueue(accountId, signedIn));
@@ -423,16 +430,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       items: visibleQueue.items,
       refreshQueue: () => refreshQueue(accountId, signedIn),
       localCount: visibleQueue.localCount,
+      localItems: visibleQueue.localItems,
       moveLocalQueue: async () => {
-        if (!session.sub) return;
-        const local = await listQueue("__local__");
-        for (const item of local) {
-          const nextId = queueId(session.sub, item.hash);
-          if (visibleQueue.items.some((row) => row.id === nextId)) continue;
-          await putQueueItem({ ...item, id: nextId, accountId: session.sub, updatedAt: new Date().toISOString() });
-          await deleteQueueItem(item.id);
-        }
-        await refreshQueue(session.sub, true);
+        const sub = sessionState.sub;
+        if (!sub) return;
+        await mergeLocalQueueIntoAccount(sub);
+        await refreshQueue(sub, true);
       },
       refreshSession,
       accounts: session.accounts,
@@ -467,7 +470,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       legalAcceptedVersion: session.legalAcceptedVersion,
       legalTermsOk: !legalGateRequired(signedIn, session.legalRequiredVersion, session.legalAcceptedVersion),
     }),
-    [accountId, online, prefs.consent, session, signedIn, visibleQueue.items, visibleQueue.localCount],
+    [
+      accountId,
+      online,
+      prefs.consent,
+      session,
+      signedIn,
+      visibleQueue.items,
+      visibleQueue.localCount,
+      visibleQueue.localItems,
+    ],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
