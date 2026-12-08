@@ -1465,7 +1465,11 @@ function PoForm({
         </div>
         <footer className="po-editor-footer mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3 pb-1">
           {launch.referenceDocs && launch.referenceDocs.length > 0 ? (
-            <PoReferenceDocumentsButton docs={launch.referenceDocs} disabled={busy !== ""} />
+            <PoReferenceDocumentsButton
+              docs={launch.referenceDocs}
+              preferredDocId={launch.queueId}
+              disabled={busy !== ""}
+            />
           ) : null}
           <Button
             type="button"
@@ -1478,7 +1482,7 @@ function PoForm({
           </Button>
           <Button
             type="button"
-            variant="primary"
+            variant="confirm"
             className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
             disabled={busy !== ""}
             onClick={() => (canPlaceOrder ? tryPlaceOrder() : tryCreateDocument())}

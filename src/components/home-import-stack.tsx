@@ -1,17 +1,13 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout } from "@/components/motion-provider";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { useApp } from "@/components/app-state";
-const LazyPoEditor = dynamic(
-  () => import("@/components/po-editor").then((m) => ({ default: m.PoEditor })),
-  { ssr: false },
-);
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
+import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -29,8 +25,8 @@ import {
   focusRing,
   GlassHintIconButton,
   LineItemDetail,
-  ThaiDateInput,
 } from "@/components/ui";
+import { IconActionButton } from "@/components/ui-surface";
 import { elementScrollsVertically, pageShouldScrollForWheel } from "@/lib/page-scroll";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
@@ -88,6 +84,7 @@ import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/
 import type { DraftDocument } from "@/types/procurement";
 import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
+import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";
 import { defaultCompany } from "@/lib/purchase/documents";
 
@@ -664,6 +661,11 @@ export function HomeImportStack({
   const router = useRouter();
   const stackAddFileInputId = useId();
   const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
+  const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
+  const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
+  const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
+  const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
+  const [docPickQuote, setDocPickQuote] = useState<QuoteView | null>(null);
   const addFileRef = useRef<HTMLInputElement>(null);
   const [addingFiles, setAddingFiles] = useState(false);
   const [quotes, setQuotes] = useState<QuoteView[]>([]);
@@ -689,9 +691,6 @@ export function HomeImportStack({
   const [sheetDocIds, setSheetDocIds] = useState<Set<string> | null>(null);
   const [purchasedDocIds, setPurchasedDocIds] = useState<Set<string>>(new Set());
   const [purchasedItemIdsByDoc, setPurchasedItemIdsByDoc] = useState<Record<string, string[]>>({});
-  const [purchaseIncludeVat, setPurchaseIncludeVat] = useState(true);
-  const [purchaseDate, setPurchaseDate] = useState(todayIsoDate);
-  const [groupPurchaseOpen, setGroupPurchaseOpen] = useState(false);
   const syncSmooth = useSmoothPercent();
   const unsyncSmooth = useSmoothPercent();
   const syncedAtRef = useRef<Map<string, number>>(new Map());
@@ -1212,8 +1211,8 @@ export function HomeImportStack({
     return {
       lockLines: true,
       lockSeller: false,
-      docDate: purchaseDate,
-      includeVat: purchaseIncludeVat,
+      docDate: todayIsoDate(),
+      includeVat: true,
       billDiscount: lines.length === quote.lines.length ? quote.billDiscount || "0" : "0",
       sellerName: isUnknownSupplierName(quote.seller) ? "" : quote.seller,
       sellerAddress: quote.sellerAddress,
@@ -1234,7 +1233,16 @@ export function HomeImportStack({
     };
   }
 
-  async function openPo(
+  const closeSalesDocEditors = useCallback(() => {
+    setPoLaunch(null);
+    setQuoteLaunch(null);
+    setTaxInvoiceLaunch(null);
+    setBillingLaunch(null);
+    setReceiptLaunch(null);
+  }, []);
+
+  async function openIssuedDocFromQuote(
+    mode: SalesDocEditorMode,
     quote: QuoteView,
     ids: string[],
     qtyMap: Record<string, string>,
@@ -1248,24 +1256,53 @@ export function HomeImportStack({
     const enriched = await quoteWithResolvedSeller(quote);
     const resolvedBuyer =
       buyerName?.trim() || resolvedPurchaseBuyerName(defaultCompany(rows));
-    setPoLaunch({ ...launchFromQuote(enriched, ids, qtyMap), buyerName: resolvedBuyer });
-    setGroupPurchaseOpen(false);
+    const launch: PoLaunch = {
+      ...launchFromQuote(enriched, ids, qtyMap),
+      buyerName: resolvedBuyer,
+    };
+    closeSalesDocEditors();
+    if (mode === "po") setPoLaunch(launch);
+    else if (mode === "quote") setQuoteLaunch(launch);
+    else if (mode === "tax-invoice") setTaxInvoiceLaunch(launch);
+    else if (mode === "billing") setBillingLaunch(launch);
+    else setReceiptLaunch(launch);
+    setDocPickQuote(null);
   }
 
-  function orderSupplier(quote: QuoteView) {
-    const bought = purchasedItemsFor(quote.docId);
-    const available = quote.lines.map((line) => line.rowId).filter((id) => id && !bought.has(id));
-    if (available.length === 0) {
-      showSyncMessage(`ใบของ ${quote.seller} ไม่มีรายการเหลือ`);
-      return;
-    }
+  function linePickForDoc(
+    mode: SalesDocEditorMode,
+    quote: QuoteView,
+  ): { ids: string[]; qtyMap: Record<string, string> } | null {
     const qtyMap: Record<string, string> = {};
     for (const line of quote.lines) {
       if (!line.rowId) continue;
       qtyMap[line.rowId] = line.quantity.trim() || "1";
     }
-    setGroupPurchaseOpen(false);
-    void openPo(quote, available, qtyMap);
+    if (mode === "po") {
+      const bought = purchasedItemsFor(quote.docId);
+      const ids = quote.lines.map((line) => line.rowId).filter((id) => id && !bought.has(id));
+      if (ids.length === 0) return null;
+      return { ids, qtyMap };
+    }
+    const ids = quote.lines.map((line) => line.rowId).filter(Boolean);
+    if (ids.length === 0) return null;
+    return { ids, qtyMap };
+  }
+
+  function pickIssuedDocKind(mode: SalesDocEditorMode) {
+    const quote = docPickQuote;
+    if (!quote) return;
+    const pick = linePickForDoc(mode, quote);
+    if (!pick) {
+      showSyncMessage(
+        mode === "po"
+          ? `ใบของ ${quote.seller} ไม่มีรายการเหลือ`
+          : "ใบนี้ยังไม่มีรายการที่ออกเอกสารได้",
+      );
+      return;
+    }
+    prefetchSalesDocEditors();
+    void openIssuedDocFromQuote(mode, quote, pick.ids, pick.qtyMap);
   }
 
   function dropDeadSpreadsheetId(spreadsheetId: string) {
@@ -1660,17 +1697,6 @@ export function HomeImportStack({
           <LucideGlyph icon={UiIcons.addCompareRow} size={17} />
         </GlassHintIconButton>
       )}
-      <GlassHintIconButton
-        hint="สร้างใบ PO ทั้งกลุ่ม"
-        ariaLabel="สร้างใบ PO ทั้งกลุ่ม"
-        disabled={syncing || quotes.length === 0}
-        onClick={() => {
-          setPurchaseDate(todayIsoDate());
-          setGroupPurchaseOpen(true);
-        }}
-      >
-        <LucideGlyph icon={UiIcons.docPo} size={17} />
-      </GlassHintIconButton>
       {source === "upload" ? (
         <ImportStackSheetSyncButton
           syncing={syncing || saveResolving}
@@ -1872,10 +1898,9 @@ export function HomeImportStack({
                     syncing={thumbSyncing}
                     syncPercent={thumbSyncing ? syncSmooth.display : null}
                     syncDisabled={source === "upload" && syncing}
-                    purchase={{
-                      state: quotePurchaseState(quote),
+                    createDocument={{
                       disabled: syncing,
-                      onClick: () => orderSupplier(quote),
+                      onClick: () => setDocPickQuote(quote),
                     }}
                   />
                   <div className="home-import-compare-meta mt-2 flex min-h-[7.75rem] flex-1 flex-col gap-1.5">
@@ -1998,77 +2023,74 @@ export function HomeImportStack({
     </BentoTile>
 
     <DismissibleOverlay
-      open={groupPurchaseOpen}
-      onDismiss={() => {
-        if (!syncing) setGroupPurchaseOpen(false);
-      }}
-      contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
+      open={docPickQuote !== null}
+      onDismiss={() => setDocPickQuote(null)}
+      contentClassName={lnwOverlayPanelFit}
     >
-      <div role="dialog" aria-modal="true" aria-label="สร้างใบ PO ทั้งกลุ่ม" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <h2 className="font-normal">สร้างใบ PO ทั้งกลุ่ม?</h2>
-        <p className="text-sm text-muted">แยกตามซัพพลายเออร์ สร้างใบ PO ให้แต่ละราย</p>
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-3 py-2">
-          <div className="flex items-center gap-3 text-sm text-ink">
-            <span className="shrink-0">วันที่สั่งซื้อ</span>
-            <ThaiDateInput compact value={purchaseDate} onChange={setPurchaseDate} disabled={syncing} />
-          </div>
-          <button
-            type="button"
-            aria-pressed={purchaseIncludeVat}
-            disabled={syncing}
-            className={`spring min-h-7 shrink-0 touch-manipulation rounded-xl px-2.5 text-xs disabled:opacity-40 ${
-              purchaseIncludeVat
-                ? "glass-chip tone-surface tone-surface--positive text-emerald"
-                : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
-            }`}
-            onClick={() => setPurchaseIncludeVat((on) => !on)}
-          >
-            +vat
-          </button>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="เลือกชนิดเอกสาร"
+        className="import-doc-kind-dialog glass-card overflow-hidden rounded-3xl"
+        onPointerEnter={prefetchSalesDocEditors}
+      >
+        <div className="border-b border-[var(--line)] px-4 py-3.5 sm:px-5 sm:py-4">
+          <h2 className="font-normal">เลือกชนิดเอกสาร</h2>
         </div>
-        <ul className="flex max-h-[min(24rem,50vh)] flex-col gap-2 overflow-y-auto">
-          {quotes.map((quote) => {
-            const state = quotePurchaseState(quote);
-            const bought = purchasedItemsFor(quote.docId);
-            const remaining = quote.lines.filter((line) => line.rowId && !bought.has(line.rowId));
-            return (
-              <li key={quote.id} className="space-y-2 rounded-2xl border border-[var(--line)] bg-white px-3 py-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-ink">{quote.seller}</p>
-                    <p className="truncate text-xs text-muted">{quote.docNumber || "ไม่มีเลขที่"}</p>
-                  </div>
-                  <p className="num shrink-0 text-sm text-ink">
-                    {quote.total > 0 ? withoutZeroFraction(quote.totalLabel) : "—"}
-                  </p>
-                </div>
-                <p className="text-xs text-muted">
-                  {state === "full"
-                    ? "ซื้อครบแล้ว"
-                    : `เหลือ ${remaining.length} รายการ`}
-                </p>
-                <Button
-                  type="button"
-                  variant="primary"
-                  className="min-h-11 w-full"
-                  disabled={syncing || state === "full" || remaining.length === 0}
-                  onClick={() => orderSupplier(quote)}
-                >
-                  สร้างใบ PO
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-        <Button
-          type="button"
-          variant="cancel"
-          className="min-h-11 w-full"
-          disabled={syncing}
-          onClick={() => setGroupPurchaseOpen(false)}
-        >
-          ปิด
-        </Button>
+        {docPickQuote ? (
+          <div className="space-y-1 border-b border-[var(--line)] bg-[var(--glass-fill-subtle)] px-4 py-3 sm:px-5">
+            {docPickQuote.docNumber ? (
+              <p className="text-pretty text-sm text-ink">
+                เลขที่ <span className="num">{docPickQuote.docNumber}</span>
+              </p>
+            ) : null}
+            <p className="text-pretty text-sm text-muted">{docPickQuote.seller.trim() || "—"}</p>
+          </div>
+        ) : null}
+        <div className="px-4 py-4 sm:px-5">
+          <div className="import-doc-kind-actions">
+            <IconActionButton
+              icon={UiIcons.docPo}
+              iconClassName="home-doc-icon home-doc-icon--po"
+              label="ใบสั่งซื้อ"
+              className="home-doc-action-btn"
+              onClick={() => pickIssuedDocKind("po")}
+            />
+            <IconActionButton
+              icon={UiIcons.docQuote}
+              iconClassName="home-doc-icon home-doc-icon--quote"
+              label="ใบเสนอราคา"
+              className="home-doc-action-btn"
+              onClick={() => pickIssuedDocKind("quote")}
+            />
+            <IconActionButton
+              icon={UiIcons.docTaxInvoice}
+              iconClassName="home-doc-icon home-doc-icon--inv"
+              label="ใบกำกับภาษี/ใบส่งสินค้า"
+              className="home-doc-action-btn"
+              onClick={() => pickIssuedDocKind("tax-invoice")}
+            />
+            <IconActionButton
+              icon={UiIcons.docBilling}
+              iconClassName="home-doc-icon home-doc-icon--bn"
+              label="ใบวางบิล/ใบแจ้งหนี้"
+              className="home-doc-action-btn"
+              onClick={() => pickIssuedDocKind("billing")}
+            />
+            <IconActionButton
+              icon={UiIcons.docReceipt}
+              iconClassName="home-doc-icon home-doc-icon--rcpt"
+              label="ใบเสร็จรับเงิน"
+              className="home-doc-action-btn"
+              onClick={() => pickIssuedDocKind("receipt")}
+            />
+          </div>
+        </div>
+        <div className="border-t border-[var(--line)] px-4 py-3 sm:px-5">
+          <Button type="button" variant="cancel" className="min-h-11 w-full" onClick={() => setDocPickQuote(null)}>
+            ปิด
+          </Button>
+        </div>
       </div>
     </DismissibleOverlay>
 
@@ -2234,13 +2256,19 @@ export function HomeImportStack({
       confirmLabel="รับทราบ"
       tone="notice"
     />
-    {poLaunch ? (
-      <LazyPoEditor
-        launch={poLaunch}
-        onClose={() => setPoLaunch(null)}
-        onOrdered={() => void refreshPurchasedPresence(true)}
-      />
-    ) : null}
+    <HomeSalesDocHost
+      poLaunch={poLaunch}
+      quoteLaunch={quoteLaunch}
+      taxInvoiceLaunch={taxInvoiceLaunch}
+      billingLaunch={billingLaunch}
+      receiptLaunch={receiptLaunch}
+      onPoClose={() => setPoLaunch(null)}
+      onQuoteClose={() => setQuoteLaunch(null)}
+      onTaxInvoiceClose={() => setTaxInvoiceLaunch(null)}
+      onBillingClose={() => setBillingLaunch(null)}
+      onReceiptClose={() => setReceiptLaunch(null)}
+      onPoOrdered={() => void refreshPurchasedPresence(true)}
+    />
     </>
   );
 }

@@ -143,21 +143,32 @@ function useReferenceDocPreview(doc: PoLaunchReferenceDoc | null) {
   return { loadError, ready, url, pdfBytes, pdf, image, fileName, startPage };
 }
 
+function initialReferenceDocId(docs: PoLaunchReferenceDoc[], preferredDocId?: string): string {
+  const preferred = preferredDocId?.trim();
+  if (preferred && docs.some((row) => row.id === preferred)) return preferred;
+  return docs[0]?.id ?? "";
+}
+
 export function PoReferenceDocumentsButton({
   docs,
+  preferredDocId,
   disabled,
 }: {
   docs: PoLaunchReferenceDoc[];
+  /** ใบที่เปิด PO จากนั้น — แสดงก่อนใน lightbox */
+  preferredDocId?: string;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState(docs[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState(() => initialReferenceDocId(docs, preferredDocId));
 
   useEffect(() => {
     queueMicrotask(() => {
-      setSelectedId((prev) => (docs.some((row) => row.id === prev) ? prev : (docs[0]?.id ?? "")));
+      setSelectedId((prev) =>
+        docs.some((row) => row.id === prev) ? prev : initialReferenceDocId(docs, preferredDocId),
+      );
     });
-  }, [docs]);
+  }, [docs, preferredDocId]);
 
   const selected = useMemo(
     () => docs.find((row) => row.id === selectedId) ?? docs[0] ?? null,
@@ -184,7 +195,10 @@ export function PoReferenceDocumentsButton({
         variant="quiet"
         className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setSelectedId(initialReferenceDocId(docs, preferredDocId));
+          setOpen(true);
+        }}
       >
         ดูเอกสารที่อัปโหลด
       </Button>

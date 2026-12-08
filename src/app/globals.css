@@ -677,6 +677,14 @@ button.glass-chip.glass-combobox-field {
   background-size: 1rem 1rem;
 }
 
+/* Thai upper vowels — truncate on inner span, not the chip (glass-select) */
+button.glass-chip.glass-combobox-field > span {
+  line-height: 1.5;
+  padding-block: 0.125rem;
+  /* สระไทยด้านบน/ซ้าย (เช่น ใ) — truncate ตัดถ้าชิดขอบ chip */
+  padding-inline-start: 0.3125rem;
+}
+
 /* Native select caret — keep chevron off the rounded edge (project-wide) */
 select:not([multiple]):not([size]) {
   appearance: none;
@@ -1819,6 +1827,44 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
 
 .home-doc-icon--rcpt {
   color: var(--ok);
+}
+
+/* โมดัลเลือกชนิดเอกสารจากกลุ่มนำเข้า (พอร์ทัลนอก .bento-home) */
+.import-doc-kind-dialog {
+  width: min(26rem, 100%);
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+.import-doc-kind-dialog .import-doc-kind-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 480px) {
+  .import-doc-kind-dialog .import-doc-kind-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.import-doc-kind-dialog .home-doc-action-btn.glass-btn {
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 5.25rem;
+  width: 100%;
+  max-height: none;
+  padding-inline: 0.45rem;
+  padding-block: 0.6rem;
+  background: var(--operate-action-surface);
+  border: 1px solid var(--operate-action-border);
+  box-shadow: var(--operate-action-shadow);
+  backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
+  -webkit-backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
+}
+
+.import-doc-kind-dialog .home-doc-action-btn.glass-btn > span.text-xs {
+  text-wrap: balance;
 }
 
 @media (max-width: 767px) {

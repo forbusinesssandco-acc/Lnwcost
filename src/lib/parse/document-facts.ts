@@ -125,6 +125,7 @@ export function normalizeThaiPersonOcr(text: string): string {
 export function stripSalesDepartmentLabel(text: string): string {
   let t = text.replace(/\s+/g, " ").trim();
   if (!t) return "";
+  if (/^ฝ่ายบริการลูกค้า/i.test(t)) return "";
   if (/^(?:ฝ่ายขาย|ฝ่\s*ายขาย|ผู้จัดการฝ่ายขาย|ผจก\.?\s*ฝ่ายขาย)$/i.test(t)) return "";
   t = t.replace(/^\s*(?:ฝ่ายขาย|ฝ่\s*ายขาย)\s+/i, "");
   t = t.replace(/\s+ผู้จัดการ\s*ฝ่ายขาย.*$/i, "").trim();
@@ -132,12 +133,32 @@ export function stripSalesDepartmentLabel(text: string): string {
   return t;
 }
 
+function stripTrailingPhoneFromContact(text: string): string {
+  return text
+    .replace(/\s+(?:0\d[\d\s-]{8,}|\+66[\d\s()-]{8,}).*$/i, "")
+    .replace(/[:：,.\s]+$/, "")
+    .trim();
+}
+
+function contactNameFromOcrContactLine(raw: string): string {
+  const trimmed = stripTrailingPhoneFromContact(raw.replace(/\s+/g, " ").trim());
+  if (!trimmed) return "";
+  return contactPersonOnly(normalizeThaiPersonOcr(stripSalesDepartmentLabel(trimmed)));
+}
+
 function extractSalespersonFromMarkdown(markdown: string): string {
-  const labeled =
-    markdown.match(/ผู้ติดต่อ\s*[:：]\s*([^\n|]{2,60})/)?.[1]?.trim() ??
-    markdown.match(/ผู้ติดต่อกลับ\s+([ก-๙A-Za-z.\s]{2,60})/)?.[1]?.trim() ??
-    "";
-  if (labeled) return normalizeThaiPersonOcr(stripSalesDepartmentLabel(labeled));
+  const colonContact = markdown.match(/ผู้ติดต่อ\s*[:：]\s*([^\n|]{2,60})/)?.[1]?.trim() ?? "";
+  if (colonContact) {
+    const name = contactNameFromOcrContactLine(colonContact);
+    if (name) return name;
+  }
+
+  for (const match of markdown.matchAll(
+    /(?:ผู้ติดต่อกลับ|ติดต่อกลับ|ตอบกลับ(?:มาที่)?)\s*[:：]?\s*([^\n|]{2,80})/gi,
+  )) {
+    const name = contactNameFromOcrContactLine(match[1]?.trim() ?? "");
+    if (name) return name;
+  }
 
   const fromEn =
     markdown.match(/\bFrom\s*\n\s*([A-Za-z][A-Za-z.'-]{1,30}(?: [A-Za-z][A-Za-z.'-]{1,30}){0,2})\s*\n/i)?.[1]?.trim() ?? "";

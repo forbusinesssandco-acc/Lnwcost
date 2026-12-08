@@ -31,6 +31,19 @@ describe("parseProcurementMarkdown", () => {
     );
     expect(parsed.meta.dueDate).toBe("2026-12-05");
     expect(parsed.payments.map((payment) => payment.accountNumber)).toEqual(["430-0-38270-8", "220-8-61525-7"]);
+    if (/ติดต่อกลับ|ตอบกลับ/i.test(md)) {
+      expect(parsed.meta.salesperson).toBe("กัญทิมา");
+    }
+  });
+
+  it("maps ติดต่อกลับ contact line into salesperson", () => {
+    const md = [
+      "**Seller : Swift engineering and service company limited**",
+      "ติดต่อกลับ กัญทิมา 0990649152",
+      "0989953993",
+      "|1|P03221|MAT|1|ชิ้น|670|670|",
+    ].join("\n");
+    expect(parseProcurementMarkdown(md).meta.salesperson).toBe("กัญทิมา");
   });
 
   it("reads Thai pipe rows from engineering quote", async () => {

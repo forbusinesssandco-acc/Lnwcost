@@ -19,6 +19,7 @@ describe("normalizeThaiPersonOcr", () => {
 
   it("does not treat the sales department label as a person name", () => {
     expect(stripSalesDepartmentLabel("ฝ่ายขาย")).toBe("");
+    expect(stripSalesDepartmentLabel("ฝ่ายบริการลูกค้า 01")).toBe("");
     expect(stripSalesDepartmentLabel("เกียรติศักดิ์ กฤตยานำสิน ผู้จัดการฝ่ายขาย")).toBe(
       "เกียรติศักดิ์ กฤตยานำสิน",
     );
@@ -87,6 +88,19 @@ Bangkok Thailand 10520
   it("strips transfer labels from a multiline address", () => {
     const raw = "กรุงเทพมหานคร 10520\nขนส่งโดย / TRANSFER BY";
     expect(cleanPartyAddress(raw)).toBe("กรุงเทพมหานคร 10520");
+  });
+
+  it("reads Swift contact-back line without ผู้ prefix", () => {
+    const markdown = [
+      "Swift engineering and service company limited",
+      "ติดต่อกลับ กัญทิมา 0990649152",
+      "ฝ่ายบริการลูกค้า 01",
+      "0989953993",
+      "toswiftcs@gmail.com",
+    ].join("\n");
+    const { facts } = readDocumentFacts(markdown);
+    expect(facts.salesperson).toBe("กัญทิมา");
+    expect(facts.preparedBy).toBe("ฝ่ายบริการลูกค้า 01");
   });
 
   it("reads KK vendor address and ignores buyer TO block", () => {

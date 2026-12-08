@@ -211,6 +211,8 @@ export const UiIcons = {
   projects: FolderKanban,
   documents: Files,
   importFromFiles: FolderInput,
+  /** ออกเอกสารจากใบที่จับในกลุ่มนำเข้า */
+  issueDoc: ScrollText,
   pendingStacks: Layers,
   quickCompare: Scale,
   /** อัปโหลดบิล — นำเข้าเอกสาร (เมนู / CTA) */

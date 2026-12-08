@@ -211,7 +211,7 @@ export function ImportQuoteDocumentPreview({
   syncDisabled = false,
   unsyncing = false,
   unsyncPercent = null,
-  purchase,
+  createDocument,
   placeholderLabel,
 }: {
   blob?: Blob;
@@ -241,9 +241,8 @@ export function ImportQuoteDocumentPreview({
   syncDisabled?: boolean;
   unsyncing?: boolean;
   unsyncPercent?: number | null;
-  /** สร้างใบ PO — ไอคอนรถเข็นมุมบน thumbnail (ก่อนเมฆบันทึกชีต) */
-  purchase?: {
-    state: "none" | "partial" | "full";
+  /** สร้างเอกสารจากใบนี้ — ไอคอนมุมบน thumbnail (ก่อนเมฆบันทึกชีต) */
+  createDocument?: {
     disabled?: boolean;
     onClick: () => void;
   };
@@ -355,35 +354,22 @@ export function ImportQuoteDocumentPreview({
     setExpanded(true);
   }, [pdf, pdfBytes, startPage, url]);
 
-  const purchaseHint =
-    purchase?.state === "full"
-      ? "สร้างใบ PO ครบแล้ว"
-      : purchase?.state === "partial"
-        ? "สร้างใบ PO ที่เหลือ"
-        : "สร้างใบ PO";
-  const purchaseLocked =
-    purchase?.state === "full" && process.env.NODE_ENV !== "development";
-
-  const thumbChrome = sheetSynced || onSync || purchase || (onRemove && url) ? (
+  const thumbChrome = sheetSynced || onSync || createDocument || (onRemove && url) ? (
     <div className="relative z-10 mb-1 flex h-8 items-center justify-end gap-0.5 overflow-visible">
-      {purchase ? (
-        <GlassHint hint={purchaseHint}>
+      {createDocument ? (
+        <GlassHint hint="สร้างเอกสาร">
           <button
             type="button"
             className={`glass-btn flex size-8 items-center justify-center rounded-lg touch-manipulation disabled:opacity-40 ${focusRing}`}
-            aria-label={purchaseHint}
-            disabled={purchase.disabled || purchaseLocked}
+            aria-label="สร้างเอกสาร"
+            disabled={createDocument.disabled}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              if (!purchase.disabled && !purchaseLocked) purchase.onClick();
+              if (!createDocument.disabled) createDocument.onClick();
             }}
           >
-            <LucideGlyph
-              icon={UiIcons.docPo}
-              size={14}
-              className={purchase.state === "full" ? "text-muted" : "text-[var(--emerald-ink)]"}
-            />
+            <LucideGlyph icon={UiIcons.issueDoc} size={14} className="text-[var(--emerald-ink)]" />
           </button>
         </GlassHint>
       ) : null}

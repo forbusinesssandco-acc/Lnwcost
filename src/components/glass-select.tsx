@@ -154,10 +154,14 @@ export function GlassSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        className={`${sheetSuggestAreaClass} glass-combobox-field w-full cursor-pointer text-left ${compactChip ? "whitespace-nowrap" : "truncate"} ${focusRing} ${className}`}
+        className={`${sheetSuggestAreaClass} glass-combobox-field flex w-full cursor-pointer items-center text-left ${focusRing} ${className}`}
         onClick={() => (open ? setOpen(false) : reveal())}
       >
-        <span className={`block text-sm ${compactChip ? "whitespace-nowrap" : "truncate"}`}>
+        <span
+          className={`min-w-0 flex-1 text-base leading-normal ${
+            compactChip ? "whitespace-nowrap" : "truncate"
+          }`}
+        >
           {selected?.label ?? placeholder}
         </span>
       </button>

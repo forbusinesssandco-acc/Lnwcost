@@ -15,6 +15,7 @@ type HomeSalesDocEditorsProps = {
   onTaxInvoiceClose: () => void;
   onBillingClose: () => void;
   onReceiptClose: () => void;
+  onPoOrdered?: () => void;
 };
 
 const editorOverlayWidth = "mx-auto w-full max-w-[min(88rem,calc(100%-0.5rem))]";

@@ -14,6 +14,7 @@ export function HomeSalesDocEditors({
   onTaxInvoiceClose,
   onBillingClose,
   onReceiptClose,
+  onPoOrdered,
 }: {
   poLaunch: PoLaunch | null;
   quoteLaunch: PoLaunch | null;
@@ -25,10 +26,11 @@ export function HomeSalesDocEditors({
   onTaxInvoiceClose: () => void;
   onBillingClose: () => void;
   onReceiptClose: () => void;
+  onPoOrdered?: () => void;
 }) {
   return (
     <>
-      <PoEditor launch={poLaunch} onClose={onPoClose} />
+      <PoEditor launch={poLaunch} onClose={onPoClose} onOrdered={onPoOrdered} />
       <QuoteEditor launch={quoteLaunch} onClose={onQuoteClose} />
       <TaxInvoiceEditor launch={taxInvoiceLaunch} onClose={onTaxInvoiceClose} />
       <BillingNoteEditor launch={billingLaunch} onClose={onBillingClose} />
