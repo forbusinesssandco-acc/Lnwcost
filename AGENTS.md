@@ -68,6 +68,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `humanizer-copy.mdc` | ข้อความผู้ใช้ใน `src/` |
 | `notice-overlay-copy.mdc` | โมดัล/แบนเนอร์/แจ้งเตือน |
 | `ocr-pipeline.mdc` | capture/parse/OCR |
+| `issued-doc-format-preview.mdc` | PDF ตัวอย่างเอกสารออก + thumbnail ตั้งค่า |
 | `responsive-design-lnwcost.mdc` | breakpoint/overflow/mobile |
 | `hallmark-lnwcost.mdc` | audit/sloplint (ไม่แทน Impeccable บน Operate) |
 | `stageshow-lnwcost.mdc` | marketing art เท่านั้น |

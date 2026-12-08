@@ -12,6 +12,10 @@ describe("launchFromIssuedDoc", () => {
         bill_discount: "0",
         counterparty_name: "ลูกค้า A",
         remarks: "หมายเหตุเดิม",
+        project_title: "โครงการ X",
+        quote_validity_text: "30 วัน",
+        quote_deposit_terms: "มัดจำ 20%",
+        quote_work_scope: "ติดตั้งเครื่อง",
       },
       [
         {
@@ -37,5 +41,8 @@ describe("launchFromIssuedDoc", () => {
     expect(launch.quoteNumber).toBe("PQT-690101-01");
     expect(launch.remarks).toContain("PQT-690101-01");
     expect(launch.remarks).toContain("หมายเหตุเดิม");
+    expect(launch.projectTitle).toBe("โครงการ X");
+    expect(launch.quoteValidityText).toBe("30 วัน");
+    expect(launch.quoteWorkScope).toBe("ติดตั้งเครื่อง");
   });
 });

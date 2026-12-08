@@ -100,6 +100,60 @@ export function wrapPoText(
   return wrap(text, size, max, measure);
 }
 
+const PARTY_LAYOUT_VALUE_BASELINE = 25;
+const PARTY_LAYOUT_VALUE_LEAD = 13;
+/** หางตัวอักษรใต้ baseline — ใช้คำนวณขอบล่างกล่อง */
+const PARTY_LAYOUT_INK_PAD = 4;
+/** ระยะแถวค่าเดียวกับ stackParty (+2 ใต้ baseline) */
+const PARTY_LAYOUT_ROW_TAIL = 2;
+
+export function partyStackLastValueBaseline(
+  rows: { lines: string[]; height: number }[],
+  top: number,
+): number {
+  let rowTop = top;
+  let lastBaseline = top - PARTY_LAYOUT_VALUE_BASELINE;
+  for (const row of rows) {
+    const lastIndex = Math.max(0, row.lines.length - 1);
+    lastBaseline = rowTop - PARTY_LAYOUT_VALUE_BASELINE - lastIndex * PARTY_LAYOUT_VALUE_LEAD;
+    rowTop -= row.height;
+  }
+  return lastBaseline;
+}
+
+/** จุดต่ำสุดของข้อความในคอลัมน์ party (แกน Y ของ pdf-lib ลงต่ำ) */
+export function partyStackLowestY(
+  rows: { lines: string[]; height: number }[],
+  top: number,
+): number {
+  return partyStackLastValueBaseline(rows, top) - PARTY_LAYOUT_INK_PAD;
+}
+
+/** แถวเงื่อนไขใช้ช่องเดียวกับค่าแถวถัดไปใน stack — ไม่ยึด baseline แถวสุดท้ายตรงๆ */
+export function partyFooterBaselineAfterStack(
+  rows: { lines: string[]; height: number }[],
+  top: number,
+): number {
+  const stackEndTop = top - rows.reduce((sum, row) => sum + row.height, 0);
+  return stackEndTop - PARTY_LAYOUT_VALUE_BASELINE;
+}
+
+export function partyFooterBlockHeight(lineCount: number): number {
+  if (lineCount <= 0) return 0;
+  const firstRow = PARTY_LAYOUT_VALUE_BASELINE + PARTY_LAYOUT_ROW_TAIL;
+  return firstRow + Math.max(0, lineCount - 1) * 12;
+}
+
+export function partyFooterClearsStackInk(
+  rows: { lines: string[]; height: number }[],
+  top: number,
+  footerSize = 8.5,
+): boolean {
+  const stackLow = partyStackLowestY(rows, top);
+  const footerBaseline = partyFooterBaselineAfterStack(rows, top);
+  return footerBaseline + footerSize * 0.85 <= stackLow - PARTY_LAYOUT_INK_PAD;
+}
+
 function moneyLabel(value: string): string {
   return formatBaht(value);
 }
@@ -275,7 +329,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       target.drawText(normalized, { x, y: baseline, size, font, color });
       return;
     }
-    target.drawText(normalized, { x, y: baseline, size, font, color: rgb(1, 1, 1) });
+    // มาสก์วาด path ไทย — opacity 0 ไม่ให้ pdf.js เรนเดอร์ตัวอักษรขาวทับเป็นกล่องดำ
+    target.drawText(normalized, { x, y: baseline, size, font, color, opacity: 0 });
     drawLayouted(target, normalized, x, baseline, size, color);
   };
 
@@ -309,19 +364,6 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const normalized = normalizeInk(value);
     const tw = measureWidthAt(normalized, size);
     text(page, value, colAlignedX(colX, colW, tw, align), baseline, size, color);
-  }
-
-  const pageCenterX = PAGE_W / 2;
-
-  function textCentered(value: string, baseline: number, size: number, color: RGB = INK, maxW = CONTENT_W) {
-    const lines = wrapInk(value, size, maxW);
-    let lineY = baseline;
-    for (const line of lines) {
-      const w = measureWidthAt(line, size);
-      text(page, line, pageCenterX - w / 2, lineY, size, color);
-      lineY -= size + 4;
-    }
-    return lineY;
   }
 
   function companyMetaBlocks(): string[] {
@@ -377,39 +419,13 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const titleW = font.widthOfTextAtSize(docTitle, 16);
     const titleBaseline = y - 16;
     text(page, docTitle, PAGE_W - M - titleW, titleBaseline, 16);
-    drawDocMetaRight(titleBaseline - 20);
-    y = Math.min(cursor, y - logoH, titleBaseline - 52) - 8;
-    rule(page, y, accent, layout.headerRule);
-    y -= 12;
-  }
-
-  function drawHeaderDualCard() {
-    const logoH = layout.logoHeight;
-    let top = y;
-    if (logo) {
-      const scale = Math.min(logoH / logo.height, 88 / logo.width);
-      const w = logo.width * scale;
-      const h = logo.height * scale;
-      page.drawImage(logo, { x: pageCenterX - w / 2, y: y - h, width: w, height: h });
-      top = y - h - 18;
-    } else top = y - 4;
-    let cursor = textCentered(input.company.legalName, top, 11);
-    for (const block of companyMetaBlocks()) {
-      for (const line of wrapInk(block, 8, CONTENT_W)) {
-        const w = measureWidthAt(line, 8);
-        text(page, line, pageCenterX - w / 2, cursor, 8, MUTED);
-        cursor -= 11;
-      }
+    if (salesQuote) {
+      const sub = "QUOTATION";
+      const subW = font.widthOfTextAtSize(sub, 7.5);
+      text(page, sub, PAGE_W - M - subW, titleBaseline - 13, 7.5, MUTED);
     }
-    cursor -= 14;
-    const titleW = measureWidthAt(docTitle, 15);
-    text(page, docTitle, pageCenterX - titleW / 2, cursor, 15);
-    cursor -= 20;
-    const number = input.number || "—";
-    const meta = `เลขที่ ${number}  ·  วันที่ ${formatDisplayDate(input.docDate) || "—"}`;
-    const metaW = measureWidthAt(meta, 9);
-    text(page, meta, pageCenterX - metaW / 2, cursor, 9, MUTED);
-    y = cursor - 14;
+    drawDocMetaRight(titleBaseline - 20);
+    y = Math.min(cursor, y - logoH, titleBaseline - (salesQuote ? 56 : 52)) - 8;
     rule(page, y, accent, layout.headerRule);
     y -= 12;
   }
@@ -419,25 +435,26 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       drawHeaderContinuation();
       return;
     }
-    if (layout.structure === "dual-card") drawHeaderDualCard();
-    else drawHeaderSplit();
+    drawHeaderSplit();
   }
+
+  const partyHead = input.partySectionTitle?.trim() || SUPPLIER_LABEL;
 
   function partyFieldSets(): { left: [string, string][]; right: [string, string][] } {
     const leftFields: [string, string][] = [
-      [SUPPLIER_LABEL, input.sellerName],
+      [partyHead, input.sellerName],
       ["ที่อยู่", input.sellerAddress],
       ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
       ["โทร", input.sellerPhone],
       ["อีเมล", input.sellerEmail],
     ];
     const dueLabel = input.dueDateLabel?.trim() || "วันที่กำหนดส่ง";
+    const counterpartyContactLabel =
+      input.counterpartyContactLabel?.trim() || (salesQuote ? "ผู้ประสานลูกค้า" : "ผู้ติดต่อ");
     const rightFields: [string, string][] = salesQuote
       ? [
-          ["ผู้ติดต่อ", input.sellerContact],
-          [dueLabel, formatDisplayDate(input.deliveryDate)],
-          ["เงื่อนไขการชำระ", input.paymentTerms],
-          [input.issuerContactLabel?.trim() || "ผู้เสนอราคา", input.company.buyerName],
+          [counterpartyContactLabel, input.sellerContact],
+          ["โทร", input.company.phone],
           ["อีเมล", input.company.email],
         ]
       : [
@@ -499,46 +516,300 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     y -= boxH + 14;
   }
 
-  function drawPartiesDualCard(colW: number, left: PartyRow[], right: PartyRow[]) {
-    const gap = 10;
-    const cardW = (CONTENT_W - gap) / 2;
-    const boxH =
-      Math.max(
-        left.reduce((sum, row) => sum + row.height, 0),
-        right.reduce((sum, row) => sum + row.height, 0),
-      ) + 10;
-    for (const [index, rows] of [left, right].entries()) {
-      const x0 = M + index * (cardW + gap);
-      page.drawRectangle({
-        x: x0,
-        y: y - boxH,
-        width: cardW,
-        height: boxH,
-        color: layout.partyFill ? PARTY_FILL : undefined,
-        borderColor: HAIR,
-        borderWidth: 0.8,
-      });
-      let rowTop = y - 4;
-      const labelSize = 8.5;
-      const valueSize = 9.5;
-      for (const row of rows) {
-        text(page, row.label, x0 + 8, rowTop - partyLabelBaseline, labelSize, INK);
-        row.lines.forEach((line, lineIndex) =>
-          text(page, line, x0 + 8, rowTop - partyValueBaseline - lineIndex * partyValueLead, valueSize, MUTED),
-        );
-        rowTop -= row.height;
-      }
+  function quotePartyRightFooterPairs(): [string, string][] {
+    const pairs: [string, string][] = [];
+    const pay = input.paymentTerms.trim();
+    if (pay) pairs.push(["เงื่อนไขการชำระ", pay]);
+    pairs.push(...quoteTermsPairs());
+    return pairs;
+  }
+
+  function paintPartyColumn(rows: PartyRow[], x: number, top: number): number {
+    const labelSize = 8.5;
+    const valueSize = 9.5;
+    let rowTop = top;
+    for (const row of rows) {
+      text(page, row.label, x, rowTop - partyLabelBaseline, labelSize, INK);
+      row.lines.forEach((line, index) =>
+        text(page, line, x, rowTop - partyValueBaseline - index * partyValueLead, valueSize, MUTED),
+      );
+      rowTop -= row.height;
     }
-    y -= boxH + 14;
+    return rowTop;
   }
 
   function drawParties() {
     const { left: leftFields, right: rightFields } = partyFieldSets();
     const colW = (CONTENT_W - 16) / 2;
     const left = stackParty(leftFields, colW);
-    const right = stackParty(rightFields, colW);
-    if (layout.structure === "dual-card") drawPartiesDualCard(colW, left, right);
-    else drawPartiesSplit(colW, left, right);
+    if (!salesQuote) {
+      const right = stackParty(rightFields, colW);
+      drawPartiesSplit(colW, left, right);
+      return;
+    }
+
+    const rightStack = stackParty(rightFields, colW);
+    const footerPairs = quotePartyRightFooterPairs();
+    const footerInnerW = colW - 16;
+    const footerLineCount = footerPairs.length
+      ? inlinePairsFlowLineCount(footerPairs, footerInnerW, PARTY_FOOTER_PAIR_GAP)
+      : 0;
+    const footerH = partyFooterBlockHeight(footerLineCount);
+    const leftH = left.reduce((sum, row) => sum + row.height, 0);
+    const contentTop = y - 4;
+    const rightExtent = rightStack.reduce((sum, row) => sum + row.height, 0) + footerH;
+    const leftStackLow = partyStackLowestY(left, contentTop);
+    const leftExtent = contentTop - leftStackLow;
+    const boxH = Math.max(leftExtent, rightExtent, leftH) + 10;
+
+    page.drawRectangle({
+      x: M,
+      y: y - boxH,
+      width: CONTENT_W,
+      height: boxH,
+      color: layout.partyFill ? PARTY_FILL : undefined,
+      borderColor: HAIR,
+      borderWidth: 0.7,
+    });
+
+    const top = contentTop;
+    const leftX = M + 8;
+    const rightX = M + 8 + colW;
+    paintPartyColumn(left, leftX, top);
+    paintPartyColumn(rightStack, rightX, top);
+    if (footerPairs.length) {
+      drawInlinePairsFlow(
+        partyFooterBaselineAfterStack(rightStack, contentTop),
+        footerPairs,
+        footerInnerW,
+        rightX,
+        PARTY_FOOTER_PAIR_GAP,
+      );
+    }
+    y -= boxH + 14;
+  }
+
+  function drawProjectTitle() {
+    const subject = input.projectTitle?.trim();
+    if (!subject) return;
+    let baseline = y - 10;
+    text(page, "เรื่อง", M, baseline, 8.5, INK);
+    for (const line of wrapInk(subject, 9.5, CONTENT_W - 42)) {
+      text(page, line, M + 36, baseline, 9.5, MUTED);
+      baseline -= 12;
+    }
+    y = baseline - 8;
+  }
+
+  function quoteTermsPairs(): [string, string][] {
+    if (!salesQuote) return [];
+    const pick = (doc?: string, company?: string) => (doc?.trim() || company?.trim() || "");
+    const rows: [string, string][] = [];
+    const validity = pick(input.quoteValidityText, input.company.quoteValidityText);
+    const deposit = pick(input.quoteDepositTerms, input.company.quoteDepositTerms);
+    if (validity) rows.push(["ยืนราคา", validity]);
+    if (deposit) rows.push(["มัดจำ", deposit]);
+    return rows;
+  }
+
+  function paymentDetailPairs(): [string, string][] {
+    if (input.partyLayout !== "sales") return [];
+    const pairs: [string, string][] = [];
+    const bank = input.company.bankName.trim();
+    const account = input.company.bankAccountNumber.trim();
+    const name = input.company.bankAccountName.trim();
+    const pp = input.company.promptPayId.trim();
+    if (bank) pairs.push(["ธนาคาร", bank]);
+    if (account) pairs.push(["เลขบัญชี", account]);
+    if (name) pairs.push(["ชื่อบัญชี", name]);
+    if (pp) pairs.push(["พร้อมเพย์", pp]);
+    return pairs;
+  }
+
+  const FOOTER_LINE_LEAD = 12;
+  const FOOTER_PAIR_SIZE = 8.5;
+  const FOOTER_COL_GAP = 10;
+  const PARTY_FOOTER_PAIR_GAP = 22;
+
+  function compactPairLineCount(pairs: [string, string][], perRow: number, blockW: number): number {
+    if (pairs.length === 0) return 0;
+    let lines = 0;
+    for (let i = 0; i < pairs.length; ) {
+      const n = Math.min(perRow, pairs.length - i);
+      const colW = n > 0 ? (blockW - FOOTER_COL_GAP * (n - 1)) / n : blockW;
+      let rowLines = 1;
+      for (let c = 0; c < n; c += 1) {
+        const [label, value] = pairs[i + c]!;
+        const prefixW = measureWidthAt(`${label} `, FOOTER_PAIR_SIZE);
+        rowLines = Math.max(rowLines, Math.max(1, wrapInk(value, FOOTER_PAIR_SIZE, Math.max(24, colW - prefixW)).length));
+      }
+      lines += rowLines;
+      i += n;
+    }
+    return lines;
+  }
+
+  function drawInlinePairs(
+    startBaseline: number,
+    pairs: [string, string][],
+    blockW: number,
+    perRow: number,
+    startX = M,
+  ): number {
+    let baseline = startBaseline;
+    for (let i = 0; i < pairs.length; ) {
+      const n = Math.min(perRow, pairs.length - i);
+      const colW = (blockW - FOOTER_COL_GAP * (n - 1)) / n;
+      const row = pairs.slice(i, i + n);
+      const valueLines = row.map(([label, value]) => {
+        const prefixW = measureWidthAt(`${label} `, FOOTER_PAIR_SIZE);
+        return wrapInk(value, FOOTER_PAIR_SIZE, Math.max(24, colW - prefixW));
+      });
+      const rowLines = Math.max(1, ...valueLines.map((lines) => lines.length));
+      for (let lineIndex = 0; lineIndex < rowLines; lineIndex += 1) {
+        for (let c = 0; c < row.length; c += 1) {
+          const [label, value] = row[c]!;
+          const x = startX + c * (colW + FOOTER_COL_GAP);
+          text(page, `${label} `, x, baseline, FOOTER_PAIR_SIZE, MUTED);
+          const prefixW = measureWidthAt(`${label} `, FOOTER_PAIR_SIZE);
+          const part = valueLines[c]![lineIndex] ?? "";
+          if (part) text(page, part, x + prefixW, baseline, FOOTER_PAIR_SIZE, INK);
+        }
+        baseline -= FOOTER_LINE_LEAD;
+      }
+      i += n;
+    }
+    return baseline;
+  }
+
+  function inlinePairDrawWidth(label: string, value: string, size: number): number {
+    const prefix = `${label} `;
+    const body = value?.trim() || "—";
+    return measureWidthAt(prefix, size) + measureWidthAt(body, size);
+  }
+
+  function inlinePairsFlowLineCount(
+    pairs: [string, string][],
+    blockW: number,
+    minGap: number,
+    size = FOOTER_PAIR_SIZE,
+  ): number {
+    if (pairs.length === 0) return 0;
+    let lines = 1;
+    let x = 0;
+    for (const [label, value] of pairs) {
+      const pairW = inlinePairDrawWidth(label, value, size);
+      if (x > 0 && x + pairW > blockW) {
+        lines += 1;
+        x = 0;
+      }
+      if (x > 0) x += minGap;
+      x += pairW;
+    }
+    return lines;
+  }
+
+  /** วางคู่หัวข้อตามความกว้างจริง — ใช้แถวเงื่อนไขใต้ party (หลีกเลี่ยงคอลัมน์เท่ากันที่ทับกัน) */
+  function drawInlinePairsFlow(
+    startBaseline: number,
+    pairs: [string, string][],
+    blockW: number,
+    startX: number,
+    minGap = PARTY_FOOTER_PAIR_GAP,
+    size = FOOTER_PAIR_SIZE,
+  ): number {
+    let baseline = startBaseline;
+    let x = startX;
+    for (const [label, value] of pairs) {
+      const body = value?.trim() || "—";
+      const prefix = `${label} `;
+      const prefixW = measureWidthAt(prefix, size);
+      const pairW = prefixW + measureWidthAt(body, size);
+      if (x > startX && x + pairW > startX + blockW) {
+        baseline -= FOOTER_LINE_LEAD;
+        x = startX;
+      }
+      if (x > startX) x += minGap;
+      text(page, prefix, x, baseline, size, MUTED);
+      text(page, body, x + prefixW, baseline, size, INK);
+      x += pairW;
+    }
+    return baseline - FOOTER_LINE_LEAD;
+  }
+
+  async function embedPromptPayQr(): Promise<PDFImage | null> {
+    if (!input.promptPayQrPng) return null;
+    return embedRaster(doc, input.promptPayQrPng);
+  }
+
+  const PAYMENT_QR_SIZE = 112;
+  const PAYMENT_QR_LIFT = 20;
+  /** ช่องว่างหลังบรรทัดยอดรวม/ตัวอักษรก่อนหัวข้อชำระเงิน */
+  const PAYMENT_AFTER_TOTALS_GAP = 10;
+  /** ช่องว่างหลังรายละเอียดชำระก่อนหัวข้อหมายเหตุ — แยกส่วนชัด ไม่ชิดเกิน */
+  const REMARK_AFTER_PAYMENT_GAP = 26;
+
+  type PaymentBlockLayout = { textBottom: number; blockBottom: number };
+
+  function drawPaymentBlock(startY: number, qr: PDFImage | null): PaymentBlockLayout {
+    const pairs = paymentDetailPairs();
+    if (pairs.length === 0 && !qr) return { textBottom: startY, blockBottom: startY };
+    let baseline = startY - 6;
+    text(page, "ช่องทางชำระเงิน", M, baseline, FOOTER_PAIR_SIZE, INK);
+    baseline -= 14;
+    const qrReserve = qr ? PAYMENT_QR_SIZE + 16 : 0;
+    const blockW = CONTENT_W - qrReserve;
+    const perRow = 1;
+    const pairsTopBaseline = baseline;
+    if (pairs.length > 0) {
+      baseline = drawInlinePairs(baseline, pairs, blockW, perRow);
+    }
+    const textBottom = pairs.length > 0 ? baseline - 4 : pairsTopBaseline - FOOTER_LINE_LEAD - 4;
+    let blockBottom = textBottom;
+    if (qr) {
+      const qrY = pairsTopBaseline - PAYMENT_QR_SIZE + PAYMENT_QR_LIFT;
+      page.drawImage(qr, {
+        x: PAGE_W - M - PAYMENT_QR_SIZE,
+        y: qrY,
+        width: PAYMENT_QR_SIZE,
+        height: PAYMENT_QR_SIZE,
+      });
+      blockBottom = Math.min(textBottom, qrY - 4);
+    }
+    return { textBottom, blockBottom };
+  }
+
+  function drawRemarksBlock(startY: number): number {
+    const remarkText = input.remarks?.trim() ?? "";
+    if (!remarkText) return startY;
+    const remarkWrapW = Math.max(80, CONTENT_W);
+    let remarkBaseline = startY - REMARK_AFTER_PAYMENT_GAP;
+    text(page, "หมายเหตุ", M, remarkBaseline, 8.5, INK);
+    remarkBaseline -= 14;
+    for (const line of wrapInk(remarkText, 8.5, remarkWrapW)) {
+      text(page, line, M, remarkBaseline, 8.5, MUTED);
+      remarkBaseline -= FOOTER_LINE_LEAD;
+    }
+    return remarkBaseline - 8;
+  }
+
+  function paymentAndRemarksReserveHeight(
+    pairs: [string, string][],
+    qr: PDFImage | null,
+    blockW: number,
+    perRow: number,
+    remarkLineCount: number,
+  ): number {
+    if (pairs.length === 0 && !qr && remarkLineCount === 0) return 0;
+    const lineCount = pairs.length ? compactPairLineCount(pairs, perRow, blockW) : 0;
+    const textDepth = lineCount * FOOTER_LINE_LEAD;
+    const payHeader = 22;
+    const remarkPart = remarkLineCount
+      ? REMARK_AFTER_PAYMENT_GAP + 14 + 22 + remarkLineCount * FOOTER_LINE_LEAD + 8
+      : 0;
+    const leftDepth = payHeader + textDepth + remarkPart + 4;
+    const qrDepth = qr ? payHeader + PAYMENT_QR_SIZE - PAYMENT_QR_LIFT + 4 : 0;
+    return PAYMENT_AFTER_TOTALS_GAP + Math.max(leftDepth, qrDepth);
   }
 
   const tableW = COLS.reduce((sum, col) => sum + col.w, 0);
@@ -609,11 +880,16 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       y = PAGE_H - M;
     }
     drawHeader(first);
-    if (first) drawParties();
+    if (first) {
+      drawParties();
+      drawProjectTitle();
+    }
     if (options?.withTableHeader !== false) drawTableHeader();
   }
 
   newPage(true);
+
+  const promptPayQr = await embedPromptPayQr();
 
   const descSize = 8.5;
   /** Room above the next baseline for นิคหิต/ไม้โท (~1.25em) plus a gap. */
@@ -669,12 +945,22 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   });
 
   const remarkText = input.remarks?.trim() ?? "";
-  const remarkWrapW = Math.max(80, PAGE_W - M - 168 - 10);
+  const remarkWrapW = Math.max(80, CONTENT_W);
   const remarkLineCount = remarkText ? wrapInk(remarkText, 8.5, remarkWrapW).length : 0;
-  const remarkExtra = remarkText ? 22 + remarkLineCount * 11 : 0;
+  const termsExtra = 0;
+  const paymentPairs = paymentDetailPairs();
+  const paymentBlockW = promptPayQr ? CONTENT_W - (PAYMENT_QR_SIZE + 16) : CONTENT_W;
+  const paymentPerRow = 1;
+  const paymentRemarkExtra = paymentAndRemarksReserveHeight(
+    paymentPairs,
+    promptPayQr,
+    paymentBlockW,
+    paymentPerRow,
+    remarkLineCount,
+  );
   const totalsBlock = input.includeVat ? 52 : 39;
   const signatureBlock = 88;
-  const footerBlock = totalsBlock + signatureBlock + remarkExtra;
+  const footerBlock = totalsBlock + signatureBlock + termsExtra + paymentRemarkExtra;
   if (y - footerBlock < pageBottomMin) newPage(false, { withTableHeader: false });
 
   const totalRows: [string, string][] = [["รวมเงิน", moneyLabel(totals.subtotal)]];
@@ -698,20 +984,12 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     text(page, value, PAGE_W - M - font.widthOfTextAtSize(value, size), baseline, size);
     totalY -= strong ? 16 : 13;
   }
-  y = totalY - 6;
+  y = totalY - 6 - PAYMENT_AFTER_TOTALS_GAP;
 
-  if (remarkText) {
-    let remarkBaseline = totalY - 8;
-    text(page, "หมายเหตุ", M, remarkBaseline, 8.5, INK);
-    remarkBaseline -= 12;
-    for (const line of wrapInk(remarkText, 8.5, remarkWrapW)) {
-      text(page, line, M, remarkBaseline, 8.5, MUTED);
-      remarkBaseline -= 11;
-    }
-    y = Math.min(y, remarkBaseline - 8);
-  }
-
-  y -= 18;
+  const paymentLayout = drawPaymentBlock(y, promptPayQr);
+  const remarkEnd = drawRemarksBlock(paymentLayout.textBottom);
+  const footerCursor = remarkText ? Math.min(paymentLayout.blockBottom, remarkEnd) : paymentLayout.blockBottom;
+  y = footerCursor - 10;
   if (y - 56 < pageBottomMin) newPage(false, { withTableHeader: false });
   const signW = CONTENT_W / 3;
   footerSlots.forEach((slot, index) => {

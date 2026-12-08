@@ -11,6 +11,10 @@ export type IssuedDocDetailPayload = {
   paymentTerms: string;
   dueDate: string;
   remarks: string;
+  projectTitle: string;
+  quoteValidityText: string;
+  quoteDepositTerms: string;
+  quoteWorkScope: string;
   counterpartyName: string;
   counterpartyAddress: string;
   counterpartyTaxId: string;
@@ -69,6 +73,10 @@ export function issuedDocDetailFromSheetRows(
     paymentTerms: text(document.payment_terms),
     dueDate: text(document.due_date),
     remarks: text(document.remarks),
+    projectTitle: text(document.project_title),
+    quoteValidityText: text(document.quote_validity_text),
+    quoteDepositTerms: text(document.quote_deposit_terms),
+    quoteWorkScope: text(document.quote_work_scope),
     counterpartyName: text(document.counterparty_name),
     counterpartyAddress: text(document.counterparty_address),
     counterpartyTaxId: text(document.counterparty_tax_id),
@@ -109,6 +117,10 @@ export function launchFromIssuedDoc(
     paymentTerms: source.paymentTerms,
     dueDate: source.dueDate,
     remarks: mergeRemarks(source.kind, source.docNumber, source.remarks),
+    projectTitle: source.projectTitle,
+    quoteValidityText: source.quoteValidityText,
+    quoteDepositTerms: source.quoteDepositTerms,
+    quoteWorkScope: source.quoteWorkScope,
     sellerName: source.counterpartyName,
     sellerAddress: source.counterpartyAddress,
     sellerTaxId: source.counterpartyTaxId,

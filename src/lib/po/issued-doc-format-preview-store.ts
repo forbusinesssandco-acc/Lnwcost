@@ -1,4 +1,9 @@
 import { ISSUED_FORMAT_PREVIEW_STORE, openAppDb } from "@/lib/offline/db";
+import {
+  ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV,
+  pruneIssuedDocFormatPreviewMemoryCache,
+} from "@/lib/po/issued-doc-format-preview";
+import { prunePdfThumbnailCache } from "@/lib/pdf/thumbnail-cache";
 import type { ThumbnailShot } from "@/lib/pdf/thumbnail-cache";
 
 type IssuedFormatPreviewRecord = {
@@ -7,7 +12,67 @@ type IssuedFormatPreviewRecord = {
   thumbJpeg?: Blob;
   thumbWidth?: number;
   thumbHeight?: number;
+  layoutRev?: string;
 };
+
+function recordIsCurrent(row: IssuedFormatPreviewRecord | null | undefined): row is IssuedFormatPreviewRecord {
+  return Boolean(row && row.layoutRev === ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV);
+}
+
+/** ลบแถว layout เก่าหรือ revision ที่ไม่อยู่ในชุด retain */
+export function shouldEvictIssuedFormatPreviewRecord(
+  row: IssuedFormatPreviewRecord,
+  retainRecordIds: ReadonlySet<string> | undefined,
+): boolean {
+  if (!recordIsCurrent(row)) return true;
+  if (!retainRecordIds || retainRecordIds.size === 0) return false;
+  return !retainRecordIds.has(row.id);
+}
+
+export async function purgeIssuedFormatPreviewStore(
+  retainRecordIds?: ReadonlySet<string>,
+): Promise<{ deleted: number; kept: number }> {
+  const db = await openAppDb();
+  const tx = db.transaction(ISSUED_FORMAT_PREVIEW_STORE, "readwrite");
+  const store = tx.objectStore(ISSUED_FORMAT_PREVIEW_STORE);
+  let deleted = 0;
+  let kept = 0;
+
+  await new Promise<void>((resolve, reject) => {
+    const request = store.openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) {
+        resolve();
+        return;
+      }
+      const row = cursor.value as IssuedFormatPreviewRecord;
+      if (shouldEvictIssuedFormatPreviewRecord(row, retainRecordIds)) {
+        cursor.delete();
+        deleted += 1;
+      } else {
+        kept += 1;
+      }
+      cursor.continue();
+    };
+    request.onerror = () => reject(request.error ?? new Error("cursor"));
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+
+  if (retainRecordIds && retainRecordIds.size > 0) {
+    pruneIssuedDocFormatPreviewMemoryCache(retainRecordIds);
+    const thumbRetain = new Set<string>();
+    for (const id of retainRecordIds) thumbRetain.add(`${id}:p1`);
+    prunePdfThumbnailCache(thumbRetain);
+  }
+
+  return { deleted, kept };
+}
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -44,16 +109,17 @@ export function issuedFormatPreviewRecordId(thumbOrPdfCacheKey: string): string 
 
 export async function readStoredIssuedFormatPreviewPdf(cacheKey: string): Promise<Blob | null> {
   const row = await readRecord(cacheKey);
-  return row?.pdf ?? null;
+  if (!recordIsCurrent(row) || !row.pdf) return null;
+  return row.pdf;
 }
 
 export function rememberStoredIssuedFormatPreviewPdf(cacheKey: string, pdf: Blob): void {
-  void mergeRecord({ id: cacheKey, pdf }).catch(() => undefined);
+  void mergeRecord({ id: cacheKey, pdf, layoutRev: ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV }).catch(() => undefined);
 }
 
 export async function readStoredIssuedFormatPreviewThumb(thumbCacheKey: string): Promise<ThumbnailShot | null> {
   const row = await readRecord(issuedFormatPreviewRecordId(thumbCacheKey));
-  if (!row?.thumbJpeg || !row.thumbWidth || !row.thumbHeight) return null;
+  if (!recordIsCurrent(row) || !row.thumbJpeg || !row.thumbWidth || !row.thumbHeight) return null;
   return {
     url: URL.createObjectURL(row.thumbJpeg),
     width: row.thumbWidth,
@@ -67,5 +133,6 @@ export function rememberStoredIssuedFormatPreviewThumb(thumbCacheKey: string, sh
     thumbJpeg: jpeg,
     thumbWidth: shot.width,
     thumbHeight: shot.height,
+    layoutRev: ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV,
   }).catch(() => undefined);
 }

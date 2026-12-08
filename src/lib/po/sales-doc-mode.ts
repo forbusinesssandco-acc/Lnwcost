@@ -31,6 +31,8 @@ type ModeConfig = {
   signatureLabels: [string, string, string];
   companySignatureIndex: 0 | 1 | 2;
   issuerContactLabel: string;
+  /** ป้ายชื่อผู้ประสานฝั่งลูกค้าในคอลัมน์ขวา PDF — ไม่ใช้「ผู้ติดต่อ」เพื่อไม่สับสนกับฝั่งรับเรื่อง */
+  counterpartyContactLabel: string;
   dueDateLabel: string;
   sheetSavedNote: string;
   formatNumber: (isoDate: string, sequence: number) => string;
@@ -48,6 +50,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
     signatureLabels: ["ผู้สั่งซื้อ", "ผู้ขาย", "ผู้อนุมัติ"],
     companySignatureIndex: 0,
     issuerContactLabel: "ผู้สั่งซื้อ",
+    counterpartyContactLabel: "ผู้ติดต่อ",
     dueDateLabel: "วันที่กำหนดส่ง",
     sheetSavedNote: "เก็บใน Drive แล้ว · บันทึกใบสั่งซื้อลงชีตแล้ว",
     formatNumber: formatPoNumber,
@@ -56,13 +59,14 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   quote: {
     title: "ใบเสนอราคา",
     partyLayout: "sales",
-    partySectionTitle: SUPPLIER_LABEL,
+    partySectionTitle: "ลูกค้า",
     secondaryDateLabel: "วันที่กำหนดส่ง",
     issuedDocKind: "pqt",
     docTitle: "ใบเสนอราคา",
     signatureLabels: ["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติ"],
     companySignatureIndex: 0,
     issuerContactLabel: "ผู้เสนอราคา",
+    counterpartyContactLabel: "ผู้ประสานลูกค้า",
     dueDateLabel: "วันที่กำหนดส่ง",
     sheetSavedNote: "เก็บใน Drive แล้ว · บันทึกใบเสนอราคาลงชีตแล้ว",
     formatNumber: formatQtNumber,
@@ -71,13 +75,14 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   "tax-invoice": {
     title: "ใบกำกับภาษี/ใบส่งสินค้า",
     partyLayout: "sales",
-    partySectionTitle: SUPPLIER_LABEL,
+    partySectionTitle: "ลูกค้า",
     secondaryDateLabel: "กำหนดชำระเงิน",
     issuedDocKind: "inv",
     docTitle: "ใบกำกับภาษี/ใบส่งสินค้า",
     signatureLabels: ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้อนุมัติ"],
     companySignatureIndex: 1,
     issuerContactLabel: "พนักงานขาย",
+    counterpartyContactLabel: "ผู้ประสานลูกค้า",
     dueDateLabel: "กำหนดชำระเงิน",
     sheetSavedNote: "เก็บใน Drive แล้ว · บันทึกใบกำกับภาษีลงชีตแล้ว",
     formatNumber: formatInNumber,
@@ -86,13 +91,14 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   billing: {
     title: "ใบวางบิล/ใบแจ้งหนี้",
     partyLayout: "sales",
-    partySectionTitle: SUPPLIER_LABEL,
+    partySectionTitle: "ลูกค้า",
     secondaryDateLabel: "กำหนดชำระเงิน",
     issuedDocKind: "bn",
     docTitle: "ใบวางบิล/ใบแจ้งหนี้",
     signatureLabels: ["ผู้รับวางบิล", "ผู้วางบิล", "ผู้อนุมัติ"],
     companySignatureIndex: 1,
     issuerContactLabel: "พนักงานขาย",
+    counterpartyContactLabel: "ผู้ประสานลูกค้า",
     dueDateLabel: "กำหนดชำระเงิน",
     sheetSavedNote: "เก็บใน Drive แล้ว · บันทึกใบวางบิลลงชีตแล้ว",
     formatNumber: formatBnNumber,
@@ -101,13 +107,14 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
   receipt: {
     title: "ใบเสร็จรับเงิน",
     partyLayout: "sales",
-    partySectionTitle: SUPPLIER_LABEL,
+    partySectionTitle: "ลูกค้า",
     secondaryDateLabel: "วันที่รับชำระ",
     issuedDocKind: "rcpt",
     docTitle: "ใบเสร็จรับเงิน",
     signatureLabels: ["ผู้จ่ายเงิน", "ผู้รับเงิน", "ผู้อนุมัติ"],
     companySignatureIndex: 1,
     issuerContactLabel: "พนักงานขาย",
+    counterpartyContactLabel: "ผู้ประสานลูกค้า",
     dueDateLabel: "วันที่รับชำระ",
     sheetSavedNote: "เก็บใน Drive แล้ว · บันทึกใบเสร็จลงชีตแล้ว",
     formatNumber: formatRfNumber,

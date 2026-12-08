@@ -92,4 +92,36 @@ describe("buildIssuedSalesDocRecords", () => {
     expect(records.counterparty.customer_name).toBe("ลูกค้า B");
     expect(records.document.stated_total).toBe("107.00");
   });
+
+  it("stores PQT quote fields on the document row", () => {
+    const records = buildIssuedSalesDocRecords(
+      {
+        companyId,
+        kind: "pqt",
+        docNumber: "PQT691120-02",
+        docDate: "2026-11-20",
+        includeVat: false,
+        projectTitle: "งานปรับอากาศ",
+        quoteValidityText: "15 วัน",
+        quoteDepositTerms: "30%",
+        quoteWorkScope: "ติดตั้งครบชุด",
+        partyName: "ลูกค้า",
+        partyAddress: "",
+        partyTaxId: "",
+        partyPhone: "",
+        partyEmail: "",
+        companyName: "เรา",
+        companyAddress: "",
+        companyTaxId: "",
+        companyPhone: "",
+        companyEmail: "",
+        buyerName: "",
+        lines: [{ id: "l1", description: "งาน", quantity: "1", unit: "งาน", unitPrice: "100", discount: "0" }],
+      },
+      meta,
+    );
+    expect(records.document.project_title).toBe("งานปรับอากาศ");
+    expect(records.document.quote_validity_text).toBe("15 วัน");
+    expect(records.document.quote_work_scope).toBe("ติดตั้งครบชุด");
+  });
 });

@@ -167,7 +167,7 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
   return { quote, lines, supplier, history, payments };
 }
 
-type CompanySyncInput = Pick<
+export type CompanySyncInput = Pick<
   CompanyRecord,
   | "id"
   | "legalName"
@@ -177,10 +177,18 @@ type CompanySyncInput = Pick<
   | "taxId"
   | "email"
   | "buyerName"
+  | "paymentTerms"
+  | "bankName"
+  | "bankAccountNumber"
+  | "bankAccountName"
+  | "promptPayId"
+  | "quoteValidityText"
+  | "quoteDepositTerms"
+  | "quoteWorkScope"
   | "createdAt"
   | "docNumberRules"
   | "issuedDocLayout"
->;
+> & { promptPayQrDataUrl?: string };
 
 export function buildCompanySyncRow(company: CompanySyncInput, now: string): Record<string, string> {
   const noteParts = [
@@ -198,6 +206,15 @@ export function buildCompanySyncRow(company: CompanySyncInput, now: string): Rec
     email: company.email.trim(),
     website: company.issuedDocLayout ?? "classic",
     doc_number_rules: serializeCompanyDocNumberRules(withDefaultDocNumberRules(company.docNumberRules)),
+    payment_terms: company.paymentTerms.trim(),
+    bank_name: company.bankName.trim(),
+    bank_account_number: company.bankAccountNumber.trim(),
+    bank_account_name: company.bankAccountName.trim(),
+    prompt_pay_id: company.promptPayId.trim(),
+    quote_validity_text: company.quoteValidityText.trim(),
+    quote_deposit_terms: company.quoteDepositTerms.trim(),
+    quote_work_scope: company.quoteWorkScope.trim(),
+    prompt_pay_qr: company.promptPayQrDataUrl?.trim() ?? "",
   });
 }
 

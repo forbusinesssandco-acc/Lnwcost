@@ -48,6 +48,7 @@ import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { joinPartyPhones } from "@/lib/parties/format-phones";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { normalizeFlexibleDate } from "@/lib/dates";
+import { poCompanyForPdf } from "@/lib/po/po-company-for-pdf";
 import { buildPurchaseOrderPdf, issuedDocPdfFileName, loadPoFont } from "@/lib/po/pdf";
 import {
   consumeNextSeqOnceRule,
@@ -446,6 +447,7 @@ function PoForm({
 }) {
   const modeConfig = SALES_DOC_EDITOR[mode];
   const customerParty = isCustomerSalesMode(mode);
+  const quoteDoc = mode === "quote";
   const app = useApp();
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -456,6 +458,10 @@ function PoForm({
   const [deliveryDate, setDeliveryDate] = useState(() => launch.dueDate?.trim() ?? "");
   const [paymentTerms, setPaymentTerms] = useState(() => launch.paymentTerms?.trim() ?? "");
   const [remarks, setRemarks] = useState(() => launch.remarks?.trim() ?? "");
+  const [projectTitle, setProjectTitle] = useState(() => launch.projectTitle?.trim() ?? "");
+  const [quoteValidityText, setQuoteValidityText] = useState(() => launch.quoteValidityText?.trim() ?? "");
+  const [quoteDepositTerms, setQuoteDepositTerms] = useState(() => launch.quoteDepositTerms?.trim() ?? "");
+  const [quoteWorkScope, setQuoteWorkScope] = useState(() => launch.quoteWorkScope?.trim() ?? "");
   const [includeVat, setIncludeVat] = useState(launch.includeVat);
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
@@ -686,7 +692,7 @@ function PoForm({
     if (!company) return null;
     const fallbackBuyer = resolveIssuerNameForDocument(company, modeConfig.issuedDocKind, launch.buyerName);
     const issuerName = signatureSlots?.[modeConfig.companySignatureIndex]?.name.trim() || fallbackBuyer;
-    return { ...company, buyerName: issuerName };
+    return poCompanyForPdf(company, issuerName);
   }, [company, launch.buyerName, signatureSlots, modeConfig.companySignatureIndex, modeConfig.issuedDocKind]);
 
   useEffect(() => {
@@ -707,6 +713,15 @@ function PoForm({
       );
     });
   }, [company?.id, mode, launch.buyerName, company]);
+
+  useEffect(() => {
+    if (!company || !quoteDoc) return;
+    queueMicrotask(() => {
+      setQuoteValidityText((value) => value || company.quoteValidityText || "");
+      setQuoteDepositTerms((value) => value || company.quoteDepositTerms || "");
+      setQuoteWorkScope((value) => value || company.quoteWorkScope || "");
+    });
+  }, [company, quoteDoc]);
 
   function patchSignatureSlot(index: 0 | 1 | 2, partial: Partial<SignatureSlotEditorDraft>) {
     setSignatureSlots((current) => {
@@ -790,18 +805,22 @@ function PoForm({
       void (async () => {
         try {
           const font = await loadPoFont();
-          const logo = companyForPdf.logo ? new Uint8Array(await companyForPdf.logo.arrayBuffer()) : null;
+          const logo = company?.logo ? new Uint8Array(await company.logo.arrayBuffer()) : null;
+          const promptPayQr =
+            company?.promptPayQr ? new Uint8Array(await company.promptPayQr.arrayBuffer()) : null;
           const slotsForPdf = await signatureSlotsFromDrafts(signatureSlots);
           const bytes = await buildPurchaseOrderPdf(
             {
               company: companyForPdf,
-              issuedDocLayout: companyForPdf.issuedDocLayout,
+              issuedDocLayout: company?.issuedDocLayout,
               logoPng: logo,
               signaturePng: null,
               partyLayout: modeConfig.partyLayout,
+              partySectionTitle: modeConfig.partySectionTitle,
               docTitle: modeConfig.docTitle,
               signatureSlots: slotsForPdf,
               issuerContactLabel: modeConfig.issuerContactLabel,
+              counterpartyContactLabel: modeConfig.counterpartyContactLabel,
               dueDateLabel: modeConfig.dueDateLabel,
               companySignatureIndex: modeConfig.companySignatureIndex,
               number,
@@ -818,6 +837,11 @@ function PoForm({
               billDiscount: "0",
               includeVat,
               remarks,
+              projectTitle: quoteDoc ? projectTitle : undefined,
+              quoteValidityText: quoteDoc ? quoteValidityText : undefined,
+              quoteDepositTerms: quoteDoc ? quoteDepositTerms : undefined,
+              quoteWorkScope: quoteDoc ? quoteWorkScope : undefined,
+              promptPayQrPng: customerParty ? promptPayQr : null,
             },
             font,
           );
@@ -855,6 +879,13 @@ function PoForm({
     includeVat,
     modeConfig,
     signatureSlots,
+    company,
+    quoteDoc,
+    customerParty,
+    projectTitle,
+    quoteValidityText,
+    quoteDepositTerms,
+    quoteWorkScope,
   ]);
 
   useEffect(
@@ -923,6 +954,10 @@ function PoForm({
       companyPhone: companyForPdf.phone.trim(),
       companyEmail: companyForPdf.email.trim(),
       buyerName: companyForPdf.buyerName.trim(),
+      projectTitle: quoteDoc ? projectTitle.trim() : undefined,
+      quoteValidityText: quoteDoc ? quoteValidityText.trim() : undefined,
+      quoteDepositTerms: quoteDoc ? quoteDepositTerms.trim() : undefined,
+      quoteWorkScope: quoteDoc ? quoteWorkScope.trim() : undefined,
       lines: lines
         .filter((line) => line.description.trim() && qtyOf(line.quantity) > 0)
         .map((line) => ({
@@ -1347,7 +1382,14 @@ function PoForm({
                   onChange={(nextId) => {
                     const next = companies.find((row) => row.id === nextId);
                     setCompanyId(nextId);
-                    if (next) setPaymentTerms(next.paymentTerms);
+                    if (next) {
+                      setPaymentTerms(next.paymentTerms);
+                      if (quoteDoc) {
+                        setQuoteValidityText((value) => value || next.quoteValidityText);
+                        setQuoteDepositTerms((value) => value || next.quoteDepositTerms);
+                        setQuoteWorkScope((value) => value || next.quoteWorkScope);
+                      }
+                    }
                   }}
                 />
               </Field>
@@ -1372,6 +1414,29 @@ function PoForm({
                 <TextInput value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)} />
               </Field>
             </div>
+            {quoteDoc ? (
+              <>
+                <Field label="เรื่อง / ชื่อโครงการ">
+                  <TextInput value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} />
+                </Field>
+                <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
+                  <Field label="ยืนราคา">
+                    <TextInput value={quoteValidityText} onChange={(event) => setQuoteValidityText(event.target.value)} />
+                  </Field>
+                  <Field label="มัดจำ">
+                    <TextInput value={quoteDepositTerms} onChange={(event) => setQuoteDepositTerms(event.target.value)} />
+                  </Field>
+                </div>
+                <Field label="ขอบเขตงาน">
+                  <textarea
+                    className={`${sheetSuggestAreaClass} min-h-0 resize-y leading-relaxed`}
+                    rows={2}
+                    value={quoteWorkScope}
+                    onChange={(event) => setQuoteWorkScope(event.target.value)}
+                  />
+                </Field>
+              </>
+            ) : null}
             <Field label="หมายเหตุ" htmlFor="po-remarks">
               <textarea
                 id="po-remarks"
@@ -1461,7 +1526,7 @@ function PoForm({
                 />
               </Field>
             </div>
-            <Field label="ผู้ติดต่อ" htmlFor="po-seller-contact">
+            <Field label={customerParty ? "ผู้ประสานลูกค้า" : "ผู้ติดต่อ"} htmlFor="po-seller-contact">
               <TextInput
                 id="po-seller-contact"
                 name="vendor_contact_name"

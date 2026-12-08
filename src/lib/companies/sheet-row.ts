@@ -33,9 +33,17 @@ export type CompanySheetRowPatch = Pick<
   | "email"
   | "branch"
   | "buyerName"
+  | "paymentTerms"
+  | "bankName"
+  | "bankAccountNumber"
+  | "bankAccountName"
+  | "promptPayId"
+  | "quoteValidityText"
+  | "quoteDepositTerms"
+  | "quoteWorkScope"
   | "docNumberRules"
   | "issuedDocLayout"
-> & { createdAt?: string };
+> & { createdAt?: string; promptPayQrDataUrl?: string };
 
 /** แปลงแถวชีต companies เป็นค่าบริษัท — คืน null ถ้าไม่มีชื่อ */
 export function companySheetRowPatch(row: Record<string, string>): CompanySheetRowPatch | null {
@@ -61,5 +69,16 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
     issuedDocLayout: layoutRaw ? normalizeIssuedDocLayoutId(layoutRaw) : undefined,
   };
   if (parsedRules) patch.docNumberRules = withDefaultDocNumberRules(parsedRules);
+
+  patch.paymentTerms = textField(row.payment_terms);
+  patch.bankName = textField(row.bank_name);
+  patch.bankAccountNumber = textField(row.bank_account_number);
+  patch.bankAccountName = textField(row.bank_account_name);
+  patch.promptPayId = textField(row.prompt_pay_id);
+  patch.quoteValidityText = textField(row.quote_validity_text);
+  patch.quoteDepositTerms = textField(row.quote_deposit_terms);
+  patch.quoteWorkScope = textField(row.quote_work_scope);
+  const qr = textField(row.prompt_pay_qr);
+  if (qr.startsWith("data:")) patch.promptPayQrDataUrl = qr;
   return patch;
 }

@@ -26,6 +26,10 @@ export type IssuedDocSheetInput = {
   deliveryDate?: string;
   paymentTerms?: string;
   remarks?: string;
+  projectTitle?: string;
+  quoteValidityText?: string;
+  quoteDepositTerms?: string;
+  quoteWorkScope?: string;
   includeVat: boolean;
   driveUrl?: string;
   partyName: string;
@@ -113,6 +117,10 @@ export function buildIssuedSalesDocRecords(
     due_date: formatDisplayDate(text(input.deliveryDate)) || text(input.deliveryDate),
     issuer_contact: text(input.buyerName),
     drive_url: text(input.driveUrl),
+    project_title: text(input.projectTitle),
+    quote_validity_text: text(input.quoteValidityText),
+    quote_deposit_terms: text(input.quoteDepositTerms),
+    quote_work_scope: text(input.quoteWorkScope),
     source: `issued_${input.kind}`,
     created_at: meta.now,
     updated_at: meta.now,

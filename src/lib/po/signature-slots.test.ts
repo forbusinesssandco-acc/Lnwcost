@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 import { defaultSignatureSlotDrafts, resolveSignatureSlots } from "@/lib/po/signature-slots";
+import { PO_COMPANY_PAYMENT_DEFAULTS } from "@/lib/po/po-company-for-pdf";
 import type { PoDocumentInput } from "@/lib/po/types";
 
 const company = {
@@ -13,6 +14,7 @@ const company = {
   email: "",
   buyerName: "วรัญญา",
   paymentTerms: "",
+  ...PO_COMPANY_PAYMENT_DEFAULTS,
   isDefault: true,
   createdAt: "",
   updatedAt: "",

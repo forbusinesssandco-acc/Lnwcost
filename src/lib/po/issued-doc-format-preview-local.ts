@@ -20,7 +20,7 @@ export function readFormatPreviewThumbFromLocal(
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LocalThumb;
     if (!parsed.b64 || !parsed.w || !parsed.h) return null;
-    if (parsed.revision && parsed.revision !== revision) return null;
+    if (parsed.revision !== revision) return null;
     return {
       url: `data:image/jpeg;base64,${parsed.b64}`,
       width: parsed.w,

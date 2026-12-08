@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 import {
+  ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV,
   issuedDocFormatPreviewRevision,
   issuedDocFormatPreviewRulesFingerprint,
 } from "@/lib/po/issued-doc-format-preview";
@@ -17,6 +18,13 @@ function sampleCompany(docNumberRules?: CompanyRecord["docNumberRules"]): Compan
     email: "a@b.co",
     paymentTerms: "",
     buyerName: "",
+    bankName: "",
+    bankAccountNumber: "",
+    bankAccountName: "",
+    promptPayId: "",
+    quoteValidityText: "",
+    quoteDepositTerms: "",
+    quoteWorkScope: "",
     issuedDocLayout: "classic",
     isDefault: true,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -38,6 +46,11 @@ describe("issuedDocFormatPreviewRevision", () => {
       },
     });
     expect(issuedDocFormatPreviewRevision(base)).toBe(issuedDocFormatPreviewRevision(volatile));
+  });
+
+  it("ends with layout rev so PDF template bumps invalidate thumbnails", () => {
+    const parts = issuedDocFormatPreviewRevision(sampleCompany()).split("\u0001");
+    expect(parts.at(-1)).toBe(ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV);
   });
 
   it("changes when prefix or formula changes", () => {

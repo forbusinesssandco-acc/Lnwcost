@@ -1,3 +1,4 @@
+import { dataUrlToBlob } from "@/lib/companies/blob-data-url";
 import { companySheetRowPatch, type CompanySheetRowPatch } from "@/lib/companies/sheet-row";
 import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
 import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
@@ -17,6 +18,15 @@ export type CompanyRecord = {
   paymentTerms: string;
   /** ชื่อผู้ออกเอกสารหลัก — ค่าตั้งต้นช่องลายเซ็นบริษัทบน PO/PQT ฯลฯ */
   buyerName: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  promptPayId: string;
+  /** รูป QR พร้อมเพย์บน PDF (ถ้ามี) */
+  promptPayQr?: Blob;
+  quoteValidityText: string;
+  quoteDepositTerms: string;
+  quoteWorkScope: string;
   logo?: Blob;
   /** ลายเซ็นผู้ออกเอกสารหลัก (ค่าตั้งต้นช่องลายเซ็นบนเอกสารออก) */
   signature?: Blob;
@@ -75,6 +85,13 @@ function byName(left: CompanyRecord, right: CompanyRecord): number {
 function hydrateCompany(record: CompanyRecord): CompanyRecord {
   return {
     ...record,
+    bankName: record.bankName ?? "",
+    bankAccountNumber: record.bankAccountNumber ?? "",
+    bankAccountName: record.bankAccountName ?? "",
+    promptPayId: record.promptPayId ?? "",
+    quoteValidityText: record.quoteValidityText ?? "",
+    quoteDepositTerms: record.quoteDepositTerms ?? "",
+    quoteWorkScope: record.quoteWorkScope ?? "",
     docNumberRules: record.docNumberRules ?? defaultCompanyDocNumberRules(),
     issuedDocLayout: normalizeIssuedDocLayoutId(record.issuedDocLayout),
   };
@@ -204,9 +221,24 @@ function applyNonemptyScalars(local: CompanyRecord, patch: CompanySheetRowPatch)
     email: patch.email.trim() || local.email,
     branch: patch.branch.trim() || local.branch,
     buyerName: patch.buyerName.trim() || local.buyerName,
+    paymentTerms: patch.paymentTerms.trim() || local.paymentTerms,
+    bankName: patch.bankName.trim() || local.bankName,
+    bankAccountNumber: patch.bankAccountNumber.trim() || local.bankAccountNumber,
+    bankAccountName: patch.bankAccountName.trim() || local.bankAccountName,
+    promptPayId: patch.promptPayId.trim() || local.promptPayId,
+    quoteValidityText: patch.quoteValidityText.trim() || local.quoteValidityText,
+    quoteDepositTerms: patch.quoteDepositTerms.trim() || local.quoteDepositTerms,
+    quoteWorkScope: patch.quoteWorkScope.trim() || local.quoteWorkScope,
     createdAt: patch.createdAt?.trim() || local.createdAt,
     issuedDocLayout: patch.issuedDocLayout ?? local.issuedDocLayout,
   };
+}
+
+async function applyPromptPayQrFromPatch(local: CompanyRecord, patch: CompanySheetRowPatch): Promise<CompanyRecord> {
+  const dataUrl = patch.promptPayQrDataUrl?.trim() ?? "";
+  if (!dataUrl) return local;
+  const blob = await dataUrlToBlob(dataUrl);
+  return blob ? { ...local, promptPayQr: blob } : local;
 }
 
 /** ผสานแถวชีต — เน้น docNumberRules ให้ตรงข้ามเครื่อง */
@@ -219,15 +251,16 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
     if (!patch) continue;
     const existing = findCompanyForSheetPatch(local, patch);
     if (existing) {
-      const next = applyNonemptyScalars(existing, patch);
+      let next = applyNonemptyScalars(existing, patch);
       if (patch.docNumberRules) next.docNumberRules = patch.docNumberRules;
+      next = await applyPromptPayQrFromPatch(next, patch);
       next.updatedAt = now;
       await saveCompany(next);
       merged += 1;
       continue;
     }
     if (!patch.id.trim()) continue;
-    const imported: CompanyRecord = {
+    let imported: CompanyRecord = {
       ...emptyCompany(),
       id: patch.id.trim(),
       legalName: patch.legalName,
@@ -237,12 +270,21 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
       email: patch.email,
       branch: patch.branch || "สำนักงานใหญ่",
       buyerName: patch.buyerName,
+      paymentTerms: patch.paymentTerms,
+      bankName: patch.bankName,
+      bankAccountNumber: patch.bankAccountNumber,
+      bankAccountName: patch.bankAccountName,
+      promptPayId: patch.promptPayId,
+      quoteValidityText: patch.quoteValidityText,
+      quoteDepositTerms: patch.quoteDepositTerms,
+      quoteWorkScope: patch.quoteWorkScope,
       docNumberRules: patch.docNumberRules ?? defaultCompanyDocNumberRules(),
       issuedDocLayout: patch.issuedDocLayout ?? "classic",
       isDefault: local.length === 0,
       createdAt: patch.createdAt ?? now,
       updatedAt: now,
     };
+    imported = await applyPromptPayQrFromPatch(imported, patch);
     await saveCompany(imported);
     local.push(imported);
     merged += 1;
@@ -262,6 +304,13 @@ export function emptyCompany(): CompanyRecord {
     email: "",
     paymentTerms: "",
     buyerName: "",
+    bankName: "",
+    bankAccountNumber: "",
+    bankAccountName: "",
+    promptPayId: "",
+    quoteValidityText: "",
+    quoteDepositTerms: "",
+    quoteWorkScope: "",
     docNumberRules: defaultCompanyDocNumberRules(),
     isDefault: false,
     createdAt: now,

@@ -1,0 +1,51 @@
+---
+description: Invalidate issued-document format thumbnails when PDF layout or preview-driving company data changes
+globs:
+  - src/lib/po/pdf.ts
+  - src/lib/po/blank-preview-pdf.ts
+  - src/lib/po/build-issued-doc-format-preview-blob.ts
+  - src/lib/po/issued-doc-layouts.ts
+  - src/lib/po/issued-doc-format-preview.ts
+  - src/lib/po/issued-doc-format-preview-*.ts
+  - src/lib/po/sales-doc-mode.ts
+  - src/lib/po/signature-slots.ts
+  - src/components/issued-doc-formats-panel.tsx
+alwaysApply: false
+---
+
+# ตัวอย่างรูปแบบเอกสาร (thumbnail)
+
+เมื่อหน้าตา PDF ตัวอย่างหรือข้อมูลบริษัทที่สะท้อนใน PDF เปลี่ยน **thumbnail ในตั้งค่า (/settings) และ rail ต้องเปลี่ยนตามใน diff เดียวกัน**
+
+## บังคับในทุก PR ที่กระทบ
+
+1. **`ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV`** ใน `src/lib/po/issued-doc-format-preview.ts` — เปลี่ยนเมื่อแก้เลย์เอาต์/template ตัวอย่าง (`pdf.ts`, `blank-preview-pdf.ts`, เลย์เอาต์, โหมดชนิดเอกสาร) แม้ข้อมูลบริษัทไม่เปลี่ยน
+2. **`issuedDocFormatPreviewRevision`** — เพิ่มฟิลด์บริษัท/กฎเลขที่ใหม่ที่ปรากฏใน PDF ตัวอย่างทุกชนิด (PO, PQT, INV, …)
+3. **`purgeIssuedFormatPreviewStore`** — เรียกหลัง warm หรือเมื่อโหลดแผงรูปแบบ เพื่อลบแถว IndexedDB เก่า; อย่าพึ่ง hard refresh อย่างเดียว
+
+## ชั้นแคช (ต้องสอดคล้องกัน)
+
+| ชั้น | ไฟล์ |
+|------|------|
+| revision + layout rev | `issued-doc-format-preview.ts` |
+| IndexedDB PDF/JPEG | `issued-doc-format-preview-store.ts` (`layoutRev`) |
+| localStorage thumb | `issued-doc-format-preview-local.ts` (เช็ค `revision`) |
+| memory PDF + raster | `issued-doc-format-preview.ts` Map, `thumbnail-cache.ts` (prune ตาม retain keys) |
+
+## ห้ามทับหรือบังกัน (PDF เอกสารออก)
+
+ใน `src/lib/po/pdf.ts` (รวมบล็อกลูกค้า/ผู้ติดต่อ ท้ายเอกสาร หมายเหตุ):
+
+- บล็อกถัดไปเริ่ม **ต่ำกว่า** ขอบล่างจริงของบล็อกก่อน — แถวเงื่อนไขใต้ stack ใช้ `partyFooterBaselineAfterStack` (ช่องแถวค่าเดียวกับ `stackParty`) ไม่ลบแค่ 11pt จาก baseline อีเมล
+- ทดสอบไม่ทับ: `partyFooterClearsStackInk` ใน `pdf-party-layout.test.ts`
+- ความสูงกล่อง/เว้นหน้าก่อนตารางหรือท้ายเอกสารต้องคำนวณจาก **ข้อความหลายบรรทัดจริง** (`compactPairLineCount`, `wrap`) ไม่ยึดค่าคงที่สั้นกว่าที่วาด
+- แก้เลย์เอาต์แล้วเปิดตัวอย่างหรือสร้าง PDF ตรวจว่าไม่มีข้อความซ้อนกัน
+
+## ห้าม
+
+- แก้ PDF ตัวอย่างโดยไม่ bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV`
+- ใช้ thumbnail JPEG เก่าเป็นแหล่งความจริง — ตัวอย่างสดจาก PDF + revision เป็นหลัก
+
+## เทสต์
+
+แก้ revision/fingerprint แล้วรัน `src/lib/po/issued-doc-format-preview*.test.ts`

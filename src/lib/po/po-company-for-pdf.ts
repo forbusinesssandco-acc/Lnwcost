@@ -1,0 +1,40 @@
+import type { CompanyRecord } from "@/lib/companies/store";
+import type { PoCompany } from "@/lib/po/types";
+
+export const PO_COMPANY_PAYMENT_DEFAULTS: Pick<
+  PoCompany,
+  | "bankName"
+  | "bankAccountNumber"
+  | "bankAccountName"
+  | "promptPayId"
+  | "quoteValidityText"
+  | "quoteDepositTerms"
+  | "quoteWorkScope"
+> = {
+  bankName: "",
+  bankAccountNumber: "",
+  bankAccountName: "",
+  promptPayId: "",
+  quoteValidityText: "",
+  quoteDepositTerms: "",
+  quoteWorkScope: "",
+};
+
+export function poCompanyForPdf(company: CompanyRecord, buyerName = company.buyerName): PoCompany {
+  return {
+    legalName: company.legalName,
+    branch: company.branch,
+    address: company.address,
+    phone: company.phone,
+    taxId: company.taxId,
+    email: company.email,
+    buyerName: buyerName.trim(),
+    bankName: company.bankName ?? "",
+    bankAccountNumber: company.bankAccountNumber ?? "",
+    bankAccountName: company.bankAccountName ?? "",
+    promptPayId: company.promptPayId ?? "",
+    quoteValidityText: company.quoteValidityText ?? "",
+    quoteDepositTerms: company.quoteDepositTerms ?? "",
+    quoteWorkScope: company.quoteWorkScope ?? "",
+  };
+}

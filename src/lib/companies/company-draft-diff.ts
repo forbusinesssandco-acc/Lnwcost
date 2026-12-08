@@ -12,6 +12,13 @@ export type CompanyDraftSnapshot = {
   email: string;
   paymentTerms: string;
   buyerName: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  promptPayId: string;
+  quoteValidityText: string;
+  quoteDepositTerms: string;
+  quoteWorkScope: string;
   logoDigest: string;
   signatureDigest: string;
   docNumberRules: CompanyDocNumberRules;
@@ -26,7 +33,21 @@ export type CompanyFieldChange = {
 
 const TEXT_FIELDS: { key: keyof Pick<
   CompanyDraftSnapshot,
-  "legalName" | "branch" | "address" | "phone" | "taxId" | "email" | "paymentTerms" | "buyerName"
+  | "legalName"
+  | "branch"
+  | "address"
+  | "phone"
+  | "taxId"
+  | "email"
+  | "paymentTerms"
+  | "buyerName"
+  | "bankName"
+  | "bankAccountNumber"
+  | "bankAccountName"
+  | "promptPayId"
+  | "quoteValidityText"
+  | "quoteDepositTerms"
+  | "quoteWorkScope"
 >; label: string }[] = [
   { key: "legalName", label: "ชื่อบริษัท" },
   { key: "branch", label: "สาขา" },
@@ -36,6 +57,13 @@ const TEXT_FIELDS: { key: keyof Pick<
   { key: "taxId", label: "เลขประจำตัวผู้เสียภาษี" },
   { key: "email", label: "อีเมล" },
   { key: "paymentTerms", label: "เงื่อนไขชำระเริ่มต้น" },
+  { key: "bankName", label: "ธนาคาร" },
+  { key: "bankAccountNumber", label: "เลขบัญชี" },
+  { key: "bankAccountName", label: "ชื่อบัญชี" },
+  { key: "promptPayId", label: "พร้อมเพย์" },
+  { key: "quoteValidityText", label: "ยืนราคาเริ่มต้น" },
+  { key: "quoteDepositTerms", label: "มัดจำเริ่มต้น" },
+  { key: "quoteWorkScope", label: "ขอบเขตงานเริ่มต้น" },
 ];
 
 function blobDigest(blob?: Blob): string {
@@ -90,6 +118,13 @@ export function snapshotFromCompany(record: CompanyRecord): CompanyDraftSnapshot
     email: record.email.trim(),
     paymentTerms: record.paymentTerms.trim(),
     buyerName: record.buyerName.trim(),
+    bankName: record.bankName?.trim() ?? "",
+    bankAccountNumber: record.bankAccountNumber?.trim() ?? "",
+    bankAccountName: record.bankAccountName?.trim() ?? "",
+    promptPayId: record.promptPayId?.trim() ?? "",
+    quoteValidityText: record.quoteValidityText?.trim() ?? "",
+    quoteDepositTerms: record.quoteDepositTerms?.trim() ?? "",
+    quoteWorkScope: record.quoteWorkScope?.trim() ?? "",
     logoDigest: blobDigest(record.logo),
     signatureDigest: blobDigest(record.signature),
     docNumberRules: withDefaultDocNumberRules(record.docNumberRules),

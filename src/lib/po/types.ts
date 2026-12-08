@@ -6,6 +6,13 @@ export type PoCompany = {
   taxId: string;
   email: string;
   buyerName: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  promptPayId: string;
+  quoteValidityText: string;
+  quoteDepositTerms: string;
+  quoteWorkScope: string;
 };
 
 export type PoLineInput = {
@@ -40,6 +47,8 @@ export type PoDocumentInput = {
   signatureSlots?: [PoSignatureSlot, PoSignatureSlot, PoSignatureSlot];
   /** ป้ายผู้ออกเอกสารฝั่งขวา */
   issuerContactLabel?: string;
+  /** ป้ายชื่อผู้ประสานลูกค้าในคอลัมน์ขวา (เอกสารขาย) */
+  counterpartyContactLabel?: string;
   /** ป้ายวันที่รองในบล็อกคู่ค้า (วันส่ง / ครบกำหนดชำระ ฯลฯ) */
   dueDateLabel?: string;
   /** ช่องลายเซ็น 0–2 ที่แสดงลายเซ็นและชื่อผู้ออกจากตั้งค่าบริษัท */
@@ -60,6 +69,14 @@ export type PoDocumentInput = {
   includeVat: boolean;
   /** ข้อความใต้ยอดรวมใน PDF (หมายเหตุ) */
   remarks?: string;
+  /** ชื่อโครงการ/เรื่อง — ใบเสนอราคาออกเอง */
+  projectTitle?: string;
+  /** ป้ายฝั่งคู่สัญญา (ลูกค้า / ซัพพลายเออร์) */
+  partySectionTitle?: string;
+  promptPayQrPng?: Uint8Array | null;
+  quoteValidityText?: string;
+  quoteDepositTerms?: string;
+  quoteWorkScope?: string;
 };
 
 export type PoLaunchLine = PoLineInput & { id: string };
@@ -83,6 +100,10 @@ export type PoLaunch = {
   billDiscount: string;
   /** ค่าตั้งต้นช่องหมายเหตุในเอกสาร */
   remarks?: string;
+  projectTitle?: string;
+  quoteValidityText?: string;
+  quoteDepositTerms?: string;
+  quoteWorkScope?: string;
   paymentTerms?: string;
   /** วันส่ง / ครบกำหนดชำระ ตามชนิดใบ */
   dueDate?: string;

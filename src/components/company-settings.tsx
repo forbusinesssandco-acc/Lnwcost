@@ -284,24 +284,33 @@ export function CompanySettings({
         email: draft.email.trim(),
         paymentTerms: draft.paymentTerms.trim(),
         buyerName: draft.buyerName.trim(),
+        bankName: draft.bankName.trim(),
+        bankAccountNumber: draft.bankAccountNumber.trim(),
+        bankAccountName: draft.bankAccountName.trim(),
+        promptPayId: draft.promptPayId.trim(),
+        promptPayQr: draft.promptPayQr,
+        quoteValidityText: draft.quoteValidityText.trim(),
+        quoteDepositTerms: draft.quoteDepositTerms.trim(),
+        quoteWorkScope: draft.quoteWorkScope.trim(),
         docNumberRules,
         isDefault: draft.isDefault || companies.length === 0 || (fresh && companies.length === 0),
         updatedAt: new Date().toISOString(),
       };
       if (companies.length === 0) next.isDefault = true;
       await saveCompany(next);
-      if (app.signedIn && app.spreadsheetId) {
-        const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
-        if (!pushed) {
-          setNote("บันทึกในเครื่องแล้ว ส่งชีตไม่สำเร็จ ลองอีกครั้ง");
-          return;
-        }
-      }
+      draftBaselineRef.current = snapshotFromCompany(next);
       const rows = await refreshCompanies();
       setCompanies(rows);
       closeCompanyDraft();
       setNeedCompany(false);
-      setNote("บันทึกบริษัทแล้ว");
+      if (app.signedIn && app.spreadsheetId) {
+        const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
+        setNote(
+          pushed ? "บันทึกบริษัทแล้ว" : "บันทึกในเครื่องแล้ว ส่งชีตไม่สำเร็จ ลองอีกครั้ง",
+        );
+      } else {
+        setNote("บันทึกบริษัทแล้ว");
+      }
     } finally {
       setSaving(false);
     }
@@ -463,6 +472,63 @@ export function CompanySettings({
                     />
                   </Field>
                 </div>
+              </section>
+              <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
+                <SectionHead icon={UiIcons.docBilling} title="ช่องทางรับชำระ" />
+                <Field label="ธนาคาร">
+                  <TextInput value={draft.bankName} onChange={(event) => patch({ bankName: event.target.value })} />
+                </Field>
+                <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
+                  <Field label="เลขบัญชี">
+                    <TextInput
+                      value={draft.bankAccountNumber}
+                      onChange={(event) => patch({ bankAccountNumber: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="ชื่อบัญชี">
+                    <TextInput
+                      value={draft.bankAccountName}
+                      onChange={(event) => patch({ bankAccountName: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="พร้อมเพย์">
+                    <TextInput value={draft.promptPayId} onChange={(event) => patch({ promptPayId: event.target.value })} />
+                  </Field>
+                </div>
+                <CompanyImageUpload
+                  fieldLabel="QR พร้อมเพย์"
+                  clearTitle="ลบ QR พร้อมเพย์?"
+                  image={draft.promptPayQr}
+                  disabled={saving}
+                  onPick={(promptPayQr) => patch({ promptPayQr })}
+                  onClear={() => patch({ promptPayQr: undefined })}
+                  onError={setLogoAlert}
+                />
+              </section>
+              <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
+                <SectionHead icon={UiIcons.fileQuote} title="เงื่อนไขใบเสนอราคาเริ่มต้น" />
+                <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
+                  <Field label="ยืนราคา">
+                    <TextInput
+                      value={draft.quoteValidityText}
+                      onChange={(event) => patch({ quoteValidityText: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="มัดจำ">
+                    <TextInput
+                      value={draft.quoteDepositTerms}
+                      onChange={(event) => patch({ quoteDepositTerms: event.target.value })}
+                    />
+                  </Field>
+                </div>
+                <Field label="ขอบเขตงาน">
+                  <textarea
+                    className={`${fieldClass} !min-h-0 resize-none`}
+                    rows={2}
+                    value={draft.quoteWorkScope}
+                    onChange={(event) => patch({ quoteWorkScope: event.target.value })}
+                  />
+                </Field>
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" />

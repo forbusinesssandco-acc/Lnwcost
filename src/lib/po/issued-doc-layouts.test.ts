@@ -6,9 +6,9 @@ import {
 } from "@/lib/po/issued-doc-layouts";
 
 describe("issued-doc-layouts", () => {
-  it("exposes classic and sunset only", () => {
-    expect(issuedDocLayoutList()).toHaveLength(2);
-    expect(ISSUED_DOC_LAYOUT_IDS).toEqual(["classic", "sunset"]);
+  it("exposes classic only", () => {
+    expect(issuedDocLayoutList()).toHaveLength(1);
+    expect(ISSUED_DOC_LAYOUT_IDS).toEqual(["classic"]);
     expect(issuedDocLayoutList().map((theme) => theme.id)).toEqual([...ISSUED_DOC_LAYOUT_IDS]);
   });
 
@@ -17,6 +17,6 @@ describe("issued-doc-layouts", () => {
     expect(normalizeIssuedDocLayoutId("nope")).toBe("classic");
     expect(normalizeIssuedDocLayoutId("emerald")).toBe("classic");
     expect(normalizeIssuedDocLayoutId("formal")).toBe("classic");
-    expect(normalizeIssuedDocLayoutId("sunset")).toBe("sunset");
+    expect(normalizeIssuedDocLayoutId("sunset")).toBe("classic");
   });
 });

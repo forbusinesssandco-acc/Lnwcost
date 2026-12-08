@@ -8,12 +8,14 @@ import {
   writeFormatPreviewThumbToLocal,
 } from "@/lib/po/issued-doc-format-preview-local";
 import {
+  collectIssuedFormatPreviewRetainRecordIds,
   issuedDocFormatPreviewCacheKey,
   issuedDocFormatPreviewRevision,
   readCachedIssuedDocFormatPreview,
   rememberIssuedDocFormatPreview,
 } from "@/lib/po/issued-doc-format-preview";
 import {
+  purgeIssuedFormatPreviewStore,
   readStoredIssuedFormatPreviewPdf,
   rememberStoredIssuedFormatPreviewPdf,
   rememberStoredIssuedFormatPreviewThumb,
@@ -124,6 +126,9 @@ export async function warmIssuedFormatPreviewCaches(
       /* shortcut: skip one layout on raster failure, other layout may still show */
     }
   }
+
+  const retain = collectIssuedFormatPreviewRetainRecordIds([company], kind, layoutIds);
+  void purgeIssuedFormatPreviewStore(retain).catch(() => undefined);
 }
 
 export function hydrateIssuedFormatPreviewThumbsFromLocal(

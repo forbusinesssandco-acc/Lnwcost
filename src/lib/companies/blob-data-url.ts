@@ -1,0 +1,74 @@
+/** Google Sheets — ความยาวเซลล์สูงสุด 50,000 ตัวอักษร */
+export const SHEET_DATA_URL_MAX_CHARS = 49_000;
+
+export async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function dataUrlToBlob(dataUrl: string): Promise<Blob | undefined> {
+  const trimmed = dataUrl.trim();
+  if (!trimmed.startsWith("data:")) return undefined;
+  try {
+    const response = await fetch(trimmed);
+    if (!response.ok) return undefined;
+    return await response.blob();
+  } catch {
+    return undefined;
+  }
+}
+
+function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), "image/jpeg", quality);
+  });
+}
+
+/** ย่อรูปให้ data URL ไม่เกินเพดานชีต — ใช้ตอนซิงก์ QR พร้อมเพย์ */
+export async function imageBlobToSheetDataUrl(blob: Blob): Promise<string> {
+  const direct = await blobToDataUrl(blob);
+  if (direct.length > 0 && direct.length <= SHEET_DATA_URL_MAX_CHARS) return direct;
+  if (typeof document === "undefined") {
+    return direct.length <= SHEET_DATA_URL_MAX_CHARS ? direct : "";
+  }
+
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const maxDims = [480, 360, 280, 220, 168];
+    const qualities = [0.9, 0.8, 0.7, 0.58, 0.45];
+    for (const maxDim of maxDims) {
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      for (const quality of qualities) {
+        const jpeg = await canvasToJpegBlob(canvas, quality);
+        if (!jpeg) continue;
+        const dataUrl = await blobToDataUrl(jpeg);
+        if (dataUrl.length <= SHEET_DATA_URL_MAX_CHARS) {
+          bitmap.close();
+          return dataUrl;
+        }
+      }
+    }
+    bitmap.close();
+  } catch {
+    /* ใช้ค่าตรงด้านล่าง */
+  }
+
+  return direct.length <= SHEET_DATA_URL_MAX_CHARS ? direct : "";
+}
+
+export async function promptPayQrForSheet(blob: Blob | undefined): Promise<string> {
+  if (!blob) return "";
+  return imageBlobToSheetDataUrl(blob);
+}

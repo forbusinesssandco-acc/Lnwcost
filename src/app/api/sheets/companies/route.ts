@@ -12,6 +12,7 @@ import { TAB_NAMES } from "@/constants/sheets";
 import { sheetsFailure } from "@/lib/sheets/messages";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { ISSUED_DOC_LAYOUT_IDS } from "@/lib/po/issued-doc-layouts";
+import { SHEET_DATA_URL_MAX_CHARS } from "@/lib/companies/blob-data-url";
 import { buildCompanySyncRows } from "@/lib/sheets/rows";
 const cleaned = (max: number) =>
   z
@@ -47,6 +48,15 @@ const companySchema = z.object({
   taxId: cleaned(20),
   email: cleaned(120),
   buyerName: cleaned(120),
+  paymentTerms: cleaned(500).optional(),
+  bankName: cleaned(120).optional(),
+  bankAccountNumber: cleaned(40).optional(),
+  bankAccountName: cleaned(120).optional(),
+  promptPayId: cleaned(40).optional(),
+  quoteValidityText: cleaned(500).optional(),
+  quoteDepositTerms: cleaned(500).optional(),
+  quoteWorkScope: cleaned(2000).optional(),
+  promptPayQrDataUrl: z.string().max(SHEET_DATA_URL_MAX_CHARS).optional(),
   docNumberRules: docNumberRulesSchema,
   issuedDocLayout: z.enum(ISSUED_DOC_LAYOUT_IDS).optional(),
   createdAt: z.string(),
@@ -111,7 +121,20 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const rows = buildCompanySyncRows(parsed.data.companies);
+  const rows = buildCompanySyncRows(
+    parsed.data.companies.map((company) => ({
+      ...company,
+      paymentTerms: company.paymentTerms ?? "",
+      bankName: company.bankName ?? "",
+      bankAccountNumber: company.bankAccountNumber ?? "",
+      bankAccountName: company.bankAccountName ?? "",
+      promptPayId: company.promptPayId ?? "",
+      quoteValidityText: company.quoteValidityText ?? "",
+      quoteDepositTerms: company.quoteDepositTerms ?? "",
+      quoteWorkScope: company.quoteWorkScope ?? "",
+      promptPayQrDataUrl: company.promptPayQrDataUrl,
+    })),
+  );
   try {
     const result = await syncCompanyRecords(
       session.accessToken,

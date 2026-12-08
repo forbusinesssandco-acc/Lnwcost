@@ -1,5 +1,10 @@
 let workerReady = false;
 
+function fillCanvasWhite(context: CanvasRenderingContext2D, width: number, height: number): void {
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+}
+
 async function pdfjs() {
   const lib = await import("pdfjs-dist");
   if (!workerReady) {
@@ -30,7 +35,8 @@ export async function renderPdfPageCanvas(
   if (!context) throw new Error("canvas");
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
-  await page.render({ canvasContext: context, viewport, canvas }).promise;
+  fillCanvasWhite(context, canvas.width, canvas.height);
+  await page.render({ canvasContext: context, viewport, canvas, background: "#ffffff" }).promise;
   return { width: viewport.width, height: viewport.height, canvas };
 }
 
@@ -56,7 +62,8 @@ export async function rasterizePdf(bytes: ArrayBuffer, maxCssWidth: number): Pro
     if (!context) throw new Error("canvas");
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
-    await page.render({ canvasContext: context, viewport, canvas }).promise;
+    fillCanvasWhite(context, canvas.width, canvas.height);
+    await page.render({ canvasContext: context, viewport, canvas, background: "#ffffff" }).promise;
     pages.push({
       canvas,
       cssWidth: base.width * fit,
@@ -116,7 +123,8 @@ export async function renderPdfThumbnail(
   if (!context) throw new Error("canvas");
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
-  await page.render({ canvasContext: context, viewport, canvas }).promise;
+  fillCanvasWhite(context, canvas.width, canvas.height);
+  await page.render({ canvasContext: context, viewport, canvas, background: "#ffffff" }).promise;
   return {
     canvas,
     width: viewport.width,

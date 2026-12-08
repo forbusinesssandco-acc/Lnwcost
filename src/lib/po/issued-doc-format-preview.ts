@@ -1,5 +1,7 @@
 import type { CompanyRecord } from "@/lib/companies/store";
+import type { IssuedDocKind } from "@/constants/sheets";
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
+import type { IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import {
   type CompanyDocNumberRules,
   withDefaultDocNumberRules,
@@ -7,6 +9,9 @@ import {
 
 /** วันที่คงที่ในตัวอย่าง PDF — ไม่เปลี่ยนตามปฏิทินเพื่อไม่ให้ thumbnail รีเฟรช */
 export const ISSUED_DOC_FORMAT_PREVIEW_DATE = "2026-12-01";
+
+/** เวอร์ชันเลย์เอาต์ตัวอย่าง — เปลี่ยนเมื่อโครง PDF ตัวอย่างเปลี่ยน เพื่อรีเฟรช thumbnail (กฎ: issued-doc-format-preview.mdc) */
+export const ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV = "remarks-after-payment-2026-12-09w";
 
 const previewBlobCache = new Map<string, Blob>();
 
@@ -19,12 +24,34 @@ export function issuedDocFormatPreviewCacheKey(
   return `${companyId}:${kind}:${layoutId}:${revision}`;
 }
 
+/** คีย์ IndexedDB ที่ยังใช้สำหรับตัวอย่าง PDF ของบริษัทที่โหลดอยู่ */
+export function collectIssuedFormatPreviewRetainRecordIds(
+  companies: CompanyRecord[],
+  kind: IssuedDocKind,
+  layoutIds: IssuedDocLayoutId[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const company of companies) {
+    const revision = issuedDocFormatPreviewRevision(company);
+    for (const layoutId of layoutIds) {
+      ids.add(issuedDocFormatPreviewCacheKey(company.id, kind, revision, layoutId));
+    }
+  }
+  return ids;
+}
+
 export function readCachedIssuedDocFormatPreview(key: string): Blob | undefined {
   return previewBlobCache.get(key);
 }
 
 export function rememberIssuedDocFormatPreview(key: string, blob: Blob): void {
   previewBlobCache.set(key, blob);
+}
+
+export function pruneIssuedDocFormatPreviewMemoryCache(retainRecordIds: ReadonlySet<string>): void {
+  for (const key of previewBlobCache.keys()) {
+    if (!retainRecordIds.has(key)) previewBlobCache.delete(key);
+  }
 }
 
 /** ไม่รวม nextSeqOnce / seqFloorByDate — ไม่ส่งผลต่อหน้าตา PDF ตัวอย่าง */
@@ -54,8 +81,16 @@ export function issuedDocFormatPreviewRevision(company: CompanyRecord): string {
     company.email,
     company.buyerName,
     company.paymentTerms,
+    company.bankName,
+    company.bankAccountNumber,
+    company.bankAccountName,
+    company.promptPayId,
+    company.quoteValidityText,
+    company.quoteDepositTerms,
     issuedDocFormatPreviewRulesFingerprint(rules),
     company.logo?.size ?? 0,
     company.logo?.type ?? "",
+    company.promptPayQr?.size ?? 0,
+    ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV,
   ].join("\u0001");
 }

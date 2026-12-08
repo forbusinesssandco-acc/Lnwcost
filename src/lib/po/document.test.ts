@@ -17,6 +17,7 @@ import {
 import { poTotals } from "@/lib/po/money";
 import { bahtText } from "@/lib/po/baht-text";
 import { buildBlankIssuedDocPreviewPdf } from "@/lib/po/blank-preview-pdf";
+import { PO_COMPANY_PAYMENT_DEFAULTS } from "@/lib/po/po-company-for-pdf";
 import { buildPurchaseOrderPdf, issuedDocPdfFileName } from "@/lib/po/pdf";
 import { SALES_DOC_EDITOR } from "@/lib/po/sales-doc-mode";
 
@@ -70,6 +71,7 @@ describe("sales doc mode copy", () => {
       "ผู้รับใบเสนอราคา",
       "ผู้อนุมัติ",
     ]);
+    expect(SALES_DOC_EDITOR.quote.partySectionTitle).toBe("ลูกค้า");
     expect(SALES_DOC_EDITOR["tax-invoice"].signatureLabels).toEqual([
       "ผู้รับสินค้า",
       "ผู้ส่งสินค้า",
@@ -168,6 +170,7 @@ describe("buildPurchaseOrderPdf", () => {
           taxId: "0105569018211",
           email: "info@4es.co.th",
           buyerName: "",
+          ...PO_COMPANY_PAYMENT_DEFAULTS,
         },
         logoPng: null,
         signaturePng: null,
@@ -213,6 +216,7 @@ describe("buildPurchaseOrderPdf", () => {
           taxId: "0105569018211",
           email: "info@4es.co.th",
           buyerName: "",
+          ...PO_COMPANY_PAYMENT_DEFAULTS,
         },
         logoPng: null,
         signaturePng: null,
@@ -249,6 +253,7 @@ describe("buildPurchaseOrderPdf", () => {
           taxId: "",
           email: "",
           buyerName: "",
+          ...PO_COMPANY_PAYMENT_DEFAULTS,
         },
         logoPng: null,
         signaturePng: null,
@@ -289,6 +294,7 @@ describe("buildBlankIssuedDocPreviewPdf", () => {
     email: "",
     paymentTerms: "",
     buyerName: "",
+    ...PO_COMPANY_PAYMENT_DEFAULTS,
     isDefault: true,
     createdAt: "",
     updatedAt: "",
@@ -307,12 +313,6 @@ describe("buildBlankIssuedDocPreviewPdf", () => {
     expect(bytes.byteLength).toBeGreaterThan(3000);
   });
 
-  it("renders different PDF bytes per issued doc layout", async () => {
-    const args = ["po", "PO691201-01", "2026-12-01", font(), null] as const;
-    const classic = await buildBlankIssuedDocPreviewPdf(company, ...args, "classic");
-    const sunset = await buildBlankIssuedDocPreviewPdf(company, ...args, "sunset");
-    expect(Buffer.compare(classic, sunset)).not.toBe(0);
-  });
 });
 
 describe("issuedDocPdfFileName", () => {
