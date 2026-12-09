@@ -108,7 +108,6 @@ const HEADER_LABEL_TH: Record<string, string> = {
   signature_date_3: "วันที่ลายเซ็นช่อง 3",
   validity_text: "ข้อความยืนราคา",
   due_date: "ครบกำหนด",
-  wht_amount: "หัก ณ ที่จ่าย",
   payment_amount: "ยอดชำระ",
   prepared_by: "จัดทำโดย",
   prepared_at: "จัดทำเมื่อ",

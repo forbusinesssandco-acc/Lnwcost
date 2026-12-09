@@ -142,6 +142,7 @@ export async function GET(request: Request) {
           vatAmount: "",
           paymentTerms: "",
           dueDate: "",
+          customerReferenceNo: "",
           remarks: "",
         } satisfies IssuedDocPayload;
       }),

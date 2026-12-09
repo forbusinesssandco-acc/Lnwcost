@@ -59,5 +59,5 @@ export function signatureLabelsForDocTitle(docTitle?: string): IssuedDocSignatur
 export function approverSignatureLabel(docTitle?: string): string {
   const labels = signatureLabelsForDocTitle(docTitle);
   if (!labels || labels.length < 3) return "ผู้มีอำนาจลงนาม";
-  return labels[2];
+  return labels[2] ?? "ผู้มีอำนาจลงนาม";
 }

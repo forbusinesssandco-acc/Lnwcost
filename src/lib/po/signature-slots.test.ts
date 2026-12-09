@@ -27,6 +27,7 @@ describe("resolveSignatureSlots", () => {
       docTitle: "ใบกำกับภาษี",
       partyLayout: "sales",
       companySignatureIndex: 1,
+      signaturePng: null,
     });
     expect(slots.map((s) => s.label)).toEqual(["ผู้รับสินค้า", "ผู้รับเงิน"]);
     expect(slots).toHaveLength(2);
@@ -41,6 +42,7 @@ describe("resolveSignatureSlots", () => {
         { label: "ผู้รับเงิน", name: "b", signedDate: "" },
         { label: "ผู้มีอำนาจลงนาม", name: "c", signedDate: "" },
       ],
+      signaturePng: null,
     });
     expect(slots).toHaveLength(2);
   });
