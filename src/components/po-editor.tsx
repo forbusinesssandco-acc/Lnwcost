@@ -58,6 +58,8 @@ import {
   consumeNextSeqOnceRule,
 } from "@/lib/po/doc-number-rules";
 import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
+import { companyDefaultsForIssuedDoc } from "@/lib/po/company-defaults-for-issued-doc";
+import { gateIssuedDocDocumentFields } from "@/lib/po/issued-doc-document-fields";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
@@ -685,10 +687,13 @@ function PoForm({
         const preferred = rows.find((row) => row.isDefault) ?? rows[0];
         return preferred?.id ?? "";
       });
-      if (!seededPaymentTerms) {
+      if (!seededPaymentTerms && docFields.paymentTerms) {
         seededPaymentTerms = true;
         const preferred = rows.find((row) => row.isDefault) ?? rows[0];
-        setPaymentTerms(preferred?.paymentTerms ?? "");
+        if (preferred) {
+          const defaults = companyDefaultsForIssuedDoc(preferred, modeConfig.issuedDocKind);
+          setPaymentTerms((current) => current.trim() || defaults.paymentTerms);
+        }
       }
     };
     const load = () => {
@@ -706,7 +711,7 @@ function PoForm({
       cancelled = true;
       window.removeEventListener("focus", load);
     };
-  }, [app.spreadsheetId, app.signedIn]);
+  }, [app.spreadsheetId, app.signedIn, docFields.paymentTerms, modeConfig.issuedDocKind]);
 
   useEffect(() => {
     if (!app.signedIn) return;
@@ -778,10 +783,11 @@ function PoForm({
 
   useEffect(() => {
     if (!company || !quoteDoc) return;
+    const defaults = companyDefaultsForIssuedDoc(company, "pqt");
     queueMicrotask(() => {
-      setQuoteValidityText((value) => value || company.quoteValidityText || "");
-      setQuoteDepositTerms((value) => value || company.quoteDepositTerms || "");
-      setQuoteWorkScope((value) => value || company.quoteWorkScope || "");
+      setQuoteValidityText((value) => value || defaults.quoteValidityText);
+      setQuoteDepositTerms((value) => value || defaults.quoteDepositTerms);
+      setQuoteWorkScope((value) => value || defaults.quoteWorkScope);
     });
   }, [company, quoteDoc]);
 
@@ -867,6 +873,11 @@ function PoForm({
           const promptPayQr =
             company?.promptPayQr ? new Uint8Array(await company.promptPayQr.arrayBuffer()) : null;
           const slotsForPdf = await signatureSlotsFromDrafts(signatureSlots);
+          const gated = gateIssuedDocDocumentFields(
+            docFields,
+            { paymentTerms, deliveryDate, customerReferenceNo, documentCopyLabel },
+            "pdf",
+          );
           const bytes = await buildPurchaseOrderPdf(
             {
               company: companyForPdf,
@@ -883,9 +894,9 @@ function PoForm({
               companySignatureIndex: modeConfig.companySignatureIndex,
               number,
               docDate,
-              deliveryDate,
-              paymentTerms,
-              customerReferenceNo: customerReferenceNo.trim() || undefined,
+              deliveryDate: gated.deliveryDate ?? "",
+              paymentTerms: gated.paymentTerms ?? "",
+              customerReferenceNo: gated.customerReferenceNo,
               sellerName,
               sellerAddress,
               sellerTaxId,
@@ -909,7 +920,7 @@ function PoForm({
               counterpartyBranch: taxInvoiceDoc ? counterpartyBranch.trim() || undefined : undefined,
               issuerBranchCode: taxInvoiceDoc ? issuerBranchCode.trim() || undefined : undefined,
               counterpartyBranchCode: taxInvoiceDoc ? counterpartyBranchCode.trim() || undefined : undefined,
-              documentCopyLabel: documentCopyLabel.trim() || undefined,
+              documentCopyLabel: gated.documentCopyLabel,
               promptPayQrPng: docFields.paymentBlockPdf ? promptPayQr : null,
             },
             font,
@@ -971,6 +982,11 @@ function PoForm({
     issuerBranchCode,
     counterpartyBranchCode,
     documentCopyLabel,
+    docFields.paymentBlockPdf,
+    docFields.paymentTerms,
+    docFields.secondaryDate,
+    docFields.customerReferenceNo,
+    docFields.documentCopyLabel,
   ]);
 
   useEffect(
@@ -1017,14 +1033,19 @@ function PoForm({
 
   function issuedSheetDocument(driveUrl: string): IssuedDocSheetInput | null {
     if (!company || !companyForPdf) return null;
+    const gated = gateIssuedDocDocumentFields(
+      docFields,
+      { paymentTerms, deliveryDate, customerReferenceNo, documentCopyLabel },
+      "sheet",
+    );
     return {
       companyId: company.id,
       kind: modeConfig.issuedDocKind,
       docNumber: number.trim(),
       docDate,
-      deliveryDate,
-      paymentTerms,
-      referenceNo: customerReferenceNo.trim() || undefined,
+      deliveryDate: gated.deliveryDate,
+      paymentTerms: gated.paymentTerms,
+      referenceNo: gated.customerReferenceNo,
       includedInvoicesJson: billingDoc
         ? serializeBillingIncludedInvoices(billingIncludedInvoices) || undefined
         : undefined,
@@ -1036,7 +1057,7 @@ function PoForm({
       counterpartyBranch: taxInvoiceDoc ? counterpartyBranch.trim() || undefined : undefined,
       issuerBranchCode: taxInvoiceDoc ? issuerBranchCode.trim() || undefined : undefined,
       counterpartyBranchCode: taxInvoiceDoc ? counterpartyBranchCode.trim() || undefined : undefined,
-      documentCopyLabel: documentCopyLabel.trim() || undefined,
+      documentCopyLabel: gated.documentCopyLabel,
       signatureDates: signatureSlots ? signatureDatesForSheet(signatureSlots) : undefined,
       remarks,
       includeVat,
@@ -1484,17 +1505,22 @@ function PoForm({
                     const next = companies.find((row) => row.id === nextId);
                     setCompanyId(nextId);
                     if (next) {
-                      setPaymentTerms(next.paymentTerms);
+                      const defaults = companyDefaultsForIssuedDoc(next, modeConfig.issuedDocKind);
+                      if (docFields.paymentTerms) setPaymentTerms(defaults.paymentTerms);
                       if (quoteDoc) {
-                        setQuoteValidityText((value) => value || next.quoteValidityText);
-                        setQuoteDepositTerms((value) => value || next.quoteDepositTerms);
-                        setQuoteWorkScope((value) => value || next.quoteWorkScope);
+                        setQuoteValidityText((value) => value || defaults.quoteValidityText);
+                        setQuoteDepositTerms((value) => value || defaults.quoteDepositTerms);
+                        setQuoteWorkScope((value) => value || defaults.quoteWorkScope);
                       }
                     }
                   }}
                 />
               </Field>
-            ) : null}
+            ) : (
+              <p className="glass-chip rounded-2xl px-3 py-2 text-sm text-muted">
+                ตั้งค่าบริษัทในการตั้งค่าก่อนสร้างเอกสาร — ข้อมูลบริษัทเป็นแหล่งเดียวกับหัว PDF ทุกชนิด
+              </p>
+            )}
             <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
               <Field label="เลขที่เอกสาร">
                 <TextInput
@@ -1572,7 +1598,7 @@ function PoForm({
                 </Field>
               </div>
             ) : null}
-            {invoiceDoc ? (
+            {whtDoc && invoiceDoc ? (
               <Field label="หัก ณ ที่จ่าย (บาท)">
                 <TextInput
                   className="num"
@@ -1876,7 +1902,7 @@ function PoForm({
             type="button"
             variant="confirm"
             className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
-            disabled={busy !== ""}
+            disabled={busy !== "" || !company}
             onClick={() => (canPlaceOrder ? tryPlaceOrder() : tryCreateDocument())}
           >
             {busy !== "" ? `กำลังสร้าง${modeConfig.title}…` : `สร้าง${modeConfig.title}`}

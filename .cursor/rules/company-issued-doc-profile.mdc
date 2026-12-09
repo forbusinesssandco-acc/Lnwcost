@@ -1,0 +1,67 @@
+---
+description: Keep company profile, issued-doc editor forms, PDF, sheet sync, and format previews in sync
+globs:
+  - src/lib/companies/store.ts
+  - src/lib/companies/company-profile-contract.ts
+  - src/lib/companies/company-draft-diff.ts
+  - src/lib/companies/sheet-row.ts
+  - src/lib/companies/company-form-scope.ts
+  - src/components/company-settings.tsx
+  - src/lib/po/issued-doc-fields.ts
+  - src/lib/po/issued-doc-document-fields.ts
+  - src/lib/po/company-defaults-for-issued-doc.ts
+  - src/lib/po/po-company-for-pdf.ts
+  - src/lib/po/types.ts
+  - src/lib/po/pdf.ts
+  - src/lib/po/blank-preview-pdf.ts
+  - src/lib/po/issued-doc-format-preview.ts
+  - src/components/po-editor.tsx
+  - src/lib/sheets/rows.ts
+  - src/app/api/sheets/companies/route.ts
+alwaysApply: false
+---
+
+# โปรไฟล์บริษัท ↔ เอกสารออก
+
+เมื่อเพิ่ม/ลบ/เปลี่ยนฟิลด์ที่เกี่ยวข้อง **อัปเดตทุกแถวในตารางด้านล่างใน diff เดียวกัน** แล้วรัน `npm test -- src/lib/companies/company-profile-contract.test.ts src/lib/po/issued-doc-fields.test.ts src/lib/po/issued-doc-document-fields.test.ts`
+
+## แหล่งความจริง
+
+| หัวข้อ | ไฟล์ |
+|--------|------|
+| คีย์ฟิลด์ข้อความฟอร์มบริษัท | `COMPANY_PROFILE_FORM_TEXT_KEYS` ใน `company-profile-contract.ts` |
+| รูป/QR ฟอร์มบริษัท | `COMPANY_PROFILE_FORM_BLOB_KEYS` |
+| เลขที่/เลย์เอาต์ (ไม่ใช่ฟอร์มบริษัท) | `COMPANY_PROFILE_FORMAT_PANEL_KEYS` → แผง `issued-doc-formats-panel` |
+| ส่วนหัว/ท้ายต่อชนิดเอกสาร | `ISSUED_DOC_FIELDS` ใน `issued-doc-fields.ts` |
+| กรองค่าต่อใบก่อน PDF/ชีต | `gateIssuedDocDocumentFields` ใน `issued-doc-document-fields.ts` |
+| ค่าเริ่มต้นจากบริษัทใน editor | `companyDefaultsForIssuedDoc` |
+
+## ตารางสัญญา — ฟิลด์โปรไฟล์บริษัท
+
+| ขั้นตอนเมื่อเพิ่ม/ลบคีย์ใน `CompanyRecord` |
+|---------------------------------------------|
+| 1. `company-profile-contract.ts` — `FORM_TEXT_KEYS` / `BLOB_KEYS` / `PO_COMPANY_KEYS` / `PREVIEW_TEXT_KEYS` |
+| 2. `company-settings.tsx` — ช่องกรอก + บันทึก `persist` |
+| 3. `company-draft-diff.ts` — ใช้ `TEXT_FIELDS_FOR_DIFF` จากสัญญา (ไม่แก้รายการซ้ำมือ) |
+| 4. `sheet-row.ts` + `rows.ts` `CompanySyncInput` + `buildCompanySyncRow` |
+| 5. `app/api/sheets/companies/route.ts` — `companySchema` |
+| 6. `po-company-for-pdf.ts` + `PoCompany` ใน `types.ts` ถ้าขึ้น PDF |
+| 7. `issued-doc-format-preview.ts` — `issuedDocFormatPreviewRevision` ถ้าขึ้นตัวอย่าง PDF |
+| 8. `company-defaults-for-issued-doc.ts` ถ้าเป็นค่าเริ่มต้นใน editor |
+| 9. กฎ thumbnail: `issued-doc-format-preview.mdc` — bump `LAYOUT_REV` เมื่อเลย์เอาต์ PDF เปลี่ยน |
+
+## ตารางสัญญา — ส่วนต่อชนิดเอกสาร
+
+| ขั้นตอนเมื่อเปลี่ยน `ISSUED_DOC_FIELDS` |
+|----------------------------------------|
+| 1. `issued-doc-fields.ts` |
+| 2. `po-editor.tsx` — UI + ใช้ `issuedDocFields` และ `gateIssuedDocDocumentFields` (ไม่กรองซ้ำมือ) |
+| 3. `pdf.ts` + `blank-preview-pdf.ts` — `issuedDocFields` สำหรับ payment block / VAT / ราคา |
+| 4. `sales-doc-mode.ts` — ทุก `ISSUED_DOC_KINDS` ต้องมี editor mode |
+| 5. `home-screen.tsx` / `blank.ts` — เปิด blank ถ้าเพิ่มชนิดใหม่ |
+
+## ห้าม
+
+- เพิ่มช่องในฟอร์มบริษัทโดยไม่อยู่ใน `COMPANY_PROFILE_FORM_*_KEYS`
+- ซ้ำ «รูปแบบเลขที่เอกสาร» ในฟอร์มบริษัท — ใช้แผงรูปแบบเอกสารเท่านั้น
+- ส่ง `paymentTerms` / `referenceNo` / `documentCopyLabel` ลงชีตหรือ PDF โดยไม่ผ่าน `gateIssuedDocDocumentFields`

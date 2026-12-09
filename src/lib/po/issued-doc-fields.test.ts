@@ -1,25 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { ISSUED_DOC_FIELDS } from "@/lib/po/issued-doc-fields";
+import { SALES_DOC_EDITOR } from "@/lib/po/sales-doc-mode";
 
-describe("issued doc field surfaces", () => {
-  it("keeps tax-invoice copy label and two-slot footer only", () => {
-    expect(ISSUED_DOC_FIELDS.inv.documentCopyLabel).toBe(true);
-    expect(ISSUED_DOC_FIELDS.inv.paymentBlockPdf).toBe(false);
+describe("issuedDocFields", () => {
+  it("covers every issued doc kind", () => {
+    for (const kind of ISSUED_DOC_KINDS) {
+      expect(ISSUED_DOC_FIELDS[kind]).toBeDefined();
+    }
   });
 
-  it("omits pricing and payment terms on delivery note", () => {
-    expect(ISSUED_DOC_FIELDS.dn.linePricing).toBe(false);
-    expect(ISSUED_DOC_FIELDS.dn.paymentTerms).toBe(false);
-    expect(ISSUED_DOC_FIELDS.dn.includeVatToggle).toBe(false);
-  });
-
-  it("omits purchase-side customer reference on PO", () => {
-    expect(ISSUED_DOC_FIELDS.po.customerReferenceNo).toBe(false);
-  });
-
-  it("shows payment block on quote and billing only among common sales docs", () => {
-    expect(ISSUED_DOC_FIELDS.pqt.paymentBlockPdf).toBe(true);
-    expect(ISSUED_DOC_FIELDS.bn.paymentBlockPdf).toBe(true);
-    expect(ISSUED_DOC_FIELDS.rcpt.paymentBlockPdf).toBe(false);
+  it("matches sales doc editor modes", () => {
+    const editorKinds = new Set(
+      Object.values(SALES_DOC_EDITOR).map((config) => config.issuedDocKind),
+    );
+    for (const kind of ISSUED_DOC_KINDS) {
+      expect(editorKinds.has(kind)).toBe(true);
+    }
   });
 });

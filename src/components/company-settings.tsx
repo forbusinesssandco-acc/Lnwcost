@@ -3,6 +3,13 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type Dispatch, type SetStateAction } from "react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
 import {
+  COMPANY_FORM_ASSETS_HINT,
+  COMPANY_FORM_BUYER_NAME_HINT,
+  COMPANY_FORM_DOC_FORMAT_NOTE,
+  COMPANY_FORM_PAYMENT_HINT,
+  COMPANY_FORM_PQT_DEFAULTS_HINT,
+} from "@/lib/companies/company-form-scope";
+import {
   companyDraftHasChanges,
   diffCompanyDraft,
   snapshotFromCompany,
@@ -247,11 +254,11 @@ export function CompanySettings({
   function requestCloseCompanyDraft() {
     if (!draft || saving) return;
     const baseline = draftBaselineRef.current;
-    if (!baseline || !companyDraftHasChanges(draft, baseline)) {
+    if (!baseline || !companyDraftHasChanges(draft, baseline, "form")) {
       closeCompanyDraft();
       return;
     }
-    setUnsavedChanges(diffCompanyDraft(baseline, snapshotFromCompany(draft)));
+    setUnsavedChanges(diffCompanyDraft(baseline, snapshotFromCompany(draft), "form"));
     setUnsavedOpen(true);
   }
 
@@ -411,8 +418,13 @@ export function CompanySettings({
               {note ? <p className="glass-chip rounded-2xl px-3 py-2 text-sm">{note}</p> : null}
             </header>
             <div className="company-form-body po-editor-scroll min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain py-3">
+              <p className="mb-3 text-xs text-muted">{COMPANY_FORM_DOC_FORMAT_NOTE}</p>
               <section className="company-form-section space-y-2">
-                <h2 className="truncate font-normal text-ink">ข้อมูลบริษัท</h2>
+                <SectionHead
+                  icon={UiIcons.building}
+                  title="ข้อมูลพื้นฐานบนเอกสาร"
+                  hint="ใช้ทุกชนิดเอกสารออก"
+                />
                 <Field label="ชื่อบริษัท">
                   <TextInput
                     value={draft.legalName}
@@ -424,8 +436,12 @@ export function CompanySettings({
                   <Field label="สาขา">
                     <TextInput value={draft.branch} onChange={(event) => patch({ branch: event.target.value })} />
                   </Field>
-                  <Field label="ชื่อผู้ออกเอกสารหลัก">
-                    <TextInput value={draft.buyerName} onChange={(event) => patch({ buyerName: event.target.value })} />
+                  <Field label="เลขประจำตัวผู้เสียภาษี">
+                    <TextInput
+                      value={draft.taxId}
+                      onChange={(event) => patch({ taxId: event.target.value })}
+                      inputMode="numeric"
+                    />
                   </Field>
                 </div>
                 <Field label="ที่อยู่">
@@ -436,22 +452,12 @@ export function CompanySettings({
                     onChange={(event) => patch({ address: event.target.value })}
                   />
                 </Field>
-              </section>
-              <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
-                <SectionHead icon={UiIcons.suppliers} title="ติดต่อ" />
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="โทรศัพท์">
                     <TextInput
                       value={draft.phone}
                       onChange={(event) => patch({ phone: event.target.value })}
                       inputMode="tel"
-                    />
-                  </Field>
-                  <Field label="เลขประจำตัวผู้เสียภาษี">
-                    <TextInput
-                      value={draft.taxId}
-                      onChange={(event) => patch({ taxId: event.target.value })}
-                      inputMode="numeric"
                     />
                   </Field>
                   <Field label="อีเมล" htmlFor="company-email">
@@ -465,16 +471,20 @@ export function CompanySettings({
                       onChange={(event) => patch({ email: event.target.value.replace(/[\r\n]+/g, " ").trimStart() })}
                     />
                   </Field>
-                  <Field label="เงื่อนไขชำระเริ่มต้น">
-                    <TextInput
-                      value={draft.paymentTerms}
-                      onChange={(event) => patch({ paymentTerms: event.target.value })}
-                    />
-                  </Field>
                 </div>
+                <Field label="ชื่อผู้ออกเอกสารหลัก">
+                  <p className="mb-1.5 text-xs text-muted">{COMPANY_FORM_BUYER_NAME_HINT}</p>
+                  <TextInput value={draft.buyerName} onChange={(event) => patch({ buyerName: event.target.value })} />
+                </Field>
+                <Field label="เงื่อนไขชำระเริ่มต้น">
+                  <TextInput
+                    value={draft.paymentTerms}
+                    onChange={(event) => patch({ paymentTerms: event.target.value })}
+                  />
+                </Field>
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
-                <SectionHead icon={UiIcons.docBilling} title="ช่องทางรับชำระ" />
+                <SectionHead icon={UiIcons.docBilling} title="ช่องทางรับชำระ" hint={COMPANY_FORM_PAYMENT_HINT} />
                 <Field label="ธนาคาร">
                   <TextInput value={draft.bankName} onChange={(event) => patch({ bankName: event.target.value })} />
                 </Field>
@@ -506,7 +516,11 @@ export function CompanySettings({
                 />
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
-                <SectionHead icon={UiIcons.fileQuote} title="เงื่อนไขใบเสนอราคาเริ่มต้น" />
+                <SectionHead
+                  icon={UiIcons.fileQuote}
+                  title="เงื่อนไขใบเสนอราคาเริ่มต้น"
+                  hint={COMPANY_FORM_PQT_DEFAULTS_HINT}
+                />
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="ยืนราคา">
                     <TextInput
@@ -531,7 +545,7 @@ export function CompanySettings({
                 </Field>
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
-                <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" />
+                <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" hint={COMPANY_FORM_ASSETS_HINT} />
                 <div className="company-form-assets grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
                   <CompanyImageUpload
                     fieldLabel="โลโก้"

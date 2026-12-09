@@ -1,4 +1,9 @@
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
+import {
+  COMPANY_PROFILE_FORM_LABELS,
+  COMPANY_PROFILE_FORM_TEXT_KEYS,
+  type CompanyProfileFormTextKey,
+} from "@/lib/companies/company-profile-contract";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { withDefaultDocNumberRules, type CompanyDocNumberRules } from "@/lib/po/doc-number-rules";
@@ -21,9 +26,12 @@ export type CompanyDraftSnapshot = {
   quoteWorkScope: string;
   logoDigest: string;
   signatureDigest: string;
+  promptPayQrDigest: string;
   docNumberRules: CompanyDocNumberRules;
   isDefault: boolean;
 };
+
+export type CompanyDraftDiffScope = "full" | "form";
 
 export type CompanyFieldChange = {
   label: string;
@@ -31,40 +39,12 @@ export type CompanyFieldChange = {
   to: string;
 };
 
-const TEXT_FIELDS: { key: keyof Pick<
-  CompanyDraftSnapshot,
-  | "legalName"
-  | "branch"
-  | "address"
-  | "phone"
-  | "taxId"
-  | "email"
-  | "paymentTerms"
-  | "buyerName"
-  | "bankName"
-  | "bankAccountNumber"
-  | "bankAccountName"
-  | "promptPayId"
-  | "quoteValidityText"
-  | "quoteDepositTerms"
-  | "quoteWorkScope"
->; label: string }[] = [
-  { key: "legalName", label: "ชื่อบริษัท" },
-  { key: "branch", label: "สาขา" },
-  { key: "buyerName", label: "ชื่อผู้ออกเอกสารหลัก" },
-  { key: "address", label: "ที่อยู่" },
-  { key: "phone", label: "โทรศัพท์" },
-  { key: "taxId", label: "เลขประจำตัวผู้เสียภาษี" },
-  { key: "email", label: "อีเมล" },
-  { key: "paymentTerms", label: "เงื่อนไขชำระเริ่มต้น" },
-  { key: "bankName", label: "ธนาคาร" },
-  { key: "bankAccountNumber", label: "เลขบัญชี" },
-  { key: "bankAccountName", label: "ชื่อบัญชี" },
-  { key: "promptPayId", label: "พร้อมเพย์" },
-  { key: "quoteValidityText", label: "ยืนราคาเริ่มต้น" },
-  { key: "quoteDepositTerms", label: "มัดจำเริ่มต้น" },
-  { key: "quoteWorkScope", label: "ขอบเขตงานเริ่มต้น" },
-];
+export const TEXT_FIELDS_FOR_DIFF = COMPANY_PROFILE_FORM_TEXT_KEYS.map((key) => ({
+  key,
+  label: COMPANY_PROFILE_FORM_LABELS[key],
+})) satisfies { key: CompanyProfileFormTextKey; label: string }[];
+
+const TEXT_FIELDS = TEXT_FIELDS_FOR_DIFF;
 
 function blobDigest(blob?: Blob): string {
   if (!blob) return "";
@@ -127,12 +107,17 @@ export function snapshotFromCompany(record: CompanyRecord): CompanyDraftSnapshot
     quoteWorkScope: record.quoteWorkScope?.trim() ?? "",
     logoDigest: blobDigest(record.logo),
     signatureDigest: blobDigest(record.signature),
+    promptPayQrDigest: blobDigest(record.promptPayQr),
     docNumberRules: withDefaultDocNumberRules(record.docNumberRules),
     isDefault: record.isDefault,
   };
 }
 
-export function diffCompanyDraft(baseline: CompanyDraftSnapshot, current: CompanyDraftSnapshot): CompanyFieldChange[] {
+export function diffCompanyDraft(
+  baseline: CompanyDraftSnapshot,
+  current: CompanyDraftSnapshot,
+  scope: CompanyDraftDiffScope = "full",
+): CompanyFieldChange[] {
   const changes: CompanyFieldChange[] = [];
   for (const { key, label } of TEXT_FIELDS) {
     if (baseline[key] !== current[key]) {
@@ -153,6 +138,13 @@ export function diffCompanyDraft(baseline: CompanyDraftSnapshot, current: Compan
       to: displayBlobDigest(current.signatureDigest),
     });
   }
+  if (baseline.promptPayQrDigest !== current.promptPayQrDigest) {
+    changes.push({
+      label: "QR พร้อมเพย์",
+      from: displayBlobDigest(baseline.promptPayQrDigest),
+      to: displayBlobDigest(current.promptPayQrDigest),
+    });
+  }
   if (baseline.isDefault !== current.isDefault) {
     changes.push({
       label: "ค่าเริ่มต้น",
@@ -160,10 +152,16 @@ export function diffCompanyDraft(baseline: CompanyDraftSnapshot, current: Compan
       to: current.isDefault ? "ใช่" : "ไม่",
     });
   }
-  changes.push(...diffDocNumberRules(baseline.docNumberRules, current.docNumberRules));
+  if (scope === "full") {
+    changes.push(...diffDocNumberRules(baseline.docNumberRules, current.docNumberRules));
+  }
   return changes;
 }
 
-export function companyDraftHasChanges(record: CompanyRecord, baseline: CompanyDraftSnapshot): boolean {
-  return diffCompanyDraft(baseline, snapshotFromCompany(record)).length > 0;
+export function companyDraftHasChanges(
+  record: CompanyRecord,
+  baseline: CompanyDraftSnapshot,
+  scope: CompanyDraftDiffScope = "full",
+): boolean {
+  return diffCompanyDraft(baseline, snapshotFromCompany(record), scope).length > 0;
 }

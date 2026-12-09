@@ -422,10 +422,10 @@ export function IssuedDocFormatsPanel({
         )}
         <button
           type="button"
-          className={`glass-chip flex w-full items-center justify-center rounded-xl text-ink touch-manipulation ${focusRing} ${
+          className={`glass-chip flex items-center justify-center rounded-xl text-ink touch-manipulation ${focusRing} ${
             rail
-              ? "mt-2 min-h-9 px-2 text-[0.6875rem]"
-              : "home-bento-action-btn mt-3 min-h-11 max-w-[21.5rem] text-sm"
+              ? "mt-2 min-h-9 w-full px-2 text-[0.6875rem]"
+              : "home-bento-action-btn mt-3 inline-flex w-fit min-h-11 px-4 text-sm"
           }`}
           onClick={() => openRules(previewKind)}
         >

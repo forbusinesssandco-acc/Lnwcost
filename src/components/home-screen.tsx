@@ -134,7 +134,7 @@ export function HomeScreen() {
         return;
       }
       void ensureCompanies(true).then((rows) => {
-        if (rows.length === 0 && !app.spreadsheetId?.trim()) {
+        if (rows.length === 0) {
           router.push("/settings?company=required");
           return;
         }

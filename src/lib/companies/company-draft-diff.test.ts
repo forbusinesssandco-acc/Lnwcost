@@ -23,4 +23,13 @@ describe("diffCompanyDraft", () => {
     expect(changes.some((row) => row.label.includes("ใบสั่งซื้อ"))).toBe(true);
     expect(changes.find((row) => row.label.includes("ใบสั่งซื้อ"))?.to).toContain("PX2");
   });
+
+  it("skips doc number rules in form scope", () => {
+    const base = emptyCompany();
+    const baseline = snapshotFromCompany(base);
+    const rules = defaultCompanyDocNumberRules();
+    rules.po = { ...rules.po, prefix: "PX2" };
+    const current = snapshotFromCompany({ ...base, docNumberRules: rules });
+    expect(diffCompanyDraft(baseline, current, "form")).toEqual([]);
+  });
 });

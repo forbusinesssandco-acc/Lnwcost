@@ -89,9 +89,11 @@ export function issuedDocFormatPreviewRevision(company: CompanyRecord): string {
     company.promptPayId,
     company.quoteValidityText,
     company.quoteDepositTerms,
+    company.quoteWorkScope,
     issuedDocFormatPreviewRulesFingerprint(rules),
     company.logo?.size ?? 0,
     company.logo?.type ?? "",
+    company.signature?.size ?? 0,
     company.promptPayQr?.size ?? 0,
     ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV,
   ].join("\u0001");
