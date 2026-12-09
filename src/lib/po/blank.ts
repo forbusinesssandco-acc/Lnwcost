@@ -25,5 +25,9 @@ export function blankQuoteLaunch(docDate = todayIsoDate()): PoLaunch {
 }
 
 export const blankTaxInvoiceLaunch = blankQuoteLaunch;
+export function blankDeliveryNoteLaunch(docDate = todayIsoDate()): PoLaunch {
+  return { ...blankPoLaunch(docDate), includeVat: false };
+}
+export const blankInvoiceLaunch = blankQuoteLaunch;
 export const blankBillingLaunch = blankQuoteLaunch;
 export const blankReceiptLaunch = blankQuoteLaunch;

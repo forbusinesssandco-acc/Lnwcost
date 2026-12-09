@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { lnwFadeScrim, lnwSpringOverlay } from "@/components/motion-provider";
 import { focusRing } from "@/components/ui";
@@ -13,6 +13,33 @@ export const lnwOverlayPanelWide = "mx-auto w-full max-w-[min(28rem,calc(100%-0.
 /** Content-width shell — needs `lnw-overlay-panel--fit` (globals) so overlay flex centering wins over panel `width: 100%`. */
 export const lnwOverlayPanelFit =
   "lnw-overlay-panel--fit mx-auto w-fit max-w-[calc(100%-0.5rem)]";
+
+let bodyScrollLockDepth = 0;
+let bodyScrollLockPrevOverflow = "";
+
+function acquireBodyScrollLock() {
+  if (bodyScrollLockDepth === 0) {
+    bodyScrollLockPrevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+  bodyScrollLockDepth += 1;
+}
+
+function releaseBodyScrollLock() {
+  if (bodyScrollLockDepth <= 0) return;
+  bodyScrollLockDepth -= 1;
+  if (bodyScrollLockDepth === 0) {
+    document.body.style.overflow = bodyScrollLockPrevOverflow;
+    bodyScrollLockPrevOverflow = "";
+  }
+}
+
+/** ถ้าไม่มี overlay ในหน้าแต่ body ยังถูกล็อก — ปลดค้างจาก session ก่อนหน้า */
+export function reconcileBodyScrollLock() {
+  if (bodyScrollLockDepth > 0) return;
+  if (document.querySelector("[data-lnw-overlay]")) return;
+  document.body.style.removeProperty("overflow");
+}
 
 type DismissibleOverlayProps = {
   open: boolean;
@@ -46,26 +73,23 @@ export function DismissibleOverlay({
   );
   const reduce = useReducedMotion();
   const openRef = useRef(open);
-  const [scrollLock, setScrollLock] = useState(open);
 
   useEffect(() => {
     openRef.current = open;
-    if (open) queueMicrotask(() => setScrollLock(true));
   }, [open]);
 
   useEffect(() => {
-    if (!scrollLock) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (!open) return;
+    acquireBodyScrollLock();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && dismissOnEscape && openRef.current) onDismiss();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prev;
+      releaseBodyScrollLock();
       window.removeEventListener("keydown", onKey);
     };
-  }, [dismissOnEscape, onDismiss, scrollLock]);
+  }, [dismissOnEscape, onDismiss, open]);
 
   if (!mounted) return null;
 
@@ -79,13 +103,7 @@ export function DismissibleOverlay({
   const panelExit = reduce ? { scale: 1, y: 0 } : { scale: 0.994, y: 3 };
 
   return createPortal(
-    <AnimatePresence
-      initial={false}
-      onExitComplete={() => {
-        if (!openRef.current) setScrollLock(false);
-        onExitComplete?.();
-      }}
-    >
+    <AnimatePresence initial={false} onExitComplete={onExitComplete}>
       {open ? (
         <m.div
           key="lnw-overlay"

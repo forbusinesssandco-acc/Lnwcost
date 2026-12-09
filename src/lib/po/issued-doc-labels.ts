@@ -1,11 +1,63 @@
+import type { IssuedDocKind } from "@/constants/sheets";
+
 export const ISSUED_DOC_KIND_LABEL: Record<string, string> = {
   po: "ใบสั่งซื้อ",
   pqt: "ใบเสนอราคา",
-  inv: "ใบกำกับภาษี/ใบส่งสินค้า",
-  bn: "ใบวางบิล/ใบแจ้งหนี้",
+  inv: "ใบกำกับภาษี",
+  dn: "ใบส่งสินค้า",
+  ivi: "ใบแจ้งหนี้",
+  bn: "ใบวางบิล",
   rcpt: "ใบเสร็จรับเงิน",
 };
 
 export function issuedDocKindLabel(kind: string): string {
   return ISSUED_DOC_KIND_LABEL[kind] ?? kind;
+}
+
+/** ใบกำกับภาษี 2 ช่องตามแบบเต็มรูปกรมสรรพากร; เอกสารอื่น 3 ช่อง */
+export type IssuedDocSignatureLabels =
+  | readonly [string, string]
+  | readonly [string, string, string];
+
+/**
+ * ป้ายลายเซ็นท้ายใบ
+ * - ใบกำกับภาษี: กรมสรรพากร e-book แบบเต็มรูป (taxinvoice.pdf หน้า 10) — ผู้รับสินค้า / ผู้รับเงิน เท่านั้น
+ * - ใบส่งสินค้า / ใบสั่งซื้อ: แนวระเบียบจัดซื้อจัดจ้างพัสดุภาครัฐ (ม.ค. พ.ศ. 2560)
+ * - เอกสารขายอื่น: ป้ายตามชนิดเอกสาร + ช่องอนุมัติระบุชื่อเอกสาร
+ */
+export const ISSUED_DOC_SIGNATURE_LABELS: Record<IssuedDocKind, IssuedDocSignatureLabels> = {
+  po: ["ผู้สั่งซื้อ", "ผู้ขาย", "ผู้มีอำนาจอนุมัติสั่งซื้อ"],
+  pqt: ["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติใบเสนอราคา"],
+  inv: ["ผู้รับสินค้า", "ผู้รับเงิน"],
+  dn: ["ผู้รับของ", "ผู้ส่งของ", "ผู้อนุมัติใบส่งสินค้า"],
+  ivi: ["ผู้รับใบแจ้งหนี้", "ผู้ออกใบแจ้งหนี้", "ผู้อนุมัติใบแจ้งหนี้"],
+  bn: ["ผู้รับวางบิล", "ผู้วางบิล", "ผู้อนุมัติใบวางบิล"],
+  rcpt: ["ผู้จ่ายเงิน", "ผู้รับเงิน", "ผู้อนุมัติใบเสร็จรับเงิน"],
+};
+
+export function issuedDocSignatureSlotCount(kind: IssuedDocKind): 2 | 3 {
+  return kind === "inv" ? 2 : 3;
+}
+
+export function issuedDocKindFromTitle(docTitle?: string): IssuedDocKind | undefined {
+  const title = docTitle?.trim() ?? "";
+  if (!title) return undefined;
+  const match = Object.entries(ISSUED_DOC_KIND_LABEL).find(([, label]) => label === title);
+  return match?.[0] as IssuedDocKind | undefined;
+}
+
+export function signatureLabelsForKind(kind: IssuedDocKind): IssuedDocSignatureLabels {
+  return ISSUED_DOC_SIGNATURE_LABELS[kind];
+}
+
+export function signatureLabelsForDocTitle(docTitle?: string): IssuedDocSignatureLabels | undefined {
+  const kind = issuedDocKindFromTitle(docTitle);
+  return kind ? ISSUED_DOC_SIGNATURE_LABELS[kind] : undefined;
+}
+
+/** ป้ายช่องลายเซ็นที่ 3 (ไม่ใช้กับใบกำกับภาษี) */
+export function approverSignatureLabel(docTitle?: string): string {
+  const labels = signatureLabelsForDocTitle(docTitle);
+  if (!labels || labels.length < 3) return "ผู้มีอำนาจลงนาม";
+  return labels[2];
 }

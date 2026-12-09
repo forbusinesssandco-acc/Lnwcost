@@ -43,7 +43,7 @@ _Avoid_: Unit price ดิบบนเอกสาร (printed unit price)
 แสดงคำว่า **ซัพพลายเออร์** แทน คู่ค้า/ลูกค้า/ผู้ขาย — `SUPPLIER_LABEL` ใน `src/constants/supplier-display.ts` (ไม่เปลี่ยนชื่อแท็บ/API `customers`/`suppliers`)
 
 **Customer (ลูกค้า)**:
-คู่ค้าที่เราขายให้ — แท็บ `customers` สำหรับเอกสารออกที่ไม่ใช่ PO (`pqt` | `inv` | `bn` | `rcpt`)
+คู่ค้าที่เราขายให้ — แท็บ `customers` สำหรับเอกสารออกที่ไม่ใช่ PO (`pqt` | `inv` | `dn` | `ivi` | `bn` | `rcpt`)
 
 **Company (บริษัทของเรา)**:
 นิติบุคคลผู้ซื้อที่ใช้ตั้งค่าในแอป (โลโก้ ลายเซ็น ที่อยู่) สำหรับออก PO/PQT/inv/bn/rcpt — IndexedDB + แท็บ `companies`
@@ -64,7 +64,7 @@ _Avoid_: Issued PO (`po_documents`)
 _Avoid_: Captured quote จากผู้ขาย, `sales_documents` (แท็บเดิมที่ย้ายตาม `doc_kind` แล้ว)
 
 **Issued doc kinds (`doc_kind`)**:
-`po` | `pqt` | `inv` | `bn` | `rcpt` — แท็บ `{kind}_documents` / `{kind}_document_lines` ป้าย UI จาก `ISSUED_DOC_KIND_LABEL` ใน `src/lib/po/issued-doc-labels.ts`
+`po` | `pqt` | `inv` | `dn` | `ivi` | `bn` | `rcpt` — แท็บ `{kind}_documents` / `{kind}_document_lines` ป้าย UI จาก `ISSUED_DOC_KIND_LABEL` ใน `src/lib/po/issued-doc-labels.ts` (`inv` = ใบกำกับภาษี, `dn` = ใบส่งสินค้า)
 _Avoid_: `sales_documents` / `sales_document_lines`
 
 **Issued documents screen (`/documents`)**:

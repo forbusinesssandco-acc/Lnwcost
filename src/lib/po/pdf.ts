@@ -2,9 +2,17 @@ import fontkit from "@pdf-lib/fontkit";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { PDFDocument, rgb, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import { formatDisplayDate } from "@/lib/dates";
+import { signatureDateFilledLabel, signatureDateSegmentInk } from "@/lib/po/signature-date-line";
 import { bahtText } from "@/lib/po/baht-text";
+import {
+  netPayableAfterWht,
+  sumBillingIncludedInvoices,
+  vatBaseFromTotals,
+} from "@/lib/po/billing-note";
 import { poTotals } from "@/lib/po/money";
 import { issuedDocLayoutTheme } from "@/lib/po/issued-doc-layouts";
+import { issuedDocFields } from "@/lib/po/issued-doc-fields";
+import { issuedDocKindFromTitle } from "@/lib/po/issued-doc-labels";
 import { resolveSignatureSlots } from "@/lib/po/signature-slots";
 import type { PoDocumentInput } from "@/lib/po/types";
 import { formatBaht } from "@/utils/format";
@@ -27,12 +35,59 @@ const COLS = [
   { label: "จำนวนเงิน", en: "Amount", w: 75 },
 ] as const;
 
+/** มาตรา 86/4 — ชนิด/ประเภทระหว่างรายการกับจำนวน */
+const TAX_INVOICE_COLS = [
+  { label: "ลำดับ", en: "No.", w: 28 },
+  { label: "รายการ", en: "Description", w: 118 },
+  { label: "ชนิด", en: "Kind", w: 50 },
+  { label: "ประเภท", en: "Category", w: 50 },
+  { label: "จำนวน", en: "Qty", w: 40 },
+  { label: "หน่วย", en: "Unit", w: 38 },
+  { label: "ราคา/หน่วย", en: "Unit price", w: 62 },
+  { label: "ส่วนลด", en: "Discount", w: 48 },
+  { label: "จำนวนเงิน", en: "Amount", w: 71 },
+] as const;
+
+const DELIVERY_NOTE_COLS = [
+  { label: "ลำดับ", en: "No.", w: 32 },
+  { label: "รายการ", en: "Description", w: 318 },
+  { label: "จำนวน", en: "Qty", w: 50 },
+  { label: "หน่วย", en: "Unit", w: 50 },
+  { label: "หมายเหตุ", en: "Note", w: 65 },
+] as const;
+
+type TableColDef = { label: string; en: string; w: number };
+
 type ColAlign = "left" | "center" | "right";
 
 /** หัวคอลัมน์ไทย — รายการกึ่งกลาง ตัวเลขชิดขวา ที่เหลือกึ่งกลาง */
 const COL_TH_ALIGN: ColAlign[] = ["center", "center", "center", "center", "right", "right", "right"];
 /** ข้อมูลในแถว — ตามแบบฟอร์ม PO */
 const COL_DATA_ALIGN: ColAlign[] = ["center", "left", "center", "center", "right", "right", "right"];
+const TAX_INVOICE_COL_TH_ALIGN: ColAlign[] = [
+  "center",
+  "center",
+  "center",
+  "center",
+  "center",
+  "center",
+  "right",
+  "right",
+  "right",
+];
+const TAX_INVOICE_COL_DATA_ALIGN: ColAlign[] = [
+  "center",
+  "left",
+  "center",
+  "center",
+  "center",
+  "center",
+  "right",
+  "right",
+  "right",
+];
+const DELIVERY_NOTE_COL_TH_ALIGN: ColAlign[] = ["center", "center", "center", "center", "left"];
+const DELIVERY_NOTE_COL_DATA_ALIGN: ColAlign[] = ["center", "left", "center", "center", "left"];
 
 function isThaiChar(ch: string): boolean {
   const code = ch.codePointAt(0) ?? 0;
@@ -230,8 +285,35 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   const M = layout.margin;
   const CONTENT_W = PAGE_W - M * 2;
   const accent = rgb(layout.accent[0], layout.accent[1], layout.accent[2]);
-  const salesQuote = input.partyLayout === "sales";
-  const docTitle = input.docTitle?.trim() || (salesQuote ? "ใบเสนอราคา" : "ใบสั่งซื้อ");
+  const salesParty = input.partyLayout === "sales";
+  const docTitle = input.docTitle?.trim() || (salesParty ? "ใบเสนอราคา" : "ใบสั่งซื้อ");
+  const salesQuote = docTitle === "ใบเสนอราคา";
+  const billingNote = docTitle === "ใบวางบิล";
+  const salesInvoice = docTitle === "ใบแจ้งหนี้";
+  const taxInvoice = docTitle === "ใบกำกับภาษี";
+  const deliveryNote = docTitle === "ใบส่งสินค้า";
+  const receipt = docTitle === "ใบเสร็จรับเงิน";
+  const issuedKind = issuedDocKindFromTitle(docTitle);
+  const docFields = issuedKind ? issuedDocFields(issuedKind) : null;
+  const paymentBlockPdf =
+    docFields?.paymentBlockPdf ?? Boolean(salesQuote || salesInvoice || billingNote);
+  const docSubtitle = salesQuote ? "QUOTATION" : taxInvoice ? "TAX INVOICE" : "";
+  const salesWhtDoc = billingNote || salesInvoice || taxInvoice;
+  const tableCols: readonly TableColDef[] = taxInvoice
+    ? TAX_INVOICE_COLS
+    : deliveryNote
+      ? DELIVERY_NOTE_COLS
+      : COLS;
+  const tableColThAlign = taxInvoice
+    ? TAX_INVOICE_COL_TH_ALIGN
+    : deliveryNote
+      ? DELIVERY_NOTE_COL_TH_ALIGN
+      : COL_TH_ALIGN;
+  const tableColDataAlign = taxInvoice
+    ? TAX_INVOICE_COL_DATA_ALIGN
+    : deliveryNote
+      ? DELIVERY_NOTE_COL_DATA_ALIGN
+      : COL_DATA_ALIGN;
   const totals = poTotals(input.lines, input.billDiscount, input.includeVat);
   const doc = await PDFDocument.create();
   const numberLabel = input.number.trim();
@@ -373,18 +455,37 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       [input.company.phone ? `โทร ${input.company.phone}` : "", companyEmail ? `อีเมล ${companyEmail}` : ""]
         .filter(Boolean)
         .join("  "),
-      [input.company.taxId ? `เลขประจำตัวผู้เสียภาษี ${input.company.taxId}` : "", input.company.branch]
+      [
+        input.company.taxId ? `เลขประจำตัวผู้เสียภาษี ${input.company.taxId}` : "",
+        input.company.branch,
+        input.issuerBranchCode?.trim() ? `รหัสสาขา ${input.issuerBranchCode.trim()}` : "",
+      ]
         .filter(Boolean)
         .join("  "),
     ].filter((block) => block.trim());
   }
 
+  function docMetaRightRows(): string[] {
+    const rows: string[] = [];
+    const copy = input.documentCopyLabel?.trim() ?? "";
+    if (copy && taxInvoice) rows.push(copy);
+    rows.push(`เลขที่  ${input.number || "—"}`);
+    rows.push(`วันที่  ${formatDisplayDate(input.docDate) || "—"}`);
+    const customerRef = input.customerReferenceNo?.trim() ?? "";
+    if (customerRef) rows.push(`อ้างอิง  ${customerRef}`);
+    const bookNo = input.taxInvoiceBookNo?.trim() ?? "";
+    if (bookNo) rows.push(`เล่มที่  ${bookNo}`);
+    return rows;
+  }
+
   function drawDocMetaRight(top: number) {
-    const number = input.number || "—";
-    const numberLabel = `เลขที่  ${number}`;
-    text(page, numberLabel, PAGE_W - M - font.widthOfTextAtSize(numberLabel, 9), top - 16, 9);
-    const dateLabel = `วันที่  ${formatDisplayDate(input.docDate) || "—"}`;
-    text(page, dateLabel, PAGE_W - M - font.widthOfTextAtSize(dateLabel, 9), top - 28, 9);
+    let lineY = top - 16;
+    const copyLabel = input.documentCopyLabel?.trim() ?? "";
+    for (const label of docMetaRightRows()) {
+      const muted = Boolean(copyLabel) && label === copyLabel;
+      text(page, label, PAGE_W - M - font.widthOfTextAtSize(label, 9), lineY, 9, muted ? MUTED : INK);
+      lineY -= 12;
+    }
   }
 
   function drawHeaderContinuation() {
@@ -419,13 +520,13 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const titleW = font.widthOfTextAtSize(docTitle, 16);
     const titleBaseline = y - 16;
     text(page, docTitle, PAGE_W - M - titleW, titleBaseline, 16);
-    if (salesQuote) {
-      const sub = "QUOTATION";
-      const subW = font.widthOfTextAtSize(sub, 7.5);
-      text(page, sub, PAGE_W - M - subW, titleBaseline - 13, 7.5, MUTED);
+    if (docSubtitle) {
+      const subW = font.widthOfTextAtSize(docSubtitle, 7.5);
+      text(page, docSubtitle, PAGE_W - M - subW, titleBaseline - 13, 7.5, MUTED);
     }
     drawDocMetaRight(titleBaseline - 20);
-    y = Math.min(cursor, y - logoH, titleBaseline - (salesQuote ? 56 : 52)) - 8;
+    const metaDepth = docMetaRightRows().length > 0 ? 16 + (docMetaRightRows().length - 1) * 12 : 0;
+    y = Math.min(cursor, y - logoH, titleBaseline - (docSubtitle ? 13 : 0) - 20 - metaDepth) - 8;
     rule(page, y, accent, layout.headerRule);
     y -= 12;
   }
@@ -445,18 +546,46 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       [partyHead, input.sellerName],
       ["ที่อยู่", input.sellerAddress],
       ["เลขประจำตัวผู้เสียภาษี", input.sellerTaxId],
-      ["โทร", input.sellerPhone],
-      ["อีเมล", input.sellerEmail],
     ];
+    const buyerBranch = input.counterpartyBranch?.trim() ?? "";
+    const buyerBranchCode = input.counterpartyBranchCode?.trim() ?? "";
+    if (taxInvoice && buyerBranch) leftFields.push(["สาขา", buyerBranch]);
+    if (taxInvoice && buyerBranchCode) leftFields.push(["รหัสสาขา", buyerBranchCode]);
+    leftFields.push(["โทร", input.sellerPhone], ["อีเมล", input.sellerEmail]);
     const dueLabel = input.dueDateLabel?.trim() || "วันที่กำหนดส่ง";
     const counterpartyContactLabel =
-      input.counterpartyContactLabel?.trim() || (salesQuote ? "ผู้ประสานลูกค้า" : "ผู้ติดต่อ");
-    const rightFields: [string, string][] = salesQuote
-      ? [
-          [counterpartyContactLabel, input.sellerContact],
-          ["โทร", input.company.phone],
-          ["อีเมล", input.company.email],
-        ]
+      input.counterpartyContactLabel?.trim() || (salesParty ? "ผู้ประสานลูกค้า" : "ผู้ติดต่อ");
+    const rightFields: [string, string][] = salesParty
+      ? billingNote
+        ? [
+            [counterpartyContactLabel, input.sellerContact],
+            [dueLabel, formatDisplayDate(input.deliveryDate)],
+            ["เงื่อนไขเครดิต", input.creditTerms?.trim() ?? ""],
+            ["วันนัดรับเช็ค", formatDisplayDate(input.checkPickupDate?.trim() ?? "")],
+            ["เงื่อนไขการชำระ", input.paymentTerms],
+            ["โทร", input.sellerPhone],
+            ["อีเมล", input.sellerEmail],
+          ]
+        : salesQuote
+          ? [
+              [counterpartyContactLabel, input.sellerContact],
+              ["โทร", input.company.phone],
+              ["อีเมล", input.company.email],
+            ]
+          : deliveryNote || receipt
+            ? [
+                [counterpartyContactLabel, input.sellerContact],
+                [dueLabel, formatDisplayDate(input.deliveryDate)],
+                ["โทร", input.company.phone],
+                ["อีเมล", input.company.email],
+              ]
+            : [
+                [counterpartyContactLabel, input.sellerContact],
+                [dueLabel, formatDisplayDate(input.deliveryDate)],
+                ["เงื่อนไขการชำระ", input.paymentTerms],
+                ["โทร", input.company.phone],
+                ["อีเมล", input.company.email],
+              ]
       : [
           ["ผู้ติดต่อ", input.sellerContact],
           [dueLabel, formatDisplayDate(input.deliveryDate)],
@@ -542,14 +671,14 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const { left: leftFields, right: rightFields } = partyFieldSets();
     const colW = (CONTENT_W - 16) / 2;
     const left = stackParty(leftFields, colW);
-    if (!salesQuote) {
+    if (!salesParty) {
       const right = stackParty(rightFields, colW);
       drawPartiesSplit(colW, left, right);
       return;
     }
 
     const rightStack = stackParty(rightFields, colW);
-    const footerPairs = quotePartyRightFooterPairs();
+    const footerPairs = salesQuote ? quotePartyRightFooterPairs() : [];
     const footerInnerW = colW - 16;
     const footerLineCount = footerPairs.length
       ? inlinePairsFlowLineCount(footerPairs, footerInnerW, PARTY_FOOTER_PAIR_GAP)
@@ -587,6 +716,45 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       );
     }
     y -= boxH + 14;
+  }
+
+  function drawBillingIncludedInvoices() {
+    const rows = input.billingIncludedInvoices ?? [];
+    if (!billingNote || rows.length === 0) return;
+    const title = "รายการใบแจ้งหนี้ที่นำมารวม";
+    text(page, title, M, y, 9);
+    y -= 12;
+    const colWidths = [CONTENT_W * 0.42, CONTENT_W * 0.28, CONTENT_W * 0.3];
+    const headers = ["เลขที่ใบแจ้งหนี้", "วันที่", "จำนวนเงิน"];
+    let x = M;
+    const headY = y;
+    headers.forEach((label, index) => {
+      const w = colWidths[index]!;
+      text(page, label, x + 4, headY - 10, 8);
+      x += w;
+    });
+    y -= 18;
+    rule(page, y, HAIR, 0.5);
+    y -= 4;
+    for (const row of rows) {
+      if (y < M + 98) newPage(false, { withTableHeader: false });
+      let colX = M;
+      const amount = moneyLabel(row.amount || "0");
+      const cells = [row.docNumber.trim() || "—", formatDisplayDate(row.docDate) || row.docDate.trim() || "—", amount];
+      cells.forEach((value, index) => {
+        colText(value, colX, colWidths[index]!, y, 8.5, "left");
+        colX += colWidths[index]!;
+      });
+      y -= 14;
+    }
+    rule(page, y, HAIR, 0.4);
+    y -= 6;
+    const sum = sumBillingIncludedInvoices(rows);
+    const sumLabel = "รวมยอดใบแจ้งหนี้";
+    text(page, sumLabel, M, y, 8.5, MUTED);
+    const sumText = moneyLabel(sum);
+    text(page, sumText, PAGE_W - M - font.widthOfTextAtSize(sumText, 8.5), y, 8.5);
+    y -= 16;
   }
 
   function drawProjectTitle() {
@@ -812,11 +980,11 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     return PAYMENT_AFTER_TOTALS_GAP + Math.max(leftDepth, qrDepth);
   }
 
-  const tableW = COLS.reduce((sum, col) => sum + col.w, 0);
+  const tableW = tableCols.reduce((sum, col) => sum + col.w, 0);
   const tableColBounds: number[] = [];
-  for (let i = 0, cx = M; i <= COLS.length; i += 1) {
+  for (let i = 0, cx = M; i <= tableCols.length; i += 1) {
     tableColBounds.push(cx);
-    if (i < COLS.length) cx += COLS[i]!.w;
+    if (i < tableCols.length) cx += tableCols[i]!.w;
   }
 
   function drawTableGridLines(top: number, bottom: number) {
@@ -852,9 +1020,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
         color: TABLE_HEAD_FILL,
       });
     }
-    for (let index = 0; index < COLS.length; index += 1) {
-      const col = COLS[index]!;
-      const thAlign = COL_TH_ALIGN[index]!;
+    for (let index = 0; index < tableCols.length; index += 1) {
+      const col = tableCols[index]!;
+      const thAlign = tableColThAlign[index]!;
       const thNorm = normalizeInk(col.label);
       const thW = font.widthOfTextAtSize(thNorm, 8);
       const thX = colAlignedX(x, col.w, thW, thAlign);
@@ -883,6 +1051,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     if (first) {
       drawParties();
       drawProjectTitle();
+      drawBillingIncludedInvoices();
     }
     if (options?.withTableHeader !== false) drawTableHeader();
   }
@@ -911,7 +1080,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     return -lowest;
   };
   input.lines.forEach((line, index) => {
-    const desc = wrapInk(line.description || "—", descSize, COLS[1].w - 8);
+    const descColW = tableCols[1]!.w - 8;
+    const desc = wrapInk(line.description || "—", descSize, descColW);
     const lastLine = desc[desc.length - 1] ?? "";
     const belowBaseline = Math.max(10, inkBelow(lastLine, descSize) + 4);
     const rowH = rowTopPad + Math.max(0, desc.length - 1) * descLineLead + belowBaseline;
@@ -919,24 +1089,43 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     let x = M;
     const base = y - rowTopPad;
     const cellSize = 8.5;
-    colText(String(index + 1), x, COLS[0].w, base, cellSize, COL_DATA_ALIGN[0]!);
-    x += COLS[0].w;
+    let colIndex = 0;
+    colText(String(index + 1), x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+    x += tableCols[colIndex]!.w;
+    colIndex += 1;
     desc.forEach((part, lineIndex) =>
-      colText(part, x, COLS[1].w, base - lineIndex * descLineLead, descSize, COL_DATA_ALIGN[1]!),
+      colText(part, x, tableCols[colIndex]!.w, base - lineIndex * descLineLead, descSize, tableColDataAlign[colIndex]!),
     );
-    x += COLS[1].w;
-    colText(line.quantity.trim(), x, COLS[2].w, base, cellSize, COL_DATA_ALIGN[2]!);
-    x += COLS[2].w;
-    colText(line.unit, x, COLS[3].w, base, cellSize, COL_DATA_ALIGN[3]!);
-    x += COLS[3].w;
-    const price = moneyLabel(totals.lineAmounts[index] ? line.unitPrice : "0");
-    colText(price, x, COLS[4].w, base, cellSize, COL_DATA_ALIGN[4]!);
-    x += COLS[4].w;
-    const discount = blankMoney(line.discount || "0");
-    colText(discount, x, COLS[5].w, base, cellSize, COL_DATA_ALIGN[5]!);
-    x += COLS[5].w;
-    const amount = moneyLabel(totals.lineAmounts[index] ?? "0.00");
-    colText(amount, x, COLS[6].w, base, cellSize, COL_DATA_ALIGN[6]!);
+    x += tableCols[colIndex]!.w;
+    colIndex += 1;
+    if (taxInvoice) {
+      colText(line.itemKind?.trim() || "—", x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+      x += tableCols[colIndex]!.w;
+      colIndex += 1;
+      colText(line.itemCategory?.trim() || "—", x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+      x += tableCols[colIndex]!.w;
+      colIndex += 1;
+    }
+    colText(line.quantity.trim(), x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+    x += tableCols[colIndex]!.w;
+    colIndex += 1;
+    colText(line.unit, x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+    x += tableCols[colIndex]!.w;
+    colIndex += 1;
+    if (deliveryNote) {
+      colText("", x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+    } else {
+      const price = moneyLabel(totals.lineAmounts[index] ? line.unitPrice : "0");
+      colText(price, x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+      x += tableCols[colIndex]!.w;
+      colIndex += 1;
+      const discount = blankMoney(line.discount || "0");
+      colText(discount, x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+      x += tableCols[colIndex]!.w;
+      colIndex += 1;
+      const amount = moneyLabel(totals.lineAmounts[index] ?? "0.00");
+      colText(amount, x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
+    }
     const rowBottom = y - rowH;
     drawTableGridLines(y, rowBottom);
     y = rowBottom;
@@ -948,27 +1137,45 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   const remarkWrapW = Math.max(80, CONTENT_W);
   const remarkLineCount = remarkText ? wrapInk(remarkText, 8.5, remarkWrapW).length : 0;
   const termsExtra = 0;
-  const paymentPairs = paymentDetailPairs();
-  const paymentBlockW = promptPayQr ? CONTENT_W - (PAYMENT_QR_SIZE + 16) : CONTENT_W;
+  const paymentPairs = paymentBlockPdf ? paymentDetailPairs() : [];
+  const paymentQr = paymentBlockPdf ? promptPayQr : null;
+  const paymentBlockW = paymentQr ? CONTENT_W - (PAYMENT_QR_SIZE + 16) : CONTENT_W;
   const paymentPerRow = 1;
   const paymentRemarkExtra = paymentAndRemarksReserveHeight(
     paymentPairs,
-    promptPayQr,
+    paymentQr,
     paymentBlockW,
     paymentPerRow,
     remarkLineCount,
   );
-  const totalsBlock = input.includeVat ? 52 : 39;
-  const signatureBlock = 88;
-  const footerBlock = totalsBlock + signatureBlock + termsExtra + paymentRemarkExtra;
+  const totalsBlock = deliveryNote ? 0 : input.includeVat ? 52 : 39;
+  const signatureBlock = 102;
+  const paymentRemarkForFooter = deliveryNote ? 0 : paymentRemarkExtra;
+  const footerBlock = totalsBlock + signatureBlock + termsExtra + paymentRemarkForFooter;
   if (y - footerBlock < pageBottomMin) newPage(false, { withTableHeader: false });
 
-  const totalRows: [string, string][] = [["รวมเงิน", moneyLabel(totals.subtotal)]];
-  if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
-  totalRows.push(["รวมเงินทั้งสิ้น", moneyLabel(totals.net)]);
-
-  let totalY = y - 4;
-  for (const [label, value] of totalRows) {
+  let totalY = y - (deliveryNote ? 2 : 4);
+  if (!deliveryNote) {
+    const totalRows: [string, string][] = [];
+    if (salesWhtDoc && input.includeVat) {
+      const base = vatBaseFromTotals(totals.subtotal, totals.billDiscount);
+      totalRows.push(["มูลค่าก่อนหักส่วนลด", moneyLabel(totals.subtotal)]);
+      if (Number.parseFloat(totals.billDiscount.replace(/,/g, "")) > 0) {
+        totalRows.push(["ส่วนลดท้ายบิล", moneyLabel(totals.billDiscount)]);
+      }
+      totalRows.push(["ฐานภาษี", moneyLabel(base)]);
+      totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
+    } else {
+      totalRows.push(["รวมเงิน", moneyLabel(totals.subtotal)]);
+      if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
+    }
+    totalRows.push(["รวมเงินทั้งสิ้น", moneyLabel(totals.net)]);
+    const wht = input.whtAmount?.replace(/,/g, "").trim() ?? "";
+    if (salesWhtDoc && wht && Number.parseFloat(wht) > 0) {
+      totalRows.push(["หัก ณ ที่จ่าย", moneyLabel(wht)]);
+      totalRows.push(["ยอดรับสุทธิ", moneyLabel(netPayableAfterWht(totals.net, wht))]);
+    }
+    for (const [label, value] of totalRows) {
     const strong = label === "รวมเงินทั้งสิ้น";
     const size = strong ? 10 : 8.5;
     const baseline = totalY - size;
@@ -983,20 +1190,36 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     text(page, label, PAGE_W - M - 168, baseline, size, strong ? INK : MUTED);
     text(page, value, PAGE_W - M - font.widthOfTextAtSize(value, size), baseline, size);
     totalY -= strong ? 16 : 13;
+    }
+    y = totalY - 6 - PAYMENT_AFTER_TOTALS_GAP;
   }
-  y = totalY - 6 - PAYMENT_AFTER_TOTALS_GAP;
 
-  const paymentLayout = drawPaymentBlock(y, promptPayQr);
-  const remarkEnd = drawRemarksBlock(paymentLayout.textBottom);
-  const footerCursor = remarkText ? Math.min(paymentLayout.blockBottom, remarkEnd) : paymentLayout.blockBottom;
+  const paymentLayout =
+    deliveryNote || !paymentBlockPdf
+      ? { textBottom: y, blockBottom: y }
+      : drawPaymentBlock(y, paymentQr);
+  const remarkEnd = deliveryNote
+    ? drawRemarksBlock(y)
+  : drawRemarksBlock(paymentLayout.textBottom);
+  const footerCursor =
+    remarkText && !deliveryNote
+      ? Math.min(paymentLayout.blockBottom, remarkEnd)
+      : deliveryNote
+        ? remarkEnd
+        : paymentLayout.blockBottom;
   y = footerCursor - 10;
-  if (y - 56 < pageBottomMin) newPage(false, { withTableHeader: false });
-  const signW = CONTENT_W / 3;
+  if (y - 68 < pageBottomMin) newPage(false, { withTableHeader: false });
+  const signW = CONTENT_W / footerSlots.length;
   footerSlots.forEach((slot, index) => {
     const x = M + signW * index;
     const label = slot.label.trim() || " ";
     const labelW = font.widthOfTextAtSize(label, 8.5);
     text(page, label, x + (signW - labelW) / 2, y, 8.5, MUTED);
+    if (billingNote && index === 0 && input.billingReceivedDate?.trim()) {
+      const recv = `วันที่รับเอกสาร ${formatDisplayDate(input.billingReceivedDate)}`;
+      const recvW = font.widthOfTextAtSize(recv, 7);
+      text(page, recv, x + (signW - recvW) / 2, y - 12, 7, MUTED);
+    }
     const lineY = y - 42;
     page.drawLine({
       start: { x: x + 18, y: lineY },
@@ -1022,6 +1245,33 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const name = slot.name.trim();
     if (name) {
       text(page, name, x + (signW - font.widthOfTextAtSize(name, 8)) / 2, lineY - 14, 8);
+    }
+    const signPad = 18;
+    const innerW = signW - signPad * 2;
+    const dateBaseline = lineY - 28;
+    const signedRaw = slot.signedDate?.trim() ?? "";
+    const filledLabel = signatureDateFilledLabel(signedRaw);
+    if (filledLabel) {
+      const filledSize = 9;
+      const filledW = measureWidthAt(filledLabel, filledSize);
+      text(page, filledLabel, x + signPad + (innerW - filledW) / 2, dateBaseline, filledSize, MUTED);
+    } else {
+      const dateSize = 7.5;
+      const slash = "/";
+      const slashW = measureWidthAt(slash, dateSize);
+      const segW = (innerW - 2 * slashW) / 3;
+      const parts: [string, string, string] = ["", "", ""];
+      let cursorX = x + signPad;
+      const measureDate = (segment: string) => measureWidthAt(segment, dateSize);
+      for (let seg = 0; seg < 3; seg++) {
+        const ink = signatureDateSegmentInk(parts[seg] ?? "", segW, measureDate);
+        text(page, ink, cursorX, dateBaseline, dateSize, MUTED);
+        cursorX += segW;
+        if (seg < 2) {
+          text(page, slash, cursorX, dateBaseline, dateSize, MUTED);
+          cursorX += slashW;
+        }
+      }
     }
   });
 

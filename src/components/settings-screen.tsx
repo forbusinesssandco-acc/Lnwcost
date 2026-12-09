@@ -5,6 +5,7 @@ import { useApp } from "@/components/app-state";
 import { useSettingsCompanies } from "@/hooks/use-settings-companies";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { reconcileBodyScrollLock } from "@/components/dismissible-overlay";
 import { UiIcons } from "@/components/icons";
 import { ColumnImportDialog } from "@/components/column-import-dialog";
 import { SettingsFolderListDialog } from "@/components/settings-folder-list-dialog";
@@ -99,6 +100,10 @@ export function SettingsScreen() {
   const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
   const usableSheets =
     schemaIds === null ? null : linkedSheets.filter((sheet) => schemaIds.includes(sheet.id));
+
+  useEffect(() => {
+    reconcileBodyScrollLock();
+  }, []);
 
   useEffect(() => {
     if (!app.signedIn) {

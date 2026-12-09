@@ -1,3 +1,5 @@
+import type { BillingIncludedInvoice } from "@/lib/po/billing-note";
+
 export type PoCompany = {
   legalName: string;
   branch: string;
@@ -21,6 +23,10 @@ export type PoLineInput = {
   unit: string;
   unitPrice: string;
   discount: string;
+  /** ใบกำกับภาษี — ชนิดสินค้า/บริการ */
+  itemKind?: string;
+  /** ใบกำกับภาษี — ประเภทสินค้า/บริการ */
+  itemCategory?: string;
 };
 
 /** ช่องลายเซ็นท้ายเอกสาร (ป้าย / ชื่อ / รูป) */
@@ -28,6 +34,8 @@ export type PoSignatureSlot = {
   label: string;
   name: string;
   signaturePng?: Uint8Array | null;
+  /** วันที่ลงนาม — แสดงใต้ชื่อบน PDF */
+  signedDate?: string;
 };
 
 /** purchase = เราซื้อ (PO); sales = เราเสนอราคาให้ลูกค้า */
@@ -41,10 +49,10 @@ export type PoDocumentInput = {
   issuedDocLayout?: string;
   /** หัวเอกสารบน PDF — ค่าเริ่มต้น「ใบสั่งซื้อ」 */
   docTitle?: string;
-  /** ป้ายลายเซ็นท้ายใบ (3 ช่อง) — ใช้เมื่อไม่ส่ง signatureSlots */
-  signatureLabels?: [string, string, string];
-  /** ลายเซ็นท้ายใบ — แทน signatureLabels + signaturePng เมื่อกำหนดครบ 3 ช่อง */
-  signatureSlots?: [PoSignatureSlot, PoSignatureSlot, PoSignatureSlot];
+  /** ป้ายลายเซ็นท้ายใบ — ใบกำกับภาษี 2 ช่อง เอกสารอื่น 3 ช่อง */
+  signatureLabels?: readonly string[];
+  /** ลายเซ็นท้ายใบ — แทน signatureLabels + signaturePng เมื่อกำหนดครบ */
+  signatureSlots?: PoSignatureSlot[];
   /** ป้ายผู้ออกเอกสารฝั่งขวา */
   issuerContactLabel?: string;
   /** ป้ายชื่อผู้ประสานลูกค้าในคอลัมน์ขวา (เอกสารขาย) */
@@ -58,6 +66,8 @@ export type PoDocumentInput = {
   docDate: string;
   deliveryDate: string;
   paymentTerms: string;
+  /** เลขอ้างอิง QT/PO ลูกค้า */
+  customerReferenceNo?: string;
   sellerName: string;
   sellerAddress: string;
   sellerTaxId: string;
@@ -77,6 +87,26 @@ export type PoDocumentInput = {
   quoteValidityText?: string;
   quoteDepositTerms?: string;
   quoteWorkScope?: string;
+  /** ใบวางบิล — รายการใบแจ้งหนี้ที่นำมารวม */
+  billingIncludedInvoices?: BillingIncludedInvoice[];
+  /** ใบวางบิล — หัก ณ ที่จ่าย (บาท) */
+  whtAmount?: string;
+  /** ใบวางบิล — วันนัดรับเช็ค */
+  checkPickupDate?: string;
+  /** ใบวางบิล — เงื่อนไขเครดิต */
+  creditTerms?: string;
+  /** ใบวางบิล — วันที่ผู้รับวางบิลลงนาม/รับเอกสาร */
+  billingReceivedDate?: string;
+  /** ใบกำกับภาษี — เลขที่เล่ม */
+  taxInvoiceBookNo?: string;
+  /** สาขาผู้ซื้อ/ลูกค้า (มาตรา 86/4) */
+  counterpartyBranch?: string;
+  /** รหัสสาขนผู้ขาย — กรอกเอง (เช่น 00000 / สนญ.) */
+  issuerBranchCode?: string;
+  /** รหัสสาขนลูกค้า — กรอกเอง */
+  counterpartyBranchCode?: string;
+  /** ต้นฉบับ / สำเนา หรือข้อความที่กำหนดเอง */
+  documentCopyLabel?: string;
 };
 
 export type PoLaunchLine = PoLineInput & { id: string };
@@ -105,8 +135,22 @@ export type PoLaunch = {
   quoteDepositTerms?: string;
   quoteWorkScope?: string;
   paymentTerms?: string;
+  /** เลขอ้างอิง QT/PO ลูกค้า */
+  customerReferenceNo?: string;
   /** วันส่ง / ครบกำหนดชำระ ตามชนิดใบ */
   dueDate?: string;
+  billingIncludedInvoices?: BillingIncludedInvoice[];
+  whtAmount?: string;
+  checkPickupDate?: string;
+  creditTerms?: string;
+  billingReceivedDate?: string;
+  taxInvoiceBookNo?: string;
+  counterpartyBranch?: string;
+  issuerBranchCode?: string;
+  counterpartyBranchCode?: string;
+  documentCopyLabel?: string;
+  /** วันที่ลายเซ็นท้ายใบ 3 ช่อง — โหลดจากชีตเมื่อเปิดใบเดิม */
+  signatureDates?: [string, string, string];
   sellerName: string;
   sellerAddress: string;
   sellerTaxId: string;

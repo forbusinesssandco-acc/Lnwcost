@@ -7,7 +7,12 @@ import {
   readStoredIssuedFormatPreviewThumb,
   rememberStoredIssuedFormatPreviewThumb,
 } from "@/lib/po/issued-doc-format-preview-store";
-import { getCachedPdfThumbnail, setCachedPdfThumbnail, type ThumbnailShot } from "@/lib/pdf/thumbnail-cache";
+import {
+  deleteCachedPdfThumbnail,
+  getCachedPdfThumbnail,
+  setCachedPdfThumbnail,
+  type ThumbnailShot,
+} from "@/lib/pdf/thumbnail-cache";
 
 function canvasToShot(
   canvas: HTMLCanvasElement,
@@ -50,29 +55,34 @@ export function PdfCanvasThumbnail({
   const [shot, setShot] = useState<ThumbnailShot | null>(null);
   const [failed, setFailed] = useState(false);
 
+  const hasBytes = Boolean(bytes && bytes.byteLength > 0);
+
   useLayoutEffect(() => {
-    if (!cacheKey) return;
-    const cached = getCachedPdfThumbnail(cacheKey);
-    if (cached) {
+    if (!cacheKey) {
       queueMicrotask(() => {
-        setShot(cached);
+        setShot(null);
         setFailed(false);
       });
+      return;
     }
-  }, [cacheKey, previewCacheEpoch]);
-
-  useEffect(() => {
-    if (cacheKey) {
+    queueMicrotask(() => {
+      if (hasBytes || persistIssuedFormatPreview) {
+        setShot(null);
+        setFailed(false);
+        return;
+      }
       const cached = getCachedPdfThumbnail(cacheKey);
       if (cached) {
-        queueMicrotask(() => {
-          setShot(cached);
-          setFailed(false);
-        });
-        if (bytes) return;
+        setShot(cached);
+        setFailed(false);
+      } else {
+        setShot(null);
+        setFailed(false);
       }
-    }
+    });
+  }, [cacheKey, hasBytes, persistIssuedFormatPreview, previewCacheEpoch]);
 
+  useEffect(() => {
     let cancelled = false;
     let localUrl: string | null = null;
 
@@ -89,19 +99,27 @@ export function PdfCanvasThumbnail({
     }
 
     void (async () => {
-      if (persistIssuedFormatPreview && cacheKey && !getCachedPdfThumbnail(cacheKey)) {
-        const stored = await readStoredIssuedFormatPreviewThumb(cacheKey).catch(() => null);
-        if (stored && (await adoptShot(stored))) return;
+      if (hasBytes && cacheKey && persistIssuedFormatPreview) {
+        deleteCachedPdfThumbnail(cacheKey);
       }
 
-      if (!bytes) return;
-
-      if (shot && cacheKey && getCachedPdfThumbnail(cacheKey)) return;
+      if (!hasBytes) {
+        if (cacheKey) {
+          const cached = getCachedPdfThumbnail(cacheKey);
+          if (cached && (await adoptShot(cached))) return;
+        }
+        // ตัวอย่างรูปแบบเอกสาร: รอ PDF แล้วเรนเดอร์ใหม่ — ไม่อ่าน JPEG เก่าใน IndexedDB (มักทำให้ thumb ดำ)
+        if (!persistIssuedFormatPreview && cacheKey) {
+          const stored = await readStoredIssuedFormatPreviewThumb(cacheKey).catch(() => null);
+          if (stored && (await adoptShot(stored))) return;
+        }
+        return;
+      }
 
       setFailed(false);
 
       try {
-        const rendered = await renderPdfThumbnail(bytes, maxCssWidth, pageNumber);
+        const rendered = await renderPdfThumbnail(bytes!, maxCssWidth, pageNumber);
         if (cancelled) return;
         const jpeg = await new Promise<Blob>((resolve, reject) => {
           rendered.canvas.toBlob(
@@ -132,7 +150,7 @@ export function PdfCanvasThumbnail({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- shot seeded from sync memory/IDB
-  }, [bytes, cacheKey, maxCssWidth, pageNumber, persistIssuedFormatPreview, previewCacheEpoch]);
+  }, [bytes, cacheKey, hasBytes, maxCssWidth, pageNumber, persistIssuedFormatPreview, previewCacheEpoch]);
 
   if (failed) {
     return <span className={`flex items-center justify-center text-xs text-muted ${className}`}>PDF</span>;
@@ -153,7 +171,7 @@ export function PdfCanvasThumbnail({
 
   return (
     // eslint-disable-next-line @next/next/no-img-element -- rasterized PDF page
-    <img src={shot.url} alt="" className={`object-cover object-top ${className}`} decoding="async" />
+    <img src={shot.url} alt="" className={`object-contain object-top ${className}`} decoding="async" />
   );
 }
 

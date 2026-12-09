@@ -25,6 +25,7 @@ describe("per-kind doc number rules", () => {
       po: { ...base.po, prefix: "PX", formula: "[PREFIX][BEYY][MM][DD]-[SEQ]", seqPad: 3, seqReset: "day" },
       pqt: { ...base.pqt, prefix: "Q", formula: "[PREFIX][SEQ]", seqPad: 2, seqReset: "day" },
       inv: { ...base.inv, formula: "[PREFIX][YYYY][MM]-[SEQ]", seqPad: 2, seqReset: "day" },
+      ivi: { ...base.ivi, formula: "[PREFIX][YYYY][MM]-[SEQ]", seqPad: 2, seqReset: "day" },
       bn: { ...base.bn, prefix: "BL", formula: "[PREFIX][SEQ]", seqPad: 4, seqReset: "day" },
       rcpt: { ...base.rcpt, prefix: "RF", formula: "[PREFIX]-[YYYY][MM]-[SEQ]", seqPad: 2, seqReset: "day" },
     });
@@ -32,6 +33,7 @@ describe("per-kind doc number rules", () => {
     expect(formatDocNumberFromRule(rules.po, iso, 7)).toBe("PX691202-007");
     expect(formatDocNumberFromRule(rules.pqt, iso, 2)).toBe("Q02");
     expect(formatDocNumberFromRule(rules.inv, iso, 4)).toBe("IN202612-04");
+    expect(formatDocNumberFromRule(rules.ivi, iso, 4)).toBe("IV202612-04");
     expect(formatDocNumberFromRule(rules.bn, iso, 1)).toBe("BL0001");
     expect(formatDocNumberFromRule(rules.rcpt, iso, 1)).toBe("RF-202612-01");
   });

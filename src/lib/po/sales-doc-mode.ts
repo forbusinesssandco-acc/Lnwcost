@@ -1,21 +1,33 @@
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import {
   formatBnNumber,
+  formatDnNumber,
   formatInNumber,
+  formatIvNumber,
   formatPoNumber,
   formatQtNumber,
   formatRfNumber,
   nextBnSequence,
+  nextDnSequence,
   nextInSequence,
+  nextIvSequence,
   nextPoSequence,
   nextQtSequence,
   nextRfSequence,
 } from "@/lib/po/number";
 import type { IssuedDocKind } from "@/constants/sheets";
+import { type IssuedDocSignatureLabels, signatureLabelsForKind } from "@/lib/po/issued-doc-labels";
 
 export type { IssuedDocKind };
 
-export type SalesDocEditorMode = "po" | "quote" | "tax-invoice" | "billing" | "receipt";
+export type SalesDocEditorMode =
+  | "po"
+  | "quote"
+  | "tax-invoice"
+  | "delivery-note"
+  | "invoice"
+  | "billing"
+  | "receipt";
 
 export function isCustomerSalesMode(mode: SalesDocEditorMode): boolean {
   return mode !== "po";
@@ -28,7 +40,7 @@ type ModeConfig = {
   secondaryDateLabel: string;
   issuedDocKind: IssuedDocKind;
   docTitle: string;
-  signatureLabels: [string, string, string];
+  signatureLabels: IssuedDocSignatureLabels;
   companySignatureIndex: 0 | 1 | 2;
   issuerContactLabel: string;
   /** ป้ายชื่อผู้ประสานฝั่งลูกค้าในคอลัมน์ขวา PDF — ไม่ใช้「ผู้ติดต่อ」เพื่อไม่สับสนกับฝั่งรับเรื่อง */
@@ -47,7 +59,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
     secondaryDateLabel: "วันที่กำหนดส่ง",
     issuedDocKind: "po",
     docTitle: "ใบสั่งซื้อ",
-    signatureLabels: ["ผู้สั่งซื้อ", "ผู้ขาย", "ผู้อนุมัติ"],
+    signatureLabels: signatureLabelsForKind("po"),
     companySignatureIndex: 0,
     issuerContactLabel: "ผู้สั่งซื้อ",
     counterpartyContactLabel: "ผู้ติดต่อ",
@@ -63,7 +75,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
     secondaryDateLabel: "วันที่กำหนดส่ง",
     issuedDocKind: "pqt",
     docTitle: "ใบเสนอราคา",
-    signatureLabels: ["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติ"],
+    signatureLabels: signatureLabelsForKind("pqt"),
     companySignatureIndex: 0,
     issuerContactLabel: "ผู้เสนอราคา",
     counterpartyContactLabel: "ผู้ประสานลูกค้า",
@@ -73,13 +85,13 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
     nextSequence: nextQtSequence,
   },
   "tax-invoice": {
-    title: "ใบกำกับภาษี/ใบส่งสินค้า",
+    title: "ใบกำกับภาษี",
     partyLayout: "sales",
     partySectionTitle: "ลูกค้า",
     secondaryDateLabel: "กำหนดชำระเงิน",
     issuedDocKind: "inv",
-    docTitle: "ใบกำกับภาษี/ใบส่งสินค้า",
-    signatureLabels: ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้อนุมัติ"],
+    docTitle: "ใบกำกับภาษี",
+    signatureLabels: signatureLabelsForKind("inv"),
     companySignatureIndex: 1,
     issuerContactLabel: "พนักงานขาย",
     counterpartyContactLabel: "ผู้ประสานลูกค้า",
@@ -88,14 +100,46 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
     formatNumber: formatInNumber,
     nextSequence: nextInSequence,
   },
+  "delivery-note": {
+    title: "ใบส่งสินค้า",
+    partyLayout: "sales",
+    partySectionTitle: "ลูกค้า",
+    secondaryDateLabel: "วันที่ส่งสินค้า",
+    issuedDocKind: "dn",
+    docTitle: "ใบส่งสินค้า",
+    signatureLabels: signatureLabelsForKind("dn"),
+    companySignatureIndex: 1,
+    issuerContactLabel: "พนักงานขาย",
+    counterpartyContactLabel: "ผู้ประสานลูกค้า",
+    dueDateLabel: "วันที่ส่งสินค้า",
+    sheetSavedNote: "เก็บใน Drive แล้ว · บันทึกใบส่งสินค้าลงชีตแล้ว",
+    formatNumber: formatDnNumber,
+    nextSequence: nextDnSequence,
+  },
+  invoice: {
+    title: "ใบแจ้งหนี้",
+    partyLayout: "sales",
+    partySectionTitle: "ลูกค้า",
+    secondaryDateLabel: "กำหนดชำระเงิน",
+    issuedDocKind: "ivi",
+    docTitle: "ใบแจ้งหนี้",
+    signatureLabels: signatureLabelsForKind("ivi"),
+    companySignatureIndex: 1,
+    issuerContactLabel: "พนักงานขาย",
+    counterpartyContactLabel: "ผู้ประสานลูกค้า",
+    dueDateLabel: "กำหนดชำระเงิน",
+    sheetSavedNote: "เก็บใน Drive แล้ว · บันทึกใบแจ้งหนี้ลงชีตแล้ว",
+    formatNumber: formatIvNumber,
+    nextSequence: nextIvSequence,
+  },
   billing: {
-    title: "ใบวางบิล/ใบแจ้งหนี้",
+    title: "ใบวางบิล",
     partyLayout: "sales",
     partySectionTitle: "ลูกค้า",
     secondaryDateLabel: "กำหนดชำระเงิน",
     issuedDocKind: "bn",
-    docTitle: "ใบวางบิล/ใบแจ้งหนี้",
-    signatureLabels: ["ผู้รับวางบิล", "ผู้วางบิล", "ผู้อนุมัติ"],
+    docTitle: "ใบวางบิล",
+    signatureLabels: signatureLabelsForKind("bn"),
     companySignatureIndex: 1,
     issuerContactLabel: "พนักงานขาย",
     counterpartyContactLabel: "ผู้ประสานลูกค้า",
@@ -111,7 +155,7 @@ export const SALES_DOC_EDITOR: Record<SalesDocEditorMode, ModeConfig> = {
     secondaryDateLabel: "วันที่รับชำระ",
     issuedDocKind: "rcpt",
     docTitle: "ใบเสร็จรับเงิน",
-    signatureLabels: ["ผู้จ่ายเงิน", "ผู้รับเงิน", "ผู้อนุมัติ"],
+    signatureLabels: signatureLabelsForKind("rcpt"),
     companySignatureIndex: 1,
     issuerContactLabel: "พนักงานขาย",
     counterpartyContactLabel: "ผู้ประสานลูกค้า",

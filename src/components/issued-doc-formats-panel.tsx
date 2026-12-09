@@ -1,20 +1,27 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { CompanyDocNumberRulesModal } from "@/components/company-doc-number-rules";
 import { LucideGlyph, UiIcons } from "@/components/icons";
-import { SectionHead, focusRing } from "@/components/ui";
-import type { IssuedDocKind } from "@/constants/sheets";
-import { PdfCanvasThumbnail } from "@/components/pdf-canvas-document";
+import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
+import { SectionHead, focusRing, GlassHintIconButton } from "@/components/ui";
+import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { useIssuedDocPreviewBlob } from "@/hooks/use-issued-doc-preview-blob";
 import { saveCompany, type CompanyRecord } from "@/lib/companies/store";
+import { buildIssuedDocFormatPreviewBlob } from "@/lib/po/build-issued-doc-format-preview-blob";
+import { loadPoFont } from "@/lib/po/pdf";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import {
   collectIssuedFormatPreviewRetainRecordIds,
   issuedDocFormatPreviewRevision,
+  rememberIssuedDocFormatPreview,
 } from "@/lib/po/issued-doc-format-preview";
-import { purgeIssuedFormatPreviewStore } from "@/lib/po/issued-doc-format-preview-store";
+import {
+  purgeIssuedFormatPreviewStore,
+  readStoredIssuedFormatPreviewPdf,
+} from "@/lib/po/issued-doc-format-preview-store";
 import {
   hydrateIssuedFormatPreviewThumbsFromLocal,
   warmIssuedFormatPreviewCaches,
@@ -33,49 +40,132 @@ function pickDefaultCompany(rows: CompanyRecord[]): CompanyRecord | null {
   return rows.find((row) => row.isDefault) ?? rows[0] ?? null;
 }
 
-/** ตัวอย่าง PDF ใช้เลย์เอาต์เดียวกันทุกชนิด — แสดงใบเสนอราคา (PQT) เป็นตัวแทน */
-const ISSUED_DOC_FORMAT_PREVIEW_KIND: IssuedDocKind = "pqt";
+const DEFAULT_PREVIEW_KIND: IssuedDocKind = "pqt";
+
+const PREVIEW_ZOOM_MIN = 0.5;
+const PREVIEW_ZOOM_MAX = 4;
+const PREVIEW_ZOOM_STEP = 0.25;
+
+function clampPreviewZoom(value: number): number {
+  return Math.min(PREVIEW_ZOOM_MAX, Math.max(PREVIEW_ZOOM_MIN, Math.round(value * 100) / 100));
+}
 
 function IssuedDocLayoutThumb({
   company,
   themeId,
   label,
   thumbClass,
-  previewFileName,
   compact,
+  previewKind,
   previewCacheEpoch,
 }: {
   company: CompanyRecord;
   themeId: IssuedDocLayoutId;
   label: string;
   thumbClass: string;
-  previewFileName: string;
   compact: boolean;
+  previewKind: IssuedDocKind;
   previewCacheEpoch: number;
 }) {
   const { blob, cacheKey, failed } = useIssuedDocPreviewBlob(
     company,
-    ISSUED_DOC_FORMAT_PREVIEW_KIND,
+    previewKind,
     themeId,
     true,
     previewCacheEpoch,
   );
   const thumbKey = cacheKey ? `${cacheKey}:p1` : "";
-  const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
+  const [thumbBytes, setThumbBytes] = useState<ArrayBuffer | null>(null);
+
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewBytes, setPreviewBytes] = useState<ArrayBuffer | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1);
+  const previewZoomLabelId = useId();
+
+  const previewTitle = `${issuedDocKindLabel(previewKind)}.pdf`;
+
+  const closePreview = useCallback(() => {
+    setPreviewOpen(false);
+    setPreviewZoom(1);
+  }, []);
+
+  const zoomPreviewIn = useCallback(
+    () => setPreviewZoom((value) => clampPreviewZoom(value + PREVIEW_ZOOM_STEP)),
+    [],
+  );
+  const zoomPreviewOut = useCallback(
+    () => setPreviewZoom((value) => clampPreviewZoom(value - PREVIEW_ZOOM_STEP)),
+    [],
+  );
+  const resetPreviewZoom = useCallback(() => setPreviewZoom(1), []);
+
+  const loadPreviewBytes = useCallback(async (): Promise<ArrayBuffer | null> => {
+    if (thumbBytes) return thumbBytes;
+    if (blob) return blob.arrayBuffer();
+    if (cacheKey) {
+      const stored = await readStoredIssuedFormatPreviewPdf(cacheKey).catch(() => null);
+      if (stored) {
+        rememberIssuedDocFormatPreview(cacheKey, stored);
+        return stored.arrayBuffer();
+      }
+    }
+    const font = await loadPoFont();
+    const pdfBlob = await buildIssuedDocFormatPreviewBlob(company, previewKind, themeId, font);
+    if (cacheKey) rememberIssuedDocFormatPreview(cacheKey, pdfBlob);
+    return pdfBlob.arrayBuffer();
+  }, [blob, cacheKey, company, previewKind, themeId, thumbBytes]);
 
   useEffect(() => {
-    if (!blob) {
-      setBytes(null);
-      return;
-    }
+    queueMicrotask(() => setThumbBytes(null));
+    if (!blob) return;
     let cancelled = false;
     void blob.arrayBuffer().then((buffer) => {
-      if (!cancelled) setBytes(buffer);
+      if (!cancelled) setThumbBytes(buffer);
     });
     return () => {
       cancelled = true;
     };
-  }, [blob, previewCacheEpoch]);
+  }, [blob, cacheKey, previewCacheEpoch, previewKind]);
+
+  useEffect(() => {
+    if (!previewOpen) {
+      queueMicrotask(() => {
+        setPreviewBytes(null);
+        setPreviewLoading(false);
+      });
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => setPreviewLoading(true));
+    void loadPreviewBytes()
+      .then((buffer) => {
+        if (!cancelled) setPreviewBytes(buffer);
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewBytes(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewOpen, previewKind, blob, cacheKey, previewCacheEpoch, loadPreviewBytes]);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "+" || event.key === "=") zoomPreviewIn();
+      if (event.key === "-") zoomPreviewOut();
+      if (event.key === "0") resetPreviewZoom();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [previewOpen, resetPreviewZoom, zoomPreviewIn, zoomPreviewOut]);
+
+  const previewDialogTitleId = `issued-doc-format-preview-${themeId}-title`;
+  const previewZoomPercent = Math.round(previewZoom * 100);
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -85,13 +175,13 @@ function IssuedDocLayoutThumb({
             type="button"
             className={`group/thumb spring flex size-full min-h-full flex-col touch-manipulation ${focusRing}`}
             onClick={() => {
-              if (!blob) return;
-              const url = URL.createObjectURL(blob);
-              window.open(url, "_blank", "noopener,noreferrer");
-              window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+              if (failed) return;
+              setPreviewOpen(true);
             }}
-            disabled={!blob}
-            aria-label={blob ? `เปิดตัวอย่าง ${previewFileName}` : "ตัวอย่างเอกสาร"}
+            disabled={failed}
+            aria-label={
+              failed ? "โหลดตัวอย่างไม่สำเร็จ" : `เปิดตัวอย่าง ${issuedDocKindLabel(previewKind)}`
+            }
           >
             {failed ? (
               <span className="flex size-full items-center justify-center text-muted" role="status">
@@ -99,18 +189,83 @@ function IssuedDocLayoutThumb({
               </span>
             ) : (
               <PdfCanvasThumbnail
-                bytes={bytes ?? undefined}
+                key={thumbKey || `${previewKind}-${themeId}`}
+                bytes={thumbBytes ?? undefined}
                 cacheKey={thumbKey || undefined}
                 maxCssWidth={200}
                 pageNumber={1}
                 persistIssuedFormatPreview
                 previewCacheEpoch={previewCacheEpoch}
-                className="!object-contain size-full bg-white object-top"
+                className="pointer-events-none !object-contain size-full bg-white object-top"
               />
             )}
           </button>
         </div>
       </div>
+      <DismissibleOverlay
+        open={previewOpen}
+        onDismiss={closePreview}
+        zIndexClass="z-[120]"
+        contentClassName="max-w-[min(94vw,40rem)] w-full"
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={previewDialogTitleId}
+          aria-describedby={previewZoomLabelId}
+          className="flex h-[min(84dvh,46rem)] w-full min-w-0 flex-col overflow-hidden rounded-2xl border-0 bg-canvas shadow-lg"
+        >
+          <header className="flex shrink-0 items-center gap-2 border-b border-line/80 px-3 py-2.5 sm:px-4">
+            <p id={previewDialogTitleId} className="min-w-0 flex-1 truncate text-sm text-ink">
+              {previewTitle}
+            </p>
+            <p id={previewZoomLabelId} className="sr-only">
+              ระดับซูม {previewZoomPercent} เปอร์เซ็นต์
+            </p>
+            <span className="num min-w-[3.25rem] shrink-0 text-center text-xs text-muted" aria-hidden>
+              {previewZoomPercent}%
+            </span>
+            <GlassHintIconButton
+              hint="ย่อภาพ"
+              ariaLabel="ซูมออก"
+              disabled={previewZoom <= PREVIEW_ZOOM_MIN}
+              onClick={zoomPreviewOut}
+            >
+              <LucideGlyph icon={UiIcons.zoomOut} size={20} />
+            </GlassHintIconButton>
+            <GlassHintIconButton
+              hint="ขยายภาพ"
+              ariaLabel="ซูมเข้า"
+              disabled={previewZoom >= PREVIEW_ZOOM_MAX}
+              onClick={zoomPreviewIn}
+            >
+              <LucideGlyph icon={UiIcons.zoomIn} size={20} />
+            </GlassHintIconButton>
+            <GlassHintIconButton hint="รีเซ็ตซูม" ariaLabel="รีเซ็ตการซูม" onClick={resetPreviewZoom}>
+              <LucideGlyph icon={UiIcons.rotateCcw} size={18} />
+            </GlassHintIconButton>
+            <GlassHintIconButton hint="ปิดหน้าต่าง" ariaLabel="ปิด" onClick={closePreview}>
+              <LucideGlyph icon={UiIcons.close} size={20} />
+            </GlassHintIconButton>
+          </header>
+          <div className="relative min-h-0 flex-1">
+            {previewLoading ? (
+              <div
+                className="flex size-full items-center justify-center"
+                role="status"
+                aria-live="polite"
+                aria-label="กำลังโหลดตัวอย่างเอกสาร"
+              >
+                <LucideGlyph icon={UiIcons.loader} size={36} className="animate-spin text-emerald" aria-hidden />
+              </div>
+            ) : previewBytes ? (
+              <PdfCanvasViewer bytes={previewBytes} zoom={previewZoom} maxCssWidth={560} />
+            ) : (
+              <p className="p-6 text-center text-sm text-muted">โหลดตัวอย่างไม่สำเร็จ</p>
+            )}
+          </div>
+        </div>
+      </DismissibleOverlay>
       <p
         className={`glass-chip flex w-full flex-col items-center justify-center gap-0.5 rounded-xl text-center tone-surface tone-surface--neutral ${
           compact ? "min-h-9 px-2 text-[0.6875rem]" : "min-h-10 px-2 text-xs"
@@ -171,6 +326,7 @@ export function IssuedDocFormatsPanel({
   }, [app.signedIn, app.spreadsheetId, companiesProp]);
 
   const previewRevision = company ? issuedDocFormatPreviewRevision(company) : "";
+  const [previewKind, setPreviewKind] = useState<IssuedDocKind>(DEFAULT_PREVIEW_KIND);
   const [previewCacheEpoch, setPreviewCacheEpoch] = useState(0);
   const previewCompanyRef = useRef(company);
 
@@ -186,7 +342,7 @@ export function IssuedDocFormatsPanel({
     const retainCompanies = companiesProp ?? (active?.id ? [active] : []);
     const retainIds = collectIssuedFormatPreviewRetainRecordIds(
       retainCompanies,
-      ISSUED_DOC_FORMAT_PREVIEW_KIND,
+      ISSUED_DOC_KINDS,
       layoutIds,
     );
     void purgeIssuedFormatPreviewStore(retainIds).catch(() => undefined);
@@ -199,11 +355,11 @@ export function IssuedDocFormatsPanel({
       if (!current?.id) return;
       const warmCompanyId = current.id;
 
-      if (hydrateIssuedFormatPreviewThumbsFromLocal(current, ISSUED_DOC_FORMAT_PREVIEW_KIND, layoutIds)) {
+      if (hydrateIssuedFormatPreviewThumbsFromLocal(current, DEFAULT_PREVIEW_KIND, layoutIds)) {
         setPreviewCacheEpoch((value) => value + 1);
       }
 
-      void warmIssuedFormatPreviewCaches(current, ISSUED_DOC_FORMAT_PREVIEW_KIND, layoutIds)
+      void warmIssuedFormatPreviewCaches(current, DEFAULT_PREVIEW_KIND, layoutIds)
         .catch(() => undefined)
         .finally(() => {
           if (previewCompanyRef.current?.id === warmCompanyId) {
@@ -218,7 +374,23 @@ export function IssuedDocFormatsPanel({
     };
   }, [companiesProp, company, company?.id, previewRevision]);
 
-  const previewFileName = `${issuedDocKindLabel(ISSUED_DOC_FORMAT_PREVIEW_KIND)}.pdf`;
+  useEffect(() => {
+    const active = previewCompanyRef.current;
+    if (!active?.id) return;
+    const layoutIds = issuedDocLayoutList().map((theme) => theme.id);
+    let cancelled = false;
+    void warmIssuedFormatPreviewCaches(active, previewKind, layoutIds)
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled && previewCompanyRef.current?.id === active.id) {
+          setPreviewCacheEpoch((value) => value + 1);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewKind, previewRevision, company?.id]);
+
   const thumbClass = layout === "rail"
     ? "aspect-[3/4] min-h-[7.5rem] w-full"
     : "aspect-[3/4] min-h-[11.5rem] w-full";
@@ -267,7 +439,7 @@ export function IssuedDocFormatsPanel({
           <SectionHead
             icon={UiIcons.docNumber}
             title="รูปแบบเอกสาร"
-            hint="แตะตัวอย่างเพื่อขยายดู"
+            hint="เลือกชนิดเอกสารด้านล่าง แตะตัวอย่างเพื่อขยายดู"
           />
         )}
         <button
@@ -277,10 +449,40 @@ export function IssuedDocFormatsPanel({
               ? "mt-2 min-h-9 px-2 text-[0.6875rem]"
               : "home-bento-action-btn mt-3 min-h-11 max-w-[21.5rem] text-sm"
           }`}
-          onClick={() => openRules(ISSUED_DOC_FORMAT_PREVIEW_KIND)}
+          onClick={() => openRules(previewKind)}
         >
           รูปแบบเลขที่เอกสาร
         </button>
+        <div className="mt-2 w-full min-w-0">
+          <p className="mb-1.5 text-xs text-muted">ชนิดเอกสารตัวอย่าง</p>
+          <div
+            className="lnw-scrollbar-h flex flex-nowrap gap-1.5 pb-0.5"
+            role="radiogroup"
+            aria-label="ชนิดเอกสารตัวอย่าง"
+          >
+            {ISSUED_DOC_KINDS.map((kind) => {
+              const active = previewKind === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-ink touch-manipulation ${focusRing} ${
+                    rail ? "text-[0.6875rem]" : "text-xs"
+                  } ${active ? "bg-[var(--tone-positive-bg)]" : "glass-chip"}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    if (previewKind === kind) return;
+                    setPreviewKind(kind);
+                  }}
+                >
+                  {issuedDocKindLabel(kind)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className={rail ? "mt-2 flex w-full flex-col gap-2" : "mt-2 w-full max-w-[11rem]"} dir="ltr">
           {issuedDocLayoutList().map((theme) => (
             <IssuedDocLayoutThumb
@@ -289,8 +491,8 @@ export function IssuedDocFormatsPanel({
               themeId={theme.id}
               label={theme.label}
               thumbClass={thumbClass}
-              previewFileName={previewFileName}
               compact={rail}
+              previewKind={previewKind}
               previewCacheEpoch={previewCacheEpoch}
             />
           ))}

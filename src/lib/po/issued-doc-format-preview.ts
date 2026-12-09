@@ -11,7 +11,7 @@ import {
 export const ISSUED_DOC_FORMAT_PREVIEW_DATE = "2026-12-01";
 
 /** เวอร์ชันเลย์เอาต์ตัวอย่าง — เปลี่ยนเมื่อโครง PDF ตัวอย่างเปลี่ยน เพื่อรีเฟรช thumbnail (กฎ: issued-doc-format-preview.mdc) */
-export const ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV = "remarks-after-payment-2026-12-09w";
+export const ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV = "issued-doc-field-surfaces-2026-12-10";
 
 const previewBlobCache = new Map<string, Blob>();
 
@@ -27,14 +27,16 @@ export function issuedDocFormatPreviewCacheKey(
 /** คีย์ IndexedDB ที่ยังใช้สำหรับตัวอย่าง PDF ของบริษัทที่โหลดอยู่ */
 export function collectIssuedFormatPreviewRetainRecordIds(
   companies: CompanyRecord[],
-  kind: IssuedDocKind,
+  kinds: readonly IssuedDocKind[],
   layoutIds: IssuedDocLayoutId[],
 ): Set<string> {
   const ids = new Set<string>();
   for (const company of companies) {
     const revision = issuedDocFormatPreviewRevision(company);
-    for (const layoutId of layoutIds) {
-      ids.add(issuedDocFormatPreviewCacheKey(company.id, kind, revision, layoutId));
+    for (const kind of kinds) {
+      for (const layoutId of layoutIds) {
+        ids.add(issuedDocFormatPreviewCacheKey(company.id, kind, revision, layoutId));
+      }
     }
   }
   return ids;

@@ -8,11 +8,15 @@ type HomeSalesDocEditorsProps = {
   poLaunch: PoLaunch | null;
   quoteLaunch: PoLaunch | null;
   taxInvoiceLaunch: PoLaunch | null;
+  deliveryNoteLaunch: PoLaunch | null;
+  invoiceLaunch: PoLaunch | null;
   billingLaunch: PoLaunch | null;
   receiptLaunch: PoLaunch | null;
   onPoClose: () => void;
   onQuoteClose: () => void;
   onTaxInvoiceClose: () => void;
+  onDeliveryNoteClose: () => void;
+  onInvoiceClose: () => void;
   onBillingClose: () => void;
   onReceiptClose: () => void;
   onPoOrdered?: () => void;
@@ -30,6 +34,8 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
     props.poLaunch ||
       props.quoteLaunch ||
       props.taxInvoiceLaunch ||
+      props.deliveryNoteLaunch ||
+      props.invoiceLaunch ||
       props.billingLaunch ||
       props.receiptLaunch,
   );
@@ -45,6 +51,8 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
     props.onPoClose();
     props.onQuoteClose();
     props.onTaxInvoiceClose();
+    props.onDeliveryNoteClose();
+    props.onInvoiceClose();
     props.onBillingClose();
     props.onReceiptClose();
   };

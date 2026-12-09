@@ -94,6 +94,8 @@ export function defaultDocNumberRule(kind: IssuedDocKind): DocNumberRule {
   }
   const prefixByKind: Partial<Record<IssuedDocKind, string>> = {
     inv: "IN",
+    dn: "DN",
+    ivi: "IV",
     bn: "BN",
     rcpt: "RF",
   };

@@ -46,6 +46,7 @@ type IssuedDocRow = {
   vatAmount?: string;
   paymentTerms?: string;
   dueDate?: string;
+  customerReferenceNo?: string;
   remarks?: string;
 };
 
@@ -73,6 +74,8 @@ function issuedDocScheduleLine(row: IssuedDocRow): string {
   }
   const terms = row.paymentTerms?.trim() ?? "";
   if (terms && row.kind !== "po") parts.push(terms);
+  const ref = row.customerReferenceNo?.trim() ?? "";
+  if (ref) parts.push(`อ้างอิง ${ref}`);
   return parts.join(" · ");
 }
 
@@ -113,6 +116,8 @@ export function IssuedDocumentsScreen() {
   const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
   const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
   const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
+  const [deliveryNoteLaunch, setDeliveryNoteLaunch] = useState<PoLaunch | null>(null);
+  const [invoiceLaunch, setInvoiceLaunch] = useState<PoLaunch | null>(null);
   const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
   const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
 
@@ -120,6 +125,8 @@ export function IssuedDocumentsScreen() {
     setPoLaunch(null);
     setQuoteLaunch(null);
     setTaxInvoiceLaunch(null);
+    setDeliveryNoteLaunch(null);
+    setInvoiceLaunch(null);
     setBillingLaunch(null);
     setReceiptLaunch(null);
   }, []);
@@ -128,6 +135,8 @@ export function IssuedDocumentsScreen() {
     closeSalesDocEditors();
     if (mode === "quote") setQuoteLaunch(launch);
     else if (mode === "tax-invoice") setTaxInvoiceLaunch(launch);
+    else if (mode === "delivery-note") setDeliveryNoteLaunch(launch);
+    else if (mode === "invoice") setInvoiceLaunch(launch);
     else if (mode === "billing") setBillingLaunch(launch);
     else if (mode === "receipt") setReceiptLaunch(launch);
     else setPoLaunch(launch);
@@ -222,7 +231,10 @@ export function IssuedDocumentsScreen() {
         setMessage("ไม่มีรายการในชีต — แปลงไม่ได้");
         return;
       }
-      openSalesDocEditor(prompt.mode, launchFromIssuedDoc(data.document));
+      openSalesDocEditor(
+        prompt.mode,
+        launchFromIssuedDoc(data.document, { convertTo: prompt.targetKind }),
+      );
       setConvertPrompt(null);
     } finally {
       setConvertLoading(false);
@@ -454,11 +466,15 @@ export function IssuedDocumentsScreen() {
         poLaunch={poLaunch}
         quoteLaunch={quoteLaunch}
         taxInvoiceLaunch={taxInvoiceLaunch}
+        deliveryNoteLaunch={deliveryNoteLaunch}
+        invoiceLaunch={invoiceLaunch}
         billingLaunch={billingLaunch}
         receiptLaunch={receiptLaunch}
         onPoClose={refreshAfterEditor}
         onQuoteClose={refreshAfterEditor}
         onTaxInvoiceClose={refreshAfterEditor}
+        onDeliveryNoteClose={refreshAfterEditor}
+        onInvoiceClose={refreshAfterEditor}
         onBillingClose={refreshAfterEditor}
         onReceiptClose={refreshAfterEditor}
       />

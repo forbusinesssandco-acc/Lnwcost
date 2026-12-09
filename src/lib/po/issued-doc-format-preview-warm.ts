@@ -19,12 +19,16 @@ import {
   readStoredIssuedFormatPreviewPdf,
   rememberStoredIssuedFormatPreviewPdf,
   rememberStoredIssuedFormatPreviewThumb,
-  readStoredIssuedFormatPreviewThumb,
 } from "@/lib/po/issued-doc-format-preview-store";
 import type { IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import { loadPoFont } from "@/lib/po/pdf";
 import { renderPdfThumbnail } from "@/lib/pdf/client-render";
-import { getCachedPdfThumbnail, setCachedPdfThumbnail, type ThumbnailShot } from "@/lib/pdf/thumbnail-cache";
+import {
+  deleteCachedPdfThumbnail,
+  getCachedPdfThumbnail,
+  setCachedPdfThumbnail,
+  type ThumbnailShot,
+} from "@/lib/pdf/thumbnail-cache";
 
 async function rasterFormatPreviewThumb(bytes: ArrayBuffer): Promise<{ shot: ThumbnailShot; jpeg: Blob }> {
   const rendered = await renderPdfThumbnail(bytes, 200, 1);
@@ -80,13 +84,9 @@ export async function warmIssuedFormatPreviewCaches(
     return { layoutId, cacheKey, thumbKey: `${cacheKey}:p1` };
   });
 
-  for (const { layoutId, thumbKey } of entries) {
-    hydrateOneThumb(company.id, kind, layoutId, revision, thumbKey);
+  for (const { thumbKey } of entries) {
+    deleteCachedPdfThumbnail(thumbKey);
   }
-
-  const needsPdf = entries.some(({ cacheKey }) => !readCachedIssuedDocFormatPreview(cacheKey));
-  const needsThumb = entries.some(({ thumbKey }) => !getCachedPdfThumbnail(thumbKey));
-  if (!needsPdf && !needsThumb) return;
 
   await Promise.all(
     entries.map(async ({ cacheKey, thumbKey }) => {
@@ -94,10 +94,7 @@ export async function warmIssuedFormatPreviewCaches(
         const stored = await readStoredIssuedFormatPreviewPdf(cacheKey).catch(() => null);
         if (stored) rememberIssuedDocFormatPreview(cacheKey, stored);
       }
-      if (!getCachedPdfThumbnail(thumbKey)) {
-        const stored = await readStoredIssuedFormatPreviewThumb(thumbKey).catch(() => null);
-        if (stored) setCachedPdfThumbnail(thumbKey, stored);
-      }
+      deleteCachedPdfThumbnail(thumbKey);
     }),
   );
 
@@ -127,7 +124,7 @@ export async function warmIssuedFormatPreviewCaches(
     }
   }
 
-  const retain = collectIssuedFormatPreviewRetainRecordIds([company], kind, layoutIds);
+  const retain = collectIssuedFormatPreviewRetainRecordIds([company], [kind], layoutIds);
   void purgeIssuedFormatPreviewStore(retain).catch(() => undefined);
 }
 

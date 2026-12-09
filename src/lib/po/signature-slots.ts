@@ -1,60 +1,109 @@
 import type { IssuedDocKind } from "@/constants/sheets";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
+import {
+  approverSignatureLabel,
+  issuedDocKindFromTitle,
+  signatureLabelsForDocTitle,
+} from "@/lib/po/issued-doc-labels";
 import type { PoDocumentInput, PoSignatureSlot } from "@/lib/po/types";
 
 export type SignatureSlotEditorDraft = {
   label: string;
   name: string;
   signature?: Blob;
+  signedDate: string;
 };
 
+const TAX_INVOICE_TITLE = "ใบกำกับภาษี";
+
 export function defaultSignatureSlotDrafts(
-  signatureLabels: [string, string, string],
+  signatureLabels: readonly string[],
   companySignatureIndex: 0 | 1 | 2,
   company: CompanyRecord,
   issuedDocKind: IssuedDocKind,
   launchBuyerName?: string,
-): [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft] {
+  savedSignatureDates?: [string, string, string],
+  /** ใส่ทุกช่องเมื่อออกใบใหม่จากระบบ (ไม่มีค่าจากชีต) */
+  defaultDocDate?: string,
+): SignatureSlotEditorDraft[] {
   const issuerName = resolveIssuerNameForDocument(company, issuedDocKind, launchBuyerName);
+  const autoDate = defaultDocDate?.trim() ?? "";
   return signatureLabels.map((label, index) => ({
     label,
     name: index === companySignatureIndex ? issuerName : "",
     signature: index === companySignatureIndex ? company.signature : undefined,
-  })) as [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft];
+    signedDate:
+      savedSignatureDates !== undefined
+        ? (savedSignatureDates[index]?.trim() ?? "")
+        : index === companySignatureIndex
+          ? autoDate
+          : "",
+  }));
 }
 
 export function resolveSignatureSlots(
   input: Pick<
     PoDocumentInput,
-    "signatureSlots" | "partyLayout" | "signatureLabels" | "companySignatureIndex" | "signaturePng" | "company"
+    | "signatureSlots"
+    | "partyLayout"
+    | "docTitle"
+    | "signatureLabels"
+    | "companySignatureIndex"
+    | "signaturePng"
+    | "company"
   >,
-): [PoSignatureSlot, PoSignatureSlot, PoSignatureSlot] {
-  if (input.signatureSlots) return input.signatureSlots;
+): PoSignatureSlot[] {
+  if (input.signatureSlots) {
+    if (input.docTitle?.trim() === TAX_INVOICE_TITLE) {
+      return input.signatureSlots.slice(0, 2);
+    }
+    return input.signatureSlots;
+  }
 
-  const salesQuote = input.partyLayout === "sales";
+  const byTitle = signatureLabelsForDocTitle(input.docTitle);
+  const approver = approverSignatureLabel(input.docTitle);
+  const salesParty = input.partyLayout === "sales";
+  const salesQuote = input.docTitle?.trim() === "ใบเสนอราคา";
   const labels =
     input.signatureLabels ??
+    byTitle ??
     (salesQuote
-      ? (["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", "ผู้อนุมัติ"] as const)
-      : (["ผู้สั่งซื้อ", "ผู้ขาย", "ผู้อนุมัติ"] as const));
+      ? (["ผู้เสนอราคา", "ผู้รับใบเสนอราคา", approver] as const)
+      : salesParty
+        ? (["ผู้รับสินค้า", "ผู้รับเงิน", approver] as const)
+        : (["ผู้สั่งซื้อ", "ผู้ขาย", approver] as const));
   const companySignIndex = input.companySignatureIndex ?? 0;
-  return labels.map((label, index) => ({
+  const taxInvoice = issuedDocKindFromTitle(input.docTitle) === "inv";
+  const slotLabels = taxInvoice ? labels.slice(0, 2) : labels;
+  return slotLabels.map((label, index) => ({
     label,
     name: index === companySignIndex ? input.company.buyerName.trim() : "",
     signaturePng: index === companySignIndex ? input.signaturePng ?? null : null,
-  })) as [PoSignatureSlot, PoSignatureSlot, PoSignatureSlot];
+    signedDate: "",
+  }));
 }
 
 export async function signatureSlotsFromDrafts(
-  drafts: [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft],
-): Promise<[PoSignatureSlot, PoSignatureSlot, PoSignatureSlot]> {
-  const rows = await Promise.all(
+  drafts: SignatureSlotEditorDraft[],
+): Promise<PoSignatureSlot[]> {
+  return Promise.all(
     drafts.map(async (draft) => ({
       label: draft.label.trim(),
       name: draft.name.trim(),
       signaturePng: draft.signature ? new Uint8Array(await draft.signature.arrayBuffer()) : null,
+      signedDate: draft.signedDate.trim() || undefined,
     })),
   );
-  return rows as [PoSignatureSlot, PoSignatureSlot, PoSignatureSlot];
+}
+
+/** บันทึกชีต — คอลัมน์วันที่ยัง 3 ช่อง; ใบกำกับภาษีใช้แค่ 1–2 */
+export function signatureDatesForSheet(
+  slots: readonly SignatureSlotEditorDraft[],
+): [string, string, string] {
+  return [
+    slots[0]?.signedDate.trim() ?? "",
+    slots[1]?.signedDate.trim() ?? "",
+    slots[2]?.signedDate.trim() ?? "",
+  ];
 }

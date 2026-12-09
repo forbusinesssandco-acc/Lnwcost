@@ -134,6 +134,20 @@ export const SALES_DOC_HEADERS = [
   "stated_total",
   "payment_terms",
   "due_date",
+  "reference_no",
+  "included_invoices_json",
+  "wht_amount",
+  "check_pickup_date",
+  "billing_received_date",
+  "credit_terms",
+  "tax_invoice_book_no",
+  "counterparty_branch",
+  "issuer_branch_code",
+  "counterparty_branch_code",
+  "document_copy_label",
+  "signature_date_1",
+  "signature_date_2",
+  "signature_date_3",
   "remarks",
   "issuer_contact",
   "drive_url",
@@ -151,6 +165,8 @@ export const SALES_DOC_LINE_HEADERS = [
   "item_row_id",
   "line_no",
   "item_name",
+  "item_kind",
+  "item_category",
   "original_qty",
   "original_unit",
   "printed_unit_price",
@@ -248,7 +264,7 @@ export const PURCHASE_SCOPE_WHOLE = "whole_doc";
 export const PURCHASE_SCOPE_LINES = "selected_lines";
 
 /** ชนิดเอกสารเปล่าที่หน้าหลัก — แท็บชีตแยกตามประเภท */
-export const ISSUED_DOC_KINDS = ["po", "pqt", "inv", "bn", "rcpt"] as const;
+export const ISSUED_DOC_KINDS = ["po", "pqt", "inv", "dn", "ivi", "bn", "rcpt"] as const;
 export type IssuedDocKind = (typeof ISSUED_DOC_KINDS)[number];
 
 /** Drafts per /api/sheets/sync call. One call writes the whole chunk in a single Sheets batch. */
@@ -269,6 +285,10 @@ export const REQUIRED_TABS = [
   { title: "pqt_document_lines", headers: SALES_DOC_LINE_HEADERS },
   { title: "inv_documents", headers: SALES_DOC_HEADERS },
   { title: "inv_document_lines", headers: SALES_DOC_LINE_HEADERS },
+  { title: "dn_documents", headers: SALES_DOC_HEADERS },
+  { title: "dn_document_lines", headers: SALES_DOC_LINE_HEADERS },
+  { title: "ivi_documents", headers: SALES_DOC_HEADERS },
+  { title: "ivi_document_lines", headers: SALES_DOC_LINE_HEADERS },
   { title: "bn_documents", headers: SALES_DOC_HEADERS },
   { title: "bn_document_lines", headers: SALES_DOC_LINE_HEADERS },
   { title: "rcpt_documents", headers: SALES_DOC_HEADERS },

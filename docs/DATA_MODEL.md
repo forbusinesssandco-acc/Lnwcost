@@ -27,8 +27,10 @@
 | `bank_accounts` | banks | บัญชีธนาคารจากเอกสารจับ |
 | `po_documents` / `po_document_lines` | — | ใบสั่งซื้อที่ออกเอง (`doc_kind: po`) |
 | `pqt_documents` / `pqt_document_lines` | — | ใบเสนอราคาที่ออกเอง (`ISSUED_DOC_KIND_LABEL.pqt`) |
-| `inv_documents` / `inv_document_lines` | — | ใบกำกับภาษี/ใบส่งสินค้า |
-| `bn_documents` / `bn_document_lines` | — | ใบวางบิล/ใบแจ้งหนี้ |
+| `inv_documents` / `inv_document_lines` | — | ใบกำกับภาษี (มาตรา 86/4) |
+| `dn_documents` / `dn_document_lines` | — | ใบส่งสินค้า |
+| `ivi_documents` / `ivi_document_lines` | — | ใบแจ้งหนี้ |
+| `bn_documents` / `bn_document_lines` | — | ใบวางบิล |
 | `rcpt_documents` / `rcpt_document_lines` | — | ใบเสร็จรับเงิน |
 | `purchases` / `purchase_lines` | purchases | บันทึกการซื้อผูกเอกสารจับ (ไม่ใช่ PO ที่ออก) |
 

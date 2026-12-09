@@ -21,6 +21,30 @@ const company = {
 } as const;
 
 describe("resolveSignatureSlots", () => {
+  it("uses official labels from document title when signatureLabels omitted", () => {
+    const slots = resolveSignatureSlots({
+      company: { ...company, buyerName: "วรัญญา" },
+      docTitle: "ใบกำกับภาษี",
+      partyLayout: "sales",
+      companySignatureIndex: 1,
+    });
+    expect(slots.map((s) => s.label)).toEqual(["ผู้รับสินค้า", "ผู้รับเงิน"]);
+    expect(slots).toHaveLength(2);
+  });
+
+  it("trims tax invoice slots to two when legacy payload has three", () => {
+    const slots = resolveSignatureSlots({
+      company,
+      docTitle: "ใบกำกับภาษี",
+      signatureSlots: [
+        { label: "ผู้รับสินค้า", name: "a", signedDate: "" },
+        { label: "ผู้รับเงิน", name: "b", signedDate: "" },
+        { label: "ผู้มีอำนาจลงนาม", name: "c", signedDate: "" },
+      ],
+    });
+    expect(slots).toHaveLength(2);
+  });
+
   it("maps legacy single signature to the issuer column", () => {
     const input = {
       company: { ...company, buyerName: "วรัญญา" },
@@ -48,6 +72,35 @@ describe("defaultSignatureSlotDrafts", () => {
     );
     expect(drafts[1]?.name).toBe("วรัญญา");
     expect(drafts[0]?.name).toBe("");
+    expect(drafts[0]?.signedDate).toBe("");
+  });
+
+  it("prefills issuer slot only when issuing a new document from the app", () => {
+    const drafts = defaultSignatureSlotDrafts(
+      ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้อนุมัติ"],
+      1,
+      company,
+      "inv",
+      undefined,
+      undefined,
+      "2026-12-08",
+    );
+    expect(drafts[0]?.signedDate).toBe("");
+    expect(drafts[1]?.signedDate).toBe("2026-12-08");
+    expect(drafts[2]?.signedDate).toBe("");
+  });
+
+  it("restores saved signature dates from sheet", () => {
+    const drafts = defaultSignatureSlotDrafts(
+      ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้อนุมัติ"],
+      1,
+      company,
+      "inv",
+      undefined,
+      ["2026-12-01", "", "2026-12-05"],
+    );
+    expect(drafts[0]?.signedDate).toBe("2026-12-01");
+    expect(drafts[2]?.signedDate).toBe("2026-12-05");
   });
 
   it("prefers per-kind issuer name over company default and launch snapshot", () => {

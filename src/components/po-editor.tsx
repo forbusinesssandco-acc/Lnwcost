@@ -49,14 +49,20 @@ import { joinPartyPhones } from "@/lib/parties/format-phones";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { normalizeFlexibleDate } from "@/lib/dates";
 import { poCompanyForPdf } from "@/lib/po/po-company-for-pdf";
+import {
+  type BillingIncludedInvoice,
+  serializeBillingIncludedInvoices,
+} from "@/lib/po/billing-note";
 import { buildPurchaseOrderPdf, issuedDocPdfFileName, loadPoFont } from "@/lib/po/pdf";
 import {
   consumeNextSeqOnceRule,
 } from "@/lib/po/doc-number-rules";
 import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
+import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
+  signatureDatesForSheet,
   signatureSlotsFromDrafts,
   type SignatureSlotEditorDraft,
 } from "@/lib/po/signature-slots";
@@ -244,12 +250,16 @@ function PoLineEditorRow({
   onPatch,
   onRemove,
   onStepQty,
+  taxLineMeta,
+  deliveryNote,
 }: {
   line: PoLaunchLine;
   index: number;
   onPatch: (partial: Partial<PoLaunchLine>) => void;
   onRemove: () => void;
   onStepQty: (delta: number) => void;
+  taxLineMeta?: boolean;
+  deliveryNote?: boolean;
 }) {
   return (
     <li className="po-line-row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] grid-rows-[auto_auto] items-start gap-x-2 gap-y-2.5 border-b border-[color-mix(in_srgb,var(--emerald-ink)_20%,var(--line))] py-3 last:border-b-0 last:pb-0 first:pt-0">
@@ -287,19 +297,35 @@ function PoLineEditorRow({
         <LucideGlyph icon={UiIcons.trash} size={13} className="text-muted" />
       </button>
       <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 overflow-visible pt-0.5 pb-0.5">
+        {taxLineMeta ? (
+          <>
+            <PoLineMetricInput
+              label="ชนิด"
+              value={line.itemKind ?? ""}
+              onChange={(itemKind) => onPatch({ itemKind })}
+            />
+            <PoLineMetricInput
+              label="ประเภท"
+              value={line.itemCategory ?? ""}
+              onChange={(itemCategory) => onPatch({ itemCategory })}
+            />
+          </>
+        ) : null}
         <PoLineMetricInput label="หน่วย" value={line.unit} onChange={(unit) => onPatch({ unit })} />
-        <PoLineMetricInput
-          label="ราคา"
-          labelTitle="ราคา/หน่วย"
-          value={line.unitPrice}
-          inputMode="decimal"
-          numeric
-          numericFull
-          onChange={(unitPrice) => onPatch({ unitPrice })}
-        />
+        {deliveryNote ? null : (
+          <PoLineMetricInput
+            label="ราคา"
+            labelTitle="ราคา/หน่วย"
+            value={line.unitPrice}
+            inputMode="decimal"
+            numeric
+            numericFull
+            onChange={(unitPrice) => onPatch({ unitPrice })}
+          />
+        )}
       </div>
       <div className="col-start-3 row-start-2 flex shrink-0 justify-center self-center pt-0.5 pb-0.5">
-        <PoLineTotalReadout total={formatBaht(lineAmount(line))} />
+        {deliveryNote ? null : <PoLineTotalReadout total={formatBaht(lineAmount(line))} />}
       </div>
     </li>
   );
@@ -378,6 +404,15 @@ function PoDocSignatureSlot({
       <Field label="ชื่อ">
         <TextInput value={slot.name} disabled={disabled} onChange={(event) => onPatch({ name: event.target.value })} />
       </Field>
+      <Field label="วันลงนาม">
+        <TextInput
+          value={slot.signedDate}
+          disabled={disabled}
+          placeholder="....../....../......."
+          className="num text-center tracking-widest"
+          onChange={(event) => onPatch({ signedDate: event.target.value })}
+        />
+      </Field>
       <span className="text-sm text-ink">ลายเซ็น</span>
       <input
         ref={inputRef}
@@ -446,8 +481,14 @@ function PoForm({
   onOrdered?: () => void;
 }) {
   const modeConfig = SALES_DOC_EDITOR[mode];
+  const docFields = issuedDocFields(modeConfig.issuedDocKind);
   const customerParty = isCustomerSalesMode(mode);
   const quoteDoc = mode === "quote";
+  const billingDoc = mode === "billing";
+  const invoiceDoc = mode === "invoice";
+  const taxInvoiceDoc = mode === "tax-invoice";
+  const deliveryDoc = mode === "delivery-note";
+  const whtDoc = docFields.whtAmount;
   const app = useApp();
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [companyId, setCompanyId] = useState("");
@@ -457,12 +498,33 @@ function PoForm({
   const [docDate, setDocDate] = useState(launch.docDate);
   const [deliveryDate, setDeliveryDate] = useState(() => launch.dueDate?.trim() ?? "");
   const [paymentTerms, setPaymentTerms] = useState(() => launch.paymentTerms?.trim() ?? "");
+  const [customerReferenceNo, setCustomerReferenceNo] = useState(
+    () => launch.customerReferenceNo?.trim() ?? "",
+  );
   const [remarks, setRemarks] = useState(() => launch.remarks?.trim() ?? "");
   const [projectTitle, setProjectTitle] = useState(() => launch.projectTitle?.trim() ?? "");
   const [quoteValidityText, setQuoteValidityText] = useState(() => launch.quoteValidityText?.trim() ?? "");
   const [quoteDepositTerms, setQuoteDepositTerms] = useState(() => launch.quoteDepositTerms?.trim() ?? "");
   const [quoteWorkScope, setQuoteWorkScope] = useState(() => launch.quoteWorkScope?.trim() ?? "");
   const [includeVat, setIncludeVat] = useState(launch.includeVat);
+  const [billingIncludedInvoices, setBillingIncludedInvoices] = useState<BillingIncludedInvoice[]>(
+    () => launch.billingIncludedInvoices ?? [],
+  );
+  const [whtAmount, setWhtAmount] = useState(() => launch.whtAmount?.trim() ?? "");
+  const [checkPickupDate, setCheckPickupDate] = useState(() => launch.checkPickupDate?.trim() ?? "");
+  const [creditTerms, setCreditTerms] = useState(() => launch.creditTerms?.trim() ?? "");
+  const [billingReceivedDate, setBillingReceivedDate] = useState(
+    () => launch.billingReceivedDate?.trim() ?? "",
+  );
+  const [taxInvoiceBookNo, setTaxInvoiceBookNo] = useState(() => launch.taxInvoiceBookNo?.trim() ?? "");
+  const [counterpartyBranch, setCounterpartyBranch] = useState(
+    () => launch.counterpartyBranch?.trim() ?? "",
+  );
+  const [issuerBranchCode, setIssuerBranchCode] = useState(() => launch.issuerBranchCode?.trim() ?? "");
+  const [counterpartyBranchCode, setCounterpartyBranchCode] = useState(
+    () => launch.counterpartyBranchCode?.trim() ?? "",
+  );
+  const [documentCopyLabel, setDocumentCopyLabel] = useState(() => launch.documentCopyLabel?.trim() ?? "");
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
   const [sheetBootstrapOpen, setSheetBootstrapOpen] = useState(false);
@@ -476,9 +538,7 @@ function PoForm({
   const [sellerEmail, setSellerEmail] = useState(() => launch.sellerEmail?.trim() ?? "");
   const sellerPhonesForDoc = useMemo(() => joinPartyPhones(sellerPhone, sellerMobile), [sellerPhone, sellerMobile]);
   const [sellerContact, setSellerContact] = useState(() => contactPersonOnly(launch.sellerContact));
-  const [signatureSlots, setSignatureSlots] = useState<
-    [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft] | null
-  >(null);
+  const [signatureSlots, setSignatureSlots] = useState<SignatureSlotEditorDraft[] | null>(null);
   const [lines, setLines] = useState<PoLaunchLine[]>(() =>
     launch.lines.filter((line) => line.description.trim()),
   );
@@ -709,10 +769,12 @@ function PoForm({
           company,
           config.issuedDocKind,
           launch.buyerName,
+          launch.signatureDates,
+          launch.signatureDates === undefined ? launch.docDate : undefined,
         ),
       );
     });
-  }, [company?.id, mode, launch.buyerName, company]);
+  }, [company?.id, mode, launch.buyerName, launch.signatureDates, launch.docDate, company]);
 
   useEffect(() => {
     if (!company || !quoteDoc) return;
@@ -723,14 +785,10 @@ function PoForm({
     });
   }, [company, quoteDoc]);
 
-  function patchSignatureSlot(index: 0 | 1 | 2, partial: Partial<SignatureSlotEditorDraft>) {
+  function patchSignatureSlot(index: number, partial: Partial<SignatureSlotEditorDraft>) {
     setSignatureSlots((current) => {
       if (!current) return current;
-      const next: [SignatureSlotEditorDraft, SignatureSlotEditorDraft, SignatureSlotEditorDraft] = [...current] as [
-        SignatureSlotEditorDraft,
-        SignatureSlotEditorDraft,
-        SignatureSlotEditorDraft,
-      ];
+      const next = [...current];
       next[index] = { ...next[index]!, ...partial };
       return next;
     });
@@ -827,6 +885,7 @@ function PoForm({
               docDate,
               deliveryDate,
               paymentTerms,
+              customerReferenceNo: customerReferenceNo.trim() || undefined,
               sellerName,
               sellerAddress,
               sellerTaxId,
@@ -841,7 +900,17 @@ function PoForm({
               quoteValidityText: quoteDoc ? quoteValidityText : undefined,
               quoteDepositTerms: quoteDoc ? quoteDepositTerms : undefined,
               quoteWorkScope: quoteDoc ? quoteWorkScope : undefined,
-              promptPayQrPng: customerParty ? promptPayQr : null,
+              billingIncludedInvoices: billingDoc ? billingIncludedInvoices : undefined,
+              whtAmount: whtDoc ? whtAmount.trim() || undefined : undefined,
+              checkPickupDate: billingDoc ? checkPickupDate.trim() || undefined : undefined,
+              creditTerms: billingDoc ? creditTerms.trim() || undefined : undefined,
+              billingReceivedDate: billingDoc ? billingReceivedDate.trim() || undefined : undefined,
+              taxInvoiceBookNo: taxInvoiceDoc ? taxInvoiceBookNo.trim() || undefined : undefined,
+              counterpartyBranch: taxInvoiceDoc ? counterpartyBranch.trim() || undefined : undefined,
+              issuerBranchCode: taxInvoiceDoc ? issuerBranchCode.trim() || undefined : undefined,
+              counterpartyBranchCode: taxInvoiceDoc ? counterpartyBranchCode.trim() || undefined : undefined,
+              documentCopyLabel: documentCopyLabel.trim() || undefined,
+              promptPayQrPng: docFields.paymentBlockPdf ? promptPayQr : null,
             },
             font,
           );
@@ -868,6 +937,7 @@ function PoForm({
     docDate,
     deliveryDate,
     paymentTerms,
+    customerReferenceNo,
     remarks,
     sellerName,
     sellerAddress,
@@ -886,6 +956,21 @@ function PoForm({
     quoteValidityText,
     quoteDepositTerms,
     quoteWorkScope,
+    billingDoc,
+    invoiceDoc,
+    whtDoc,
+    billingIncludedInvoices,
+    whtAmount,
+    checkPickupDate,
+    creditTerms,
+    billingReceivedDate,
+    taxInvoiceDoc,
+    deliveryDoc,
+    taxInvoiceBookNo,
+    counterpartyBranch,
+    issuerBranchCode,
+    counterpartyBranchCode,
+    documentCopyLabel,
   ]);
 
   useEffect(
@@ -939,6 +1024,20 @@ function PoForm({
       docDate,
       deliveryDate,
       paymentTerms,
+      referenceNo: customerReferenceNo.trim() || undefined,
+      includedInvoicesJson: billingDoc
+        ? serializeBillingIncludedInvoices(billingIncludedInvoices) || undefined
+        : undefined,
+      whtAmount: whtDoc ? whtAmount.trim() || undefined : undefined,
+      checkPickupDate: billingDoc ? checkPickupDate.trim() || undefined : undefined,
+      billingReceivedDate: billingDoc ? billingReceivedDate.trim() || undefined : undefined,
+      creditTerms: billingDoc ? creditTerms.trim() || undefined : undefined,
+      taxInvoiceBookNo: taxInvoiceDoc ? taxInvoiceBookNo.trim() || undefined : undefined,
+      counterpartyBranch: taxInvoiceDoc ? counterpartyBranch.trim() || undefined : undefined,
+      issuerBranchCode: taxInvoiceDoc ? issuerBranchCode.trim() || undefined : undefined,
+      counterpartyBranchCode: taxInvoiceDoc ? counterpartyBranchCode.trim() || undefined : undefined,
+      documentCopyLabel: documentCopyLabel.trim() || undefined,
+      signatureDates: signatureSlots ? signatureDatesForSheet(signatureSlots) : undefined,
       remarks,
       includeVat,
       driveUrl,
@@ -967,6 +1066,8 @@ function PoForm({
           unit: line.unit.trim(),
           unitPrice: line.unitPrice.trim(),
           discount: line.discount.trim() || "0",
+          itemKind: line.itemKind?.trim() || undefined,
+          itemCategory: line.itemCategory?.trim() || undefined,
         })),
     };
   }
@@ -1407,13 +1508,168 @@ function PoForm({
               <Field label="วันที่เอกสาร">
                 <ThaiDateInput value={docDate} onChange={setDocDate} />
               </Field>
-              <Field label={modeConfig.secondaryDateLabel}>
-                <ThaiDateInput value={deliveryDate} onChange={setDeliveryDate} />
-              </Field>
-              <Field label="เงื่อนไขการชำระ">
-                <TextInput value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)} />
-              </Field>
+              {docFields.secondaryDate ? (
+                <Field label={modeConfig.secondaryDateLabel}>
+                  <ThaiDateInput value={deliveryDate} onChange={setDeliveryDate} />
+                </Field>
+              ) : null}
+              {docFields.paymentTerms ? (
+                <Field label="เงื่อนไขการชำระ">
+                  <TextInput value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)} />
+                </Field>
+              ) : null}
+              {docFields.customerReferenceNo ? (
+                <Field label="เลขอ้างอิง QT/PO ลูกค้า">
+                  <TextInput
+                    value={customerReferenceNo}
+                    onChange={(event) => setCustomerReferenceNo(event.target.value)}
+                  />
+                </Field>
+              ) : null}
+              {docFields.documentCopyLabel ? (
+                <Field label="ชั้นสำเนาเอกสาร">
+                  <TextInput
+                    placeholder="ต้นฉบับ / สำเนา"
+                    value={documentCopyLabel}
+                    onChange={(event) => setDocumentCopyLabel(event.target.value)}
+                  />
+                </Field>
+              ) : null}
             </div>
+            {taxInvoiceDoc ? (
+              <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
+                <Field label="เล่มที่ใบกำกับภาษี">
+                  <TextInput value={taxInvoiceBookNo} onChange={(event) => setTaxInvoiceBookNo(event.target.value)} />
+                </Field>
+                <Field label="รหัสสาขนผู้ขาย">
+                  <TextInput
+                    placeholder="00000 / สนญ."
+                    value={issuerBranchCode}
+                    onChange={(event) => setIssuerBranchCode(event.target.value)}
+                  />
+                </Field>
+                <Field label="สาขาลูกค้า">
+                  <TextInput
+                    placeholder="สำนักงานใหญ่"
+                    value={counterpartyBranch}
+                    onChange={(event) => setCounterpartyBranch(event.target.value)}
+                  />
+                </Field>
+                <Field label="รหัสสาขนลูกค้า">
+                  <TextInput
+                    placeholder="00000 / สาขาที่ 00001"
+                    value={counterpartyBranchCode}
+                    onChange={(event) => setCounterpartyBranchCode(event.target.value)}
+                  />
+                </Field>
+                <Field label="หัก ณ ที่จ่าย (บาท)">
+                  <TextInput
+                    className="num"
+                    inputMode="decimal"
+                    value={whtAmount}
+                    onChange={(event) => setWhtAmount(event.target.value)}
+                  />
+                </Field>
+              </div>
+            ) : null}
+            {invoiceDoc ? (
+              <Field label="หัก ณ ที่จ่าย (บาท)">
+                <TextInput
+                  className="num"
+                  inputMode="decimal"
+                  value={whtAmount}
+                  onChange={(event) => setWhtAmount(event.target.value)}
+                />
+              </Field>
+            ) : null}
+            {billingDoc ? (
+              <>
+                <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                  <p className="text-sm text-ink">ใบแจ้งหนี้ที่นำมารวม</p>
+                  {billingIncludedInvoices.map((row, index) => (
+                    <div
+                      key={`${row.docNumber}-${index}`}
+                      className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]"
+                    >
+                      <TextInput
+                        placeholder="เลขที่"
+                        value={row.docNumber}
+                        onChange={(event) => {
+                          const next = [...billingIncludedInvoices];
+                          next[index] = { ...row, docNumber: event.target.value };
+                          setBillingIncludedInvoices(next);
+                        }}
+                      />
+                      <ThaiDateInput
+                        value={row.docDate}
+                        onChange={(value) => {
+                          const next = [...billingIncludedInvoices];
+                          next[index] = { ...row, docDate: value };
+                          setBillingIncludedInvoices(next);
+                        }}
+                      />
+                      <TextInput
+                        className="num"
+                        inputMode="decimal"
+                        placeholder="ยอดเงิน"
+                        value={row.amount}
+                        onChange={(event) => {
+                          const next = [...billingIncludedInvoices];
+                          next[index] = { ...row, amount: event.target.value };
+                          setBillingIncludedInvoices(next);
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="cancel"
+                        className="min-h-11"
+                        onClick={() =>
+                          setBillingIncludedInvoices(billingIncludedInvoices.filter((_, i) => i !== index))
+                        }
+                      >
+                        ลบ
+                      </Button>
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="cancel"
+                    className="min-h-11"
+                    onClick={() =>
+                      setBillingIncludedInvoices([
+                        ...billingIncludedInvoices,
+                        { docNumber: "", docDate: "", amount: "" },
+                      ])
+                    }
+                  >
+                    เพิ่มใบแจ้งหนี้
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
+                  <Field label="เงื่อนไขเครดิต">
+                    <TextInput
+                      value={creditTerms}
+                      placeholder="เช่น เครดิต 30 วันนับจากวันวางบิล"
+                      onChange={(event) => setCreditTerms(event.target.value)}
+                    />
+                  </Field>
+                  <Field label="วันนัดรับเช็ค">
+                    <ThaiDateInput value={checkPickupDate} onChange={setCheckPickupDate} />
+                  </Field>
+                  <Field label="หัก ณ ที่จ่าย (บาท)">
+                    <TextInput
+                      className="num"
+                      inputMode="decimal"
+                      value={whtAmount}
+                      onChange={(event) => setWhtAmount(event.target.value)}
+                    />
+                  </Field>
+                  <Field label="วันที่ผู้รับวางบิลรับเอกสาร">
+                    <ThaiDateInput value={billingReceivedDate} onChange={setBillingReceivedDate} />
+                  </Field>
+                </div>
+              </>
+            ) : null}
             {quoteDoc ? (
               <>
                 <Field label="เรื่อง / ชื่อโครงการ">
@@ -1451,13 +1707,15 @@ function PoForm({
             {signatureSlots ? (
               <div className="border-t border-[var(--line)] pt-3">
                 <p className="border-b border-[var(--line)] pb-2 text-sm text-ink">ชื่อและลายเซ็นต์</p>
-                <div className="grid grid-cols-1 gap-3 pt-3 lg:grid-cols-3">
+                <div
+                  className={`grid grid-cols-1 gap-3 pt-3 ${signatureSlots.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}
+                >
                   {signatureSlots.map((slot, index) => (
                     <PoDocSignatureSlot
                       key={index}
                       slot={slot}
                       disabled={busy !== ""}
-                      onPatch={(partial) => patchSignatureSlot(index as 0 | 1 | 2, partial)}
+                      onPatch={(partial) => patchSignatureSlot(index, partial)}
                       onNote={setNote}
                     />
                   ))}
@@ -1566,6 +1824,8 @@ function PoForm({
                     key={line.id}
                     line={line}
                     index={index}
+                    taxLineMeta={taxInvoiceDoc}
+                    deliveryNote={deliveryDoc}
                     onPatch={(partial) => patchLine(line.id, partial)}
                     onRemove={() => setConfirmRemoveLineId(line.id)}
                     onStepQty={(delta) => stepLineQty(line.id, delta)}
@@ -1573,21 +1833,23 @@ function PoForm({
                 ))}
               </ul>
               <div className="mt-auto flex w-full shrink-0 flex-wrap items-center justify-end gap-2 pt-2">
-                {lines.length > 0 ? (
+                {lines.length > 0 && docFields.linePricing ? (
                   <PoGrandTotalReadout total={formatBaht(orderTotals.net)} />
                 ) : null}
-                <button
-                  type="button"
-                  aria-pressed={includeVat}
-                  className={`spring min-h-10 shrink-0 rounded-xl px-3 text-sm ${
-                    includeVat
-                      ? "glass-chip tone-surface tone-surface--positive text-emerald"
-                      : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
-                  }`}
-                  onClick={() => setIncludeVat((on) => !on)}
-                >
-                  +vat
-                </button>
+                {docFields.includeVatToggle ? (
+                  <button
+                    type="button"
+                    aria-pressed={includeVat}
+                    className={`spring min-h-10 shrink-0 rounded-xl px-3 text-sm ${
+                      includeVat
+                        ? "glass-chip tone-surface tone-surface--positive text-emerald"
+                        : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
+                    }`}
+                    onClick={() => setIncludeVat((on) => !on)}
+                  >
+                    +vat
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>
@@ -1769,6 +2031,14 @@ function salesBillingEditor(mode: SalesDocEditorMode, launch: PoLaunch | null, o
 
 export function TaxInvoiceEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
   return salesBillingEditor("tax-invoice", props.launch, props.onClose);
+}
+
+export function DeliveryNoteEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
+  return salesBillingEditor("delivery-note", props.launch, props.onClose);
+}
+
+export function InvoiceEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
+  return salesBillingEditor("invoice", props.launch, props.onClose);
 }
 
 export function BillingNoteEditor(props: { launch: PoLaunch | null; onClose: () => void }) {

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatBnNumber,
   formatInNumber,
+  formatIvNumber,
   formatPoNumber,
   formatQtNumber,
   formatRfNumber,
@@ -65,32 +66,51 @@ describe("sales doc mode copy", () => {
   });
 
   it("uses footer labels that match each issued document kind", () => {
-    expect(SALES_DOC_EDITOR.po.signatureLabels).toEqual(["ผู้สั่งซื้อ", "ผู้ขาย", "ผู้อนุมัติ"]);
+    expect(SALES_DOC_EDITOR.po.signatureLabels).toEqual([
+      "ผู้สั่งซื้อ",
+      "ผู้ขาย",
+      "ผู้มีอำนาจอนุมัติสั่งซื้อ",
+    ]);
     expect(SALES_DOC_EDITOR.quote.signatureLabels).toEqual([
       "ผู้เสนอราคา",
       "ผู้รับใบเสนอราคา",
-      "ผู้อนุมัติ",
+      "ผู้อนุมัติใบเสนอราคา",
     ]);
     expect(SALES_DOC_EDITOR.quote.partySectionTitle).toBe("ลูกค้า");
-    expect(SALES_DOC_EDITOR["tax-invoice"].signatureLabels).toEqual([
-      "ผู้รับสินค้า",
-      "ผู้ส่งสินค้า",
-      "ผู้อนุมัติ",
+    expect(SALES_DOC_EDITOR["tax-invoice"].signatureLabels).toEqual(["ผู้รับสินค้า", "ผู้รับเงิน"]);
+    expect(SALES_DOC_EDITOR["delivery-note"].signatureLabels).toEqual([
+      "ผู้รับของ",
+      "ผู้ส่งของ",
+      "ผู้อนุมัติใบส่งสินค้า",
     ]);
-    expect(SALES_DOC_EDITOR.billing.signatureLabels).toEqual(["ผู้รับวางบิล", "ผู้วางบิล", "ผู้อนุมัติ"]);
-    expect(SALES_DOC_EDITOR.receipt.signatureLabels).toEqual(["ผู้จ่ายเงิน", "ผู้รับเงิน", "ผู้อนุมัติ"]);
+    expect(SALES_DOC_EDITOR.invoice.signatureLabels).toEqual([
+      "ผู้รับใบแจ้งหนี้",
+      "ผู้ออกใบแจ้งหนี้",
+      "ผู้อนุมัติใบแจ้งหนี้",
+    ]);
+    expect(SALES_DOC_EDITOR.billing.signatureLabels).toEqual([
+      "ผู้รับวางบิล",
+      "ผู้วางบิล",
+      "ผู้อนุมัติใบวางบิล",
+    ]);
+    expect(SALES_DOC_EDITOR.receipt.signatureLabels).toEqual([
+      "ผู้จ่ายเงิน",
+      "ผู้รับเงิน",
+      "ผู้อนุมัติใบเสร็จรับเงิน",
+    ]);
   });
 });
 
 describe("billing doc numbers", () => {
   it("uses IN-YYYYMM-## for tax invoices", () => {
     expect(formatInNumber("2026-11-26", 4)).toBe("IN-202611-04");
+    expect(formatIvNumber("2026-11-26", 4)).toBe("IV-202611-04");
     expect(formatBnNumber("2026-11-26", 4)).toBe("BN-202611-04");
     expect(formatRfNumber("2026-11-26", 4)).toBe("RF-202611-04");
   });
 
   it("steps billing sequences per prefix and month", () => {
-    expect(nextInSequence(["IN-202611-03", "BN-202611-09"], "2026-11-26")).toBe(4);
+    expect(nextInSequence(["IN-202611-03", "IV-202611-08", "BN-202611-09"], "2026-11-26")).toBe(4);
     expect(nextBnSequence(["BN-202611-02"], "2026-11-26")).toBe(3);
     expect(nextRfSequence([], "2026-11-26")).toBe(1);
   });

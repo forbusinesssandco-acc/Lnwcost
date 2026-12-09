@@ -48,6 +48,7 @@ import {
   RotateCcw,
   Scale,
   ScrollText,
+  Truck,
   Settings2,
   Sheet,
   ShoppingCart,
@@ -206,6 +207,7 @@ export const UiIcons = {
   docQuote: BadgeDollarSign,
   docReceipt: ReceiptText,
   docTaxInvoice: PackageCheck,
+  docDeliveryNote: Truck,
   /** ไอคอนหลักของ route — ตรงกับ `NAV_ICONS` */
   home: LayoutDashboard,
   projects: FolderKanban,

@@ -1,7 +1,7 @@
 import { normalizeFlexibleDate } from "@/lib/dates";
 
 export type SalesDocPrefix = "PO" | "PQT";
-export type BillingDocPrefix = "IN" | "BN" | "RF";
+export type BillingDocPrefix = "IN" | "DN" | "IV" | "BN" | "RF";
 
 function poIsoDate(isoDate: string): string {
   return normalizeFlexibleDate(isoDate);
@@ -108,6 +108,14 @@ export function formatInNumber(isoDate: string, sequence: number): string {
   return formatBillingDocNumber("IN", isoDate, sequence);
 }
 
+export function formatDnNumber(isoDate: string, sequence: number): string {
+  return formatBillingDocNumber("DN", isoDate, sequence);
+}
+
+export function formatIvNumber(isoDate: string, sequence: number): string {
+  return formatBillingDocNumber("IV", isoDate, sequence);
+}
+
 export function formatBnNumber(isoDate: string, sequence: number): string {
   return formatBillingDocNumber("BN", isoDate, sequence);
 }
@@ -118,6 +126,14 @@ export function formatRfNumber(isoDate: string, sequence: number): string {
 
 export function nextInSequence(numbers: string[], isoDate: string): number {
   return nextBillingSequence("IN", numbers, isoDate);
+}
+
+export function nextDnSequence(numbers: string[], isoDate: string): number {
+  return nextBillingSequence("DN", numbers, isoDate);
+}
+
+export function nextIvSequence(numbers: string[], isoDate: string): number {
+  return nextBillingSequence("IV", numbers, isoDate);
 }
 
 export function nextBnSequence(numbers: string[], isoDate: string): number {

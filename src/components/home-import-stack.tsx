@@ -163,6 +163,7 @@ type QuoteView = {
   sellerContact: string;
   billDiscount: string;
   docNumber: string;
+  referenceNo: string;
   note: string;
   fileName: string;
   driveUrl?: string;
@@ -318,6 +319,7 @@ function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
     sellerContact: party.contact,
     billDiscount: item.draft.billDiscount?.trim() || "0",
     docNumber: item.draft.docNumber.trim(),
+    referenceNo: item.draft.referenceNo?.trim() ?? "",
     note: item.draft.note,
     fileName: item.fileName,
     driveUrl: item.driveUrl,
@@ -661,6 +663,8 @@ export function HomeImportStack({
   const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
   const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
   const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
+  const [deliveryNoteLaunch, setDeliveryNoteLaunch] = useState<PoLaunch | null>(null);
+  const [invoiceLaunch, setInvoiceLaunch] = useState<PoLaunch | null>(null);
   const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
   const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
   const [docPickQuote, setDocPickQuote] = useState<QuoteView | null>(null);
@@ -1228,6 +1232,7 @@ export function HomeImportStack({
       sourceQtyByRowId,
       purchaseState: quotePurchaseState(quote),
       referenceDocs: referenceDocsForGroup(),
+      customerReferenceNo: quote.referenceNo?.trim() ?? "",
       lines,
     };
   }
@@ -1236,6 +1241,8 @@ export function HomeImportStack({
     setPoLaunch(null);
     setQuoteLaunch(null);
     setTaxInvoiceLaunch(null);
+    setDeliveryNoteLaunch(null);
+    setInvoiceLaunch(null);
     setBillingLaunch(null);
     setReceiptLaunch(null);
   }, []);
@@ -1262,6 +1269,8 @@ export function HomeImportStack({
     if (mode === "po") setPoLaunch(launch);
     else if (mode === "quote") setQuoteLaunch(launch);
     else if (mode === "tax-invoice") setTaxInvoiceLaunch(launch);
+    else if (mode === "delivery-note") setDeliveryNoteLaunch(launch);
+    else if (mode === "invoice") setInvoiceLaunch(launch);
     else if (mode === "billing") setBillingLaunch(launch);
     else setReceiptLaunch(launch);
     setDocPickQuote(null);
@@ -2064,14 +2073,28 @@ export function HomeImportStack({
             <IconActionButton
               icon={UiIcons.docTaxInvoice}
               iconClassName="home-doc-icon home-doc-icon--inv"
-              label="ใบกำกับภาษี/ใบส่งสินค้า"
+              label="ใบกำกับภาษี"
               className="home-doc-action-btn"
               onClick={() => pickIssuedDocKind("tax-invoice")}
             />
             <IconActionButton
+              icon={UiIcons.docDeliveryNote}
+              iconClassName="home-doc-icon home-doc-icon--dn"
+              label="ใบส่งสินค้า"
+              className="home-doc-action-btn"
+              onClick={() => pickIssuedDocKind("delivery-note")}
+            />
+            <IconActionButton
+              icon={UiIcons.issueDoc}
+              iconClassName="home-doc-icon home-doc-icon--ivi"
+              label="ใบแจ้งหนี้"
+              className="home-doc-action-btn"
+              onClick={() => pickIssuedDocKind("invoice")}
+            />
+            <IconActionButton
               icon={UiIcons.docBilling}
               iconClassName="home-doc-icon home-doc-icon--bn"
-              label="ใบวางบิล/ใบแจ้งหนี้"
+              label="ใบวางบิล"
               className="home-doc-action-btn"
               onClick={() => pickIssuedDocKind("billing")}
             />
@@ -2258,11 +2281,15 @@ export function HomeImportStack({
       poLaunch={poLaunch}
       quoteLaunch={quoteLaunch}
       taxInvoiceLaunch={taxInvoiceLaunch}
+      deliveryNoteLaunch={deliveryNoteLaunch}
+      invoiceLaunch={invoiceLaunch}
       billingLaunch={billingLaunch}
       receiptLaunch={receiptLaunch}
       onPoClose={() => setPoLaunch(null)}
       onQuoteClose={() => setQuoteLaunch(null)}
       onTaxInvoiceClose={() => setTaxInvoiceLaunch(null)}
+      onDeliveryNoteClose={() => setDeliveryNoteLaunch(null)}
+      onInvoiceClose={() => setInvoiceLaunch(null)}
       onBillingClose={() => setBillingLaunch(null)}
       onReceiptClose={() => setReceiptLaunch(null)}
       onPoOrdered={() => void refreshPurchasedPresence(true)}

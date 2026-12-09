@@ -1821,6 +1821,14 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   color: var(--olive);
 }
 
+.home-doc-icon--dn {
+  color: var(--olive);
+}
+
+.home-doc-icon--ivi {
+  color: var(--amber);
+}
+
 .home-doc-icon--bn {
   color: var(--emerald-ink);
 }

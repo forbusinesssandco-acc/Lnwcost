@@ -16,15 +16,29 @@ export type IssuedDocLineInput = {
   unit: string;
   unitPrice: string;
   discount: string;
+  itemKind?: string;
+  itemCategory?: string;
 };
 
 export type IssuedDocSheetInput = {
   companyId: string;
-  kind: "po" | "pqt" | "inv" | "bn" | "rcpt";
+  kind: "po" | "pqt" | "inv" | "dn" | "ivi" | "bn" | "rcpt";
   docNumber: string;
   docDate: string;
   deliveryDate?: string;
   paymentTerms?: string;
+  referenceNo?: string;
+  includedInvoicesJson?: string;
+  whtAmount?: string;
+  checkPickupDate?: string;
+  billingReceivedDate?: string;
+  creditTerms?: string;
+  taxInvoiceBookNo?: string;
+  counterpartyBranch?: string;
+  issuerBranchCode?: string;
+  counterpartyBranchCode?: string;
+  documentCopyLabel?: string;
+  signatureDates?: [string, string, string];
   remarks?: string;
   projectTitle?: string;
   quoteValidityText?: string;
@@ -115,6 +129,21 @@ export function buildIssuedSalesDocRecords(
     remarks: text(input.remarks),
     payment_terms: isPo ? "" : text(input.paymentTerms),
     due_date: formatDisplayDate(text(input.deliveryDate)) || text(input.deliveryDate),
+    reference_no: text(input.referenceNo),
+    included_invoices_json: text(input.includedInvoicesJson),
+    wht_amount: text(input.whtAmount),
+    check_pickup_date: formatDisplayDate(text(input.checkPickupDate)) || text(input.checkPickupDate),
+    billing_received_date:
+      formatDisplayDate(text(input.billingReceivedDate)) || text(input.billingReceivedDate),
+    credit_terms: text(input.creditTerms),
+    tax_invoice_book_no: text(input.taxInvoiceBookNo),
+    counterparty_branch: text(input.counterpartyBranch),
+    issuer_branch_code: text(input.issuerBranchCode),
+    counterparty_branch_code: text(input.counterpartyBranchCode),
+    document_copy_label: text(input.documentCopyLabel),
+    signature_date_1: text(input.signatureDates?.[0]),
+    signature_date_2: text(input.signatureDates?.[1]),
+    signature_date_3: text(input.signatureDates?.[2]),
     issuer_contact: text(input.buyerName),
     drive_url: text(input.driveUrl),
     project_title: text(input.projectTitle),
@@ -136,6 +165,8 @@ export function buildIssuedSalesDocRecords(
       item_row_id: line.id,
       line_no: String(index + 1),
       item_name: text(line.description),
+      item_kind: text(line.itemKind),
+      item_category: text(line.itemCategory),
       original_qty: qty,
       original_unit: unit,
       printed_unit_price: unitPrice,

@@ -12,6 +12,8 @@ const DOC_TAB: Record<IssuedDocKind, string> = {
   po: "po_documents",
   pqt: "pqt_documents",
   inv: "inv_documents",
+  dn: "dn_documents",
+  ivi: "ivi_documents",
   bn: "bn_documents",
   rcpt: "rcpt_documents",
 };
@@ -20,6 +22,8 @@ const LINE_TAB: Record<IssuedDocKind, string> = {
   po: "po_document_lines",
   pqt: "pqt_document_lines",
   inv: "inv_document_lines",
+  dn: "dn_document_lines",
+  ivi: "ivi_document_lines",
   bn: "bn_document_lines",
   rcpt: "rcpt_document_lines",
 };
@@ -29,6 +33,8 @@ export const RETIRED_THAI_ISSUED_DOC_TAB: Record<IssuedDocKind, string> = {
   po: "ใบสั่งซื้อ",
   pqt: "ใบเสนอราคา",
   inv: "ใบกำกับภาษี",
+  dn: "ใบส่งสินค้า",
+  ivi: "ใบแจ้งหนี้",
   bn: "ใบวางบิล",
   rcpt: "ใบเสร็จรับเงิน",
 };
@@ -37,6 +43,8 @@ export const RETIRED_THAI_ISSUED_LINE_TAB: Record<IssuedDocKind, string> = {
   po: "รายการใบสั่งซื้อ",
   pqt: "รายการใบเสนอราคา",
   inv: "รายการใบกำกับภาษี",
+  dn: "รายการใบส่งสินค้า",
+  ivi: "รายการใบแจ้งหนี้",
   bn: "รายการใบวางบิล",
   rcpt: "รายการใบเสร็จรับเงิน",
 };
@@ -45,6 +53,8 @@ export const RETIRED_ISSUED_ENGLISH_DOC_TAB: Record<IssuedDocKind, string> = {
   po: "issued_po",
   pqt: "issued_pqt",
   inv: "issued_inv",
+  dn: "issued_dn",
+  ivi: "issued_ivi",
   bn: "issued_bn",
   rcpt: "issued_rcpt",
 };
@@ -53,6 +63,8 @@ export const RETIRED_ISSUED_ENGLISH_LINE_TAB: Record<IssuedDocKind, string> = {
   po: "issued_po_lines",
   pqt: "issued_pqt_lines",
   inv: "issued_inv_lines",
+  dn: "issued_dn_lines",
+  ivi: "issued_ivi_lines",
   bn: "issued_bn_lines",
   rcpt: "issued_rcpt_lines",
 };

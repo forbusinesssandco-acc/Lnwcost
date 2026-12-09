@@ -34,7 +34,15 @@ const QuickPriceCompare = dynamic(
 );
 import { UiIcons } from "@/components/icons";
 import { BentoTile, Card, EmptyState, IconActionButton, SectionHead } from "@/components/ui-surface";
-import { blankBillingLaunch, blankPoLaunch, blankQuoteLaunch, blankReceiptLaunch, blankTaxInvoiceLaunch } from "@/lib/po/blank";
+import {
+  blankBillingLaunch,
+  blankInvoiceLaunch,
+  blankPoLaunch,
+  blankQuoteLaunch,
+  blankReceiptLaunch,
+  blankDeliveryNoteLaunch,
+  blankTaxInvoiceLaunch,
+} from "@/lib/po/blank";
 import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
@@ -53,6 +61,8 @@ export function HomeScreen() {
   const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
   const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
   const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
+  const [deliveryNoteLaunch, setDeliveryNoteLaunch] = useState<PoLaunch | null>(null);
+  const [invoiceLaunch, setInvoiceLaunch] = useState<PoLaunch | null>(null);
   const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
   const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
   const quickCompare = useQuickCompareOpenState();
@@ -69,6 +79,8 @@ export function HomeScreen() {
     setPoLaunch(null);
     setQuoteLaunch(null);
     setTaxInvoiceLaunch(null);
+    setDeliveryNoteLaunch(null);
+    setInvoiceLaunch(null);
     setBillingLaunch(null);
     setReceiptLaunch(null);
   }, []);
@@ -236,14 +248,28 @@ export function HomeScreen() {
           <IconActionButton
             icon={UiIcons.docTaxInvoice}
             iconClassName="home-doc-icon home-doc-icon--inv"
-            label="ใบกำกับภาษี/ใบส่งสินค้า"
+            label="ใบกำกับภาษี"
             className="home-doc-action-btn"
             onClick={() => openBlankSalesDoc(() => setTaxInvoiceLaunch(blankTaxInvoiceLaunch()))}
           />
           <IconActionButton
+            icon={UiIcons.docDeliveryNote}
+            iconClassName="home-doc-icon home-doc-icon--dn"
+            label="ใบส่งสินค้า"
+            className="home-doc-action-btn"
+            onClick={() => openBlankSalesDoc(() => setDeliveryNoteLaunch(blankDeliveryNoteLaunch()))}
+          />
+          <IconActionButton
+            icon={UiIcons.issueDoc}
+            iconClassName="home-doc-icon home-doc-icon--ivi"
+            label="ใบแจ้งหนี้"
+            className="home-doc-action-btn"
+            onClick={() => openBlankSalesDoc(() => setInvoiceLaunch(blankInvoiceLaunch()))}
+          />
+          <IconActionButton
             icon={UiIcons.docBilling}
             iconClassName="home-doc-icon home-doc-icon--bn"
-            label="ใบวางบิล/ใบแจ้งหนี้"
+            label="ใบวางบิล"
             className="home-doc-action-btn"
             onClick={() => openBlankSalesDoc(() => setBillingLaunch(blankBillingLaunch()))}
           />
@@ -363,11 +389,15 @@ export function HomeScreen() {
         poLaunch={poLaunch}
         quoteLaunch={quoteLaunch}
         taxInvoiceLaunch={taxInvoiceLaunch}
+        deliveryNoteLaunch={deliveryNoteLaunch}
+        invoiceLaunch={invoiceLaunch}
         billingLaunch={billingLaunch}
         receiptLaunch={receiptLaunch}
         onPoClose={() => setPoLaunch(null)}
         onQuoteClose={() => setQuoteLaunch(null)}
         onTaxInvoiceClose={() => setTaxInvoiceLaunch(null)}
+        onDeliveryNoteClose={() => setDeliveryNoteLaunch(null)}
+        onInvoiceClose={() => setInvoiceLaunch(null)}
         onBillingClose={() => setBillingLaunch(null)}
         onReceiptClose={() => setReceiptLaunch(null)}
       />

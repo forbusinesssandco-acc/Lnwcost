@@ -20,7 +20,7 @@ import { sheetsFailure } from "@/lib/sheets/messages";
 const cancelBodySchema = z.object({
   spreadsheetId: z.string().min(8).max(120),
   salesDocId: z.string().max(300).optional(),
-  kind: z.enum(["po", "pqt", "inv", "bn", "rcpt"]),
+  kind: z.enum(["po", "pqt", "inv", "ivi", "bn", "rcpt"]),
   docNumber: z.string().min(1).max(80),
   driveFileId: z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/),
 });
@@ -50,6 +50,7 @@ type IssuedDocPayload = {
   vatAmount: string;
   paymentTerms: string;
   dueDate: string;
+  customerReferenceNo: string;
   remarks: string;
 };
 
@@ -75,6 +76,7 @@ function rowToDocument(
     vatAmount: (row.vat_amount ?? "").trim(),
     paymentTerms: (row.payment_terms ?? "").trim(),
     dueDate: (row.due_date ?? "").trim(),
+    customerReferenceNo: (row.reference_no ?? "").trim(),
     remarks: (row.remarks ?? "").trim(),
   };
 }

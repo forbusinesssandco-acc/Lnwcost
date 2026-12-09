@@ -9,10 +9,20 @@ export type IssuedDocConvertTarget = {
 /** ขั้นถัดไปที่รองรับแปลงในคลิกเดียว (เปิดตัวแก้ไขพร้อมข้อมูลจากชีต) */
 const ISSUED_DOC_CONVERT_CHAIN: Partial<Record<IssuedDocKind, IssuedDocConvertTarget[]>> = {
   pqt: [
+    { targetKind: "ivi", mode: "invoice" },
     { targetKind: "bn", mode: "billing" },
     { targetKind: "inv", mode: "tax-invoice" },
   ],
-  inv: [{ targetKind: "rcpt", mode: "receipt" }],
+  ivi: [
+    { targetKind: "bn", mode: "billing" },
+    { targetKind: "inv", mode: "tax-invoice" },
+    { targetKind: "rcpt", mode: "receipt" },
+  ],
+  inv: [
+    { targetKind: "dn", mode: "delivery-note" },
+    { targetKind: "rcpt", mode: "receipt" },
+  ],
+  dn: [{ targetKind: "rcpt", mode: "receipt" }],
   bn: [{ targetKind: "rcpt", mode: "receipt" }],
 };
 

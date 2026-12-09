@@ -1,4 +1,5 @@
 import { todayIsoDate } from "@/lib/dates";
+import { parseBillingIncludedInvoicesJson } from "@/lib/po/billing-note";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 
@@ -6,10 +7,24 @@ export type IssuedDocDetailPayload = {
   salesDocId: string;
   kind: string;
   docNumber: string;
+  docDate: string;
   includeVat: boolean;
   billDiscount: string;
   paymentTerms: string;
   dueDate: string;
+  customerReferenceNo: string;
+  statedTotal: string;
+  includedInvoicesJson: string;
+  whtAmount: string;
+  checkPickupDate: string;
+  billingReceivedDate: string;
+  creditTerms: string;
+  taxInvoiceBookNo: string;
+  counterpartyBranch: string;
+  issuerBranchCode: string;
+  counterpartyBranchCode: string;
+  documentCopyLabel: string;
+  signatureDates: [string, string, string];
   remarks: string;
   projectTitle: string;
   quoteValidityText: string;
@@ -28,6 +43,8 @@ export type IssuedDocDetailPayload = {
     unit: string;
     unitPrice: string;
     discount: string;
+    itemKind: string;
+    itemCategory: string;
   }[];
 };
 
@@ -68,10 +85,28 @@ export function issuedDocDetailFromSheetRows(
     salesDocId,
     kind,
     docNumber: text(document.doc_number),
+    docDate: text(document.doc_date),
     includeVat: vatInclusiveFromMode(document.vat_mode),
     billDiscount: text(document.bill_discount) || "0",
     paymentTerms: text(document.payment_terms),
     dueDate: text(document.due_date),
+    customerReferenceNo: text(document.reference_no),
+    statedTotal: text(document.stated_total),
+    includedInvoicesJson: text(document.included_invoices_json),
+    whtAmount: text(document.wht_amount),
+    checkPickupDate: text(document.check_pickup_date),
+    billingReceivedDate: text(document.billing_received_date),
+    creditTerms: text(document.credit_terms),
+    taxInvoiceBookNo: text(document.tax_invoice_book_no),
+    counterpartyBranch: text(document.counterparty_branch),
+    issuerBranchCode: text(document.issuer_branch_code),
+    counterpartyBranchCode: text(document.counterparty_branch_code),
+    documentCopyLabel: text(document.document_copy_label),
+    signatureDates: [
+      text(document.signature_date_1),
+      text(document.signature_date_2),
+      text(document.signature_date_3),
+    ],
     remarks: text(document.remarks),
     projectTitle: text(document.project_title),
     quoteValidityText: text(document.quote_validity_text),
@@ -90,13 +125,15 @@ export function issuedDocDetailFromSheetRows(
       unit: text(row.original_unit),
       unitPrice: text(row.printed_unit_price),
       discount: text(row.line_discount) || "0",
+      itemKind: text(row.item_kind),
+      itemCategory: text(row.item_category),
     })),
   };
 }
 
 export function launchFromIssuedDoc(
   source: IssuedDocDetailPayload,
-  options?: { docDate?: string },
+  options?: { docDate?: string; convertTo?: "po" | "pqt" | "inv" | "dn" | "ivi" | "bn" | "rcpt" },
 ): PoLaunch {
   const lines: PoLaunchLine[] = source.lines
     .filter((line) => text(line.description) && Number.parseFloat(text(line.quantity).replace(/,/g, "")) > 0)
@@ -107,7 +144,23 @@ export function launchFromIssuedDoc(
       unit: line.unit,
       unitPrice: line.unitPrice,
       discount: line.discount || "0",
+      itemKind: line.itemKind,
+      itemCategory: line.itemCategory,
     }));
+  const billingIncludedInvoices = parseBillingIncludedInvoicesJson(source.includedInvoicesJson);
+  if (
+    options?.convertTo === "bn" &&
+    source.kind === "ivi" &&
+    source.docNumber.trim() &&
+    billingIncludedInvoices.length === 0
+  ) {
+    billingIncludedInvoices.push({
+      docNumber: source.docNumber.trim(),
+      docDate: source.docDate.trim() || source.dueDate.trim(),
+      amount: source.statedTotal.trim() || "0",
+    });
+  }
+
   return {
     lockLines: true,
     lockSeller: true,
@@ -116,6 +169,18 @@ export function launchFromIssuedDoc(
     billDiscount: source.billDiscount || "0",
     paymentTerms: source.paymentTerms,
     dueDate: source.dueDate,
+    customerReferenceNo: source.customerReferenceNo,
+    billingIncludedInvoices,
+    whtAmount: source.whtAmount,
+    checkPickupDate: source.checkPickupDate,
+    creditTerms: source.creditTerms,
+    billingReceivedDate: source.billingReceivedDate,
+    taxInvoiceBookNo: source.taxInvoiceBookNo,
+    counterpartyBranch: source.counterpartyBranch,
+    issuerBranchCode: source.issuerBranchCode,
+    counterpartyBranchCode: source.counterpartyBranchCode,
+    documentCopyLabel: source.documentCopyLabel,
+    signatureDates: source.signatureDates,
     remarks: mergeRemarks(source.kind, source.docNumber, source.remarks),
     projectTitle: source.projectTitle,
     quoteValidityText: source.quoteValidityText,

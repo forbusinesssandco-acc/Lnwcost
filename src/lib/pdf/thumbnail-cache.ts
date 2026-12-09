@@ -22,6 +22,14 @@ export function setCachedPdfThumbnail(key: string, shot: ThumbnailShot): void {
   for (const listener of listeners) listener();
 }
 
+export function deleteCachedPdfThumbnail(key: string): void {
+  const prev = cache.get(key);
+  if (prev?.url.startsWith("blob:")) URL.revokeObjectURL(prev.url);
+  if (cache.delete(key)) {
+    for (const listener of listeners) listener();
+  }
+}
+
 export function prunePdfThumbnailCache(retainKeys: ReadonlySet<string>): void {
   let changed = false;
   for (const key of cache.keys()) {
