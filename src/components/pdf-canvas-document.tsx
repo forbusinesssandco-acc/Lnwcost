@@ -8,7 +8,6 @@ import {
   rememberStoredIssuedFormatPreviewThumb,
 } from "@/lib/po/issued-doc-format-preview-store";
 import {
-  deleteCachedPdfThumbnail,
   getCachedPdfThumbnail,
   setCachedPdfThumbnail,
   type ThumbnailShot,
@@ -66,16 +65,13 @@ export function PdfCanvasThumbnail({
       return;
     }
     queueMicrotask(() => {
-      if (hasBytes || persistIssuedFormatPreview) {
-        setShot(null);
-        setFailed(false);
-        return;
-      }
       const cached = getCachedPdfThumbnail(cacheKey);
       if (cached) {
         setShot(cached);
         setFailed(false);
-      } else {
+        return;
+      }
+      if (!hasBytes) {
         setShot(null);
         setFailed(false);
       }
@@ -99,17 +95,13 @@ export function PdfCanvasThumbnail({
     }
 
     void (async () => {
-      if (hasBytes && cacheKey && persistIssuedFormatPreview) {
-        deleteCachedPdfThumbnail(cacheKey);
+      if (cacheKey) {
+        const cached = getCachedPdfThumbnail(cacheKey);
+        if (cached && (await adoptShot(cached))) return;
       }
 
       if (!hasBytes) {
         if (cacheKey) {
-          const cached = getCachedPdfThumbnail(cacheKey);
-          if (cached && (await adoptShot(cached))) return;
-        }
-        // ตัวอย่างรูปแบบเอกสาร: รอ PDF แล้วเรนเดอร์ใหม่ — ไม่อ่าน JPEG เก่าใน IndexedDB (มักทำให้ thumb ดำ)
-        if (!persistIssuedFormatPreview && cacheKey) {
           const stored = await readStoredIssuedFormatPreviewThumb(cacheKey).catch(() => null);
           if (stored && (await adoptShot(stored))) return;
         }

@@ -1897,7 +1897,7 @@ function PoForm({
         className="glass-card flex h-full flex-col overflow-hidden rounded-3xl p-3"
       >
         <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-normal">ตัวอย่าง{modeConfig.title}</h2>
+          <h2 className="doc-lightbox-header-title font-normal">ตัวอย่าง{modeConfig.title}</h2>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"

@@ -24,7 +24,6 @@ import type { IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import { loadPoFont } from "@/lib/po/pdf";
 import { renderPdfThumbnail } from "@/lib/pdf/client-render";
 import {
-  deleteCachedPdfThumbnail,
   getCachedPdfThumbnail,
   setCachedPdfThumbnail,
   type ThumbnailShot,
@@ -72,35 +71,45 @@ function hydrateOneThumb(
   return true;
 }
 
-/** โหลดแคชหรือสร้าง PDF + thumbnail ครั้งเดียว (ฟอนต์โหลดร่วมกัน) */
+export function issuedFormatPreviewCachesReady(
+  company: CompanyRecord,
+  kind: IssuedDocKind,
+  layoutIds: IssuedDocLayoutId[],
+): boolean {
+  if (layoutIds.length === 0) return true;
+  const revision = issuedDocFormatPreviewRevision(company);
+  return layoutIds.every((layoutId) => {
+    const cacheKey = issuedDocFormatPreviewCacheKey(company.id, kind, revision, layoutId);
+    return Boolean(getCachedPdfThumbnail(`${cacheKey}:p1`));
+  });
+}
+
+/** โหลดแคชหรือสร้าง PDF + thumbnail ที่ยังไม่มี (ฟอนต์โหลดร่วมกัน) — คืน true เมื่อมีงานสร้าง/เรนเดอร์ใหม่ */
 export async function warmIssuedFormatPreviewCaches(
   company: CompanyRecord,
   kind: IssuedDocKind,
   layoutIds: IssuedDocLayoutId[],
-): Promise<void> {
+): Promise<boolean> {
   const revision = issuedDocFormatPreviewRevision(company);
   const entries = layoutIds.map((layoutId) => {
     const cacheKey = issuedDocFormatPreviewCacheKey(company.id, kind, revision, layoutId);
     return { layoutId, cacheKey, thumbKey: `${cacheKey}:p1` };
   });
 
-  for (const { thumbKey } of entries) {
-    deleteCachedPdfThumbnail(thumbKey);
-  }
-
   await Promise.all(
-    entries.map(async ({ cacheKey, thumbKey }) => {
-      if (!readCachedIssuedDocFormatPreview(cacheKey)) {
-        const stored = await readStoredIssuedFormatPreviewPdf(cacheKey).catch(() => null);
-        if (stored) rememberIssuedDocFormatPreview(cacheKey, stored);
-      }
-      deleteCachedPdfThumbnail(thumbKey);
+    entries.map(async ({ cacheKey }) => {
+      if (readCachedIssuedDocFormatPreview(cacheKey)) return;
+      const stored = await readStoredIssuedFormatPreviewPdf(cacheKey).catch(() => null);
+      if (stored) rememberIssuedDocFormatPreview(cacheKey, stored);
     }),
   );
 
+  const thumbsReady = entries.every(({ thumbKey }) => Boolean(getCachedPdfThumbnail(thumbKey)));
+  if (thumbsReady) return false;
+
   const stillNeedsPdf = entries.some(({ cacheKey }) => !readCachedIssuedDocFormatPreview(cacheKey));
   const stillNeedsThumb = entries.some(({ thumbKey }) => !getCachedPdfThumbnail(thumbKey));
-  if (!stillNeedsPdf && !stillNeedsThumb) return;
+  if (!stillNeedsPdf && !stillNeedsThumb) return false;
 
   const font = stillNeedsPdf || stillNeedsThumb ? await loadPoFont() : null;
 
@@ -126,6 +135,7 @@ export async function warmIssuedFormatPreviewCaches(
 
   const retain = collectIssuedFormatPreviewRetainRecordIds([company], [kind], layoutIds);
   void purgeIssuedFormatPreviewStore(retain).catch(() => undefined);
+  return true;
 }
 
 export function hydrateIssuedFormatPreviewThumbsFromLocal(

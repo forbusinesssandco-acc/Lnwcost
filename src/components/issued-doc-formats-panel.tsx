@@ -24,6 +24,7 @@ import {
 } from "@/lib/po/issued-doc-format-preview-store";
 import {
   hydrateIssuedFormatPreviewThumbsFromLocal,
+  issuedFormatPreviewCachesReady,
   warmIssuedFormatPreviewCaches,
 } from "@/lib/po/issued-doc-format-preview-warm";
 import { issuedDocLayoutList, type IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
@@ -71,11 +72,10 @@ function IssuedDocLayoutThumb({
     company,
     previewKind,
     themeId,
-    true,
+    false,
     previewCacheEpoch,
   );
   const thumbKey = cacheKey ? `${cacheKey}:p1` : "";
-  const [thumbBytes, setThumbBytes] = useState<ArrayBuffer | null>(null);
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewBytes, setPreviewBytes] = useState<ArrayBuffer | null>(null);
@@ -101,7 +101,6 @@ function IssuedDocLayoutThumb({
   const resetPreviewZoom = useCallback(() => setPreviewZoom(1), []);
 
   const loadPreviewBytes = useCallback(async (): Promise<ArrayBuffer | null> => {
-    if (thumbBytes) return thumbBytes;
     if (blob) return blob.arrayBuffer();
     if (cacheKey) {
       const stored = await readStoredIssuedFormatPreviewPdf(cacheKey).catch(() => null);
@@ -114,19 +113,7 @@ function IssuedDocLayoutThumb({
     const pdfBlob = await buildIssuedDocFormatPreviewBlob(company, previewKind, themeId, font);
     if (cacheKey) rememberIssuedDocFormatPreview(cacheKey, pdfBlob);
     return pdfBlob.arrayBuffer();
-  }, [blob, cacheKey, company, previewKind, themeId, thumbBytes]);
-
-  useEffect(() => {
-    queueMicrotask(() => setThumbBytes(null));
-    if (!blob) return;
-    let cancelled = false;
-    void blob.arrayBuffer().then((buffer) => {
-      if (!cancelled) setThumbBytes(buffer);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [blob, cacheKey, previewCacheEpoch, previewKind]);
+  }, [blob, cacheKey, company, previewKind, themeId]);
 
   useEffect(() => {
     if (!previewOpen) {
@@ -190,7 +177,6 @@ function IssuedDocLayoutThumb({
             ) : (
               <PdfCanvasThumbnail
                 key={thumbKey || `${previewKind}-${themeId}`}
-                bytes={thumbBytes ?? undefined}
                 cacheKey={thumbKey || undefined}
                 maxCssWidth={200}
                 pageNumber={1}
@@ -216,7 +202,11 @@ function IssuedDocLayoutThumb({
           className="flex h-[min(84dvh,46rem)] w-full min-w-0 flex-col overflow-hidden rounded-2xl border-0 bg-canvas shadow-lg"
         >
           <header className="flex shrink-0 items-center gap-2 border-b border-line/80 px-3 py-2.5 sm:px-4">
-            <p id={previewDialogTitleId} className="min-w-0 flex-1 truncate text-sm text-ink">
+            <p
+              id={previewDialogTitleId}
+              title={previewTitle}
+              className="doc-lightbox-header-title min-w-0 flex-1 text-sm text-ink"
+            >
               {previewTitle}
             </p>
             <p id={previewZoomLabelId} className="sr-only">
@@ -325,10 +315,13 @@ export function IssuedDocFormatsPanel({
     };
   }, [app.signedIn, app.spreadsheetId, companiesProp]);
 
+  const layoutIds = useMemo(() => issuedDocLayoutList().map((theme) => theme.id), []);
   const previewRevision = company ? issuedDocFormatPreviewRevision(company) : "";
   const [previewKind, setPreviewKind] = useState<IssuedDocKind>(DEFAULT_PREVIEW_KIND);
   const [previewCacheEpoch, setPreviewCacheEpoch] = useState(0);
   const previewCompanyRef = useRef(company);
+  const previewKindRef = useRef(previewKind);
+  previewKindRef.current = previewKind;
 
   useLayoutEffect(() => {
     previewCompanyRef.current = company;
@@ -338,58 +331,43 @@ export function IssuedDocFormatsPanel({
       return;
     }
 
-    const layoutIds = issuedDocLayoutList().map((theme) => theme.id);
-    const retainCompanies = companiesProp ?? (active?.id ? [active] : []);
-    const retainIds = collectIssuedFormatPreviewRetainRecordIds(
-      retainCompanies,
-      ISSUED_DOC_KINDS,
-      layoutIds,
-    );
-    void purgeIssuedFormatPreviewStore(retainIds).catch(() => undefined);
+    const kind = previewKindRef.current;
+    if (hydrateIssuedFormatPreviewThumbsFromLocal(active, kind, layoutIds)) {
+      setPreviewCacheEpoch((value) => value + 1);
+    }
+    if (issuedFormatPreviewCachesReady(active, kind, layoutIds)) return;
 
     let timerCancelled = false;
-
     const timer = window.setTimeout(() => {
       if (timerCancelled) return;
       const current = previewCompanyRef.current;
       if (!current?.id) return;
       const warmCompanyId = current.id;
+      const warmKind = previewKindRef.current;
 
-      if (hydrateIssuedFormatPreviewThumbsFromLocal(current, DEFAULT_PREVIEW_KIND, layoutIds)) {
-        setPreviewCacheEpoch((value) => value + 1);
-      }
-
-      void warmIssuedFormatPreviewCaches(current, DEFAULT_PREVIEW_KIND, layoutIds)
+      void warmIssuedFormatPreviewCaches(current, warmKind, layoutIds)
         .catch(() => undefined)
-        .finally(() => {
+        .then((didWork) => {
+          if (!didWork) return;
           if (previewCompanyRef.current?.id === warmCompanyId) {
             setPreviewCacheEpoch((value) => value + 1);
           }
         });
-    }, 300);
+    }, 120);
 
     return () => {
       timerCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [companiesProp, company, company?.id, previewRevision]);
+  }, [company?.id, layoutIds, previewRevision, previewKind]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const active = previewCompanyRef.current;
     if (!active?.id) return;
-    const layoutIds = issuedDocLayoutList().map((theme) => theme.id);
-    let cancelled = false;
-    void warmIssuedFormatPreviewCaches(active, previewKind, layoutIds)
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled && previewCompanyRef.current?.id === active.id) {
-          setPreviewCacheEpoch((value) => value + 1);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [previewKind, previewRevision, company?.id]);
+    const retainCompanies = companiesProp ?? [active];
+    const retainIds = collectIssuedFormatPreviewRetainRecordIds(retainCompanies, ISSUED_DOC_KINDS, layoutIds);
+    void purgeIssuedFormatPreviewStore(retainIds).catch(() => undefined);
+  }, [companiesProp, company?.id, layoutIds, previewRevision]);
 
   const thumbClass = layout === "rail"
     ? "aspect-[3/4] min-h-[7.5rem] w-full"

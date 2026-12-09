@@ -733,9 +733,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       text(page, label, x + 4, headY - 10, 8);
       x += w;
     });
-    y -= 18;
-    rule(page, y, HAIR, 0.5);
-    y -= 4;
+    const lineUnderHead = headY - 20;
+    rule(page, lineUnderHead, HAIR, 0.5);
+    y = lineUnderHead - 12;
     for (const row of rows) {
       if (y < M + 98) newPage(false, { withTableHeader: false });
       let colX = M;
@@ -747,8 +747,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       });
       y -= 14;
     }
-    rule(page, y, HAIR, 0.4);
-    y -= 6;
+    const lineUnderRows = y;
+    rule(page, lineUnderRows, HAIR, 0.4);
+    y = lineUnderRows - 12;
     const sum = sumBillingIncludedInvoices(rows);
     const sumLabel = "รวมยอดใบแจ้งหนี้";
     text(page, sumLabel, M, y, 8.5, MUTED);

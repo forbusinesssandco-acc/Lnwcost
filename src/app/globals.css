@@ -1714,6 +1714,7 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   overflow: visible;
   line-height: 1.65;
   padding-block: 0.125rem;
+  padding-inline-start: 0.3125rem;
   word-break: break-word;
 }
 
