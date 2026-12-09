@@ -1375,6 +1375,8 @@ export type PoCatalogItem = {
   unitPrice: string;
   supplierId: string;
   supplierName: string;
+  sku?: string;
+  spec?: string;
 };
 
 export type PoCatalogCustomer = {
@@ -1590,6 +1592,8 @@ async function loadPoCatalog(
       supplierName,
       unit: (row.standard_unit ?? "").trim() || (row.original_unit ?? "").trim() || prev?.unit || "",
       unitPrice: (row.printed_unit_price ?? "").trim() || (row.effective_unit_price ?? "").trim() || prev?.unitPrice || "",
+      sku: (row.sku ?? "").trim() || prev?.sku || "",
+      spec: (row.spec ?? "").trim() || prev?.spec || "",
     });
   }
   return {

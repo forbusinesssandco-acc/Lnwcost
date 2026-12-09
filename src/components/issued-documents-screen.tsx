@@ -132,6 +132,7 @@ export function IssuedDocumentsScreen() {
   }, []);
 
   const openSalesDocEditor = useCallback((mode: SalesDocEditorMode, launch: PoLaunch) => {
+    prefetchSalesDocEditors();
     closeSalesDocEditors();
     if (mode === "quote") setQuoteLaunch(launch);
     else if (mode === "tax-invoice") setTaxInvoiceLaunch(launch);

@@ -46,6 +46,26 @@ export function lineItemDisplayFromParts(
 /** ข้อความรายการใน PO — แต่ละชั้นจากเอกสารคั่นด้วย newline */
 export function purchaseLineDescription(name: string, sku: string, spec: string): string {
   const { primary, secondary } = lineItemDisplayFromParts(name, sku, spec);
+  return mergePoLineDescription(primary, secondary);
+}
+
+export function mergePoLineDescription(name: string, detail = ""): string {
+  const primary = name.trim();
+  const secondary = detail.trim();
   if (!secondary) return primary;
+  if (!primary) return secondary;
+  if (primary.toLowerCase() === secondary.toLowerCase()) return primary;
   return `${primary}\n${secondary}`;
+}
+
+/** แยกชื่อกับบรรทัดรายละเอียดที่รวมใน description เดิม */
+export function splitPoLineDescription(description: string): { primary: string; secondary: string } {
+  const parts = description
+    .split(/\r?\n/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return { primary: parts[0]!, secondary: parts.slice(1).join("\n") };
+  }
+  return { primary: description.trim(), secondary: "" };
 }

@@ -160,7 +160,9 @@ export function SheetSuggest<T extends { name: string }>({
                     }}
                   >
                     <span className="text-sm text-ink">{item.name}</span>
-                    {optionDetail ? <span className="text-xs text-muted">{optionDetail(item)}</span> : null}
+                    {optionDetail?.(item)?.trim() ? (
+                      <span className="text-xs text-muted">{optionDetail(item)}</span>
+                    ) : null}
                   </button>
                 </li>
               ))}

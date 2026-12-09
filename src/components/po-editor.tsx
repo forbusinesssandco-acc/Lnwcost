@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  startTransition,
+  type ChangeEvent,
+} from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -20,6 +28,7 @@ import {
   ThaiDateInput,
   focusRing,
 } from "@/components/ui";
+import { lineItemDisplayFromParts, mergePoLineDescription, splitPoLineDescription } from "@/lib/line-item-display";
 import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { matchesCompany } from "@/lib/companies/own-party";
 import { catalogPartyByName, unifiedSheetParties } from "@/lib/parties/catalog-party";
@@ -84,6 +93,11 @@ import { PoReferenceDocumentsButton } from "@/components/po-reference-documents"
 
 export type { SalesDocEditorMode };
 
+type IssuedDocEditorHostProps = {
+  embedInHostOverlay?: boolean;
+  onHostDismissBlockedChange?: (blocked: boolean) => void;
+};
+
 function pdfFile(bytes: Uint8Array, docNumber: string): File {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
@@ -103,21 +117,45 @@ function lineAmount(line: PoLaunchLine): string {
 }
 
 function newPoLine(partial?: Partial<PoLaunchLine>): PoLaunchLine {
-  return {
+  return normalizePoLaunchLine({
     id: crypto.randomUUID(),
     description: "",
+    itemDetail: "",
     quantity: "1",
     unit: "",
     unitPrice: "",
     discount: "0",
     ...partial,
-  };
+  });
 }
 
 function qtyLabel(value: string): string {
   const n = qtyOf(value);
   if (n <= 0) return "1";
   return formatQtyAmount(n);
+}
+
+function poLineNameAndDetail(line: PoLaunchLine): { primary: string; detail: string } {
+  if (line.itemDetail !== undefined) {
+    return { primary: line.description, detail: line.itemDetail };
+  }
+  const split = splitPoLineDescription(line.description);
+  return { primary: split.primary, detail: split.secondary };
+}
+
+function poLineDescriptionForExport(line: PoLaunchLine): string {
+  const { primary, detail } = poLineNameAndDetail(line);
+  return mergePoLineDescription(primary, detail);
+}
+
+function normalizePoLaunchLine(line: PoLaunchLine): PoLaunchLine {
+  if (line.itemDetail !== undefined) return line;
+  const split = splitPoLineDescription(line.description);
+  return {
+    ...line,
+    description: split.primary,
+    itemDetail: split.secondary,
+  };
 }
 
 const poLineShell =
@@ -263,6 +301,8 @@ function PoLineEditorRow({
   taxLineMeta?: boolean;
   deliveryNote?: boolean;
 }) {
+  const { primary, detail } = poLineNameAndDetail(line);
+
   return (
     <li className="po-line-row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] grid-rows-[auto_auto] items-start gap-x-2 gap-y-2.5 border-b border-[color-mix(in_srgb,var(--emerald-ink)_20%,var(--line))] py-3 last:border-b-0 last:pb-0 first:pt-0">
       <span
@@ -271,16 +311,35 @@ function PoLineEditorRow({
       >
         #{index + 1}
       </span>
-      <label className="col-start-2 row-start-1 flex min-w-0 items-start overflow-visible pt-0.5">
+      <div className="col-start-2 row-start-1 flex min-w-0 flex-col gap-0.5 overflow-visible pt-0.5">
         <textarea
           rows={1}
-          aria-label={`รายการ ${index + 1}`}
-          value={line.description}
+          aria-label={`ชื่อรายการ ${index + 1}`}
+          value={primary}
           placeholder="ชื่อรายการ"
           className={poLineDescriptionField}
-          onChange={(event) => onPatch({ description: event.target.value })}
+          onChange={(event) =>
+            onPatch({
+              description: event.target.value,
+              itemDetail: detail,
+            })
+          }
         />
-      </label>
+        {detail.trim() ? (
+          <textarea
+            rows={Math.max(1, detail.split(/\r?\n/).length)}
+            aria-label={`รายละเอียดรายการ ${index + 1}`}
+            value={detail}
+            className={`${poLineDescriptionField} min-h-[1.125rem] text-xs leading-snug text-muted`}
+            onChange={(event) =>
+              onPatch({
+                description: primary,
+                itemDetail: event.target.value,
+              })
+            }
+          />
+        ) : null}
+      </div>
       <div className="col-start-3 row-start-1 flex shrink-0 justify-center self-start pt-0.5">
         <PoLineQtyControl
           description={line.description}
@@ -357,11 +416,13 @@ async function signaturePickToPng(file: File): Promise<Blob | null> {
 function PoDocSignatureSlot({
   slot,
   disabled,
+  isCompanySlot,
   onPatch,
   onNote,
 }: {
   slot: SignatureSlotEditorDraft;
   disabled: boolean;
+  isCompanySlot: boolean;
   onPatch: (partial: Partial<SignatureSlotEditorDraft>) => void;
   onNote: (message: string) => void;
 }) {
@@ -396,7 +457,7 @@ function PoDocSignatureSlot({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="po-signature-slot-col relative isolate flex min-w-0 flex-col gap-2">
       <TextInput
         value={slot.label}
         disabled={disabled}
@@ -406,15 +467,30 @@ function PoDocSignatureSlot({
       <Field label="ชื่อ">
         <TextInput value={slot.name} disabled={disabled} onChange={(event) => onPatch({ name: event.target.value })} />
       </Field>
-      <Field label="วันลงนาม">
-        <TextInput
-          value={slot.signedDate}
-          disabled={disabled}
-          placeholder="....../....../......."
-          className="num text-center tracking-widest"
-          onChange={(event) => onPatch({ signedDate: event.target.value })}
-        />
-      </Field>
+      <div className="po-signature-slot-date-row min-h-[3.0625rem]">
+        {isCompanySlot ? (
+          <Field label="วันลงนาม">
+            <div className="flex max-w-full items-center gap-1">
+              <ThaiDateInput
+                value={slot.signedDate}
+                disabled={disabled}
+                compact
+                displaySeparator="/"
+                onChange={(signedDate) => onPatch({ signedDate })}
+              />
+              <GlassHintIconButton
+                hint="ล้างวันที่"
+                ariaLabel="ล้างวันที่ลงนาม"
+                className="!size-9 shrink-0"
+                disabled={disabled || !slot.signedDate.trim()}
+                onClick={() => onPatch({ signedDate: "" })}
+              >
+                <LucideGlyph icon={UiIcons.eraser} size={18} />
+              </GlassHintIconButton>
+            </div>
+          </Field>
+        ) : null}
+      </div>
       <span className="text-sm text-ink">ลายเซ็น</span>
       <input
         ref={inputRef}
@@ -435,27 +511,25 @@ function PoDocSignatureSlot({
           <LucideGlyph icon={UiIcons.image} size={22} className="text-muted" />
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="quiet"
-          className="min-h-10 shrink-0 px-2.5 text-sm"
+      <div className="flex w-full max-w-full shrink-0 items-center gap-1">
+        <GlassHintIconButton
+          hint="เลือกไฟล์"
+          ariaLabel="เลือกไฟล์ลายเซ็น"
+          className="!size-9 shrink-0"
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
         >
-          <LucideGlyph icon={UiIcons.image} size={18} />
-          เลือกรูป
-        </Button>
-        <Button
-          type="button"
-          variant="danger"
-          className="min-h-10 shrink-0 px-2.5 text-sm"
+          <LucideGlyph icon={UiIcons.attachFile} size={18} />
+        </GlassHintIconButton>
+        <GlassHintIconButton
+          hint="ลบรูป"
+          ariaLabel="ลบรูปลายเซ็น"
+          className="!size-9 shrink-0"
           disabled={disabled || !slot.signature}
           onClick={() => setConfirmClear(true)}
         >
-          <LucideGlyph icon={UiIcons.trash} size={16} />
-          ลบรูป
-        </Button>
+          <LucideGlyph icon={UiIcons.trash} size={18} className="text-[var(--color-destructive)]" />
+        </GlassHintIconButton>
       </div>
       <ConfirmDialog
         open={confirmClear}
@@ -476,12 +550,14 @@ function PoForm({
   mode,
   onClose,
   onOrdered,
+  embedInHostOverlay,
+  onHostDismissBlockedChange,
 }: {
   launch: PoLaunch;
   mode: SalesDocEditorMode;
   onClose: () => void;
   onOrdered?: () => void;
-}) {
+} & IssuedDocEditorHostProps) {
   const modeConfig = SALES_DOC_EDITOR[mode];
   const docFields = issuedDocFields(modeConfig.issuedDocKind);
   const customerParty = isCustomerSalesMode(mode);
@@ -542,13 +618,30 @@ function PoForm({
   const [sellerContact, setSellerContact] = useState(() => contactPersonOnly(launch.sellerContact));
   const [signatureSlots, setSignatureSlots] = useState<SignatureSlotEditorDraft[] | null>(null);
   const [lines, setLines] = useState<PoLaunchLine[]>(() =>
-    launch.lines.filter((line) => line.description.trim()),
+    launch.lines.filter((line) => line.description.trim()).map(normalizePoLaunchLine),
   );
   const [itemPickerQuery, setItemPickerQuery] = useState("");
   const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const { suppliers, customers, items } = useSheetCatalog(app.signedIn, app.spreadsheetId);
+
+  useEffect(() => {
+    if (items.length === 0) return;
+    setLines((current) => {
+      let changed = false;
+      const next = current.map((line) => {
+        if (line.itemDetail?.trim()) return line;
+        const hit = items.find((item) => item.name.trim() === line.description.trim());
+        if (!hit) return line;
+        const display = lineItemDisplayFromParts(hit.name, hit.sku ?? "", hit.spec ?? "");
+        if (!display.secondary.trim()) return line;
+        changed = true;
+        return { ...line, description: display.primary, itemDetail: display.secondary };
+      });
+      return changed ? next : current;
+    });
+  }, [items]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"create" | "order" | "">("");
   const canPlaceOrder = mode === "po" && Boolean(launch.sourceDocId?.trim());
@@ -621,6 +714,14 @@ function PoForm({
   );
   const previewRef = useRef("");
   const bytesRef = useRef<Uint8Array | null>(null);
+  const pdfPreviewWarmRef = useRef(false);
+
+  useEffect(() => {
+    onHostDismissBlockedChange?.(busy !== "" || previewOpen || orderProgressOpen);
+    return () => {
+      onHostDismissBlockedChange?.(false);
+    };
+  }, [busy, previewOpen, orderProgressOpen, onHostDismissBlockedChange]);
 
   const aimOrderProgress = useCallback((percent: number, step: string) => {
     if (orderProgressReversingRef.current) return;
@@ -681,20 +782,22 @@ function PoForm({
     let seededPaymentTerms = false;
     const applyCompanyRows = (rows: CompanyRecord[]) => {
       if (cancelled) return;
-      setCompanies(rows);
-      setCompanyId((prev) => {
-        if (prev && rows.some((row) => row.id === prev)) return prev;
-        const preferred = rows.find((row) => row.isDefault) ?? rows[0];
-        return preferred?.id ?? "";
-      });
-      if (!seededPaymentTerms && docFields.paymentTerms) {
-        seededPaymentTerms = true;
-        const preferred = rows.find((row) => row.isDefault) ?? rows[0];
-        if (preferred) {
-          const defaults = companyDefaultsForIssuedDoc(preferred, modeConfig.issuedDocKind);
-          setPaymentTerms((current) => current.trim() || defaults.paymentTerms);
+      startTransition(() => {
+        setCompanies(rows);
+        setCompanyId((prev) => {
+          if (prev && rows.some((row) => row.id === prev)) return prev;
+          const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+          return preferred?.id ?? "";
+        });
+        if (!seededPaymentTerms && docFields.paymentTerms) {
+          seededPaymentTerms = true;
+          const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+          if (preferred) {
+            const defaults = companyDefaultsForIssuedDoc(preferred, modeConfig.issuedDocKind);
+            setPaymentTerms((current) => current.trim() || defaults.paymentTerms);
+          }
         }
-      }
+      });
     };
     const load = () => {
       void loadSettingsCompanies(
@@ -865,14 +968,21 @@ function PoForm({
   useEffect(() => {
     if (!launch || !companyForPdf || !signatureSlots) return;
     let cancelled = false;
-    const timer = window.setTimeout(() => {
+    let idleHandle = 0;
+    let timer = 0;
+
+    const runPreview = () => {
       void (async () => {
         try {
           const font = await loadPoFont();
           const logo = company?.logo ? new Uint8Array(await company.logo.arrayBuffer()) : null;
           const promptPayQr =
             company?.promptPayQr ? new Uint8Array(await company.promptPayQr.arrayBuffer()) : null;
-          const slotsForPdf = await signatureSlotsFromDrafts(signatureSlots);
+          const slotsForPdf = await signatureSlotsFromDrafts(
+            signatureSlots.map((slot, index) =>
+              index === modeConfig.companySignatureIndex ? slot : { ...slot, signedDate: "" },
+            ),
+          );
           const gated = gateIssuedDocDocumentFields(
             docFields,
             { paymentTerms, deliveryDate, customerReferenceNo, documentCopyLabel },
@@ -903,7 +1013,10 @@ function PoForm({
               sellerPhone: sellerPhonesForDoc,
               sellerEmail,
               sellerContact,
-              lines,
+              lines: lines.map((row) => ({
+                ...row,
+                description: poLineDescriptionForExport(row),
+              })),
               billDiscount: "0",
               includeVat,
               remarks,
@@ -936,9 +1049,35 @@ function PoForm({
           if (!cancelled) setNote("สร้างตัวอย่างไม่ได้");
         }
       })();
-    }, 200);
+    };
+
+    const schedulePreview = () => {
+      timer = window.setTimeout(() => {
+        if (!cancelled) runPreview();
+      }, 200);
+    };
+
+    if (!pdfPreviewWarmRef.current) {
+      pdfPreviewWarmRef.current = true;
+      if (typeof requestIdleCallback === "function") {
+        idleHandle = requestIdleCallback(
+          () => {
+            if (!cancelled) schedulePreview();
+          },
+          { timeout: 1400 },
+        );
+      } else {
+        timer = window.setTimeout(() => {
+          if (!cancelled) runPreview();
+        }, 480);
+      }
+    } else {
+      schedulePreview();
+    }
+
     return () => {
       cancelled = true;
+      if (idleHandle) cancelIdleCallback(idleHandle);
       window.clearTimeout(timer);
     };
   }, [
@@ -1058,7 +1197,9 @@ function PoForm({
       issuerBranchCode: taxInvoiceDoc ? issuerBranchCode.trim() || undefined : undefined,
       counterpartyBranchCode: taxInvoiceDoc ? counterpartyBranchCode.trim() || undefined : undefined,
       documentCopyLabel: gated.documentCopyLabel,
-      signatureDates: signatureSlots ? signatureDatesForSheet(signatureSlots) : undefined,
+      signatureDates: signatureSlots
+        ? signatureDatesForSheet(signatureSlots, modeConfig.companySignatureIndex)
+        : undefined,
       remarks,
       includeVat,
       driveUrl,
@@ -1082,7 +1223,7 @@ function PoForm({
         .filter((line) => line.description.trim() && qtyOf(line.quantity) > 0)
         .map((line) => ({
           id: line.id,
-          description: line.description.trim(),
+          description: poLineDescriptionForExport(line).trim(),
           quantity: line.quantity.trim(),
           unit: line.unit.trim(),
           unitPrice: line.unitPrice.trim(),
@@ -1435,10 +1576,16 @@ function PoForm({
     });
   }
 
+  function catalogLineParts(item: PoCatalogItem) {
+    return lineItemDisplayFromParts(item.name, item.sku ?? "", item.spec ?? "");
+  }
+
   function addCatalogItem(item: PoCatalogItem) {
+    const display = catalogLineParts(item);
     appendOrMergeLine(
       newPoLine({
-        description: item.name,
+        description: display.primary,
+        itemDetail: display.secondary,
         unit: item.unit,
         unitPrice: item.unitPrice.trim() ? formatBaht(item.unitPrice.replace(/,/g, "")) : "",
         quantity: "1",
@@ -1465,15 +1612,7 @@ function PoForm({
     );
   }
 
-  return (
-    <>
-    <DismissibleOverlay
-      open
-      onDismiss={() => {
-        if (!busy && !previewOpen && !orderProgressOpen) onClose();
-      }}
-      contentClassName="mx-auto w-full max-w-[min(82rem,calc(100%-0.5rem))]"
-    >
+  const editorShell = (
       <div
         role="dialog"
         aria-modal="true"
@@ -1734,13 +1873,14 @@ function PoForm({
               <div className="border-t border-[var(--line)] pt-3">
                 <p className="border-b border-[var(--line)] pb-2 text-sm text-ink">ชื่อและลายเซ็นต์</p>
                 <div
-                  className={`grid grid-cols-1 gap-3 pt-3 ${signatureSlots.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}
+                  className={`po-signature-slot-grid grid grid-cols-1 gap-3 pt-3 lg:items-start ${signatureSlots.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}
                 >
                   {signatureSlots.map((slot, index) => (
                     <PoDocSignatureSlot
                       key={index}
                       slot={slot}
                       disabled={busy !== ""}
+                      isCompanySlot={index === modeConfig.companySignatureIndex}
                       onPatch={(partial) => patchSignatureSlot(index, partial)}
                       onNote={setNote}
                     />
@@ -1832,7 +1972,9 @@ function PoForm({
                   options={items}
                   groups={itemGroups}
                   optionKey={(item) => `${item.supplierId}:${item.name}`}
-                  optionDetail={(item) => [item.supplierName, item.unit, item.unitPrice].filter(Boolean).join(" · ")}
+                  optionDetail={(item) =>
+                    [item.spec, item.sku, item.supplierName, item.unit, item.unitPrice].filter(Boolean).join(" · ")
+                  }
                   onChange={setItemPickerQuery}
                   onPick={addCatalogItem}
                 />
@@ -1909,7 +2051,23 @@ function PoForm({
           </Button>
         </footer>
       </div>
-    </DismissibleOverlay>
+  );
+
+  return (
+    <>
+    {embedInHostOverlay ? (
+      editorShell
+    ) : (
+      <DismissibleOverlay
+        open
+        onDismiss={() => {
+          if (!busy && !previewOpen && !orderProgressOpen) onClose();
+        }}
+        contentClassName="mx-auto w-full max-w-[min(82rem,calc(100%-0.5rem))]"
+      >
+        {editorShell}
+      </DismissibleOverlay>
+    )}
     <DismissibleOverlay
       open={previewOpen}
       onDismiss={() => setPreviewOpen(false)}
@@ -2023,54 +2181,104 @@ function PoForm({
   );
 }
 
+function salesDocFormKey(mode: SalesDocEditorMode, launch: PoLaunch): string {
+  return `${mode}:${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
+}
+
+/** Single mount path for PO, PQT, ใบกำกับ, ใบส่งของ, ใบแจ้งหนี้, ใบวางบิล, ใบเสร็จ — perf + overlay host props shared. */
+export function SalesDocEditor({
+  mode,
+  launch,
+  onClose,
+  onOrdered,
+  ...hostProps
+}: {
+  mode: SalesDocEditorMode;
+  launch: PoLaunch;
+  onClose: () => void;
+  onOrdered?: () => void;
+} & IssuedDocEditorHostProps) {
+  return (
+    <PoForm
+      key={salesDocFormKey(mode, launch)}
+      mode={mode}
+      launch={launch}
+      onClose={onClose}
+      onOrdered={onOrdered}
+      {...hostProps}
+    />
+  );
+}
+
 export function PoEditor({
   launch,
   onClose,
   onOrdered,
+  ...hostProps
 }: {
   launch: PoLaunch | null;
   onClose: () => void;
   onOrdered?: () => void;
-}) {
+} & IssuedDocEditorHostProps) {
   if (!launch) return null;
-  const formKey = `${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
-  return <PoForm key={formKey} mode="po" launch={launch} onClose={onClose} onOrdered={onOrdered} />;
+  return (
+    <SalesDocEditor mode="po" launch={launch} onClose={onClose} onOrdered={onOrdered} {...hostProps} />
+  );
 }
 
 export function QuoteEditor({
   launch,
   onClose,
+  ...hostProps
 }: {
   launch: PoLaunch | null;
   onClose: () => void;
-}) {
+} & IssuedDocEditorHostProps) {
   if (!launch) return null;
-  const formKey = `quote:${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
-  return <PoForm key={formKey} mode="quote" launch={launch} onClose={onClose} />;
+  return <SalesDocEditor mode="quote" launch={launch} onClose={onClose} {...hostProps} />;
 }
 
-function salesBillingEditor(mode: SalesDocEditorMode, launch: PoLaunch | null, onClose: () => void) {
+function salesBillingEditor(
+  mode: SalesDocEditorMode,
+  launch: PoLaunch | null,
+  onClose: () => void,
+  hostProps: IssuedDocEditorHostProps,
+) {
   if (!launch) return null;
-  const formKey = `${mode}:${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
-  return <PoForm key={formKey} mode={mode} launch={launch} onClose={onClose} />;
+  return <SalesDocEditor mode={mode} launch={launch} onClose={onClose} {...hostProps} />;
 }
 
-export function TaxInvoiceEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
-  return salesBillingEditor("tax-invoice", props.launch, props.onClose);
+export function TaxInvoiceEditor(
+  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
+) {
+  const { launch, onClose, ...hostProps } = props;
+  return salesBillingEditor("tax-invoice", launch, onClose, hostProps);
 }
 
-export function DeliveryNoteEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
-  return salesBillingEditor("delivery-note", props.launch, props.onClose);
+export function DeliveryNoteEditor(
+  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
+) {
+  const { launch, onClose, ...hostProps } = props;
+  return salesBillingEditor("delivery-note", launch, onClose, hostProps);
 }
 
-export function InvoiceEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
-  return salesBillingEditor("invoice", props.launch, props.onClose);
+export function InvoiceEditor(
+  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
+) {
+  const { launch, onClose, ...hostProps } = props;
+  return salesBillingEditor("invoice", launch, onClose, hostProps);
 }
 
-export function BillingNoteEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
-  return salesBillingEditor("billing", props.launch, props.onClose);
+export function BillingNoteEditor(
+  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
+) {
+  const { launch, onClose, ...hostProps } = props;
+  return salesBillingEditor("billing", launch, onClose, hostProps);
 }
 
-export function ReceiptEditor(props: { launch: PoLaunch | null; onClose: () => void }) {
-  return salesBillingEditor("receipt", props.launch, props.onClose);
+export function ReceiptEditor(
+  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
+) {
+  const { launch, onClose, ...hostProps } = props;
+  return salesBillingEditor("receipt", launch, onClose, hostProps);
 }

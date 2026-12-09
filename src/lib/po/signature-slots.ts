@@ -34,11 +34,11 @@ export function defaultSignatureSlotDrafts(
     name: index === companySignatureIndex ? issuerName : "",
     signature: index === companySignatureIndex ? company.signature : undefined,
     signedDate:
-      savedSignatureDates !== undefined
-        ? (savedSignatureDates[index]?.trim() ?? "")
-        : index === companySignatureIndex
-          ? autoDate
-          : "",
+      index !== companySignatureIndex
+        ? ""
+        : savedSignatureDates !== undefined
+          ? (savedSignatureDates[index]?.trim() ?? "")
+          : autoDate,
   }));
 }
 
@@ -100,10 +100,9 @@ export async function signatureSlotsFromDrafts(
 /** บันทึกชีต — คอลัมน์วันที่ยัง 3 ช่อง; ใบกำกับภาษีใช้แค่ 1–2 */
 export function signatureDatesForSheet(
   slots: readonly SignatureSlotEditorDraft[],
+  companySignatureIndex = 0,
 ): [string, string, string] {
-  return [
-    slots[0]?.signedDate.trim() ?? "",
-    slots[1]?.signedDate.trim() ?? "",
-    slots[2]?.signedDate.trim() ?? "",
-  ];
+  const pick = (index: number) =>
+    index === companySignatureIndex ? (slots[index]?.signedDate.trim() ?? "") : "";
+  return [pick(0), pick(1), pick(2)];
 }

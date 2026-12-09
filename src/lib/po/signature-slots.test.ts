@@ -90,17 +90,18 @@ describe("defaultSignatureSlotDrafts", () => {
     expect(drafts[2]?.signedDate).toBe("");
   });
 
-  it("restores saved signature dates from sheet", () => {
+  it("restores saved signature date only on company slot", () => {
     const drafts = defaultSignatureSlotDrafts(
       ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้อนุมัติ"],
       1,
       company,
       "inv",
       undefined,
-      ["2026-12-01", "", "2026-12-05"],
+      ["2026-12-01", "2026-12-08", "2026-12-05"],
     );
-    expect(drafts[0]?.signedDate).toBe("2026-12-01");
-    expect(drafts[2]?.signedDate).toBe("2026-12-05");
+    expect(drafts[0]?.signedDate).toBe("");
+    expect(drafts[1]?.signedDate).toBe("2026-12-08");
+    expect(drafts[2]?.signedDate).toBe("");
   });
 
   it("prefers per-kind issuer name over company default and launch snapshot", () => {

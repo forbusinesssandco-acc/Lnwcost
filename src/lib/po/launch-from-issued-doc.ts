@@ -1,6 +1,7 @@
 import { todayIsoDate } from "@/lib/dates";
 import { parseBillingIncludedInvoicesJson } from "@/lib/po/billing-note";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
+import { splitPoLineDescription } from "@/lib/line-item-display";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 
 export type IssuedDocDetailPayload = {
@@ -137,16 +138,20 @@ export function launchFromIssuedDoc(
 ): PoLaunch {
   const lines: PoLaunchLine[] = source.lines
     .filter((line) => text(line.description) && Number.parseFloat(text(line.quantity).replace(/,/g, "")) > 0)
-    .map((line) => ({
-      id: line.itemRowId,
-      description: line.description,
-      quantity: line.quantity,
-      unit: line.unit,
-      unitPrice: line.unitPrice,
-      discount: line.discount || "0",
-      itemKind: line.itemKind,
-      itemCategory: line.itemCategory,
-    }));
+    .map((line) => {
+      const split = splitPoLineDescription(text(line.description));
+      return {
+        id: line.itemRowId,
+        description: split.primary,
+        itemDetail: split.secondary || undefined,
+        quantity: line.quantity,
+        unit: line.unit,
+        unitPrice: line.unitPrice,
+        discount: line.discount || "0",
+        itemKind: line.itemKind,
+        itemCategory: line.itemCategory,
+      };
+    });
   const billingIncludedInvoices = parseBillingIncludedInvoicesJson(source.includedInvoicesJson);
   if (
     options?.convertTo === "bn" &&

@@ -43,6 +43,7 @@ import {
   Pencil,
   Plus,
   PackageCheck,
+  Paperclip,
   ReceiptText,
   RefreshCw,
   RotateCcw,
@@ -256,6 +257,8 @@ export const UiIcons = {
   driveFolder: DriveLineIcon,
   /** เลือกไฟล์จากเครื่อง — PDF รูป ตาราง */
   uploadFile: FileUp,
+  /** แนบไฟล์จากเครื่อง — คลิปหนีบกระดาษ */
+  attachFile: Paperclip,
   /** บันทึกขึ้นชีต (ไม่ใช่เลือกไฟล์) */
   syncSheet: CloudUpload,
   sync: CloudUpload,

@@ -31,7 +31,7 @@ import { elementScrollsVertically, pageShouldScrollForWheel } from "@/lib/page-s
 import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
 import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
-import { lineItemDisplayFromParts, purchaseLineDescription } from "@/lib/line-item-display";
+import { lineItemDisplayFromParts } from "@/lib/line-item-display";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import { draftToPricing } from "@/lib/draft";
 import {
@@ -1203,14 +1203,19 @@ export function HomeImportStack({
     }
     const lines = quote.lines
       .filter((line) => picked.has(line.rowId) && parsePurchaseQty(qtyMap[line.rowId] ?? line.quantity) > 0)
-      .map((line) => ({
-        id: line.rowId,
-        description: purchaseLineDescription(line.name, line.sku, line.spec),
-        quantity: qtyMap[line.rowId] ?? line.quantity,
-        unit: line.unit,
-        unitPrice: line.unitPrice,
-        discount: line.discount || "0",
-      }));
+      .map((line) => {
+        const display = lineItemDisplayFromParts(line.name, line.sku, line.spec);
+        const detail = display.secondary.trim() || line.spec.trim();
+        return {
+          id: line.rowId,
+          description: display.primary,
+          itemDetail: detail,
+          quantity: qtyMap[line.rowId] ?? line.quantity,
+          unit: line.unit,
+          unitPrice: line.unitPrice,
+          discount: line.discount || "0",
+        };
+      });
     return {
       lockLines: true,
       lockSeller: false,
@@ -1254,6 +1259,7 @@ export function HomeImportStack({
     qtyMap: Record<string, string>,
     buyerName?: string,
   ) {
+    prefetchSalesDocEditors();
     const rows = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
     if (rows.length === 0) {
       router.push("/settings?company=required");

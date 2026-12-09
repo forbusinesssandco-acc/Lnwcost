@@ -557,12 +557,12 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       input.counterpartyContactLabel?.trim() || (salesParty ? "ผู้ประสานลูกค้า" : "ผู้ติดต่อ");
     const rightFields: [string, string][] = salesParty
       ? billingNote
-        ? [
+      ? [
             [counterpartyContactLabel, input.sellerContact],
-            [dueLabel, formatDisplayDate(input.deliveryDate)],
+          [dueLabel, formatDisplayDate(input.deliveryDate)],
             ["เงื่อนไขเครดิต", input.creditTerms?.trim() ?? ""],
             ["วันนัดรับเช็ค", formatDisplayDate(input.checkPickupDate?.trim() ?? "")],
-            ["เงื่อนไขการชำระ", input.paymentTerms],
+          ["เงื่อนไขการชำระ", input.paymentTerms],
             ["โทร", input.sellerPhone],
             ["อีเมล", input.sellerEmail],
           ]
@@ -584,8 +584,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
                 [dueLabel, formatDisplayDate(input.deliveryDate)],
                 ["เงื่อนไขการชำระ", input.paymentTerms],
                 ["โทร", input.company.phone],
-                ["อีเมล", input.company.email],
-              ]
+          ["อีเมล", input.company.email],
+        ]
       : [
           ["ผู้ติดต่อ", input.sellerContact],
           [dueLabel, formatDisplayDate(input.deliveryDate)],
@@ -654,16 +654,16 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   }
 
   function paintPartyColumn(rows: PartyRow[], x: number, top: number): number {
-    const labelSize = 8.5;
-    const valueSize = 9.5;
+      const labelSize = 8.5;
+      const valueSize = 9.5;
     let rowTop = top;
-    for (const row of rows) {
+      for (const row of rows) {
       text(page, row.label, x, rowTop - partyLabelBaseline, labelSize, INK);
       row.lines.forEach((line, index) =>
         text(page, line, x, rowTop - partyValueBaseline - index * partyValueLead, valueSize, MUTED),
-      );
-      rowTop -= row.height;
-    }
+        );
+        rowTop -= row.height;
+      }
     return rowTop;
   }
 
@@ -672,7 +672,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const colW = (CONTENT_W - 16) / 2;
     const left = stackParty(leftFields, colW);
     if (!salesParty) {
-      const right = stackParty(rightFields, colW);
+    const right = stackParty(rightFields, colW);
       drawPartiesSplit(colW, left, right);
       return;
     }
@@ -1116,15 +1116,15 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     if (deliveryNote) {
       colText("", x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
     } else {
-      const price = moneyLabel(totals.lineAmounts[index] ? line.unitPrice : "0");
+    const price = moneyLabel(totals.lineAmounts[index] ? line.unitPrice : "0");
       colText(price, x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
       x += tableCols[colIndex]!.w;
       colIndex += 1;
-      const discount = blankMoney(line.discount || "0");
+    const discount = blankMoney(line.discount || "0");
       colText(discount, x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
       x += tableCols[colIndex]!.w;
       colIndex += 1;
-      const amount = moneyLabel(totals.lineAmounts[index] ?? "0.00");
+    const amount = moneyLabel(totals.lineAmounts[index] ?? "0.00");
       colText(amount, x, tableCols[colIndex]!.w, base, cellSize, tableColDataAlign[colIndex]!);
     }
     const rowBottom = y - rowH;
@@ -1168,15 +1168,15 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
     } else {
       totalRows.push(["รวมเงิน", moneyLabel(totals.subtotal)]);
-      if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
+  if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
     }
-    totalRows.push(["รวมเงินทั้งสิ้น", moneyLabel(totals.net)]);
+  totalRows.push(["รวมเงินทั้งสิ้น", moneyLabel(totals.net)]);
     const wht = input.whtAmount?.replace(/,/g, "").trim() ?? "";
     if (salesWhtDoc && wht && Number.parseFloat(wht) > 0) {
       totalRows.push(["หัก ณ ที่จ่าย", moneyLabel(wht)]);
       totalRows.push(["ยอดรับสุทธิ", moneyLabel(netPayableAfterWht(totals.net, wht))]);
     }
-    for (const [label, value] of totalRows) {
+  for (const [label, value] of totalRows) {
     const strong = label === "รวมเงินทั้งสิ้น";
     const size = strong ? 10 : 8.5;
     const baseline = totalY - size;
@@ -1191,7 +1191,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     text(page, label, PAGE_W - M - 168, baseline, size, strong ? INK : MUTED);
     text(page, value, PAGE_W - M - font.widthOfTextAtSize(value, size), baseline, size);
     totalY -= strong ? 16 : 13;
-    }
+  }
     y = totalY - 6 - PAYMENT_AFTER_TOTALS_GAP;
   }
 

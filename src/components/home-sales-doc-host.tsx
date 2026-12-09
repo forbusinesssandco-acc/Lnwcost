@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType } from "react";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 import type { PoLaunch } from "@/lib/po/types";
 
-type HomeSalesDocEditorsProps = {
+export type HomeSalesDocEditorsProps = {
   poLaunch: PoLaunch | null;
   quoteLaunch: PoLaunch | null;
   taxInvoiceLaunch: PoLaunch | null;
@@ -20,15 +21,48 @@ type HomeSalesDocEditorsProps = {
   onBillingClose: () => void;
   onReceiptClose: () => void;
   onPoOrdered?: () => void;
+  embedInHostOverlay?: boolean;
+  onHostDismissBlockedChange?: (blocked: boolean) => void;
 };
 
 const editorOverlayWidth = "mx-auto w-full max-w-[min(82rem,calc(100%-0.5rem))]";
 
-export function prefetchSalesDocEditors() {
-  void import("@/components/home-sales-doc-editors");
+type EditorsComponent = ComponentType<HomeSalesDocEditorsProps>;
+
+let cachedEditors: EditorsComponent | null = null;
+let editorsLoad: Promise<EditorsComponent> | null = null;
+const editorsListeners = new Set<() => void>();
+
+function notifyEditorsLoaded() {
+  for (const listener of editorsListeners) listener();
 }
 
-/** Prefetch + loading shell so blank-doc editors open with overlay motion before po-editor chunk finishes. */
+function loadEditorsModule(): Promise<EditorsComponent> {
+  if (cachedEditors) return Promise.resolve(cachedEditors);
+  editorsLoad ??= import("@/components/home-sales-doc-editors").then((mod) => {
+    cachedEditors = mod.HomeSalesDocEditors;
+    notifyEditorsLoaded();
+    return cachedEditors;
+  });
+  return editorsLoad;
+}
+
+export function prefetchSalesDocEditors() {
+  void loadEditorsModule();
+}
+
+function subscribeEditorsLoaded(onStoreChange: () => void) {
+  editorsListeners.add(onStoreChange);
+  return () => {
+    editorsListeners.delete(onStoreChange);
+  };
+}
+
+function getEditorsSnapshot() {
+  return cachedEditors;
+}
+
+/** PO · PQT · ใบกำกับ · ใบส่งของ · ใบแจ้งหนี้ · ใบวางบิล · ใบเสร็จ — one overlay + prefetched chunk, no second scrim flash. */
 export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
   const open = Boolean(
     props.poLaunch ||
@@ -39,15 +73,14 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
       props.billingLaunch ||
       props.receiptLaunch,
   );
-  const [Editors, setEditors] = useState<ComponentType<HomeSalesDocEditorsProps> | null>(null);
+  const Editors = useSyncExternalStore(subscribeEditorsLoaded, getEditorsSnapshot, () => null);
+  const [hostDismissBlocked, setHostDismissBlocked] = useState(false);
 
   useEffect(() => {
-    void import("@/components/home-sales-doc-editors").then((mod) => {
-      setEditors(() => mod.HomeSalesDocEditors);
-    });
+    void loadEditorsModule();
   }, []);
 
-  const dismissAll = () => {
+  const dismissAll = useCallback(() => {
     props.onPoClose();
     props.onQuoteClose();
     props.onTaxInvoiceClose();
@@ -55,25 +88,46 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
     props.onInvoiceClose();
     props.onBillingClose();
     props.onReceiptClose();
-  };
+  }, [
+    props.onPoClose,
+    props.onQuoteClose,
+    props.onTaxInvoiceClose,
+    props.onDeliveryNoteClose,
+    props.onInvoiceClose,
+    props.onBillingClose,
+    props.onReceiptClose,
+  ]);
 
   if (!open) return null;
-  if (!Editors) {
-    return (
-      <DismissibleOverlay open onDismiss={dismissAll} contentClassName={editorOverlayWidth}>
+
+  return (
+    <DismissibleOverlay
+      open
+      onDismiss={() => {
+        if (!hostDismissBlocked) dismissAll();
+      }}
+      contentClassName={editorOverlayWidth}
+    >
+      {Editors ? (
+        <Editors
+          {...props}
+          embedInHostOverlay
+          onHostDismissBlockedChange={setHostDismissBlocked}
+        />
+      ) : (
         <EditorLoadingShell />
-      </DismissibleOverlay>
-    );
-  }
-  return <Editors {...props} />;
+      )}
+    </DismissibleOverlay>
+  );
 }
 
 function EditorLoadingShell() {
   return (
     <div
-      className="po-editor-shell glass-card flex max-h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-bottom,0px)),44rem)] min-h-[12rem] flex-col items-center justify-center rounded-3xl px-6 py-10 sm:max-h-[min(calc(100dvh-3rem),44rem)]"
+      className="po-editor-shell glass-card flex max-h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-bottom,0px)),44rem)] min-h-[12rem] flex-col items-center justify-center gap-3 rounded-3xl px-6 py-10 sm:max-h-[min(calc(100dvh-3rem),44rem)]"
       role="status"
     >
+      <LucideGlyph icon={UiIcons.loader} size={22} className="text-muted motion-safe:animate-spin" />
       <p className="text-sm text-muted">กำลังเปิดตัวแก้ไขเอกสาร</p>
     </div>
   );

@@ -1,58 +1,54 @@
 "use client";
 
-import {
-  BillingNoteEditor,
-  DeliveryNoteEditor,
-  InvoiceEditor,
-  PoEditor,
-  QuoteEditor,
-  ReceiptEditor,
-  TaxInvoiceEditor,
-} from "@/components/po-editor";
+import { SalesDocEditor } from "@/components/po-editor";
+import type { HomeSalesDocEditorsProps } from "@/components/home-sales-doc-host";
+import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";
 
-export function HomeSalesDocEditors({
-  poLaunch,
-  quoteLaunch,
-  taxInvoiceLaunch,
-  deliveryNoteLaunch,
-  invoiceLaunch,
-  billingLaunch,
-  receiptLaunch,
-  onPoClose,
-  onQuoteClose,
-  onTaxInvoiceClose,
-  onDeliveryNoteClose,
-  onInvoiceClose,
-  onBillingClose,
-  onReceiptClose,
-  onPoOrdered,
-}: {
-  poLaunch: PoLaunch | null;
-  quoteLaunch: PoLaunch | null;
-  taxInvoiceLaunch: PoLaunch | null;
-  deliveryNoteLaunch: PoLaunch | null;
-  invoiceLaunch: PoLaunch | null;
-  billingLaunch: PoLaunch | null;
-  receiptLaunch: PoLaunch | null;
-  onPoClose: () => void;
-  onQuoteClose: () => void;
-  onTaxInvoiceClose: () => void;
-  onDeliveryNoteClose: () => void;
-  onInvoiceClose: () => void;
-  onBillingClose: () => void;
-  onReceiptClose: () => void;
-  onPoOrdered?: () => void;
-}) {
+function activeSalesDocSession(
+  props: HomeSalesDocEditorsProps,
+): {
+  mode: SalesDocEditorMode;
+  launch: PoLaunch;
+  onClose: () => void;
+  onOrdered?: () => void;
+} | null {
+  if (props.poLaunch) {
+    return { mode: "po", launch: props.poLaunch, onClose: props.onPoClose, onOrdered: props.onPoOrdered };
+  }
+  if (props.quoteLaunch) {
+    return { mode: "quote", launch: props.quoteLaunch, onClose: props.onQuoteClose };
+  }
+  if (props.taxInvoiceLaunch) {
+    return { mode: "tax-invoice", launch: props.taxInvoiceLaunch, onClose: props.onTaxInvoiceClose };
+  }
+  if (props.deliveryNoteLaunch) {
+    return { mode: "delivery-note", launch: props.deliveryNoteLaunch, onClose: props.onDeliveryNoteClose };
+  }
+  if (props.invoiceLaunch) {
+    return { mode: "invoice", launch: props.invoiceLaunch, onClose: props.onInvoiceClose };
+  }
+  if (props.billingLaunch) {
+    return { mode: "billing", launch: props.billingLaunch, onClose: props.onBillingClose };
+  }
+  if (props.receiptLaunch) {
+    return { mode: "receipt", launch: props.receiptLaunch, onClose: props.onReceiptClose };
+  }
+  return null;
+}
+
+/** Renders exactly one issued-doc editor (all kinds share PoForm + host overlay). */
+export function HomeSalesDocEditors(props: HomeSalesDocEditorsProps) {
+  const session = activeSalesDocSession(props);
+  if (!session) return null;
   return (
-    <>
-      <PoEditor launch={poLaunch} onClose={onPoClose} onOrdered={onPoOrdered} />
-      <QuoteEditor launch={quoteLaunch} onClose={onQuoteClose} />
-      <TaxInvoiceEditor launch={taxInvoiceLaunch} onClose={onTaxInvoiceClose} />
-      <DeliveryNoteEditor launch={deliveryNoteLaunch} onClose={onDeliveryNoteClose} />
-      <InvoiceEditor launch={invoiceLaunch} onClose={onInvoiceClose} />
-      <BillingNoteEditor launch={billingLaunch} onClose={onBillingClose} />
-      <ReceiptEditor launch={receiptLaunch} onClose={onReceiptClose} />
-    </>
+    <SalesDocEditor
+      mode={session.mode}
+      launch={session.launch}
+      onClose={session.onClose}
+      onOrdered={session.onOrdered}
+      embedInHostOverlay={props.embedInHostOverlay}
+      onHostDismissBlockedChange={props.onHostDismissBlockedChange}
+    />
   );
 }

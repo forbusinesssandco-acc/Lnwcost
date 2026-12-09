@@ -19,6 +19,8 @@ export type PoCompany = {
 
 export type PoLineInput = {
   description: string;
+  /** รายละเอียด/สเปกใต้ชื่อรายการ — รวมลง description ตอนบันทึก/PDF */
+  itemDetail?: string;
   quantity: string;
   unit: string;
   unitPrice: string;
