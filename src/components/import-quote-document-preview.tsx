@@ -227,7 +227,7 @@ export function ImportQuoteDocumentPreview({
   previewCacheEpoch?: number;
   /** ลบเอกสารนี้จากกลุ่ม (ปุ่มถังขยะมุมขวาบน) */
   onRemove?: () => void;
-  /** บันทึกเฉพาะใบนี้ลงชีตฐานข้อมูล */
+  /** บันทึกเฉพาะใบนี้ลงชีตฐานข้อมูลรวม */
   onSync?: () => void;
   sheetLabel?: string;
   folderLabel?: string;

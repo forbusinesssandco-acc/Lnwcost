@@ -321,10 +321,10 @@ export function IssuedDocFormatsPanel({
   const [previewCacheEpoch, setPreviewCacheEpoch] = useState(0);
   const previewCompanyRef = useRef(company);
   const previewKindRef = useRef(previewKind);
-  previewKindRef.current = previewKind;
 
   useLayoutEffect(() => {
     previewCompanyRef.current = company;
+    previewKindRef.current = previewKind;
     const active = previewCompanyRef.current;
     if (!active?.id) {
       setPreviewCacheEpoch(0);
@@ -359,7 +359,7 @@ export function IssuedDocFormatsPanel({
       timerCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [company?.id, layoutIds, previewRevision, previewKind]);
+  }, [company, company?.id, layoutIds, previewRevision, previewKind]);
 
   useLayoutEffect(() => {
     const active = previewCompanyRef.current;

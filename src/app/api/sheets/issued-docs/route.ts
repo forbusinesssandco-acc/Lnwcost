@@ -4,7 +4,7 @@ import {
   DriveError,
   driveFileIdFromUrl,
   driveFolderIdFromUrl,
-  findPdfInFolderByName,
+  findIssuedDocPdfInFolder,
 } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
@@ -119,10 +119,10 @@ export async function GET(request: Request) {
         if (knownNumbers.has(purchase.poNumber)) return null;
         const folderId = driveFolderIdFromUrl(purchase.folderUrl);
         if (!folderId) return null;
-        const file = await findPdfInFolderByName(
+        const file = await findIssuedDocPdfInFolder(
           session.accessToken,
           folderId,
-          `${purchase.poNumber}.pdf`,
+          purchase.poNumber,
         );
         if (!file) return null;
         return {

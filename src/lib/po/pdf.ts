@@ -837,7 +837,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       const rowLines = Math.max(1, ...valueLines.map((lines) => lines.length));
       for (let lineIndex = 0; lineIndex < rowLines; lineIndex += 1) {
         for (let c = 0; c < row.length; c += 1) {
-          const [label, value] = row[c]!;
+          const [label] = row[c]!;
           const x = startX + c * (colW + FOOTER_COL_GAP);
           text(page, `${label} `, x, baseline, FOOTER_PAIR_SIZE, MUTED);
           const prefixW = measureWidthAt(`${label} `, FOOTER_PAIR_SIZE);

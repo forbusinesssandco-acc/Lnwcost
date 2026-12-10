@@ -142,7 +142,7 @@ export function HomeScreen() {
         open();
       });
     },
-    [app.signedIn, app.spreadsheetId, closeBlankSalesDocs, router],
+    [app.signedIn, closeBlankSalesDocs, router],
   );
 
   const promoteQuickCompare = useCallback(

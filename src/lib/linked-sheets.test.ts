@@ -5,7 +5,7 @@ describe("isRetiredBundleLinkedSheet", () => {
   it("drops legacy bundle file titles", () => {
     expect(isRetiredBundleLinkedSheet("ใบเสนอราคาคู่ค้า")).toBe(true);
     expect(isRetiredBundleLinkedSheet("บริษัท ทดสอบ — คู่ค้า")).toBe(true);
-    expect(isRetiredBundleLinkedSheet("ฐานข้อมูล")).toBe(false);
+    expect(isRetiredBundleLinkedSheet("ฐานข้อมูลรวม")).toBe(false);
   });
 
   it("strips company prefix before matching", () => {

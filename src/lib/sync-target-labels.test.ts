@@ -5,8 +5,8 @@ describe("linkedSheetTitle", () => {
   const id = "10KZJFqIDpCJ6kTDu7SsxglcLPnMN_RHe44Oiz0bhvo8";
 
   it("never shows raw spreadsheet id", () => {
-    expect(linkedSheetTitle([{ id, title: id }], id)).toBe("ฐานข้อมูล");
-    expect(linkedSheetTitle([], id)).toBe("ฐานข้อมูล");
+    expect(linkedSheetTitle([{ id, title: id }], id)).toBe("ฐานข้อมูลรวม");
+    expect(linkedSheetTitle([], id)).toBe("ฐานข้อมูลรวม");
   });
 
   it("uses resolved title when provided", () => {

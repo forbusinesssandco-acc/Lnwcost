@@ -1,6 +1,6 @@
 import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
 
-/** สร้างชีตฐานข้อมูลใน Drive แล้วผูกกับบัญชีผู้ใช้ */
+/** สร้างชีตฐานข้อมูลรวมใน Drive แล้วผูกกับบัญชีผู้ใช้ */
 export async function createLinkedSpreadsheet(
   title = DATABASE_SHEET_TITLE,
 ): Promise<{ spreadsheetId: string; title: string } | { error: string }> {

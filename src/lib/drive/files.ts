@@ -1,3 +1,4 @@
+import { issuedDocDrivePdfFileName, issuedDocDrivePdfNameMatches } from "@/lib/po/drive-pdf-name";
 import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
 import { tokenKey } from "@/lib/sheets/quota";
 
@@ -44,10 +45,12 @@ async function findFolder(token: string, query: string): Promise<string | null> 
   return found.files?.[0]?.id ?? null;
 }
 
-async function rememberFolder(token: string, folderId: string): Promise<void> {
+async function rememberFolder(token: string, folderId: string, kind?: string): Promise<void> {
+  const appProperties: Record<string, string> = { lnwcost: FOLDER_MARK };
+  if (kind) appProperties.lnwcostKind = kind;
   await driveJson(token, `${DRIVE}/${encodeURIComponent(folderId)}`, {
     method: "PATCH",
-    body: JSON.stringify({ appProperties: { lnwcost: FOLDER_MARK } }),
+    body: JSON.stringify({ appProperties }),
   });
 }
 
@@ -88,6 +91,11 @@ export async function renameDriveFolder(token: string, folderId: string, name: s
 }
 
 export async function trashDriveFolder(token: string, folderId: string): Promise<void> {
+  const meta = await driveJson<{ appProperties?: { lnwcostKind?: string } }>(
+    token,
+    `${DRIVE}/${encodeURIComponent(folderId)}?fields=appProperties`,
+  ).catch(() => null);
+  if (meta?.appProperties?.lnwcostKind) return;
   await driveJson(token, `${DRIVE}/${encodeURIComponent(folderId)}`, {
     method: "PATCH",
     body: JSON.stringify({ trashed: true }),
@@ -103,17 +111,6 @@ export async function untrashDriveFile(token: string, fileId: string): Promise<v
 
 export async function untrashDriveFolder(token: string, folderId: string): Promise<void> {
   await untrashDriveFile(token, folderId);
-}
-
-/** Move an uploaded file to Drive trash so it leaves the folder and Home. 404 means it is already gone. */
-/** โฟลเดอร์ชุดใบ (สั่งซื้อ/สร้างเปล่า) — ลบทั้งโฟลเดอร์ถ้ามี parent */
-export async function trashDriveFileAndParentFolder(token: string, fileId: string): Promise<void> {
-  const parent = await getDriveParent(token, fileId);
-  if (parent) {
-    await trashDriveFolder(token, parent);
-    return;
-  }
-  await trashDriveFile(token, fileId);
 }
 
 export async function trashDriveFile(token: string, fileId: string): Promise<void> {
@@ -201,14 +198,6 @@ export async function uploadToLnwcostFolder(
   };
 }
 
-export async function getDriveParent(token: string, fileId: string): Promise<string | null> {
-  const data = await driveJson<{ parents?: string[] }>(
-    token,
-    `${DRIVE}/${encodeURIComponent(fileId)}?fields=parents`,
-  );
-  return data.parents?.[0] ?? null;
-}
-
 function sanitizeDriveNameSegment(value: string, maxLen: number): string {
   return value
     .replace(/[\\/:*?"<>|]/g, " ")
@@ -228,45 +217,56 @@ export function sanitizeDriveName(value: string, maxLen = 80): string {
   return sanitizeDriveNameSegment(value, maxLen);
 }
 
-/** PO691125-01/ซัพ/เลขใบเสนอ — ช่วงว่างใช้ - */
-export function formatPurchaseBundleFolderName(poNumber: string, supplier: string, quoteNumber: string): string {
-  const po = sanitizeDriveNameSegment(poNumber.trim(), 48) || "-";
-  const supplierPart = sanitizeDriveNameSegment(supplier, 48) || "-";
-  const quotePart = sanitizeDriveNameSegment(quoteNumber, 48) || "-";
-  return `${po}/${supplierPart}/${quotePart}`.slice(0, 200);
+async function folderIsLive(token: string, folderId: string): Promise<boolean> {
+  try {
+    const file = await driveJson<{ mimeType?: string; trashed?: boolean }>(
+      token,
+      `${DRIVE}/${encodeURIComponent(folderId)}?fields=mimeType,trashed`,
+    );
+    return file.mimeType === FOLDER_MIME && !file.trashed;
+  } catch (error) {
+    if (error instanceof DriveError && (error.status === 404 || error.status === 400)) return false;
+    throw error;
+  }
 }
 
-/** parentId ว่าง = สร้างที่รากไดรฟ์ของฉัน ไม่ใช่ใต้โฟลเดอร์ข้อมูลจัดซื้อ */
-export async function findDriveFolderByName(
+/** โฟลเดอร์ชนิดเอกสาร: ใช้รหัสที่จำไว้ แม้ถูกเปลี่ยนชื่อหรือย้าย ไม่มีแล้วค่อยหาจากเครื่องหมายชนิด */
+export async function resolveIssuedKindFolder(
   token: string,
-  name: string,
-): Promise<{ id: string; name: string } | null> {
-  const trimmed = sanitizeDriveName(name, 200);
-  if (!trimmed) return null;
-  const escaped = trimmed.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-  const params = new URLSearchParams({
-    q: `mimeType='${FOLDER_MIME}' and trashed=false and name='${escaped}'`,
-    fields: "files(id,name)",
-    pageSize: "1",
-    spaces: "drive",
-  });
-  const found = await driveJson<{ files?: { id?: string; name?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
-  const hit = found.files?.[0];
-  if (!hit?.id) return null;
-  return { id: hit.id, name: hit.name?.trim() || trimmed };
+  kind: string,
+  title: string,
+  preferredId?: string,
+): Promise<{ id: string; url: string; name: string }> {
+  const preferred = preferredId ? parseDriveId(preferredId) : null;
+  if (preferred && (await folderIsLive(token, preferred))) {
+    await rememberFolder(token, preferred, kind);
+    return { id: preferred, url: `https://drive.google.com/drive/folders/${preferred}`, name: title };
+  }
+  const marked = await findFolder(
+    token,
+    `appProperties has { key='lnwcostKind' and value='${kind}' }`,
+  );
+  if (marked) {
+    return { id: marked, url: `https://drive.google.com/drive/folders/${marked}`, name: title };
+  }
+  return createDriveFolder(token, title, undefined, kind);
 }
 
 export async function createDriveFolder(
   token: string,
   name: string,
   parentId?: string,
-): Promise<{ id: string; url: string }> {
+  kind?: string,
+): Promise<{ id: string; url: string; name: string }> {
   const parent = parentId ? parseDriveId(parentId) : null;
   if (parentId?.trim() && !parent) throw new DriveError(400);
-  const body: { name: string; mimeType: string; parents?: string[]; appProperties: { lnwcost: string } } = {
-    name: sanitizeDriveName(name, 200) || "ซื้อ",
+  const folderName = sanitizeDriveName(name, 200) || "ซื้อ";
+  const appProperties: Record<string, string> = { lnwcost: FOLDER_MARK };
+  if (kind) appProperties.lnwcostKind = kind;
+  const body: { name: string; mimeType: string; parents?: string[]; appProperties: Record<string, string> } = {
+    name: folderName,
     mimeType: FOLDER_MIME,
-    appProperties: { lnwcost: FOLDER_MARK },
+    appProperties,
   };
   if (parent) body.parents = [parent];
   const created = await driveJson<{ id?: string }>(token, DRIVE, {
@@ -274,19 +274,12 @@ export async function createDriveFolder(
     body: JSON.stringify(body),
   });
   if (!created.id) throw new DriveError(502);
-  await rememberFolder(token, created.id);
+  await rememberFolder(token, created.id, kind);
   return {
     id: created.id,
+    name: folderName,
     url: `https://drive.google.com/drive/folders/${created.id}`,
   };
-}
-
-export async function createDriveSubfolder(
-  token: string,
-  parentId: string,
-  name: string,
-): Promise<{ id: string; url: string }> {
-  return createDriveFolder(token, name, parentId);
 }
 
 /** webViewLink / export link → file id for downloads. */
@@ -307,7 +300,47 @@ export function driveFolderIdFromUrl(url: string): string | null {
   return folder?.[1] ?? null;
 }
 
-/** PO bundle folders store `{poNumber}.pdf` by convention. */
+/** PDF whose name is `{docNumber}.pdf` or `{docNumber} (คู่สัญญา).pdf`. */
+export async function findIssuedDocPdfInFolder(
+  token: string,
+  folderId: string,
+  docNumber: string,
+): Promise<{ id: string; url: string } | null> {
+  const bare = issuedDocDrivePdfFileName(docNumber);
+  if (!docNumber.trim()) return null;
+  const exact = await findPdfInFolderByName(token, folderId, bare);
+  if (exact) return exact;
+  const parent = parseDriveId(folderId);
+  if (!parent) return null;
+  const stem = docNumber.trim().replace(/\.pdf$/i, "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const params = new URLSearchParams({
+    q: `'${parent}' in parents and name contains '${stem}' and mimeType='application/pdf' and trashed=false`,
+    fields: "nextPageToken,files(id,name,webViewLink)",
+    pageSize: "10",
+    spaces: "drive",
+  });
+  let pageToken = "";
+  for (;;) {
+    if (pageToken) params.set("pageToken", pageToken);
+    const found = await driveJson<{
+      files?: { id?: string; name?: string; webViewLink?: string }[];
+      nextPageToken?: string;
+    }>(token, `${DRIVE}?${params.toString()}`);
+    const hit = found.files?.find(
+      (file) => file.id && file.name && issuedDocDrivePdfNameMatches(file.name, docNumber),
+    );
+    if (hit?.id) {
+      return {
+        id: hit.id,
+        url: hit.webViewLink ?? `https://drive.google.com/file/d/${hit.id}/view`,
+      };
+    }
+    const next = found.nextPageToken ?? "";
+    if (!next || next === pageToken) return null;
+    pageToken = next;
+  }
+}
+
 export async function findPdfInFolderByName(
   token: string,
   folderId: string,

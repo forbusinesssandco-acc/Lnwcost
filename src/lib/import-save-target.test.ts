@@ -5,13 +5,13 @@ import { importSheetDisplayTitle, resolveDefaultImportSheetId } from "@/lib/impo
 describe("import-save-target", () => {
   it("prefers active spreadsheet when schema-compatible", () => {
     const compatible = [
-      { id: "a", title: "ฐานข้อมูล" },
+      { id: "a", title: "ฐานข้อมูลรวม" },
       { id: "b", title: "ฐานข้อมูล 2" },
     ];
     expect(resolveDefaultImportSheetId(compatible, "b")).toBe("b");
   });
 
-  it("prefers ฐานข้อมูล when active is not in list", () => {
+  it("prefers ฐานข้อมูลรวม when active is not in list", () => {
     const compatible = [
       { id: "x", title: "ฐานข้อมูล 2" },
       { id: "a", title: DATABASE_SHEET_TITLE },

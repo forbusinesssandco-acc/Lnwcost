@@ -60,7 +60,7 @@ export async function spreadsheetReachable(spreadsheetId: string): Promise<boole
   return response.ok;
 }
 
-/** สร้างหรือรับชีตชื่อ ฐานข้อมูล เมื่อไม่มีชีต schema ตรง */
+/** สร้างหรือรับชีตชื่อ ฐานข้อมูลรวม เมื่อไม่มีชีต schema ตรง */
 export async function ensureDatabaseSpreadsheetId(deps: ImportSaveTargetDeps): Promise<string | null> {
   const title = DATABASE_SHEET_TITLE;
   const linked = readLinkedSheets(deps.accountId);

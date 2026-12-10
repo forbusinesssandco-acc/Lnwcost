@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType } from "react";
+import { createElement, useCallback, useEffect, useState, useSyncExternalStore, type ComponentType } from "react";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import type { PoLaunch } from "@/lib/po/types";
@@ -64,6 +64,15 @@ function getEditorsSnapshot() {
 
 /** PO · PQT · ใบกำกับ · ใบส่งของ · ใบแจ้งหนี้ · ใบวางบิล · ใบเสร็จ — one overlay + prefetched chunk, no second scrim flash. */
 export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
+  const {
+    onPoClose,
+    onQuoteClose,
+    onTaxInvoiceClose,
+    onDeliveryNoteClose,
+    onInvoiceClose,
+    onBillingClose,
+    onReceiptClose,
+  } = props;
   const open = Boolean(
     props.poLaunch ||
       props.quoteLaunch ||
@@ -73,7 +82,7 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
       props.billingLaunch ||
       props.receiptLaunch,
   );
-  const Editors = useSyncExternalStore(subscribeEditorsLoaded, getEditorsSnapshot, () => null);
+  const editors = useSyncExternalStore(subscribeEditorsLoaded, getEditorsSnapshot, () => null);
   const [hostDismissBlocked, setHostDismissBlocked] = useState(false);
 
   useEffect(() => {
@@ -81,21 +90,21 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
   }, []);
 
   const dismissAll = useCallback(() => {
-    props.onPoClose();
-    props.onQuoteClose();
-    props.onTaxInvoiceClose();
-    props.onDeliveryNoteClose();
-    props.onInvoiceClose();
-    props.onBillingClose();
-    props.onReceiptClose();
+    onPoClose();
+    onQuoteClose();
+    onTaxInvoiceClose();
+    onDeliveryNoteClose();
+    onInvoiceClose();
+    onBillingClose();
+    onReceiptClose();
   }, [
-    props.onPoClose,
-    props.onQuoteClose,
-    props.onTaxInvoiceClose,
-    props.onDeliveryNoteClose,
-    props.onInvoiceClose,
-    props.onBillingClose,
-    props.onReceiptClose,
+    onPoClose,
+    onQuoteClose,
+    onTaxInvoiceClose,
+    onDeliveryNoteClose,
+    onInvoiceClose,
+    onBillingClose,
+    onReceiptClose,
   ]);
 
   if (!open) return null;
@@ -108,15 +117,13 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
       }}
       contentClassName={editorOverlayWidth}
     >
-      {Editors ? (
-        <Editors
-          {...props}
-          embedInHostOverlay
-          onHostDismissBlockedChange={setHostDismissBlocked}
-        />
-      ) : (
-        <EditorLoadingShell />
-      )}
+      {editors
+        ? createElement(editors, {
+            ...props,
+            embedInHostOverlay: true,
+            onHostDismissBlockedChange: setHostDismissBlocked,
+          })
+        : <EditorLoadingShell />}
     </DismissibleOverlay>
   );
 }

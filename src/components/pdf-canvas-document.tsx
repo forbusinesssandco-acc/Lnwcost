@@ -141,7 +141,6 @@ export function PdfCanvasThumbnail({
         URL.revokeObjectURL(localUrl);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- shot seeded from sync memory/IDB
   }, [bytes, cacheKey, hasBytes, maxCssWidth, pageNumber, persistIssuedFormatPreview, previewCacheEpoch]);
 
   if (failed) {

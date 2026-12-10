@@ -66,4 +66,6 @@ const documentSchema = z.object({
 export const issuedDocPostBodySchema = z.object({
   spreadsheetId: z.string().min(8).max(120),
   document: documentSchema,
+  kindSheetId: z.string().max(200).optional(),
+  kindSheetOnce: z.boolean().optional(),
 });

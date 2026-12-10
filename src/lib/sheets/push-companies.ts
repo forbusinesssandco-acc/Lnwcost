@@ -4,7 +4,10 @@ import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cach
 
 async function companySyncPayload(company: CompanyRecord) {
   const promptPayQrDataUrl = await promptPayQrForSheet(company.promptPayQr);
-  const { logo, signature, promptPayQr, ...rest } = company;
+  const rest = { ...company };
+  delete rest.logo;
+  delete rest.signature;
+  delete rest.promptPayQr;
   return { ...rest, promptPayQrDataUrl };
 }
 

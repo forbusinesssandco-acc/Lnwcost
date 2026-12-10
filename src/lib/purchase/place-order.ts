@@ -1,7 +1,8 @@
 import { ensureCompanies } from "@/lib/companies/store";
 import { detachOwnCompany } from "@/lib/companies/own-party";
 import { normalizeFlexibleDate } from "@/lib/dates";
-import { purchaseBundleFolderName } from "@/lib/purchase/documents";
+import { ensureIssuedKindFolder } from "@/lib/drive/issued-kind-folder";
+import { issuedDocDrivePdfFileName } from "@/lib/po/drive-pdf-name";
 import { formatPurchaseQty, parsePurchaseQty } from "@/lib/purchase/qty";
 import { getQueueItem } from "@/lib/offline/db";
 
@@ -23,6 +24,7 @@ export type PlacePurchaseInput = {
   purchasedAtRaw: string;
   includeVat: boolean;
   sellerName: string;
+  accountId?: string;
   lines: PlacePurchaseLine[];
   pdfBytes: Uint8Array;
   /** ซื้อครบทั้งใบและจำนวนตรงกับใบเสนอ — ไม่ส่ง itemRowIds */
@@ -139,7 +141,6 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
   const { hooks } = input;
   const signal = hooks?.signal;
   const progress = (percent: number, step: string) => hooks?.onProgress(percent, step);
-  let bundleFolderId: string | undefined;
   let purchaseId: string | undefined;
 
   try {
@@ -160,27 +161,24 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
 
     progress(18, "สร้างโฟลเดอร์ใน Drive");
     throwIfAborted(signal);
-    const folderName = purchaseBundleFolderName(input.poNumber, input.sellerName, input.quoteNumber);
-    const folderResponse = await fetch("/api/drive/folder", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: folderName }),
-      signal,
-    });
-    const folderData = (await folderResponse.json().catch(() => ({}))) as {
-      error?: string;
-      id?: string;
-      url?: string;
-    };
-    if (!folderResponse.ok || !folderData.id || !folderData.url) {
-      return { ok: false, error: folderData.error ?? "สร้างโฟลเดอร์ไม่สำเร็จ" };
+    let folder: { id: string; url: string; name: string };
+    try {
+      folder = await ensureIssuedKindFolder(input.accountId ?? "", "po", signal);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      return { ok: false, error: error instanceof Error ? error.message : "สร้างโฟลเดอร์ไม่สำเร็จ" };
     }
-    bundleFolderId = folderData.id;
-    const bundleFolderUrl = folderData.url;
+    const bundleFolderUrl = folder.url;
+    const folderName = folder.name;
 
     progress(38, "อัปโหลด PDF ใบสั่งซื้อ");
     throwIfAborted(signal);
-    const poUpload = await uploadBytesToFolder(input.pdfBytes, `${input.poNumber}.pdf`, bundleFolderId, signal);
+    const poUpload = await uploadBytesToFolder(
+      input.pdfBytes,
+      issuedDocDrivePdfFileName(input.poNumber, input.sellerName),
+      folder.id,
+      signal,
+    );
 
     progress(55, "เก็บไฟล์ใบเสนอราคา");
     throwIfAborted(signal);
@@ -190,7 +188,7 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fileId: input.quoteDriveFileId,
-          parentFolderId: bundleFolderId,
+          parentFolderId: folder.id,
           name: input.quoteNumber ? `ใบเสนอราคา ${input.quoteNumber}` : undefined,
         }),
         signal,
@@ -199,7 +197,7 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
       const queued = await getQueueItem(input.queueId);
       const file = queued?.blob ?? queued?.previewBlob;
       if (queued && file) {
-        await uploadQuoteBlob(file, queued.fileName || "quote.pdf", bundleFolderId, signal);
+        await uploadQuoteBlob(file, queued.fileName || "quote.pdf", folder.id, signal);
       }
     }
 
@@ -245,7 +243,7 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
       lineCount?: number;
     };
     if (!response.ok) {
-      await rollbackPlacedPurchase({ spreadsheetId: input.spreadsheetId, bundleFolderId });
+      await rollbackPlacedPurchase({ spreadsheetId: input.spreadsheetId, purchaseId });
       return { ok: false, error: data.error ?? "บันทึกการซื้อไม่สำเร็จ" };
     }
 
@@ -267,7 +265,6 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
     if (error instanceof DOMException && error.name === "AbortError") {
       await rollbackPlacedPurchase({
         spreadsheetId: input.spreadsheetId,
-        bundleFolderId,
         purchaseId,
       });
       return { ok: false, error: "", cancelled: true };

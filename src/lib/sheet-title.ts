@@ -1,5 +1,5 @@
 /** ชีตรวมฐานข้อมูลดิบ — แท็บตาม `REQUIRED_TABS` */
-export const DATABASE_SHEET_TITLE = "ฐานข้อมูล";
+export const DATABASE_SHEET_TITLE = "ฐานข้อมูลรวม";
 
 export function defaultSheetBase(): string {
   return DATABASE_SHEET_TITLE;

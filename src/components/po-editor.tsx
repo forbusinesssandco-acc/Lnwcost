@@ -62,6 +62,7 @@ import {
   type BillingIncludedInvoice,
   serializeBillingIncludedInvoices,
 } from "@/lib/po/billing-note";
+import { issuedDocDrivePdfFileName } from "@/lib/po/drive-pdf-name";
 import { buildPurchaseOrderPdf, issuedDocPdfFileName, loadPoFont } from "@/lib/po/pdf";
 import {
   consumeNextSeqOnceRule,
@@ -70,6 +71,7 @@ import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
 import { companyDefaultsForIssuedDoc } from "@/lib/po/company-defaults-for-issued-doc";
 import { gateIssuedDocDocumentFields } from "@/lib/po/issued-doc-document-fields";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
+import { issuedDocKindLabel, issuedKindFolderTitle } from "@/lib/po/issued-doc-labels";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
@@ -78,6 +80,7 @@ import {
   type SignatureSlotEditorDraft,
 } from "@/lib/po/signature-slots";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
+import { ensureIssuedKindFolder } from "@/lib/drive/issued-kind-folder";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
@@ -98,10 +101,10 @@ type IssuedDocEditorHostProps = {
   onHostDismissBlockedChange?: (blocked: boolean) => void;
 };
 
-function pdfFile(bytes: Uint8Array, docNumber: string): File {
+function pdfFile(bytes: Uint8Array, fileName: string): File {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
-  return new File([copy], issuedDocPdfFileName(docNumber), { type: "application/pdf" });
+  return new File([copy], fileName, { type: "application/pdf" });
 }
 
 function qtyOf(value: string): number {
@@ -605,6 +608,9 @@ function PoForm({
   const [documentCopyLabel, setDocumentCopyLabel] = useState(() => launch.documentCopyLabel?.trim() ?? "");
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
+  const [createSaveMode, setCreateSaveMode] = useState<"auto" | "manual">("auto");
+  const [manualFolderId, setManualFolderId] = useState("");
+  const [manualSheetId, setManualSheetId] = useState("");
   const [sheetBootstrapOpen, setSheetBootstrapOpen] = useState(false);
   const [sheetBootstrapAction, setSheetBootstrapAction] = useState<"order" | "create" | null>(null);
   const [sheetBootstrapPending, setSheetBootstrapPending] = useState(false);
@@ -625,23 +631,28 @@ function PoForm({
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const { suppliers, customers, items } = useSheetCatalog(app.signedIn, app.spreadsheetId);
-
-  useEffect(() => {
-    if (items.length === 0) return;
-    setLines((current) => {
-      let changed = false;
-      const next = current.map((line) => {
-        if (line.itemDetail?.trim()) return line;
-        const hit = items.find((item) => item.name.trim() === line.description.trim());
-        if (!hit) return line;
-        const display = lineItemDisplayFromParts(hit.name, hit.sku ?? "", hit.spec ?? "");
-        if (!display.secondary.trim()) return line;
-        changed = true;
-        return { ...line, description: display.primary, itemDetail: display.secondary };
+  const itemDetailKey = items
+    .map((item) => `${item.name}\t${item.sku ?? ""}\t${item.spec ?? ""}`)
+    .join("\n");
+  const [appliedItemDetailKey, setAppliedItemDetailKey] = useState<string | null>(null);
+  if (itemDetailKey !== appliedItemDetailKey) {
+    setAppliedItemDetailKey(itemDetailKey);
+    if (itemDetailKey) {
+      setLines((current) => {
+        let changed = false;
+        const next = current.map((line) => {
+          if (line.itemDetail?.trim()) return line;
+          const hit = items.find((item) => item.name.trim() === line.description.trim());
+          if (!hit) return line;
+          const display = lineItemDisplayFromParts(hit.name, hit.sku ?? "", hit.spec ?? "");
+          if (!display.secondary.trim()) return line;
+          changed = true;
+          return { ...line, description: display.primary, itemDetail: display.secondary };
+        });
+        return changed ? next : current;
       });
-      return changed ? next : current;
-    });
-  }, [items]);
+    }
+  }
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<"create" | "order" | "">("");
   const canPlaceOrder = mode === "po" && Boolean(launch.sourceDocId?.trim());
@@ -1040,7 +1051,7 @@ function PoForm({
           );
           if (cancelled) return;
           bytesRef.current = bytes;
-          const url = URL.createObjectURL(pdfFile(bytes, number));
+          const url = URL.createObjectURL(pdfFile(bytes, issuedDocPdfFileName(number)));
           if (previewRef.current) URL.revokeObjectURL(previewRef.current);
           previewRef.current = url;
           setPreviewUrl(url);
@@ -1121,11 +1132,7 @@ function PoForm({
     issuerBranchCode,
     counterpartyBranchCode,
     documentCopyLabel,
-    docFields.paymentBlockPdf,
-    docFields.paymentTerms,
-    docFields.secondaryDate,
-    docFields.customerReferenceNo,
-    docFields.documentCopyLabel,
+    docFields,
   ]);
 
   useEffect(
@@ -1237,13 +1244,18 @@ function PoForm({
   async function pushEditorToIssuedSheet(
     driveUrl: string,
     spreadsheetId = app.spreadsheetId,
-  ): Promise<{ ok: boolean; error?: string }> {
+    kindTarget?: { once?: boolean; sheetId?: string },
+  ): Promise<{ ok: boolean; error?: string; kindError?: string }> {
     if (!spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
     const document = issuedSheetDocument(driveUrl);
     if (!document) return { ok: false, error: "ข้อมูลบริษัทไม่ครบ" };
     const rows = await ensureCompaniesWithSheet(spreadsheetId, app.signedIn);
     await pushCompaniesToSheet(spreadsheetId, rows);
-    return pushIssuedDocToSheet(spreadsheetId, document);
+    return pushIssuedDocToSheet(spreadsheetId, document, {
+      accountId: app.accountId,
+      kindSheetId: kindTarget?.sheetId,
+      kindSheetOnce: kindTarget?.once,
+    });
   }
 
   function dropDeadSpreadsheet(spreadsheetId: string) {
@@ -1378,6 +1390,7 @@ function PoForm({
         purchasedAtRaw: docDate,
         includeVat,
         sellerName: sellerName.trim() || UNKNOWN_SUPPLIER_LABEL,
+        accountId: app.accountId,
         lines: lines.map((line) => ({ id: line.id, quantity: line.quantity })),
         sourceQtyByRowId: launch.sourceQtyByRowId ?? {},
         purchaseState: launch.purchaseState ?? "none",
@@ -1401,6 +1414,8 @@ function PoForm({
       const docsHint = issued?.ok ? " · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร" : "";
       if (poDriveUrl && issued && !issued.ok) {
         orderSuccessNote = `บันทึกชีตไม่สำเร็จ: ${issued.error ?? "ข้อมูลไม่ครบ"} · สั่งซื้อและไฟล์ใน Drive แล้ว`;
+      } else if (issued?.kindError) {
+        orderSuccessNote = issued.kindError;
       } else if (result.unchanged) {
         orderSuccessNote = `รายการนี้บันทึกการซื้อไว้แล้ว · โฟลเดอร์ใน Drive สร้างแล้ว${docsHint}`;
       } else {
@@ -1457,6 +1472,9 @@ function PoForm({
         openSheetBootstrap("create");
         return;
       }
+      setCreateSaveMode("auto");
+      setManualFolderId("");
+      setManualSheetId("");
       setConfirmCreateOpen(true);
     })();
   }
@@ -1466,41 +1484,53 @@ function PoForm({
     [lines],
   );
 
+  const linkedSheetOptions = useMemo(
+    () => readLinkedSheets(app.accountId).map((row) => ({ value: row.id, label: importSheetDisplayTitle(row) })),
+    [app.accountId, confirmCreateOpen],
+  );
+
   const createConfirmSheetLabel = useMemo(() => {
     const id = app.spreadsheetId.trim();
     if (!id) return DATABASE_SHEET_TITLE;
     const linked = readLinkedSheets(app.accountId).find((row) => row.id === id);
     return importSheetDisplayTitle(linked ?? { id, title: "" });
-  }, [app.accountId, app.spreadsheetId, confirmCreateOpen]);
+  }, [app.accountId, app.spreadsheetId]);
 
-  async function uploadPdfToDrive(parent: string, spreadsheetId = app.spreadsheetId): Promise<boolean> {
+  async function uploadPdfToDrive(
+    parent: string,
+    spreadsheetId = app.spreadsheetId,
+    kindTarget?: { once?: boolean; sheetId?: string },
+  ): Promise<{ ok: boolean; kindError?: string }> {
     const bytes = bytesRef.current;
-    if (!bytes || !company || !companyForPdf || !spreadsheetId) return false;
+    if (!bytes || !company || !companyForPdf || !spreadsheetId) return { ok: false };
     const body = new FormData();
-    body.set("file", pdfFile(bytes, number));
+    body.set("file", pdfFile(bytes, issuedDocDrivePdfFileName(number, sellerName)));
     if (parent) body.set("folderId", parent);
     const response = await fetch("/api/drive/upload", { method: "POST", body });
     const data = (await response.json()) as { id?: string; url?: string; error?: string };
     if (!response.ok || !data.id) {
       setNote(data.error ?? "เก็บไฟล์ใน Drive ไม่ได้");
-      return false;
+      return { ok: false };
     }
     await remember({ url: data.url, id: data.id });
     const driveUrl = data.url?.trim();
     if (!driveUrl) {
       setNote("บันทึกชีตไม่สำเร็จ: ไม่มีลิงก์ไฟล์หลังอัปโหลด Drive · ไฟล์อยู่ใน Drive แล้ว");
-      return false;
+      return { ok: false };
     }
     aimOrderProgress(72, "บันทึกลงชีต");
-    const sheet = await pushEditorToIssuedSheet(driveUrl, spreadsheetId);
+    const sheet = await pushEditorToIssuedSheet(driveUrl, spreadsheetId, kindTarget);
     if (!sheet.ok) {
       setNote(`บันทึกชีตไม่สำเร็จ: ${sheet.error ?? "ข้อมูลไม่ครบ"} · ไฟล์อยู่ใน Drive แล้ว`);
-      return false;
+      return { ok: false };
     }
-    return true;
+    return { ok: true, kindError: sheet.kindError };
   }
 
-  async function createDocument(spreadsheetId = app.spreadsheetId) {
+  async function createDocument(
+    spreadsheetId = app.spreadsheetId,
+    save: { mode: "auto" | "manual"; folderId?: string; sheetId?: string } = { mode: "auto" },
+  ) {
     if (!canCreateDocument()) return;
     if (!spreadsheetId) {
       const resolved = await resolveSpreadsheetForWrite();
@@ -1514,31 +1544,28 @@ function PoForm({
     setBusy("create");
     beginOrderProgress("เตรียมสร้างเอกสาร", `กำลังสร้าง${modeConfig.title}`);
     let created = false;
-    const createSuccessNote = `${modeConfig.sheetSavedNote} · ดาวน์โหลดได้ที่เมนูเอกสาร`;
+    let createSuccessNote = `${modeConfig.sheetSavedNote} · ดาวน์โหลดได้ที่เมนูเอกสาร`;
     try {
-      let parent = "";
-      if (launch?.driveFileId) {
-        aimOrderProgress(12, "ค้นหาโฟลเดอร์ใน Drive");
-        const response = await fetch(`/api/drive/folder?parentOf=${encodeURIComponent(launch.driveFileId)}`);
-        const data = (await response.json()) as { folderId?: string };
-        parent = data.folderId ?? "";
-      } else {
+      const manual = save.mode === "manual";
+      let parent = save.folderId?.trim() ?? "";
+      if (!manual) {
         aimOrderProgress(15, "สร้างโฟลเดอร์ใน Drive");
-        const folderName = `${number.trim()} ${sellerName.trim() || "เอกสาร"}`.slice(0, 200);
-        const response = await fetch("/api/drive/folder", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: folderName }),
-        });
-        const data = (await response.json()) as { id?: string; error?: string };
-        if (!response.ok || !data.id) {
-          setNote(data.error ?? "สร้างโฟลเดอร์ Drive ไม่ได้");
-          return;
-        }
-        parent = data.id;
+        parent = (await ensureIssuedKindFolder(app.accountId, modeConfig.issuedDocKind)).id;
+      }
+      if (!parent) {
+        setNote("เลือกโฟลเดอร์ก่อนสร้าง");
+        return;
       }
       aimOrderProgress(42, "อัปโหลด PDF");
-      created = await uploadPdfToDrive(parent, spreadsheetId);
+      const uploaded = await uploadPdfToDrive(
+        parent,
+        spreadsheetId,
+        manual ? { once: true, sheetId: save.sheetId } : undefined,
+      );
+      created = uploaded.ok;
+      if (uploaded.kindError) createSuccessNote = uploaded.kindError;
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "สร้างโฟลเดอร์ Drive ไม่ได้");
     } finally {
       setBusy("");
       if (created) {
@@ -2150,10 +2177,60 @@ function PoForm({
             </p>
           ) : null}
           <SyncTargetSummary sheetName={createConfirmSheetLabel} showFolder={false}>
-            <p className="text-muted">
-              {createConfirmLineCount} รายการ · เก็บไฟล์ PDF ในโฟลเดอร์ Drive
-            </p>
+            <p className="text-muted">{createConfirmLineCount} รายการ · บันทึกใน {DATABASE_SHEET_TITLE} ด้วย</p>
           </SyncTargetSummary>
+          <fieldset className="space-y-2">
+            <legend className="text-ink">ที่เก็บ{issuedDocKindLabel(modeConfig.issuedDocKind)}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["auto", "อัตโนมัติ"],
+                  ["manual", "เลือกเอง"],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="glass-chip flex min-h-11 items-center gap-2 rounded-2xl px-3 text-ink">
+                  <input
+                    type="radio"
+                    name="issued-save-target"
+                    checked={createSaveMode === value}
+                    onChange={() => setCreateSaveMode(value)}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            {createSaveMode === "auto" ? (
+              <p className="text-muted">
+                โฟลเดอร์{issuedKindFolderTitle(modeConfig.issuedDocKind)} และชีตชื่อเดียวกัน
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-muted">ใช้กับ{issuedDocKindLabel(modeConfig.issuedDocKind)}นี้ครั้งเดียว</p>
+                {folders.length === 0 ? (
+                  <p className="text-muted">ยังไม่มีโฟลเดอร์ใน Drive</p>
+                ) : (
+                  <GlassSelect
+                    aria-label="โฟลเดอร์"
+                    value={manualFolderId}
+                    placeholder="โฟลเดอร์"
+                    options={folders.map((folder) => ({ value: folder.id, label: folder.name }))}
+                    onChange={setManualFolderId}
+                  />
+                )}
+                {linkedSheetOptions.length === 0 ? (
+                  <p className="text-muted">ยังไม่มีชีตที่เชื่อม</p>
+                ) : (
+                  <GlassSelect
+                    aria-label="ชีต"
+                    value={manualSheetId}
+                    placeholder="ชีต"
+                    options={linkedSheetOptions}
+                    onChange={setManualSheetId}
+                  />
+                )}
+              </div>
+            )}
+          </fieldset>
         </div>
       }
       descriptionClassName="w-full max-w-none"
@@ -2162,8 +2239,18 @@ function PoForm({
       tone="neutral"
       intent="save"
       pending={busy === "create"}
-      confirmDisabled={busy !== ""}
-      onConfirm={() => void createDocument()}
+      confirmDisabled={
+        busy !== "" ||
+        (createSaveMode === "manual" &&
+          (!manualFolderId || !manualSheetId || folders.length === 0 || linkedSheetOptions.length === 0))
+      }
+      onConfirm={() =>
+        void createDocument(app.spreadsheetId, {
+          mode: createSaveMode,
+          folderId: manualFolderId,
+          sheetId: manualSheetId,
+        })
+      }
     />
     <SheetBootstrapConfirm
       open={sheetBootstrapOpen}

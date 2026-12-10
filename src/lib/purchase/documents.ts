@@ -1,9 +1,8 @@
+import { allocateCompanyDocNumber } from "@/lib/companies/issued-numbers";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
-import { allocateCompanyDocNumber } from "@/lib/companies/issued-numbers";
 import { poCompanyForPdf } from "@/lib/po/po-company-for-pdf";
 import type { PoDocumentInput, PoLineInput } from "@/lib/po/types";
-import { formatPurchaseBundleFolderName } from "@/lib/drive/files";
 
 export function defaultCompany(companies: CompanyRecord[]): CompanyRecord | null {
   return companies.find((row) => row.isDefault) ?? companies[0] ?? null;
@@ -15,10 +14,6 @@ export function reservePoNumber(
   company?: CompanyRecord | null,
 ): string {
   return allocateCompanyDocNumber(company ?? ({} as CompanyRecord), "po", existingNumbers, purchaseDate);
-}
-
-export function purchaseBundleFolderName(poNumber: string, supplier: string, quoteNumber: string): string {
-  return formatPurchaseBundleFolderName(poNumber, supplier, quoteNumber);
 }
 
 export function poDocumentInput(

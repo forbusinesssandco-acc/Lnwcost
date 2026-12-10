@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalS
 import { clearLoggedOutClientStorage, wipeClientDataOnLogout } from "@/lib/logged-out-client";
 import { bufferToBase64 } from "@/lib/hash";
 import { scheduleAfterPaint } from "@/lib/idle";
-import { deleteQueueItem, listQueue, putQueueItem, queueId, type QueueRecord } from "@/lib/offline/db";
+import { listQueue, putQueueItem, type QueueRecord } from "@/lib/offline/db";
 import { mergeLocalQueueIntoAccount } from "@/lib/offline/merge-local-queue";
 import { legalGateRequired } from "@/lib/legal/terms-acceptance-shared";
 import type { AiConsent, DraftDocument } from "@/types/procurement";

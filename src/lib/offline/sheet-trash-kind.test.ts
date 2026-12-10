@@ -3,7 +3,7 @@ import { TAB_NAMES } from "@/constants/sheets";
 import { sheetTrashRecordKindLabel } from "@/lib/offline/sheet-trash";
 
 describe("sheetTrashRecordKindLabel", () => {
-  it("labels captured quote sync as ฐานข้อมูล", () => {
+  it("labels captured quote sync as ฐานข้อมูลรวม", () => {
     expect(
       sheetTrashRecordKindLabel({
         snapshot: {
@@ -15,7 +15,7 @@ describe("sheetTrashRecordKindLabel", () => {
           purchaseFolderIds: [],
         },
       }),
-    ).toBe("ฐานข้อมูล");
+    ).toBe("ฐานข้อมูลรวม");
   });
 
   it("labels issued PO rows as เอกสาร", () => {
@@ -30,7 +30,7 @@ describe("sheetTrashRecordKindLabel", () => {
     ).toBe("เอกสาร");
   });
 
-  it("labels supplier-only rows as ฐานข้อมูล", () => {
+  it("labels supplier-only rows as ฐานข้อมูลรวม", () => {
     expect(
       sheetTrashRecordKindLabel({
         snapshot: {
@@ -39,6 +39,6 @@ describe("sheetTrashRecordKindLabel", () => {
           purchaseFolderIds: [],
         },
       }),
-    ).toBe("ฐานข้อมูล");
+    ).toBe("ฐานข้อมูลรวม");
   });
 });

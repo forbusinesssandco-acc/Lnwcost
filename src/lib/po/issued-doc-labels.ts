@@ -14,6 +14,11 @@ export function issuedDocKindLabel(kind: string): string {
   return ISSUED_DOC_KIND_LABEL[kind] ?? kind;
 }
 
+/** โฟลเดอร์ Drive หนึ่งใบต่อชนิดเอกสาร — จำด้วยรหัสไฟล์ ไม่ใช่ชื่อ */
+export function issuedKindFolderTitle(kind: string): string {
+  return `${issuedDocKindLabel(kind)}ผู้ใช้`;
+}
+
 /** ใบกำกับภาษี 2 ช่องตามแบบเต็มรูปกรมสรรพากร; เอกสารอื่น 3 ช่อง */
 export type IssuedDocSignatureLabels =
   | readonly [string, string]

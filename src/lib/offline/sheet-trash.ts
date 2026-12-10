@@ -42,13 +42,13 @@ const ISSUED_TRASH_TAB_TITLES = new Set([
   ...allRetiredBlankDocTabTitles(),
 ]);
 
-/** ยกเลิกบันทึกชีตจากหน้าหลัก = ฐานข้อมูล; เอกสาร = แถบเอกสารที่ออกเอง (PO/PQT ฯลฯ) ใน snapshot */
-export function sheetTrashRecordKindLabel(record: Pick<SheetTrashRecord, "snapshot">): "เอกสาร" | "ฐานข้อมูล" {
+/** ยกเลิกบันทึกชีตจากหน้าหลัก = ฐานข้อมูลรวม; เอกสาร = แถบเอกสารที่ออกเอง (PO/PQT ฯลฯ) ใน snapshot */
+export function sheetTrashRecordKindLabel(record: Pick<SheetTrashRecord, "snapshot">): "เอกสาร" | "ฐานข้อมูลรวม" {
   const tabs = record.snapshot?.tabs ?? {};
   for (const title of ISSUED_TRASH_TAB_TITLES) {
     if ((tabs[title]?.length ?? 0) > 0) return "เอกสาร";
   }
-  return "ฐานข้อมูล";
+  return "ฐานข้อมูลรวม";
 }
 
 export async function putSheetTrash(record: SheetTrashRecord): Promise<void> {
