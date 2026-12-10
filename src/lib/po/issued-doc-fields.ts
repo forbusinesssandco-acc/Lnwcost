@@ -14,7 +14,7 @@ export type IssuedDocFieldFlags = {
 
 export const ISSUED_DOC_FIELDS: Record<IssuedDocKind, IssuedDocFieldFlags> = {
   po: {
-    customerReferenceNo: false,
+    customerReferenceNo: true,
     documentCopyLabel: false,
     paymentTerms: true,
     secondaryDate: true,

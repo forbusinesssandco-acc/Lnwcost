@@ -4,7 +4,7 @@ import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { issuedDocDetailFromSheetRows } from "@/lib/po/launch-from-issued-doc";
 import { buildIssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { mirrorIssuedKindSpreadsheet, readIssuedSalesDocumentDetail, syncIssuedSalesDocument } from "@/lib/sheets/google";
-import { issuedDocKindLabel, issuedKindFolderTitle } from "@/lib/po/issued-doc-labels";
+import { issuedDocKindLabel, issuedKindSpreadsheetTitle } from "@/lib/po/issued-doc-labels";
 import { parseSpreadsheetId, supplierIdFromName } from "@/lib/sheets/ids";
 import { issuedDocPostBodySchema } from "@/lib/sheets/issued-doc-post-schema";
 import { sheetsFailure } from "@/lib/sheets/messages";
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
     let kindSpreadsheetId: string | undefined;
     let kindError: string | undefined;
     const kindLabel = issuedDocKindLabel(document.kind);
-    const kindSheetName = issuedKindFolderTitle(document.kind);
+    const kindSheetName = issuedKindSpreadsheetTitle(document.kind);
     try {
       if (parsed.data.kindSheetOnce && !parsed.data.kindSheetId?.trim()) {
         throw new Error("missing_kind_sheet");

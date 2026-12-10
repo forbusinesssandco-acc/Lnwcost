@@ -2,8 +2,6 @@ import type { LinkedSheet } from "@/lib/linked-sheets";
 import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
 import { defaultSheetBase } from "@/lib/sheet-title";
 
-const LEGACY_FOLDER_NAME = "Lnwcost";
-
 /** ป้ายที่เป็นแค่รหัสชีต — ไม่โชว์ใน UI */
 export function isOpaqueSpreadsheetLabel(label: string): boolean {
   const trimmed = label.trim();
@@ -35,8 +33,5 @@ export function driveFolderTitle(
     if (picked?.name) return picked.name;
   }
   if (folders.length === 0) return "";
-  const legacy = folders.find((row) => row.name === LEGACY_FOLDER_NAME);
-  if (legacy) return legacy.name;
-  if (folders[0]?.name) return folders[0].name;
-  return "";
+  return folders[0]?.name ?? "";
 }

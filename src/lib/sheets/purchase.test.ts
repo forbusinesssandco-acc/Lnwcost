@@ -106,7 +106,7 @@ describe("applyWholeDocPurchase", () => {
     expect(grids[TAB_NAMES.quotes]?.rows).toHaveLength(1);
   });
 
-  it("skips a second whole-doc buy for the same user and source doc", () => {
+  it("records a second whole-doc buy as a new purchase round", () => {
     const grids = sampleGrids();
     applyWholeDocPurchase(grids, {
       purchaseId: "p-1",
@@ -122,9 +122,9 @@ describe("applyWholeDocPurchase", () => {
       now: "later",
       sourceDocId: "doc-1",
     });
-    expect(again).toMatchObject({ ok: true, purchaseId: "p-1", unchanged: true });
-    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(1);
-    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(2);
+    expect(again).toMatchObject({ ok: true, purchaseId: "p-2", scope: PURCHASE_SCOPE_WHOLE, lineCount: 2 });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(2);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(4);
   });
 
   it("fails when the quote is missing from the sheet", () => {
@@ -175,7 +175,7 @@ describe("applySelectedLinesPurchase", () => {
     ]);
   });
 
-  it("skips lines that were already purchased and writes the rest", () => {
+  it("writes a new purchase when selected lines include already-bought rows", () => {
     const grids = sampleGrids();
     applySelectedLinesPurchase(grids, {
       purchaseId: "p-1",
@@ -193,15 +193,15 @@ describe("applySelectedLinesPurchase", () => {
       sourceDocId: "doc-1",
       itemRowIds: ["line-1", "line-2"],
     });
-    expect(again).toMatchObject({ ok: true, purchaseId: "p-2", scope: PURCHASE_SCOPE_LINES, lineCount: 1 });
+    expect(again).toMatchObject({ ok: true, purchaseId: "p-2", scope: PURCHASE_SCOPE_WHOLE, lineCount: 2 });
     expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(2);
-    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(2);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(3);
     expect(
       listPurchasedItemRowIds(grids[TAB_NAMES.purchaseLines], grids[TAB_NAMES.purchases], "user-a", "doc-1").sort(),
     ).toEqual(["line-1", "line-2"]);
   });
 
-  it("returns unchanged when every selected line was already bought", () => {
+  it("records a repeat buy of the same line as another purchase round", () => {
     const grids = sampleGrids();
     applySelectedLinesPurchase(grids, {
       purchaseId: "p-1",
@@ -219,11 +219,12 @@ describe("applySelectedLinesPurchase", () => {
       sourceDocId: "doc-1",
       itemRowIds: ["line-1"],
     });
-    expect(again).toMatchObject({ ok: true, unchanged: true, scope: PURCHASE_SCOPE_LINES });
-    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(1);
+    expect(again).toMatchObject({ ok: true, purchaseId: "p-2", scope: PURCHASE_SCOPE_LINES, lineCount: 1 });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(2);
+    expect(grids[TAB_NAMES.purchaseLines]?.rows).toHaveLength(2);
   });
 
-  it("blocks whole-doc buy after a partial selected purchase", () => {
+  it("allows whole-doc buy after a partial selected purchase", () => {
     const grids = sampleGrids();
     applySelectedLinesPurchase(grids, {
       purchaseId: "p-1",
@@ -241,11 +242,8 @@ describe("applySelectedLinesPurchase", () => {
       sourceDocId: "doc-1",
       itemRowIds: null,
     });
-    expect(whole).toEqual({
-      ok: false,
-      status: 422,
-      error: "ใบนี้ซื้อบางรายการไว้แล้ว เลือกเฉพาะรายการที่ยังไม่ซื้อ",
-    });
+    expect(whole).toMatchObject({ ok: true, purchaseId: "p-2", scope: PURCHASE_SCOPE_WHOLE, lineCount: 2 });
+    expect(grids[TAB_NAMES.purchases]?.rows).toHaveLength(2);
   });
 
   it("promotes selecting every line of a fresh doc to whole_doc", () => {

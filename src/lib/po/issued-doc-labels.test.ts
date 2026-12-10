@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   ISSUED_DOC_SIGNATURE_LABELS,
   approverSignatureLabel,
-  issuedKindFolderTitle,
+  issuedKindDriveFolderTitle,
+  issuedKindFromFolderWorkbookTitle,
+  issuedKindSpreadsheetTitle,
   signatureLabelsForDocTitle,
 } from "@/lib/po/issued-doc-labels";
 
@@ -12,9 +14,13 @@ describe("issued doc signature labels", () => {
     expect(ISSUED_DOC_SIGNATURE_LABELS.inv).toHaveLength(2);
   });
 
-  it("names one Drive folder per issued kind", () => {
-    expect(issuedKindFolderTitle("pqt")).toBe("ใบเสนอราคาผู้ใช้");
-    expect(issuedKindFolderTitle("po")).toBe("ใบสั่งซื้อผู้ใช้");
+  it("splits Drive folder (ผู้ใช้) vs spreadsheet title", () => {
+    expect(issuedKindDriveFolderTitle("pqt")).toBe("ใบเสนอราคาผู้ใช้");
+    expect(issuedKindDriveFolderTitle("po")).toBe("ใบสั่งซื้อผู้ใช้");
+    expect(issuedKindSpreadsheetTitle("po")).toBe("ใบสั่งซื้อ");
+    expect(issuedKindFromFolderWorkbookTitle("ใบสั่งซื้อ")).toBe("po");
+    expect(issuedKindFromFolderWorkbookTitle("ใบสั่งซื้อผู้ใช้")).toBe("po");
+    expect(issuedKindFromFolderWorkbookTitle("ฐานข้อมูลรวม")).toBeUndefined();
   });
 
   it("resolves labels from Thai document title", () => {

@@ -71,7 +71,11 @@ import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
 import { companyDefaultsForIssuedDoc } from "@/lib/po/company-defaults-for-issued-doc";
 import { gateIssuedDocDocumentFields } from "@/lib/po/issued-doc-document-fields";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
-import { issuedDocKindLabel, issuedKindFolderTitle } from "@/lib/po/issued-doc-labels";
+import {
+  issuedDocKindLabel,
+  issuedKindDriveFolderTitle,
+  issuedKindSpreadsheetTitle,
+} from "@/lib/po/issued-doc-labels";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
@@ -470,29 +474,31 @@ function PoDocSignatureSlot({
       <Field label="ชื่อ">
         <TextInput value={slot.name} disabled={disabled} onChange={(event) => onPatch({ name: event.target.value })} />
       </Field>
-      <div className="po-signature-slot-date-row min-h-[3.0625rem]">
-        {isCompanySlot ? (
-          <Field label="วันลงนาม">
-            <div className="flex max-w-full items-center gap-1">
-              <ThaiDateInput
-                value={slot.signedDate}
-                disabled={disabled}
-                compact
-                displaySeparator="/"
-                onChange={(signedDate) => onPatch({ signedDate })}
-              />
-              <GlassHintIconButton
-                hint="ล้างวันที่"
-                ariaLabel="ล้างวันที่ลงนาม"
-                className="!size-9 shrink-0"
-                disabled={disabled || !slot.signedDate.trim()}
-                onClick={() => onPatch({ signedDate: "" })}
-              >
-                <LucideGlyph icon={UiIcons.eraser} size={18} />
-              </GlassHintIconButton>
-            </div>
-          </Field>
-        ) : null}
+      <div className={isCompanySlot ? undefined : "invisible"} aria-hidden={isCompanySlot ? undefined : true}>
+        <Field label="วันลงนาม">
+          <div className="flex w-full min-w-0 items-center gap-1">
+            <ThaiDateInput
+              value={isCompanySlot ? slot.signedDate : ""}
+              disabled={disabled || !isCompanySlot}
+              compact
+              displaySeparator="/"
+              className="shrink-0"
+              inputClassName="!w-[7.5rem] !min-w-[7.5rem] !max-w-none shrink-0"
+              onChange={(signedDate) => {
+                if (isCompanySlot) onPatch({ signedDate });
+              }}
+            />
+            <GlassHintIconButton
+              hint="ล้างวันที่"
+              ariaLabel="ล้างวันที่ลงนาม"
+              className="!size-9 shrink-0"
+              disabled={!isCompanySlot || disabled || !slot.signedDate.trim()}
+              onClick={() => onPatch({ signedDate: "" })}
+            >
+              <LucideGlyph icon={UiIcons.eraser} size={18} />
+            </GlassHintIconButton>
+          </div>
+        </Field>
       </div>
       <span className="text-sm text-ink">ลายเซ็น</span>
       <input
@@ -504,7 +510,7 @@ function PoDocSignatureSlot({
         onChange={onFileChange}
       />
       <div
-        className="flex h-20 items-center justify-center rounded-lg border border-dashed border-[var(--line)] bg-[var(--canvas)]"
+        className="flex h-20 w-full items-center justify-center rounded-lg border border-dashed border-[var(--line)] bg-[var(--canvas)]"
         aria-hidden={!previewUrl}
       >
         {previewUrl ? (
@@ -514,7 +520,7 @@ function PoDocSignatureSlot({
           <LucideGlyph icon={UiIcons.image} size={22} className="text-muted" />
         )}
       </div>
-      <div className="flex w-full max-w-full shrink-0 items-center gap-1">
+      <div className="flex w-full shrink-0 items-center justify-center gap-1">
         <GlassHintIconButton
           hint="เลือกไฟล์"
           ariaLabel="เลือกไฟล์ลายเซ็น"
@@ -1416,8 +1422,6 @@ function PoForm({
         orderSuccessNote = `บันทึกชีตไม่สำเร็จ: ${issued.error ?? "ข้อมูลไม่ครบ"} · สั่งซื้อและไฟล์ใน Drive แล้ว`;
       } else if (issued?.kindError) {
         orderSuccessNote = issued.kindError;
-      } else if (result.unchanged) {
-        orderSuccessNote = `รายการนี้บันทึกการซื้อไว้แล้ว · โฟลเดอร์ใน Drive สร้างแล้ว${docsHint}`;
       } else {
         const scopeNote = result.scope === "selected_lines" ? `${result.lineCount} รายการ` : "ทั้งใบ";
         orderSuccessNote = `สั่งซื้อแล้ว · บันทึกชีต (${scopeNote}) · โฟลเดอร์ Drive พร้อมใบ PO${docsHint}`;
@@ -1711,7 +1715,11 @@ function PoForm({
                 </Field>
               ) : null}
               {docFields.customerReferenceNo ? (
-                <Field label="เลขอ้างอิง QT/PO ลูกค้า">
+                <Field
+                  label={
+                    mode === "po" ? "เลขที่เอกสารอ้างอิง" : "เลขอ้างอิง QT/PO ลูกค้า"
+                  }
+                >
                   <TextInput
                     value={customerReferenceNo}
                     onChange={(event) => setCustomerReferenceNo(event.target.value)}
@@ -1900,7 +1908,7 @@ function PoForm({
               <div className="border-t border-[var(--line)] pt-3">
                 <p className="border-b border-[var(--line)] pb-2 text-sm text-ink">ชื่อและลายเซ็นต์</p>
                 <div
-                  className={`po-signature-slot-grid grid grid-cols-1 gap-3 pt-3 lg:items-start ${signatureSlots.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}
+                  className="po-signature-slot-grid grid grid-cols-1 gap-3 pt-3 lg:grid-cols-3 lg:items-start"
                 >
                   {signatureSlots.map((slot, index) => (
                     <PoDocSignatureSlot
@@ -1915,7 +1923,9 @@ function PoForm({
                 </div>
               </div>
             ) : null}
-            {launch?.driveFileId ? <p className="text-xs text-muted">เก็บคู่กับไฟล์ใบเสนอราคา</p> : null}
+            {launch?.driveFileId ? (
+              <p className="text-xs text-muted">ย้ายไฟล์ใบเสนอราคาไปโฟลเดอร์ใบเสนอราคาซัพพลายเออร์และผูกเป็นไฟล์แนบ</p>
+            ) : null}
           </div>
           <div className="po-editor-section flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
@@ -2201,7 +2211,8 @@ function PoForm({
             </div>
             {createSaveMode === "auto" ? (
               <p className="text-muted">
-                โฟลเดอร์{issuedKindFolderTitle(modeConfig.issuedDocKind)} และชีตชื่อเดียวกัน
+                โฟลเดอร์{issuedKindDriveFolderTitle(modeConfig.issuedDocKind)} และชีต
+                {issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
               </p>
             ) : (
               <div className="space-y-2">

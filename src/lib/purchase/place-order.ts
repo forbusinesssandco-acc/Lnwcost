@@ -2,6 +2,7 @@ import { ensureCompanies } from "@/lib/companies/store";
 import { detachOwnCompany } from "@/lib/companies/own-party";
 import { normalizeFlexibleDate } from "@/lib/dates";
 import { ensureIssuedKindFolder } from "@/lib/drive/issued-kind-folder";
+import { ensureSupplierQuoteFolder } from "@/lib/drive/supplier-quote-folder";
 import { issuedDocDrivePdfFileName } from "@/lib/po/drive-pdf-name";
 import { formatPurchaseQty, parsePurchaseQty } from "@/lib/purchase/qty";
 import { getQueueItem } from "@/lib/offline/db";
@@ -66,10 +67,17 @@ async function uploadBytesToFolder(
   return { ok: response.ok && Boolean(data.id && data.url), id: data.id, url: data.url };
 }
 
-async function uploadQuoteBlob(file: Blob, fileName: string, folderId: string, signal?: AbortSignal): Promise<boolean> {
+async function uploadQuoteBlob(
+  file: Blob,
+  fileName: string,
+  folderId: string,
+  attachedPoNumber: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
   const body = new FormData();
   body.set("file", file, fileName || "upload");
   body.set("folderId", folderId);
+  if (attachedPoNumber.trim()) body.set("attachedPoNumber", attachedPoNumber.trim());
   const response = await fetch("/api/drive/upload", { method: "POST", body, signal });
   const data = (await response.json().catch(() => ({}))) as { id?: string; url?: string };
   return response.ok && Boolean(data.id && data.url);
@@ -117,7 +125,6 @@ async function ensureQuoteOnSheet(
 
 export async function rollbackPlacedPurchase(options: {
   spreadsheetId: string;
-  bundleFolderId?: string;
   purchaseId?: string;
 }): Promise<void> {
   if (options.purchaseId) {
@@ -128,11 +135,6 @@ export async function rollbackPlacedPurchase(options: {
         spreadsheetId: options.spreadsheetId,
         purchaseId: options.purchaseId,
       }),
-    }).catch(() => undefined);
-  }
-  if (options.bundleFolderId) {
-    await fetch(`/api/drive/folder?folderId=${encodeURIComponent(options.bundleFolderId)}`, {
-      method: "DELETE",
     }).catch(() => undefined);
   }
 }
@@ -168,7 +170,7 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       return { ok: false, error: error instanceof Error ? error.message : "สร้างโฟลเดอร์ไม่สำเร็จ" };
     }
-    const bundleFolderUrl = folder.url;
+    const kindFolderUrl = folder.url;
     const folderName = folder.name;
 
     progress(38, "อัปโหลด PDF ใบสั่งซื้อ");
@@ -180,24 +182,43 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
       signal,
     );
 
-    progress(55, "เก็บไฟล์ใบเสนอราคา");
+    progress(55, "ย้ายไฟล์ใบเสนอราคา");
     throwIfAborted(signal);
+    let supplierQuoteFolderId = "";
+    try {
+      supplierQuoteFolderId = (await ensureSupplierQuoteFolder(input.accountId ?? "", signal)).id;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      return { ok: false, error: error instanceof Error ? error.message : "สร้างโฟลเดอร์ใบเสนอราคาไม่สำเร็จ" };
+    }
     if (input.quoteDriveFileId) {
-      await fetch("/api/drive/copy", {
+      const moveResponse = await fetch("/api/drive/supplier-quote-attachment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fileId: input.quoteDriveFileId,
-          parentFolderId: folder.id,
-          name: input.quoteNumber ? `ใบเสนอราคา ${input.quoteNumber}` : undefined,
+          poNumber: input.poNumber,
+          quoteNumber: input.quoteNumber || undefined,
+          folderId: supplierQuoteFolderId,
         }),
         signal,
       });
+      const moveData = (await moveResponse.json().catch(() => ({}))) as { error?: string };
+      if (!moveResponse.ok) {
+        return { ok: false, error: moveData.error ?? "ย้ายไฟล์ใบเสนอราคาไม่สำเร็จ" };
+      }
     } else if (input.queueId) {
       const queued = await getQueueItem(input.queueId);
       const file = queued?.blob ?? queued?.previewBlob;
       if (queued && file) {
-        await uploadQuoteBlob(file, queued.fileName || "quote.pdf", folder.id, signal);
+        const uploaded = await uploadQuoteBlob(
+          file,
+          queued.fileName || "quote.pdf",
+          supplierQuoteFolderId,
+          input.poNumber,
+          signal,
+        );
+        if (!uploaded) return { ok: false, error: "อัปโหลดไฟล์ใบเสนอราคาไม่สำเร็จ" };
       }
     }
 
@@ -231,7 +252,7 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
         itemQty: wholeDoc ? undefined : itemQty,
         includeVat: input.includeVat,
         poNumber: input.poNumber,
-        folderUrl: bundleFolderUrl,
+        folderUrl: kindFolderUrl,
       }),
     });
     const data = (await response.json().catch(() => ({}))) as {
@@ -253,7 +274,7 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
 
     return {
       ok: true,
-      folderUrl: bundleFolderUrl,
+      folderUrl: kindFolderUrl,
       folderName,
       scope: data.scope ?? "selected_lines",
       lineCount: data.lineCount ?? activeIds.length,

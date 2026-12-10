@@ -703,6 +703,7 @@ export function HomeImportStack({
     descriptionClassName?: string;
     wide?: boolean;
     noticeKind?: NoticeKind;
+    onAck?: () => void;
   } | null>(null);
   const linkedSheetsList = useMemo(
     () => sheetsForAccount(app.accountId, app.spreadsheetId),
@@ -806,13 +807,13 @@ export function HomeImportStack({
   function showSyncMessage(
     title: string,
     description?: ReactNode,
-    options?: { wide?: boolean; noticeKind?: NoticeKind },
+    options?: { wide?: boolean; noticeKind?: NoticeKind; onAck?: () => void },
   ) {
     const noticeKind = options?.noticeKind ?? inferNoticeKind(title, { hasErrorDetail: Boolean(description) });
     setSyncNotice(
       description
-        ? { title, description, wide: options?.wide, noticeKind }
-        : { title, wide: options?.wide, noticeKind },
+        ? { title, description, wide: options?.wide, noticeKind, onAck: options?.onAck }
+        : { title, wide: options?.wide, noticeKind, onAck: options?.onAck },
     );
   }
   const prevQueueLen = useRef(queueIds.length);
@@ -1271,6 +1272,10 @@ export function HomeImportStack({
       ...launchFromQuote(enriched, ids, qtyMap),
       buyerName: resolvedBuyer,
     };
+    if (mode === "po") {
+      const quoteRef = enriched.docNumber?.trim() || enriched.referenceNo?.trim();
+      if (quoteRef) launch.customerReferenceNo = quoteRef;
+    }
     closeSalesDocEditors();
     if (mode === "po") setPoLaunch(launch);
     else if (mode === "quote") setQuoteLaunch(launch);
@@ -1282,20 +1287,11 @@ export function HomeImportStack({
     setDocPickQuote(null);
   }
 
-  function linePickForDoc(
-    mode: SalesDocEditorMode,
-    quote: QuoteView,
-  ): { ids: string[]; qtyMap: Record<string, string> } | null {
+  function linePickForDoc(quote: QuoteView): { ids: string[]; qtyMap: Record<string, string> } | null {
     const qtyMap: Record<string, string> = {};
     for (const line of quote.lines) {
       if (!line.rowId) continue;
       qtyMap[line.rowId] = line.quantity.trim() || "1";
-    }
-    if (mode === "po") {
-      const bought = purchasedItemsFor(quote.docId);
-      const ids = quote.lines.map((line) => line.rowId).filter((id) => id && !bought.has(id));
-      if (ids.length === 0) return null;
-      return { ids, qtyMap };
     }
     const ids = quote.lines.map((line) => line.rowId).filter(Boolean);
     if (ids.length === 0) return null;
@@ -1305,17 +1301,25 @@ export function HomeImportStack({
   function pickIssuedDocKind(mode: SalesDocEditorMode) {
     const quote = docPickQuote;
     if (!quote) return;
-    const pick = linePickForDoc(mode, quote);
+    const pick = linePickForDoc(quote);
     if (!pick) {
-      showSyncMessage(
-        mode === "po"
-          ? `ใบของ ${quote.seller} ไม่มีรายการเหลือ`
-          : "ใบนี้ยังไม่มีรายการที่ออกเอกสารได้",
-      );
+      showSyncMessage("ใบนี้ยังไม่มีรายการที่ออกเอกสารได้");
       return;
     }
     prefetchSalesDocEditors();
-    void openIssuedDocFromQuote(mode, quote, pick.ids, pick.qtyMap);
+    const openEditor = () => {
+      void openIssuedDocFromQuote(mode, quote, pick.ids, pick.qtyMap);
+    };
+    if (mode === "po" && quotePurchaseState(quote) !== "none") {
+      const seller = quote.seller.trim() || "ซัพพลายเออร์";
+      showSyncMessage(
+        `ใบของ ${seller} เคยสั่งซื้อแล้ว`,
+        "เป็นรายการจากใบเสนอราคาเดิม ตรวจเลขที่ใบสั่งซื้อและรายการก่อนบันทึก ชีตจะบันทึกการซื้อเป็นรอบใหม่",
+        { noticeKind: "warn", onAck: openEditor },
+      );
+      return;
+    }
+    openEditor();
   }
 
   function dropDeadSpreadsheetId(spreadsheetId: string) {
@@ -2270,7 +2274,11 @@ export function HomeImportStack({
 
     <ConfirmDialog
       open={syncNotice !== null}
-      onDismiss={() => setSyncNotice(null)}
+      onDismiss={() => {
+        const ack = syncNotice?.onAck;
+        setSyncNotice(null);
+        ack?.();
+      }}
       title={syncNotice?.title ?? "รับทราบ"}
       description={syncNotice?.description}
       descriptionClassName={

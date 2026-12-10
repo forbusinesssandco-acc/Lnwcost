@@ -63,6 +63,9 @@ describe("syncRecords", () => {
         expect(body.data.some((entry) => entry.values.some((row) => row.includes("doc-2")))).toBe(true);
         return Response.json({});
       }
+      if (target.includes("drive.googleapis.com") && target.includes("fields=appProperties")) {
+        return Response.json({ appProperties: {} });
+      }
       if (target.includes("fields=")) return Response.json(metaBody());
       return Response.json({}, { status: 500 });
     });
@@ -78,13 +81,16 @@ describe("syncRecords", () => {
     expect(calls.some((call) => call.startsWith("POST ") && call.includes("values:batchGet"))).toBe(false);
     expect(calls.filter((call) => call.includes("values:batchUpdate"))).toHaveLength(1);
     expect(calls.filter((call) => call.includes("/values/"))).toHaveLength(0);
-    expect(calls.length).toBe(3);
+    expect(calls.length).toBe(4);
   });
 
   it("retries a 429 and then finishes the write", async () => {
     let metas = 0;
     vi.stubGlobal("fetch", async (url: string) => {
       const target = String(url);
+      if (target.includes("drive.googleapis.com") && target.includes("fields=appProperties")) {
+        return Response.json({ appProperties: {} });
+      }
       if (target.includes("fields=")) {
         metas += 1;
         if (metas === 1) return new Response("busy", { status: 429, headers: { "Retry-After": "0.001" } });
@@ -97,7 +103,7 @@ describe("syncRecords", () => {
 
     const [result] = await syncRecords("token-retry", spreadsheetId, [document("doc-9", "สายไฟ")], "user-a");
     expect(result?.ok).toBe(true);
-    expect(metas).toBe(2);
+    expect(metas).toBe(3);
   });
 });
 

@@ -337,7 +337,7 @@ export function SettingsScreen() {
       setFolders(rows);
       setFolderNote((note) =>
         rows.length === 0
-          ? "ยังไม่มีโฟลเดอร์ บันทึกไฟล์ครั้งแรกแล้วจะสร้างให้"
+          ? "ยังไม่มีโฟลเดอร์ชนิดเอกสาร สร้างเอกสารที่ออกเองครั้งแรกแล้วระบบจะสร้างให้"
           : note === "กำลังอ่านโฟลเดอร์" || note.startsWith("ยังไม่มี")
             ? ""
             : note,

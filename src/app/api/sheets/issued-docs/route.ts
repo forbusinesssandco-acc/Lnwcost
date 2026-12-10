@@ -1,17 +1,27 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { SUPPLIER_QUOTE_DRIVE_KIND } from "@/constants/drive-folders";
+import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import {
   DriveError,
   driveFileIdFromUrl,
   driveFolderIdFromUrl,
   findIssuedDocPdfInFolder,
+  findIssuedKindDriveFolderId,
+  listPdfFilesInFolder,
+  listPdfFilesInFolderDetailed,
 } from "@/lib/drive/files";
+import {
+  attachmentFileMatchesQuoteRef,
+  isIssuedKindAttachmentPdf,
+  issuedDocNumberFromDrivePdfFileName,
+} from "@/lib/po/drive-pdf-name";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import {
   cancelIssuedDocument,
   readIssuedLineCountsByDocId,
-  readIssuedSalesDocuments,
+  readIssuedSalesDocumentsCatalog,
   readPurchasePoRows,
 } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
@@ -52,7 +62,63 @@ type IssuedDocPayload = {
   dueDate: string;
   customerReferenceNo: string;
   remarks: string;
+  attachments?: { driveFileId: string; name: string; driveUrl: string }[];
 };
+
+type DrivePdfFile = { id: string; name: string; url: string; attachedPo?: string };
+
+function attachPoQuotePdfs(documents: IssuedDocPayload[], folderPdfs: DrivePdfFile[]): IssuedDocPayload[] {
+  const issuedIds = new Set(documents.map((row) => row.driveFileId));
+  const attachmentFiles = folderPdfs.filter(
+    (file) => !issuedIds.has(file.id) && isIssuedKindAttachmentPdf(file.name),
+  );
+  if (attachmentFiles.length === 0) return documents;
+
+  const poRows = documents.filter((row) => row.kind === "po");
+  const byPoNumber = new Map<string, DrivePdfFile[]>();
+  const unlinked: DrivePdfFile[] = [];
+
+  for (const file of attachmentFiles) {
+    let poNumber = file.attachedPo?.trim() ?? "";
+    if (!poNumber) {
+      for (const po of poRows) {
+        const ref = po.customerReferenceNo.trim();
+        if (ref && attachmentFileMatchesQuoteRef(file.name, ref)) {
+          poNumber = po.number;
+          break;
+        }
+      }
+    }
+    if (poNumber) {
+      const bucket = byPoNumber.get(poNumber) ?? [];
+      bucket.push(file);
+      byPoNumber.set(poNumber, bucket);
+    } else {
+      unlinked.push(file);
+    }
+  }
+
+  if (poRows.length === 1 && unlinked.length > 0) {
+    const only = poRows[0].number;
+    const bucket = byPoNumber.get(only) ?? [];
+    byPoNumber.set(only, [...bucket, ...unlinked]);
+    unlinked.length = 0;
+  }
+
+  return documents.map((row) => {
+    if (row.kind !== "po") return row;
+    const files = byPoNumber.get(row.number);
+    if (!files?.length) return row;
+    return {
+      ...row,
+      attachments: files.map((file) => ({
+        driveFileId: file.id,
+        name: file.name,
+        driveUrl: file.url,
+      })),
+    };
+  });
+}
 
 function rowToDocument(
   row: Record<string, string>,
@@ -100,7 +166,7 @@ export async function GET(request: Request) {
   }
   try {
     const [issuedRows, purchaseRows, lineCounts] = await Promise.all([
-      readIssuedSalesDocuments(session.accessToken, spreadsheetId),
+      readIssuedSalesDocumentsCatalog(session.accessToken, spreadsheetId),
       readPurchasePoRows(session.accessToken, spreadsheetId),
       readIssuedLineCountsByDocId(session.accessToken, spreadsheetId),
     ]);
@@ -110,9 +176,41 @@ export async function GET(request: Request) {
         return rowToDocument(row, lineCounts.get(docId) ?? 0);
       })
       .filter((row): row is IssuedDocPayload => row != null);
+    const knownDriveIds = new Set(documents.map((row) => row.driveFileId));
     const knownNumbers = new Set(
       documents.map((row) => row.number.trim()).filter(Boolean),
     );
+
+    for (const kind of ISSUED_DOC_KINDS) {
+      const folderId = await findIssuedKindDriveFolderId(session.accessToken, kind);
+      if (!folderId) continue;
+      const pdfs = await listPdfFilesInFolder(session.accessToken, folderId);
+      for (const file of pdfs) {
+        if (knownDriveIds.has(file.id)) continue;
+        const number = issuedDocNumberFromDrivePdfFileName(file.name);
+        if (!number) continue;
+        knownDriveIds.add(file.id);
+        knownNumbers.add(number);
+        documents.push({
+          salesDocId: `drive:${file.id}`,
+          kind,
+          number,
+          docDate: "",
+          companyName: "",
+          counterpartyName: "",
+          driveUrl: file.url,
+          driveFileId: file.id,
+          createdAt: "",
+          lineCount: 0,
+          statedTotal: "",
+          vatAmount: "",
+          paymentTerms: "",
+          dueDate: "",
+          customerReferenceNo: "",
+          remarks: "",
+        });
+      }
+    }
 
     const purchaseExtras = await Promise.all(
       purchaseRows.map(async (purchase) => {
@@ -156,8 +254,22 @@ export async function GET(request: Request) {
     documents.sort((a, b) =>
       (b.createdAt || b.number).localeCompare(a.createdAt || a.number, "th"),
     );
+
+    const [supplierFolderId, poFolderId] = await Promise.all([
+      findIssuedKindDriveFolderId(session.accessToken, SUPPLIER_QUOTE_DRIVE_KIND),
+      findIssuedKindDriveFolderId(session.accessToken, "po"),
+    ]);
+    const attachmentPdfLists = await Promise.all(
+      [supplierFolderId, poFolderId]
+        .filter((id): id is string => Boolean(id))
+        .map((folderId) => listPdfFilesInFolderDetailed(session.accessToken, folderId)),
+    );
+    const attachmentPdfs = attachmentPdfLists.flat();
+    const payload =
+      attachmentPdfs.length > 0 ? attachPoQuotePdfs(documents, attachmentPdfs) : documents;
+
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ documents });
+    return NextResponse.json({ documents: payload });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);

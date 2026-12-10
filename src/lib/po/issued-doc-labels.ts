@@ -1,4 +1,4 @@
-import type { IssuedDocKind } from "@/constants/sheets";
+import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 
 export const ISSUED_DOC_KIND_LABEL: Record<string, string> = {
   po: "ใบสั่งซื้อ",
@@ -14,9 +14,41 @@ export function issuedDocKindLabel(kind: string): string {
   return ISSUED_DOC_KIND_LABEL[kind] ?? kind;
 }
 
-/** โฟลเดอร์ Drive หนึ่งใบต่อชนิดเอกสาร — จำด้วยรหัสไฟล์ ไม่ใช่ชื่อ */
+const ISSUED_KIND_USER_SUFFIX = "ผู้ใช้";
+
+/** ชีตชนิดเอกสาร — ไม่ต่อ «ผู้ใช้» (ข้อมูลในชีตเป็นของผู้ใช้อยู่แล้ว) */
+export function issuedKindSpreadsheetTitle(kind: string): string {
+  return issuedDocKindLabel(kind);
+}
+
+/** โฟลเดอร์ Drive เอกสารออกเอง — คำว่า «ผู้ใช้» แยกจากโฟลเดอร์ฝั่งซัพพลายเออร์ */
+export function issuedKindDriveFolderTitle(kind: string): string {
+  return `${issuedDocKindLabel(kind)}${ISSUED_KIND_USER_SUFFIX}`;
+}
+
+/** @deprecated ใช้ issuedKindDriveFolderTitle หรือ issuedKindSpreadsheetTitle */
 export function issuedKindFolderTitle(kind: string): string {
-  return `${issuedDocKindLabel(kind)}ผู้ใช้`;
+  return issuedKindDriveFolderTitle(kind);
+}
+
+function legacyIssuedKindSpreadsheetTitle(kind: string): string {
+  return `${issuedDocKindLabel(kind)}${ISSUED_KIND_USER_SUFFIX}`;
+}
+
+/** ชื่อชีตปัจจุบันและชื่อเก่าที่ต่อ «ผู้ใช้» — ค้นหาสเปรดชีตบน Drive */
+export function issuedKindWorkbookTitleCandidates(kind: string): string[] {
+  const current = issuedKindSpreadsheetTitle(kind);
+  const legacy = legacyIssuedKindSpreadsheetTitle(kind);
+  return current === legacy ? [current] : [current, legacy];
+}
+
+/** ชื่อชีตชนิดเอกสาร → doc_kind (รองรับชื่อเก่า …ผู้ใช้) */
+export function issuedKindFromFolderWorkbookTitle(title: string): IssuedDocKind | undefined {
+  const trimmed = title.trim();
+  if (!trimmed) return undefined;
+  return ISSUED_DOC_KINDS.find((kind) =>
+    issuedKindWorkbookTitleCandidates(kind).includes(trimmed),
+  );
 }
 
 /** ใบกำกับภาษี 2 ช่องตามแบบเต็มรูปกรมสรรพากร; เอกสารอื่น 3 ช่อง */

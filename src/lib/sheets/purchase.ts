@@ -255,17 +255,6 @@ export function applyPurchase(
   const sourceDocId = text(options.sourceDocId);
   if (!sourceDocId) return { ok: false, status: 422, error: "ไม่มีรหัสใบเสนอราคา" };
 
-  const whole = findWholeDocPurchase(purchases, sourceDocId, options.createdBy);
-  if (whole?.purchase_id) {
-    return {
-      ok: true,
-      purchaseId: whole.purchase_id,
-      unchanged: true,
-      scope: PURCHASE_SCOPE_WHOLE,
-      lineCount: 0,
-    };
-  }
-
   const quote = quotes.rows
     .map((row) => rowObject(quotes.headers, row))
     .find((row) => row.doc_id === sourceDocId);
@@ -276,28 +265,10 @@ export function applyPurchase(
     .filter((row) => row.doc_id === sourceDocId);
   if (allLines.length === 0) return { ok: false, status: 422, error: "ใบนี้ยังไม่มีรายการสินค้าในชีต" };
 
-  const already = new Set(listPurchasedItemRowIds(purchaseLines, purchases, options.createdBy, sourceDocId));
   const requestedIds = options.itemRowIds;
   const selectingLines = Array.isArray(requestedIds);
 
   if (!selectingLines) {
-    const remaining = allLines.filter((line) => !already.has(text(line.item_row_id)));
-    if (remaining.length === 0) {
-      return {
-        ok: true,
-        purchaseId: options.purchaseId,
-        unchanged: true,
-        scope: PURCHASE_SCOPE_WHOLE,
-        lineCount: 0,
-      };
-    }
-    if (remaining.length !== allLines.length) {
-      return {
-        ok: false,
-        status: 422,
-        error: "ใบนี้ซื้อบางรายการไว้แล้ว เลือกเฉพาะรายการที่ยังไม่ซื้อ",
-      };
-    }
     const qtyOverrides = options.qtyByItemRowId ?? {};
     const adjustedAll = allLines.map((line) => {
       const id = text(line.item_row_id);
@@ -330,26 +301,13 @@ export function applyPurchase(
     return { ok: false, status: 422, error: "บางรายการที่เลือกไม่อยู่ในใบนี้" };
   }
 
-  const fresh = selected.filter((line) => !already.has(text(line.item_row_id)));
-  if (fresh.length === 0) {
-    return {
-      ok: true,
-      purchaseId: options.purchaseId,
-      unchanged: true,
-      scope: PURCHASE_SCOPE_LINES,
-      lineCount: 0,
-    };
-  }
-
   const qtyOverrides = options.qtyByItemRowId ?? {};
-  const hasQtyOverride = fresh.some((line) => qtyOverrides[text(line.item_row_id)]);
-  const buyingAllRemaining =
-    !hasQtyOverride &&
-    fresh.length === allLines.filter((line) => !already.has(text(line.item_row_id))).length &&
-    already.size === 0 &&
-    fresh.length === allLines.length;
-  const scope = buyingAllRemaining ? PURCHASE_SCOPE_WHOLE : PURCHASE_SCOPE_LINES;
-  const adjustedFresh = fresh.map((line) => {
+  const hasQtyOverride = selected.some((line) => qtyOverrides[text(line.item_row_id)]);
+  const scope =
+    !hasQtyOverride && selected.length === allLines.length
+      ? PURCHASE_SCOPE_WHOLE
+      : PURCHASE_SCOPE_LINES;
+  const adjustedSelected = selected.map((line) => {
     const id = text(line.item_row_id);
     const override = qtyOverrides[id];
     return override ? withPurchaseQty(line, override) : line;
@@ -360,7 +318,7 @@ export function applyPurchase(
     purchasedAt: options.purchasedAt,
     now: options.now,
     quote,
-    lines: adjustedFresh,
+    lines: adjustedSelected,
     scope,
     poNumber: options.poNumber,
     folderUrl: options.folderUrl,
@@ -368,7 +326,7 @@ export function applyPurchase(
     includeVat: options.includeVat,
   });
   appendPurchase(purchases, purchaseLines, built);
-  return { ok: true, purchaseId: options.purchaseId, scope, lineCount: fresh.length };
+  return { ok: true, purchaseId: options.purchaseId, scope, lineCount: selected.length };
 }
 
 export function applyWholeDocPurchase(

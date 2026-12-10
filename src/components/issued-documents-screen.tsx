@@ -49,6 +49,13 @@ type IssuedDocRow = {
   dueDate?: string;
   customerReferenceNo?: string;
   remarks?: string;
+  attachments?: { driveFileId: string; name: string; driveUrl: string }[];
+};
+
+type AttachmentDeleteTarget = {
+  poNumber: string;
+  name: string;
+  driveFileId: string;
 };
 
 function vatAmountPositive(value: string): boolean {
@@ -105,6 +112,9 @@ export function IssuedDocumentsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingId, setDownloadingId] = useState("");
   const [cancelTarget, setCancelTarget] = useState<IssuedDocRow | null>(null);
+  const [attachmentDeleteTarget, setAttachmentDeleteTarget] =
+    useState<AttachmentDeleteTarget | null>(null);
+  const [attachmentDeleting, setAttachmentDeleting] = useState(false);
   const [cancelProgressOpen, setCancelProgressOpen] = useState(false);
   const [cancelProgressStep, setCancelProgressStep] = useState("");
   const cancelSmooth = useSmoothPercent();
@@ -239,6 +249,41 @@ export function IssuedDocumentsScreen() {
     }
   }
 
+  async function confirmDeleteAttachment() {
+    const target = attachmentDeleteTarget;
+    if (!target || attachmentDeleting) return;
+    setAttachmentDeleting(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/drive/file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileIds: [target.driveFileId] }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setMessage(data.error ?? "ลบไฟล์แนบไม่สำเร็จ");
+        return;
+      }
+      setAttachmentDeleteTarget(null);
+      setRows((current) => {
+        const next = current.map((row) => {
+          if (row.kind !== "po" || row.number !== target.poNumber || !row.attachments?.length) {
+            return row;
+          }
+          const attachments = row.attachments.filter(
+            (file) => file.driveFileId !== target.driveFileId,
+          );
+          return attachments.length > 0 ? { ...row, attachments } : { ...row, attachments: undefined };
+        });
+        if (sheets.spreadsheetId) rememberIssuedDocs(sheets.spreadsheetId, next, "");
+        return next;
+      });
+    } finally {
+      setAttachmentDeleting(false);
+    }
+  }
+
   async function confirmCancel() {
     const row = cancelTarget;
     if (!row || !sheets.spreadsheetId || cancelProgressOpen) return;
@@ -348,7 +393,11 @@ export function IssuedDocumentsScreen() {
               const remarksLine = issuedDocRemarks(row);
               const convertTargets = issuedDocConvertTargets(row.kind);
               const rowBusy =
-                downloadingId !== "" || cancelProgressOpen || convertLoading || convertPrompt !== null;
+                downloadingId !== "" ||
+                cancelProgressOpen ||
+                convertLoading ||
+                convertPrompt !== null ||
+                attachmentDeleting;
               return (
               <li key={row.salesDocId || row.driveFileId} className={operateRecordRowClass}>
                 <span className="inline-flex shrink-0 text-emerald" aria-hidden>
@@ -367,6 +416,43 @@ export function IssuedDocumentsScreen() {
                   ) : null}
                   {scheduleLine ? <p className="mt-0.5 text-xs text-muted">{scheduleLine}</p> : null}
                   {remarksLine ? <p className="mt-0.5 text-xs text-muted">{remarksLine}</p> : null}
+                  {row.attachments?.map((file) => {
+                    const shortName =
+                      file.name.length > 72 ? `${file.name.slice(0, 69)}…` : file.name;
+                    return (
+                      <div
+                        key={file.driveFileId}
+                        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/60 pt-2"
+                      >
+                        <p className="min-w-0 flex-1 text-xs text-muted">
+                          แนบ · ใบเสนอราคาซัพพลายเออร์ · {shortName}
+                        </p>
+                        <a
+                          href={file.driveUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`glass-btn glass-btn-quiet spring inline-flex min-h-9 items-center rounded-[1rem] px-3 text-xs touch-manipulation ${focusRing}`}
+                        >
+                          <span className="glass-btn-label">เปิดใน Drive</span>
+                        </a>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          className="min-h-9 shrink-0 rounded-[1rem] px-3 text-xs"
+                          disabled={rowBusy}
+                          onClick={() =>
+                            setAttachmentDeleteTarget({
+                              poNumber: row.number,
+                              name: file.name,
+                              driveFileId: file.driveFileId,
+                            })
+                          }
+                        >
+                          ลบไฟล์แนบ
+                        </Button>
+                      </div>
+                    );
+                  })}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {convertTargets.length > 0 ? (
@@ -445,6 +531,21 @@ export function IssuedDocumentsScreen() {
         intent="save"
         pending={convertLoading}
         onConfirm={() => void confirmConvert()}
+      />
+      <ConfirmDialog
+        open={attachmentDeleteTarget !== null}
+        onDismiss={() => {
+          if (!attachmentDeleting) setAttachmentDeleteTarget(null);
+        }}
+        title="ลบไฟล์แนบใบเสนอราคา?"
+        description={
+          attachmentDeleteTarget
+            ? `${attachmentDeleteTarget.poNumber} · ${attachmentDeleteTarget.name} · ลบเฉพาะไฟล์ใน Drive ไม่ยกเลิกใบสั่งซื้อ`
+            : undefined
+        }
+        confirmLabel="ลบ"
+        onConfirm={() => void confirmDeleteAttachment()}
+        pending={attachmentDeleting}
       />
       <ConfirmDialog
         open={cancelTarget !== null}

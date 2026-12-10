@@ -1,7 +1,13 @@
 import { headerRowsForSchema, sheetDataRowOffset, thaiLabelsForHeaders } from "@/lib/sheets/sheet-header-rows";
 import { isProjectCostTab } from "@/constants/projects";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
-import { REQUIRED_TABS, SALES_DOC_HEADERS, SALES_DOC_LINE_HEADERS, TAB_NAMES } from "@/constants/sheets";
+import {
+  ISSUED_DOC_KINDS,
+  REQUIRED_TABS,
+  SALES_DOC_HEADERS,
+  SALES_DOC_LINE_HEADERS,
+  TAB_NAMES,
+} from "@/constants/sheets";
 import { alignBlankDocGridToSchema } from "@/lib/sheets/blank-doc-schema";
 import {
   RETIRED_ISSUED_ENGLISH_DOC_TAB,
@@ -49,6 +55,7 @@ import {
 } from "@/lib/parties/catalog-vendors";
 import { quoteBusinessKey } from "@/lib/quote-data-key";
 import {
+  driveFileIdFromUrl,
   driveFolderIdFromUrl,
   trashDriveFile,
   trashDriveFolder,
@@ -59,7 +66,11 @@ import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { chooseIssuedKindSpreadsheetId } from "@/lib/sheets/issued-kind-spreadsheet";
 import type { SyncRecords } from "@/lib/sheets/rows";
-import { issuedKindFolderTitle } from "@/lib/po/issued-doc-labels";
+import {
+  issuedKindFromFolderWorkbookTitle,
+  issuedKindSpreadsheetTitle,
+  issuedKindWorkbookTitleCandidates,
+} from "@/lib/po/issued-doc-labels";
 
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
@@ -452,6 +463,17 @@ async function prepareWorkbookUnlocked(
   adoptBlank = false,
 ): Promise<PreparedWorkbook> {
   const meta = await spreadsheetMeta(token, spreadsheetId);
+  let kindMark = await spreadsheetKindMark(token, spreadsheetId);
+  if (!kindMark) {
+    const fromTitle = issuedKindFromFolderWorkbookTitle(meta.title);
+    if (fromTitle) {
+      kindMark = fromTitle;
+      await stampKindSpreadsheet(token, spreadsheetId, fromTitle);
+    }
+  }
+  if (kindMark) {
+    return prepareKindWorkbookUnlocked(token, spreadsheetId, kindMark);
+  }
   const conflictIds = meta.sheets
     .filter((sheet) => conflictSheetTitles([sheet.title]).length > 0)
     .map((sheet) => sheet.sheetId);
@@ -901,11 +923,96 @@ async function findMarkedKindSpreadsheet(token: string, kind: string): Promise<s
   return found.files?.[0]?.id ?? null;
 }
 
-async function stampKindSpreadsheet(token: string, spreadsheetId: string, kind: string): Promise<void> {
+async function findKindSpreadsheet(token: string, kind: string): Promise<string | null> {
+  const marked = await findMarkedKindSpreadsheet(token, kind);
+  if (marked) return marked;
+  for (const rawTitle of issuedKindWorkbookTitleCandidates(kind)) {
+    const title = rawTitle.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    const params = new URLSearchParams({
+      q: `mimeType='${SHEET_MIME}' and name='${title}' and trashed=false`,
+      fields: "files(id)",
+      pageSize: "2",
+      spaces: "drive",
+    });
+    const found = await googleFetch<{ files?: { id?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
+    const files = (found.files ?? []).filter((file) => file.id);
+    if (files.length !== 1 || !files[0]?.id) continue;
+    await stampKindSpreadsheet(token, files[0].id, kind);
+    return files[0].id;
+  }
+  return null;
+}
+
+export async function stampKindSpreadsheet(token: string, spreadsheetId: string, kind: string): Promise<void> {
   await googleFetch(token, `${DRIVE}/${encodeURIComponent(spreadsheetId)}`, {
     method: "PATCH",
     body: JSON.stringify({ appProperties: { [KIND_SHEET_MARK]: kind } }),
   });
+}
+
+/** ติด lnwcostSheetKind บนชีตชนิดที่ค้นเจอจากชื่อ; คืนรายการที่ stamp หรือมีเครื่องหมายอยู่แล้ว */
+export async function healKindSpreadsheetMarks(
+  token: string,
+): Promise<Array<{ kind: string; spreadsheetId: string; status: "stamped" | "already_marked" }>> {
+  const out: Array<{ kind: string; spreadsheetId: string; status: "stamped" | "already_marked" }> = [];
+  for (const kind of ISSUED_DOC_KINDS) {
+    const marked = await findMarkedKindSpreadsheet(token, kind);
+    if (marked) {
+      out.push({ kind, spreadsheetId: marked, status: "already_marked" });
+      continue;
+    }
+    const found = await findKindSpreadsheet(token, kind);
+    if (found) out.push({ kind, spreadsheetId: found, status: "stamped" });
+  }
+  return out;
+}
+
+async function spreadsheetKindMark(token: string, spreadsheetId: string): Promise<string | null> {
+  const meta = await googleFetch<{ appProperties?: Record<string, string> }>(
+    token,
+    `${DRIVE}/${encodeURIComponent(spreadsheetId)}?fields=appProperties`,
+  ).catch(() => null);
+  return meta?.appProperties?.[KIND_SHEET_MARK]?.trim() || null;
+}
+
+async function pruneKindSpreadsheetTabs(
+  token: string,
+  spreadsheetId: string,
+  docTitle: string,
+  lineTitle: string,
+): Promise<void> {
+  const keep = new Set([docTitle, lineTitle]);
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const extras = meta.sheets.filter((sheet) => !keep.has(sheet.title)).map((sheet) => sheet.sheetId);
+  if (extras.length === 0) return;
+  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+    method: "POST",
+    body: JSON.stringify({ requests: extras.map((sheetId) => ({ deleteSheet: { sheetId } })) }),
+  });
+}
+
+async function prepareKindWorkbookUnlocked(
+  token: string,
+  spreadsheetId: string,
+  kind: string,
+): Promise<PreparedWorkbook> {
+  const docTitle = issuedDocTabTitle(kind);
+  const lineTitle = issuedDocLineTabTitle(kind);
+  if (!docTitle || !lineTitle) throw new SheetsError(400);
+  const sheetIds = await ensureKindTabs(token, spreadsheetId, docTitle, lineTitle);
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const values = await batchRead(token, spreadsheetId, [docTitle, lineTitle]);
+  const grids: Record<string, TabGrid> = {
+    [docTitle]: toGrid(values.get(docTitle) ?? [], SALES_DOC_HEADERS),
+    [lineTitle]: toGrid(values.get(lineTitle) ?? [], SALES_DOC_LINE_HEADERS),
+  };
+  return {
+    title: meta.title,
+    createdTabs: [],
+    addedHeaders: 0,
+    sheetIds,
+    grids,
+  };
 }
 
 async function createIssuedKindSpreadsheet(token: string, kind: string): Promise<string> {
@@ -915,7 +1022,7 @@ async function createIssuedKindSpreadsheet(token: string, kind: string): Promise
   const created = await googleFetch<{ spreadsheetId?: string }>(token, SHEETS, {
     method: "POST",
     body: JSON.stringify({
-      properties: { title: issuedKindFolderTitle(kind) },
+      properties: { title: issuedKindSpreadsheetTitle(kind) },
       sheets: [{ properties: { title: docTitle } }, { properties: { title: lineTitle } }],
     }),
   });
@@ -961,7 +1068,9 @@ async function ensureKindTabs(
     writes.push({ range: `${quotedSheet(title)}!A1`, values: [[...headers]] });
   }
   await writeRanges(token, spreadsheetId, writes);
-  return new Map(meta.sheets.map((sheet) => [sheet.title, sheet.sheetId]));
+  await pruneKindSpreadsheetTabs(token, spreadsheetId, docTitle, lineTitle);
+  const trimmedMeta = await spreadsheetMeta(token, spreadsheetId);
+  return new Map(trimmedMeta.sheets.map((sheet) => [sheet.title, sheet.sheetId]));
 }
 
 async function writeIssuedKindRows(
@@ -974,6 +1083,12 @@ async function writeIssuedKindRows(
   const docTitle = issuedDocTabTitle(kind);
   const lineTitle = issuedDocLineTabTitle(kind);
   if (!docTitle || !lineTitle) throw new SheetsError(400);
+  const wantTitle = issuedKindSpreadsheetTitle(kind);
+  const workbookTitle = (await spreadsheetMeta(token, spreadsheetId)).title.trim();
+  // ย้ายใน Drive ใช้รหัสไฟล์เดิม — เปลี่ยนชื่อได้; แปลงเฉพาะชื่อเก่าที่ตรงรูปแบบระบบ
+  if (issuedKindWorkbookTitleCandidates(kind).includes(workbookTitle) && workbookTitle !== wantTitle) {
+    await renameSpreadsheet(token, spreadsheetId, wantTitle);
+  }
   const sheetIds = await ensureKindTabs(token, spreadsheetId, docTitle, lineTitle);
   const values = await batchRead(token, spreadsheetId, [docTitle, lineTitle]);
   const grids: Record<string, TabGrid> = {
@@ -1005,7 +1120,7 @@ export async function mirrorIssuedKindSpreadsheet(
     return { spreadsheetId: preferred };
   }
   const preferredLive = preferred ? await spreadsheetFileLive(token, preferred) : false;
-  const markedRaw = await findMarkedKindSpreadsheet(token, kind);
+  const markedRaw = await findKindSpreadsheet(token, kind);
   const marked = markedRaw && markedRaw !== main ? markedRaw : null;
   const chosen = chooseIssuedKindSpreadsheetId({
     preferredId: preferred,
@@ -1013,7 +1128,7 @@ export async function mirrorIssuedKindSpreadsheet(
     markedId: marked,
   });
   const spreadsheetId = chosen ?? (await createIssuedKindSpreadsheet(token, kind));
-  if (chosen) await stampKindSpreadsheet(token, spreadsheetId, kind);
+  await stampKindSpreadsheet(token, spreadsheetId, kind);
   await writeIssuedKindRows(token, spreadsheetId, records, createdBy);
   return { spreadsheetId };
 }
@@ -1760,6 +1875,38 @@ export async function readIssuedSalesDocuments(
   return rows.filter((row) => (row.source ?? "").startsWith("issued_") && (row.drive_url ?? "").trim());
 }
 
+/** ฐานข้อมูลรวม + ชีตชนิดเอกสาร (lnwcostSheetKind) — ไม่ซ้ำตาม Drive file id */
+export async function readIssuedSalesDocumentsCatalog(
+  token: string,
+  mainSpreadsheetId: string,
+): Promise<Record<string, string>[]> {
+  const seen = new Set<string>();
+  const rows: Record<string, string>[] = [];
+  const push = (batch: Record<string, string>[]) => {
+    for (const row of batch) {
+      const fileId = driveFileIdFromUrl(row.drive_url ?? "");
+      const key =
+        fileId ??
+        `${(row.doc_kind ?? "").trim()}:${(row.doc_number ?? "").trim()}:${(row.doc_id ?? "").trim()}`;
+      if (!key.trim() || seen.has(key)) continue;
+      seen.add(key);
+      rows.push(row);
+    }
+  };
+  push(await readIssuedSalesDocuments(token, mainSpreadsheetId));
+  for (const kind of ISSUED_DOC_KINDS) {
+    const kindSheetId = await findKindSpreadsheet(token, kind);
+    if (!kindSheetId || kindSheetId === mainSpreadsheetId) continue;
+    const docTitle = issuedDocTabTitle(kind);
+    const lineTitle = issuedDocLineTabTitle(kind);
+    if (docTitle && lineTitle) {
+      await ensureKindTabs(token, kindSheetId, docTitle, lineTitle);
+    }
+    push(await readIssuedSalesDocuments(token, kindSheetId));
+  }
+  return rows;
+}
+
 /** นับแถวรายการต่อ doc_id จากแท็บ *_document_lines */
 export async function readIssuedLineCountsByDocId(
   token: string,
@@ -1871,16 +2018,20 @@ export async function cancelIssuedDocument(
     }
   }
 
+  const salesDocIdRaw = options.salesDocId?.trim() ?? "";
   const docId =
-    options.salesDocId?.trim() && !options.salesDocId.startsWith("purchase:")
-      ? options.salesDocId.trim()
+    salesDocIdRaw &&
+    !salesDocIdRaw.startsWith("purchase:") &&
+    !salesDocIdRaw.startsWith("drive:")
+      ? salesDocIdRaw
       : "";
-  const removed = removeIssuedSalesDoc(prepared.grids, {
+  const removeOpts = {
     docId: docId || undefined,
     docNumber: options.docNumber,
     kind: options.kind,
     createdBy: options.createdBy,
-  });
+  };
+  const removed = removeIssuedSalesDoc(prepared.grids, removeOpts);
   if (removed.ok) touched = true;
   else if (removed.status === 403) {
     const error = new Error(removed.error) as Error & { status: number };
@@ -1890,6 +2041,31 @@ export async function cancelIssuedDocument(
 
   if (touched) {
     await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, [...tabs]);
+  }
+
+  const kindSheetId = await findKindSpreadsheet(token, options.kind);
+  if (kindSheetId && kindSheetId !== spreadsheetId) {
+    const kindPrepared = await prepareKindWorkbookUnlocked(token, kindSheetId, options.kind);
+    const kindDocTab = issuedDocTabTitle(options.kind);
+    const kindLineTab = issuedDocLineTabTitle(options.kind);
+    const kindTabs = [kindDocTab, kindLineTab].filter((title): title is string => Boolean(title));
+    const kindBefore = cloneGrids(kindPrepared.grids);
+    const kindRemoved = removeIssuedSalesDoc(kindPrepared.grids, removeOpts);
+    if (kindRemoved.status === 403) {
+      const error = new Error(kindRemoved.error) as Error & { status: number };
+      error.status = 403;
+      throw error;
+    }
+    if (kindRemoved.ok && kindTabs.length === 2) {
+      await flushGrids(
+        token,
+        kindSheetId,
+        kindPrepared.sheetIds,
+        kindBefore,
+        kindPrepared.grids,
+        kindTabs,
+      );
+    }
   }
 
   await trashDriveFile(token, options.driveFileId);

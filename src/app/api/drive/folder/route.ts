@@ -9,7 +9,11 @@ import {
 } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
-import { issuedKindFolderTitle } from "@/lib/po/issued-doc-labels";
+import {
+  SUPPLIER_QUOTE_DRIVE_KIND,
+  supplierQuoteFolderTitle,
+} from "@/constants/drive-folders";
+import { issuedKindDriveFolderTitle } from "@/lib/po/issued-doc-labels";
 import { DRIVE_ID, parseDriveId } from "@/lib/sheets/spreadsheet-id";
 
 function driveFailure(
@@ -55,11 +59,17 @@ export async function GET(request: Request) {
 }
 
 const ISSUED_KINDS = ["po", "pqt", "inv", "dn", "ivi", "bn", "rcpt"] as const;
+const FOLDER_KINDS = [...ISSUED_KINDS, SUPPLIER_QUOTE_DRIVE_KIND] as const;
 
 const kindSchema = z.object({
-  kind: z.enum(ISSUED_KINDS),
+  kind: z.enum(FOLDER_KINDS),
   folderId: z.string().trim().regex(DRIVE_ID).optional(),
 });
+
+function folderTitleForKind(kind: (typeof FOLDER_KINDS)[number]): string {
+  if (kind === SUPPLIER_QUOTE_DRIVE_KIND) return supplierQuoteFolderTitle();
+  return issuedKindDriveFolderTitle(kind);
+}
 
 const renameSchema = z.object({
   folderId: z.string().trim().regex(DRIVE_ID),
@@ -83,7 +93,7 @@ export async function POST(request: Request) {
       const saved = await resolveIssuedKindFolder(
         session.accessToken,
         kind.data.kind,
-        issuedKindFolderTitle(kind.data.kind),
+        folderTitleForKind(kind.data.kind),
         kind.data.folderId,
       );
       logDone(guard.requestId, route, 200);

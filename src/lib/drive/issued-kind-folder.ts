@@ -1,5 +1,5 @@
 import type { IssuedDocKind } from "@/constants/sheets";
-import { issuedKindFolderTitle } from "@/lib/po/issued-doc-labels";
+import { issuedKindDriveFolderTitle } from "@/lib/po/issued-doc-labels";
 
 function storageKey(accountId: string, kind: IssuedDocKind): string {
   return `lnwcost:issued-folder:${accountId}:${kind}`;
@@ -29,5 +29,5 @@ export async function ensureIssuedKindFolder(
     throw new Error(data.error ?? "สร้างโฟลเดอร์ไม่สำเร็จ");
   }
   if (key) localStorage.setItem(key, data.id);
-  return { id: data.id, url: data.url ?? "", name: data.name ?? issuedKindFolderTitle(kind) };
+  return { id: data.id, url: data.url ?? "", name: data.name ?? issuedKindDriveFolderTitle(kind) };
 }

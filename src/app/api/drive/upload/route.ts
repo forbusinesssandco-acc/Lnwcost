@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { DriveError, uploadToLnwcostFolder } from "@/lib/drive/files";
+import { DRIVE_ATTACHED_PO_MARK } from "@/constants/drive-folders";
+import { DriveError, stampDriveFileAppProperties, uploadToLnwcostFolder } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
@@ -61,6 +62,16 @@ export async function POST(request: Request) {
       bytes,
       folderId,
     });
+    const attachedPo =
+      typeof form?.get("attachedPoNumber") === "string"
+        ? String(form.get("attachedPoNumber")).trim()
+        : "";
+    if (attachedPo) {
+      await stampDriveFileAppProperties(session.accessToken, saved.id, {
+        lnwcost: "uploads",
+        [DRIVE_ATTACHED_PO_MARK]: attachedPo,
+      });
+    }
     logDone(guard.requestId, route, 200);
     return NextResponse.json(saved);
   } catch (error) {
