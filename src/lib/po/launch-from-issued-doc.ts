@@ -1,5 +1,7 @@
+import type { IssuedDocKind } from "@/constants/sheets";
 import { todayIsoDate } from "@/lib/dates";
 import { parseBillingIncludedInvoicesJson } from "@/lib/po/billing-note";
+import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { splitPoLineDescription } from "@/lib/line-item-display";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
@@ -134,27 +136,34 @@ export function issuedDocDetailFromSheetRows(
 
 export function launchFromIssuedDoc(
   source: IssuedDocDetailPayload,
-  options?: { docDate?: string; convertTo?: "po" | "pqt" | "inv" | "dn" | "ivi" | "bn" | "rcpt" },
+  options?: { docDate?: string; convertTo?: IssuedDocKind },
 ): PoLaunch {
+  const target = options?.convertTo;
+  const flags = target ? issuedDocFields(target) : null;
+  const quoteTarget = target === "pqt";
+  const billingTarget = target === "bn";
+  const taxTarget = target === "inv";
   const lines: PoLaunchLine[] = source.lines
     .filter((line) => text(line.description) && Number.parseFloat(text(line.quantity).replace(/,/g, "")) > 0)
     .map((line) => {
       const split = splitPoLineDescription(text(line.description));
+      const priced = !flags || flags.linePricing;
       return {
         id: line.itemRowId,
         description: split.primary,
         itemDetail: split.secondary || undefined,
         quantity: line.quantity,
         unit: line.unit,
-        unitPrice: line.unitPrice,
-        discount: line.discount || "0",
-        itemKind: line.itemKind,
-        itemCategory: line.itemCategory,
+        unitPrice: priced ? line.unitPrice : "",
+        discount: priced ? line.discount || "0" : "0",
+        itemKind: target && !taxTarget ? undefined : line.itemKind,
+        itemCategory: target && !taxTarget ? undefined : line.itemCategory,
       };
     });
-  const billingIncludedInvoices = parseBillingIncludedInvoicesJson(source.includedInvoicesJson);
+  const billingIncludedInvoices =
+    target && !billingTarget ? [] : parseBillingIncludedInvoicesJson(source.includedInvoicesJson);
   if (
-    options?.convertTo === "bn" &&
+    billingTarget &&
     source.kind === "ivi" &&
     source.docNumber.trim() &&
     billingIncludedInvoices.length === 0
@@ -170,27 +179,27 @@ export function launchFromIssuedDoc(
     lockLines: true,
     lockSeller: true,
     docDate: options?.docDate ?? todayIsoDate(),
-    includeVat: source.includeVat,
-    billDiscount: source.billDiscount || "0",
-    paymentTerms: source.paymentTerms,
-    dueDate: source.dueDate,
-    customerReferenceNo: source.customerReferenceNo,
+    includeVat: flags && !flags.includeVatToggle ? false : source.includeVat,
+    billDiscount: !flags || flags.linePricing ? source.billDiscount || "0" : "0",
+    paymentTerms: !flags || flags.paymentTerms ? source.paymentTerms : "",
+    dueDate: !flags || flags.secondaryDate ? source.dueDate : "",
+    customerReferenceNo: !flags || flags.customerReferenceNo ? source.customerReferenceNo : "",
     billingIncludedInvoices,
-    whtAmount: source.whtAmount,
-    checkPickupDate: source.checkPickupDate,
-    creditTerms: source.creditTerms,
-    billingReceivedDate: source.billingReceivedDate,
-    taxInvoiceBookNo: source.taxInvoiceBookNo,
-    counterpartyBranch: source.counterpartyBranch,
-    issuerBranchCode: source.issuerBranchCode,
-    counterpartyBranchCode: source.counterpartyBranchCode,
-    documentCopyLabel: source.documentCopyLabel,
+    whtAmount: !flags || flags.whtAmount ? source.whtAmount : "",
+    checkPickupDate: target && !billingTarget ? "" : source.checkPickupDate,
+    creditTerms: target && !billingTarget ? "" : source.creditTerms,
+    billingReceivedDate: target && !billingTarget ? "" : source.billingReceivedDate,
+    taxInvoiceBookNo: target && !taxTarget ? "" : source.taxInvoiceBookNo,
+    counterpartyBranch: target && !taxTarget ? "" : source.counterpartyBranch,
+    issuerBranchCode: target && !taxTarget ? "" : source.issuerBranchCode,
+    counterpartyBranchCode: target && !taxTarget ? "" : source.counterpartyBranchCode,
+    documentCopyLabel: !flags || flags.documentCopyLabel ? source.documentCopyLabel : "",
     signatureDates: source.signatureDates,
     remarks: mergeRemarks(source.kind, source.docNumber, source.remarks),
-    projectTitle: source.projectTitle,
-    quoteValidityText: source.quoteValidityText,
-    quoteDepositTerms: source.quoteDepositTerms,
-    quoteWorkScope: source.quoteWorkScope,
+    projectTitle: target && !quoteTarget ? "" : source.projectTitle,
+    quoteValidityText: target && !quoteTarget ? "" : source.quoteValidityText,
+    quoteDepositTerms: target && !quoteTarget ? "" : source.quoteDepositTerms,
+    quoteWorkScope: target && !quoteTarget ? "" : source.quoteWorkScope,
     sellerName: source.counterpartyName,
     sellerAddress: source.counterpartyAddress,
     sellerTaxId: source.counterpartyTaxId,

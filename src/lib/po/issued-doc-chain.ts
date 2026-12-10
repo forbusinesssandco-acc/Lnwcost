@@ -1,4 +1,4 @@
-import type { IssuedDocKind } from "@/constants/sheets";
+import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 
 export type IssuedDocConvertTarget = {
@@ -6,27 +6,22 @@ export type IssuedDocConvertTarget = {
   mode: SalesDocEditorMode;
 };
 
-/** ขั้นถัดไปที่รองรับแปลงในคลิกเดียว (เปิดตัวแก้ไขพร้อมข้อมูลจากชีต) */
-const ISSUED_DOC_CONVERT_CHAIN: Partial<Record<IssuedDocKind, IssuedDocConvertTarget[]>> = {
-  pqt: [
-    { targetKind: "ivi", mode: "invoice" },
-    { targetKind: "bn", mode: "billing" },
-    { targetKind: "inv", mode: "tax-invoice" },
-  ],
-  ivi: [
-    { targetKind: "bn", mode: "billing" },
-    { targetKind: "inv", mode: "tax-invoice" },
-    { targetKind: "rcpt", mode: "receipt" },
-  ],
-  inv: [
-    { targetKind: "dn", mode: "delivery-note" },
-    { targetKind: "rcpt", mode: "receipt" },
-  ],
-  dn: [{ targetKind: "rcpt", mode: "receipt" }],
-  bn: [{ targetKind: "rcpt", mode: "receipt" }],
+const KIND_MODE: Record<IssuedDocKind, SalesDocEditorMode> = {
+  po: "po",
+  pqt: "quote",
+  inv: "tax-invoice",
+  dn: "delivery-note",
+  ivi: "invoice",
+  bn: "billing",
+  rcpt: "receipt",
 };
 
+/** แปลงเป็นชนิดอื่นได้ทุกแบบ ยกเว้นชนิดเดียวกับต้นทาง */
 export function issuedDocConvertTargets(fromKind: string): IssuedDocConvertTarget[] {
-  if (!fromKind.trim()) return [];
-  return ISSUED_DOC_CONVERT_CHAIN[fromKind as IssuedDocKind] ?? [];
+  const from = fromKind.trim();
+  if (!ISSUED_DOC_KINDS.includes(from as IssuedDocKind)) return [];
+  return ISSUED_DOC_KINDS.filter((kind) => kind !== from).map((targetKind) => ({
+    targetKind,
+    mode: KIND_MODE[targetKind],
+  }));
 }

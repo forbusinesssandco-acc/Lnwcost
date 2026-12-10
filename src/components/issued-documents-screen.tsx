@@ -5,6 +5,7 @@ import type { IssuedDocKind } from "@/constants/sheets";
 import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
+import { GlassSelect } from "@/components/glass-select";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -96,10 +97,6 @@ type ConvertPrompt = {
   targetKind: IssuedDocKind;
   mode: SalesDocEditorMode;
 };
-
-function convertActionLabel(targetKind: IssuedDocKind): string {
-  return `แปลงเป็น${issuedDocKindLabel(targetKind)}`;
-}
 
 export function IssuedDocumentsScreen() {
   const sheets = useGoogleSheets();
@@ -372,24 +369,29 @@ export function IssuedDocumentsScreen() {
                   {remarksLine ? <p className="mt-0.5 text-xs text-muted">{remarksLine}</p> : null}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {convertTargets.map((target) => (
-                    <Button
-                      key={`${row.salesDocId}-${target.targetKind}`}
-                      type="button"
-                      variant="quiet"
-                      className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
+                  {convertTargets.length > 0 ? (
+                    <GlassSelect
+                      value=""
+                      placeholder="แปลงเป็น…"
+                      aria-label={`แปลง${issuedDocKindLabel(row.kind)} ${row.number}`}
+                      className="min-h-11 w-[11.5rem] shrink-0"
+                      menuMinWidth={220}
                       disabled={rowBusy || !row.salesDocId}
-                      onClick={() =>
+                      options={convertTargets.map((target) => ({
+                        value: target.targetKind,
+                        label: issuedDocKindLabel(target.targetKind),
+                      }))}
+                      onChange={(kind) => {
+                        const target = convertTargets.find((item) => item.targetKind === kind);
+                        if (!target) return;
                         setConvertPrompt({
                           row,
                           targetKind: target.targetKind,
                           mode: target.mode,
-                        })
-                      }
-                    >
-                      {convertActionLabel(target.targetKind)}
-                    </Button>
-                  ))}
+                        });
+                      }}
+                    />
+                  ) : null}
                   <a
                     href={row.driveUrl}
                     target="_blank"

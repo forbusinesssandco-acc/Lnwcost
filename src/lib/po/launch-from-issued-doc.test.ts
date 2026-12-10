@@ -47,4 +47,36 @@ describe("launchFromIssuedDoc", () => {
     expect(launch.quoteValidityText).toBe("30 วัน");
     expect(launch.quoteWorkScope).toBe("ติดตั้งเครื่อง");
   });
+
+  it("drops payment, quote fields, and prices when converting a quote into a delivery note", () => {
+    const detail = issuedDocDetailFromSheetRows(
+      "pqt",
+      {
+        doc_number: "PQT-1",
+        payment_terms: "เงินสด",
+        reference_no: "REF-1",
+        quote_validity_text: "30 วัน",
+        wht_amount: "50",
+        document_copy_label: "ต้นฉบับ",
+      },
+      [
+        {
+          item_name: "เครื่องจักร",
+          original_qty: "1",
+          printed_unit_price: "1000",
+          item_kind: "สินค้า",
+        },
+      ],
+    );
+    const launch = launchFromIssuedDoc(detail, { convertTo: "dn" });
+    expect(launch.paymentTerms).toBe("");
+    expect(launch.customerReferenceNo).toBe("REF-1");
+    expect(launch.quoteValidityText).toBe("");
+    expect(launch.whtAmount).toBe("");
+    expect(launch.documentCopyLabel).toBe("");
+    expect(launch.includeVat).toBe(false);
+    expect(launch.lines[0]?.unitPrice).toBe("");
+    expect(launch.lines[0]?.itemKind).toBeUndefined();
+    expect(launch.billingIncludedInvoices).toEqual([]);
+  });
 });
