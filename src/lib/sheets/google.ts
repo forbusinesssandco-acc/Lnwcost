@@ -2051,7 +2051,7 @@ export async function cancelIssuedDocument(
     const kindTabs = [kindDocTab, kindLineTab].filter((title): title is string => Boolean(title));
     const kindBefore = cloneGrids(kindPrepared.grids);
     const kindRemoved = removeIssuedSalesDoc(kindPrepared.grids, removeOpts);
-    if (kindRemoved.status === 403) {
+    if (!kindRemoved.ok && kindRemoved.status === 403) {
       const error = new Error(kindRemoved.error) as Error & { status: number };
       error.status = 403;
       throw error;
