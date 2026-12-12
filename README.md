@@ -98,7 +98,7 @@ npm run perf:serve
 npm run lint
 npm test
 npm run impeccable:detect
-npm run impeccable:detect:live   # ต้องรัน dev server ก่อน
+npm run impeccable:detect:live   # หลัง npm run build; next start พอร์ต 3010 (ดู scripts/impeccable-detect-live.mjs)
 ```
 
 ## เทคโนโลยีที่ใช้

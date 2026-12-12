@@ -28,52 +28,28 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | [`DATA_MODEL.md`](DATA_MODEL.md) | Google Sheet schema, DraftDocument, คิว offline |
 | [`PRIVACY_INVENTORY.md`](PRIVACY_INVENTORY.md) | รายการข้อมูลส่วนบุคคล + จุดอ้างอิงโค้ดสำหรับผู้ตรวจสอบ |
 | [`API_ROUTE_AUDIT.md`](API_ROUTE_AUDIT.md) | ไล่ทุก API route + สรุป env production Vercel |
-| [`DOMAIN.md`](DOMAIN.md) | สถานะ `lnwcost.com` และขั้นตอนชี้ DNS ไป Vercel |
+| [`WEB_DOMAIN.md`](WEB_DOMAIN.md) | DNS / Vercel สำหรับ `lnwcost.com` (ไม่ใช่ `agents/domain.md`) |
 | [`SPEC.md`](SPEC.md) | Spec เต็ม + grill footnotes |
 | [`OCR.md`](OCR.md) | ท่อ ingest → `DraftDocument` |
 | [`ROUTE_MAP.md`](ROUTE_MAP.md) | ชื่อ scaffold เดิม → โค้ดปัจจุบัน |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) § UI map | route → `*-screen.tsx` และ component ที่มักแตะ |
+| [`agents/README.md`](agents/README.md) | Issues, triage, คู่มืออภิธานสำหรับ skill |
+| [`adr/README.md`](adr/README.md) | ที่เก็บ ADR (เมื่อมี) |
 
-## โครงสร้างซอร์ส (สรุป)
-
-| Path | บทบาท |
-|------|--------|
-| `src/app/` | App Router (`page.tsx`) + `api/**/route.ts` (40 route handlers) |
-| `src/components/` | `shell.tsx`, `app-state.tsx`, `*-screen.tsx`, editors, overlays |
-| `src/lib/` | โดเมน: `pricing-engine`, `sheets/`, `po/`, `parse/`, `ocr/`, `offline/`, `import/`, `projects/` |
-| `src/hooks/` | hooks บาง (เช่น sheets session) — state หลักอยู่ `useApp()` |
-| `src/types/procurement.ts` | `DraftDocument`, VAT, คิว |
-| `src/constants/sheets.ts` | ชื่อแท็บ + `REQUIRED_TABS` + `IssuedDocKind` |
-| `src/constants/projects.ts` | หัวคอลัมน์แท็บงาน + `__meta` |
-| `design-system/lnwcost/` | `MASTER.md`, `tokens.css` |
-
-รายการ API เต็ม: `src/app/api/**/route.ts` และตารางใน [`ARCHITECTURE.md`](ARCHITECTURE.md).
-
-## Cursor rules ที่มักเกี่ยวข้อง
-
-อยู่ที่ `.cursor/rules/` — สรุปใน `AGENTS.md`. ที่มักโดนเมื่อแก้ UI/ข้อมูล:
-
-- `ponytail.mdc` — diff สั้นที่ครบ
-- `impeccable.mdc` + `ui-ux-pro-max.mdc` — UI Operate
-- `humanizer-copy.mdc` + `notice-overlay-copy.mdc` — ข้อความไทย
-- `confirm-before-delete.mdc` — ลบถาวร
-- `ocr-pipeline.mdc` — จับ/OCR
-- `project-expense-manual-only.mdc` — แท็บ Project
+เลเยอร์ชีต + UI map + 43 API routes: **[`ARCHITECTURE.md`](ARCHITECTURE.md)** เท่านั้น (อย่าซ้ำตารางที่นี่). Layout repo + Cursor rules: **[`AGENTS.md`](../AGENTS.md)**.
 
 ## คุณภาพก่อนปิดงาน
 
-```bash
-npm test
-npm run lint
-npm run impeccable:detect   # หลังแก้ UI
-```
+ดู [`AGENTS.md`](../AGENTS.md) § Quality — สั้น ๆ: `npm run build`, `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run impeccable:detect` (และ `impeccable:detect:live` หลัง build).
 
 ## เมื่อเพิ่มฟีเจอร์ — อัปเดตเอกสารใด
 
 | เปลี่ยนอะไร | อัปเดต |
 |-------------|--------|
 | แท็บ/คอลัมน์ชีต, `REQUIRED_TABS` | `src/constants/sheets.ts`, `docs/DATA_MODEL.md`, อาจ `CONTEXT.md` |
-| route หรือ API ใหม่ | `docs/ARCHITECTURE.md`, อาจ `PRODUCT.md` § Surfaces |
+| route หรือ API ใหม่ | `docs/ARCHITECTURE.md`, `docs/API_ROUTE_AUDIT.md`, อาจ `PRODUCT.md` § Surfaces |
+| แตะเลเยอร์ชีต / issued sync / kind sheet | `docs/ARCHITECTURE.md` § Google Sheets modules, `docs/DATA_MODEL.md` § ชีตชนิดเอกสารออก |
 | ท่อ OCR/parse | `docs/OCR.md` (บังคับ) |
 | พฤติกรรมผลิตภัณฑ์ / pilot | `docs/SPEC.md`, `PRODUCT.md` |
 | คำศัพท์โดเมนใหม่ | `CONTEXT.md` ก่อนไฟล์อื่น |
+| ตัดสินใจสถาปัตยกรรมถาวร | `docs/adr/NNNN-title.md` (ดู `docs/adr/README.md`) |
+| DNS / โดเมนเว็บ production | `docs/WEB_DOMAIN.md` |

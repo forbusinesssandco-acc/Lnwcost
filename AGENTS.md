@@ -36,7 +36,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 |------|----------|
 | `src/app/` | App Router pages (`page.tsx`) + `api/**/route.ts` |
 | `src/components/` | `*-screen.tsx`, `shell.tsx`, `ui.tsx`, overlays, editors |
-| `src/lib/` | Domain logic: `pricing-engine`, `sheets/`, `po/`, `parse/`, `ocr/`, `offline/`, `import/` |
+| `src/lib/` | Domain logic: `pricing-engine`, `sheets/` (เลเยอร์ client/core/issued-sales + `google.ts`), `issued-doc/`, `po/`, `parse/`, `ocr/`, `offline/`, `import/` |
 | `src/hooks/` | Client hooks (thin; sheets session) |
 | `src/types/` | `procurement.ts`, shared types |
 | `src/constants/` | `sheets.ts` tab/column names, `supplier-display.ts` |
@@ -56,6 +56,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Company** (บริษัทเรา ตั้งค่า PO/PQT) ≠ **Supplier** (ผู้ขาย) ≠ **Account** (OAuth Google)
 - UI แสดง **ซัพพลายเออร์** — ชื่อแท็บ/API ยังเป็น `suppliers` / `customers` ตามชีต
 - แท็บค่าใช้จ่าย Project: กรอกมือเท่านั้น — rule `project-expense-manual-only.mdc`
+- เอกสารออกบนชีต: import ผ่าน `src/lib/issued-doc/index.ts` / `google-issued-sales` — อย่า side-import `google.ts` จาก seam ใหม่
+- ชีต `lnwcostSheetKind` แยกต่อชนิด PO/PQT/… — ไม่สับกับชีตหลักที่เก็บ quote/bill จับ (`docs/DATA_MODEL.md`)
 
 **Cursor rules** (`.cursor/rules/`)
 
@@ -92,7 +94,10 @@ Five default role labels (`needs-triage`, `needs-info`, `ready-for-agent`, `read
 
 ### Domain docs
 
-Single-context; glossary at `CONTEXT.md`, ADRs under `docs/adr/` when added. See `docs/agents/domain.md`.
+- **Glossary (ธุรกิจ):** `CONTEXT.md` — guide for skills: `docs/agents/domain.md`
+- **DNS / `lnwcost.com`:** `docs/WEB_DOMAIN.md` (ไม่สับกับ `agents/domain.md`)
+- **ADRs:** `docs/adr/` — see `docs/adr/README.md` when recording decisions
+- **Agent playbooks:** `docs/agents/README.md`
 
 ## UI/UX (Impeccable + ui-ux-pro-max)
 

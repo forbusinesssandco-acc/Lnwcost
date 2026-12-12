@@ -1010,7 +1010,7 @@ function PoForm({
 
   const linkedSheetOptions = useMemo(
     () => readLinkedSheets(app.accountId).map((row) => ({ value: row.id, label: importSheetDisplayTitle(row) })),
-    [app.accountId, confirmCreateOpen],
+    [app.accountId],
   );
 
   const createConfirmSheetLabel = useMemo(() => {

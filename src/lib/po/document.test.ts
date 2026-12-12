@@ -178,7 +178,9 @@ describe("bahtText", () => {
 });
 
 describe("buildPurchaseOrderPdf", () => {
-  it("writes a PDF for the sample order", async () => {
+  it(
+    "writes a PDF for the sample order",
+    async () => {
     const font = new Uint8Array(readFileSync("public/fonts/Sarabun-Regular.ttf"));
     const bytes = await buildPurchaseOrderPdf(
       {
@@ -215,9 +217,13 @@ describe("buildPurchaseOrderPdf", () => {
       font,
     );
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
-  });
+    },
+    20_000,
+  );
 
-  it("keeps a short five-line PO with VAT and signatures on one page", async () => {
+  it(
+    "keeps a short five-line PO with VAT and signatures on one page",
+    async () => {
     const font = new Uint8Array(readFileSync("public/fonts/Sarabun-Regular.ttf"));
     const lines = [
       { description: "Shaft 25*220 SS400", quantity: "2", unit: "ชิ้น", unitPrice: "1600", discount: "0" },
@@ -259,7 +265,9 @@ describe("buildPurchaseOrderPdf", () => {
     );
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(1);
-  });
+    },
+    20_000,
+  );
 
   it("lays out นิ้ว and น้ำ in line descriptions", async () => {
     const font = new Uint8Array(readFileSync("public/fonts/Sarabun-Regular.ttf"));

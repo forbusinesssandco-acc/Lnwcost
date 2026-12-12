@@ -2,7 +2,7 @@
 
 English body is the implementation contract. Thai footnotes (`[^g*]`) are mandatory overrides from product grilling.
 
-**Agents:** domain terms in [`CONTEXT.md`](../CONTEXT.md); shipped routes, stores, and module index in [`ARCHITECTURE.md`](ARCHITECTURE.md). Scaffold renames: [`ROUTE_MAP.md`](ROUTE_MAP.md).
+**Agents:** domain terms in [`CONTEXT.md`](../CONTEXT.md); shipped routes, stores, module index (รวมเลเยอร์ชีต) in [`ARCHITECTURE.md`](ARCHITECTURE.md); kind spreadsheets ใน [`DATA_MODEL.md`](DATA_MODEL.md). Scaffold renames: [`ROUTE_MAP.md`](ROUTE_MAP.md).
 
 **UI copy:** Thai only.
 
@@ -119,7 +119,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 - Routes, APIs, UI map: `docs/ARCHITECTURE.md`
 - Sheet tabs, `DraftDocument`, project tabs: `docs/DATA_MODEL.md`
 
-Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, hook `useGoogleSheets` (queue state via `useApp` / `app-state.tsx`).
+Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, `src/lib/issued-doc/index.ts` (เอกสารออก), เลเยอร์ชีต `src/lib/sheets/*` (ดู `ARCHITECTURE.md` § Google Sheets modules), hook `useGoogleSheets` (queue state via `useApp` / `app-state.tsx`).
 
 ---
 

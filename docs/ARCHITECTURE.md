@@ -9,7 +9,7 @@
 5. `docs/SPEC.md` — สัญญา implementation; footnote `[^g*]` จาก product grill **ชนะ** ข้อความหลักเมื่อขัด
 6. `docs/OCR.md` — เมื่อแตะ capture/parse/OCR
 
-ดัชนีรวม: `docs/README.md`
+ดัชนีรวม: `docs/README.md` — เลเยอร์ชีต **ไม่** ซ้ำที่นั่น; UI map อยู่ § UI map ด้านล่าง
 
 ## Routes (shipped)
 
@@ -35,7 +35,7 @@
 
 | Path | `page.tsx` | Screen / host | Component สำคัญที่มักแตะ |
 |------|------------|---------------|---------------------------|
-| `/` | `src/app/page.tsx` | `home-screen.tsx` | `home-import-stack.tsx`, `quick-price-compare.tsx`, `home-sales-doc-host.tsx`, `po-editor.tsx` |
+| `/` | `src/app/page.tsx` | `home-screen.tsx` | `home-import-stack.tsx`, `quick-price-compare.tsx`, `home-sales-doc-host.tsx`, `po-editor.tsx`, `po-editor-lines.tsx` |
 | `/projects` | `src/app/projects/page.tsx` | `projects-screen.tsx` | สร้าง/ลบแท็บงานในชีต |
 | `/projects/[title]` | `src/app/projects/[title]/page.tsx` | `project-detail-route.tsx` → `project-detail-screen.tsx` | `project-expense-grid.tsx`, `project-expense-summary.tsx` |
 | `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog` |
@@ -61,10 +61,49 @@
 
 **Postgres (Neon, optional `DATABASE_URL`):** ผูก user ↔ spreadsheet เริ่มต้น, รายการ ban, และถังขยะข้ามอุปกรณ์ (`src/lib/db/`). ไม่มี URL แล้วถังขยะอยู่ IndexedDB. ไม่แทนที่ชีตสำหรับ line items.
 
+## Google Sheets modules
+
+เลเยอร์ชีตแยกจาก monolith `google.ts` เพื่อให้เอกสารออก (`issued-sales`) ไม่ดึง sync/history ทั้งก้อน — **อย่า** เพิ่ม import จาก `google.ts` ในโค้ดที่ควรใช้ seam ด้านล่าง
+
+| โมดูล | บทบาท | ใช้เมื่อ |
+|--------|--------|---------|
+| `google-sheets-client.ts` | HTTP Sheets/Drive, cache, `SheetsError`, `batchRead`, `writeRanges` | ชั้น API ต่ำ |
+| `google-workbook-core.ts` | `prepareWorkbook`, ชีตชนิด (`findKindSpreadsheet`, `stampKindSpreadsheet`, `createIssuedKindSpreadsheet`), `flushGrids`, `ISSUED_SALES_SYNC_TABS` | เตรียมเวิร์กบุ๊ก / kind โดยไม่ผ่าน `google.ts` |
+| `google-workbook-internals.ts` | re-export **client + core** เท่านั้น — seam สำหรับ issued-sales | import จากฟีเจอร์เอกสารออกฝั่งเซิร์ฟเวอร์ |
+| `google-issued-sales.ts` | อ่านแคตตาล็อก, sync, ยกเลิก, mirror ข้ามชีตหลัก + ชีต `lnwcostSheetKind` | CRUD เอกสารออกบนชีต |
+| `google.ts` | ซิงก์จับ, history, รายการชีต, companies, orchestration heal — ยังใหญ่ | ท่อ captured / catalog ทั่วไป |
+| `src/lib/issued-doc/index.ts` | facade แอป: `pushIssuedDocToSheet`, `syncIssuedSalesDocument`, `cancelIssuedDocument`, `buildIssuedSalesDocRecords` | UI/API ที่ออกเอกสาร — **ไม่** side-import `google.ts` |
+| `heal.ts`, `rows.ts`, `mutate.ts`, `purchase.ts`, `build-issued-doc.ts`, `push-issued-doc.ts` | แท็บ, แถว sync, mutate กริด, การซื้อ, สร้าง payload ออก | ตามชื่อ concern |
+
+`google-workbook-bridge.ts` ถูกลบแล้ว — แทนที่ด้วย `google-workbook-internals` + `google-issued-sales`.
+
+```mermaid
+flowchart BT
+  client[google-sheets-client]
+  core[google-workbook-core]
+  internals[google-workbook-internals]
+  issued[google-issued-sales]
+  monolith[google.ts]
+  facade[issued-doc/index.ts]
+
+  core --> client
+  internals --> core
+  internals --> client
+  issued --> internals
+  issued --> mutate[mutate + purchase]
+  monolith --> client
+  monolith --> core
+  monolith --> mutate
+  facade --> issued
+  facade --> push[push-issued-doc + build-issued-doc]
+```
+
+ชีตชนิดเอกสารออก (`appProperties.lnwcostSheetKind`): อ่านรวมแคตตาล็อก `readIssuedSalesDocumentsCatalog`, stamp/heal ผ่าน `POST /api/sheets/stamp-kind-marks` — รายละเอียดข้อมูล `docs/DATA_MODEL.md` § ชีตชนิดเอกสารออก
+
 ## Server surface
 
 - **Auth:** `iron-session` + Google OAuth (`src/lib/security/`, `src/app/api/auth/*`)
-- **Sheets API:** `src/lib/sheets/google.ts`, `heal.ts`, `rows.ts`, `mutate.ts` — self-heal แท็บ/คอลัมน์ตาม `REQUIRED_TABS`
+- **Sheets API:** เลเยอร์ด้านบน + `heal.ts`, `rows.ts`, `mutate.ts` — self-heal แท็บ/คอลัมน์ตาม `REQUIRED_TABS`
 - **Ingest:** `POST /api/extract` (รูป+consent), `POST /api/convert/document` (anydoc), client `parseTabular` สำหรับ xlsx/csv
 - **OCR:** Vision/Paddle/Tesseract ตาม env และ consent — ไม่เก็บรูปถาวรบนเซิร์ฟเวอร์
 - **Drive:** อัปโหลด/คัดลอก/ดาวน์โหลด PDF (`src/app/api/drive/*`)
@@ -81,8 +120,9 @@
 | `/api/sheets/sync` | ซิงก์ captured quote/bill + lines |
 | `/api/sheets/companies` | บริษัทของเรา ↔ ชีต |
 | `/api/sheets/purchase` | บันทึกการซื้อจากเอกสารที่จับ (`purchases` / `purchase_lines`) |
-| `/api/sheets/issued-doc` | push เอกสารออกทีละฉบับ |
+| `/api/sheets/issued-doc` | push เอกสารออกทีละฉบับ (`push-issued-doc.ts` → `google-issued-sales`) |
 | `/api/sheets/issued-docs` | `GET` รายการเอกสารออก; `DELETE` ยกเลิก (ลบ Drive + แถว) |
+| `/api/sheets/stamp-kind-marks` | `POST` ติด/ heal `lnwcostSheetKind` บน Drive (สคริปต์/MCP ที่ PATCH ไม่ได้) |
 | `/api/sheets/history` | price history / ownership views |
 | `/api/sheets/suppliers` | แถว suppliers จากชีต |
 | `/api/sheets/captured` | มุมมองเอกสารจับ (ใช้โดย `CapturedScreen`) |
@@ -91,7 +131,7 @@
 | `/api/sheets/repair` | รวมแท็บซ้ำในเวิร์กบุ๊ก |
 | `/api/sheets/catalog` | catalog สำหรับ PO/PQT |
 | `/api/sheets/connect`, `create`, `rename`, `schema`, `delete`, `files`, `file` | จัดการสเปรดชีต |
-| `/api/drive/*` | โฟลเดอร์, อัปโหลด, คัดลอก, ดาวน์โหลด, ไฟล์ |
+| `/api/drive/*` | โฟลเดอร์, อัปโหลด, คัดลอก, ดาวน์โหลด, ไฟล์, แนบ quote ซัพพลายเออร์ (`supplier-quote-attachment`) |
 | `/api/import/*` | column import preview/full |
 | `/api/extract` | server OCR/AI extract (consent) |
 | `/api/ocr/vision`, `/api/ocr/paddle` | OCR backends |
@@ -106,7 +146,7 @@
 | ราคา VAT ของแถว | `src/lib/pricing-engine.ts` (+ tests) |
 | แบบร่างเอกสาร | `src/types/procurement.ts`, `src/lib/draft-schema.ts` |
 | จับไฟล์ | `src/lib/capture-ingest.ts`, `home-import-stack.tsx` |
-| ออก PO/PQT/inv/bn/rcpt | `src/lib/po/*`, `src/components/po-editor.tsx`, `sheets/build-issued-doc.ts`, `/documents` → `issued-documents-screen.tsx` |
+| ออก PO/PQT/inv/bn/rcpt | `src/lib/po/*`, `src/lib/issued-doc/index.ts`, `po-editor.tsx` + `po-editor-lines.tsx`, `sheets/build-issued-doc.ts`, `/documents` → `issued-documents-screen.tsx` |
 | นำเข้า/parse | `src/lib/capture-ingest.ts`, `src/lib/parse/*`, `src/lib/anydoc/*` |
 | OCR pipeline | `src/lib/ocr/*`, `docs/OCR.md`, rule `ocr-pipeline.mdc` |
 | บริษัทเรา | `src/lib/companies/*`, `company-settings.tsx` |
@@ -125,9 +165,11 @@
 ## Tests & quality
 
 ```bash
-npm test          # vitest — pricing-engine, sheets, import, ฯลฯ
+npm test                        # vitest (~400+ tests)
 npm run lint
-npm run impeccable:detect
+npx tsc --noEmit
+npm run impeccable:detect       # แก้ UI ใน src/
+npm run impeccable:detect:live  # หลัง npm run build; next start พอร์ต 3010 (ดู scripts/impeccable-detect-live.mjs)
 ```
 
 ## Open product items

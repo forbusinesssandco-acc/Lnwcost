@@ -12,7 +12,7 @@ Maps the original Lnwcost scaffold names to this repository.
 | Queue (offline) | `src/components/app-state.tsx` (`useApp`) + `src/lib/offline/db.ts` |
 | `components/layout/*` | `src/components/shell.tsx`, `ui.tsx` |
 | `PwaRegister` | `src/components/sw-register.tsx` |
-| `lib/google-sheets.ts` | `src/lib/sheets/google.ts` + `heal.ts` + `rows.ts` |
+| `lib/google-sheets.ts` | `src/lib/sheets/` — `google-sheets-client.ts`, `google-workbook-core.ts`, `google-workbook-internals.ts`, `google-issued-sales.ts`, `google.ts`, `heal.ts`, `rows.ts`, `mutate.ts` |
 | `lib/offline-queue.ts` | `src/lib/offline/db.ts` |
 | Issued-doc queue UI (scaffold names) | `/documents` + `issued-documents-screen.tsx` |
 | `/captured` (legacy path) | `src/app/captured/page.tsx` → redirect `/suppliers` |
@@ -37,4 +37,4 @@ Maps the original Lnwcost scaffold names to this repository.
 | `/captured` | redirect → `/suppliers` |
 | `/privacy`, `/terms` | legal pages |
 
-API routes: 40 handlers under `src/app/api/**/route.ts` — ตารางกลุ่มใน `docs/ARCHITECTURE.md`.
+API routes: **43** handlers under `src/app/api/**/route.ts` — ตารางกลุ่มใน `docs/ARCHITECTURE.md` (รวม `stamp-kind-marks`, `user/terms`, `drive/supplier-quote-attachment`).

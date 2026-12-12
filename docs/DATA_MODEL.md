@@ -38,6 +38,22 @@
 
 **Legacy:** `sales_documents` / `sales_document_lines` ย้ายตาม `doc_kind` แล้ว — อย่าอ้างใน UI ใหม่ (`issued-doc-tabs.ts`, heal/migrate).
 
+## ชีตชนิดเอกสารออก (`lnwcostSheetKind`)
+
+นอกจาก **ชีตหลัก** ที่ผู้ใช้เชื่อม (มักชื่อ `ฐานข้อมูลรวม`) แอปอาจมี **สเปรดชีตแยกต่อ `IssuedDocKind`** (`po`, `pqt`, `inv`, `bn`, `rcpt`):
+
+| แหล่ง | เก็บอะไร |
+|--------|----------|
+| ชีตหลัก | เอกสารจับ + แท็บระบบ + อาจมีแท็บ `{kind}_documents` บางชนิด |
+| ชีตชนิด (Drive `appProperties.lnwcostSheetKind`) | เฉพาะแท็บ `{kind}_documents` / `{kind}_document_lines` ของชนิดนั้น |
+
+- **ค้นหา / เลือกชีตชนิด:** `findKindSpreadsheet`, `chooseIssuedKindSpreadsheetId` (`issued-kind-spreadsheet.ts`); client จำรหัสต่อบัญชีใน `issued-kind-sheet-id.ts`
+- **แคตตาล็อกรวม (UI `/documents`):** `readIssuedSalesDocumentsCatalog` — อ่านชีตหลัก + ทุก kind sheet แล้ว dedupe ตาม Drive file id (`google-issued-sales.ts`)
+- **สร้างหรือ mirror แถวไปชีตชนิด:** `mirrorIssuedKindSpreadsheet`, `createIssuedKindSpreadsheet` (`google-workbook-core.ts` ผ่าน seam `google-workbook-internals.ts`)
+- **ติด/ซ่อมเครื่องหมายบนไฟล์ Drive:** `stampKindSpreadsheet`, `healKindSpreadsheetMarks` — API `POST /api/sheets/stamp-kind-marks` (เครื่องมือภายนอกที่ PATCH `appProperties` ไม่ได้ต้องเรียก route นี้)
+
+โค้ดเอกสารออกควรเข้าผ่าน `src/lib/issued-doc/index.ts` และ `google-issued-sales` — ไม่ดึง `google.ts` ทั้งก้อน (ดู `docs/ARCHITECTURE.md` § Google Sheets modules).
+
 ## แท็บงาน Project (ไม่ใช่ `REQUIRED_TABS`)
 
 ผู้ใช้สร้างแท็บชื่อโปรเจ็คในเวิร์กบุ๊กเดียวกัน:

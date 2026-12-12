@@ -19,7 +19,6 @@ import {
   planOwnedRemoval,
   snapshotRowsForDeletion,
   type SheetDeleteSnapshot,
-  planTabFlush,
   sameRows,
   type TabGrid,
 } from "@/lib/sheets/mutate";
@@ -50,7 +49,6 @@ import {
   HISTORY_CACHE_MS,
   SHEETS_V4,
   SheetsError,
-  applyTabColumnNumberFormat,
   batchRead,
   catalogEpoch,
   columnLetter,
@@ -62,12 +60,8 @@ import {
   listAppSpreadsheets,
   quotedSheet,
   readOwner,
-  readSpreadsheetTitle,
   readValues,
-  renameSpreadsheet,
-  spreadsheetFileLive,
   spreadsheetMeta,
-  trashSpreadsheet,
   writeRanges,
   type HistoryScope,
   type HistoryTables,
@@ -87,7 +81,6 @@ export {
   trashSpreadsheet,
 } from "@/lib/sheets/google-sheets-client";
 import {
-  ISSUED_SALES_SYNC_TABS,
   PURCHASE_TABS,
   flushGrids,
   prepareWorkbook,

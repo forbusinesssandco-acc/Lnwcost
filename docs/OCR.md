@@ -238,4 +238,5 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 | `src/lib/parse/english-quote-stack.ts` | รายการอังกฤษแบบบรรทัดละค่า |
 | `src/lib/parse/vat-mode.ts` | VAT mode |
 | `src/lib/line-item-display.ts` | การแสดงรหัส/ชื่อสองบรรทัด |
-| `src/lib/sheets/rows.ts` | แปลง draft → แถวชีต |
+| `src/lib/sheets/rows.ts` | แปลง draft → แถวชีต (ซิงก์จับผ่าน `POST /api/sheets/sync` → `google.ts`) |
+| `src/lib/issued-doc/index.ts` | ไม่ใช่ท่อ OCR — เอกสารออกบนชีต (`docs/ARCHITECTURE.md` § Google Sheets modules) |

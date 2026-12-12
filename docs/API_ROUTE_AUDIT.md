@@ -1,6 +1,6 @@
 # API route audit (auth, ข้อมูล, production)
 
-ตรวจเมื่อ: ธ.ค. 2569 — ไฟล์ route ทั้งหมดใต้ `src/app/api/**/route.ts` (41 ไฟล์)
+ตรวจเมื่อ: ธ.ค. 2569 — ไฟล์ route ทั้งหมดใต้ `src/app/api/**/route.ts` (**43** ไฟล์)
 
 อ้างอิงควบคุม: `src/lib/security/guard.ts` (rate limit + same-origin บน mutate), `src/lib/security/session.ts`, `src/lib/security/require-legal.ts`
 
@@ -64,7 +64,8 @@
 | `captured` | GET | อ่านเอกสารจับ | — |
 | `history` | GET | ประวัติราคา | — |
 | `files`, `file` | GET, DELETE | ไฟล์ในแท็บ documents | — |
-| `issued-doc`, `issued-docs` | POST, GET, DELETE | เอกสารออกเอง | — |
+| `issued-doc`, `issued-docs` | POST, GET, DELETE | เอกสารออกเอง (`google-issued-sales` / `issued-doc`) | — |
+| `stamp-kind-marks` | POST | ติด/ heal `lnwcostSheetKind` บน Drive | — |
 | `purchase` | GET, POST, DELETE | purchases | — |
 | `projects`, `projects/item`, `projects/expense` | CRUD | แท็บโปรเจกต์ | — |
 | `trash`, `restore`, `delete` | GET, DELETE, POST | ถังขยะ (DB หรือ client) | Postgres trash ถ้ามี DB |
@@ -80,6 +81,7 @@
 | `folder` | GET, POST, DELETE | ใช่ | **ใช่** | โฟลเดอร์ Drive |
 | `file` | POST | ใช่ | **ใช่** | ย้าย/ถังขยะไฟล์ |
 | `copy` | POST | ใช่ | **ใช่** | คัดลอกไฟล์ |
+| `supplier-quote-attachment` | POST | ใช่ | **ใช่** | แนบไฟล์ quote ซัพพลายเออร์ใน Drive |
 
 ## Production env (Vercel `forbusinesssandco/lnwcost`)
 
@@ -99,7 +101,7 @@
 **โปรบ live:**
 
 - `https://lnwcost.vercel.app/api/auth/session` → 200, `configured` / `visionConfigured` / `dbConfigured` = true
-- `https://lnwcost.com` → **500 / DNS ยังไม่ชี้ Vercel** — ดู [`DOMAIN.md`](DOMAIN.md)
+- `https://lnwcost.com` → **500 / DNS ยังไม่ชี้ Vercel** — ดู [`WEB_DOMAIN.md`](WEB_DOMAIN.md)
 
 **การตรวจซ้ำ (ผู้ตรวจภายนอก):**
 

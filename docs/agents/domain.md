@@ -1,10 +1,12 @@
-# Domain Docs
+# Domain glossary guide (ไม่ใช่ DNS)
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+How engineering skills should consume **business domain** docs (`CONTEXT.md`, sheet model) — not web DNS; for `lnwcost.com` see [`docs/WEB_DOMAIN.md`](../WEB_DOMAIN.md).
 
 ## Before exploring, read these
 
 - **`CONTEXT.md`** at the repo root (this repo's canonical domain glossary; same role as `GLOSSARY.md` in the Matt Pocock skills template).
+- **`docs/ARCHITECTURE.md`** — routes, API groups, and **`§ Google Sheets modules`** when touching `src/lib/sheets/` or issued-doc sync.
+- **`docs/DATA_MODEL.md`** — sheet tabs, kind spreadsheets (`lnwcostSheetKind`), queue, authority layers.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.

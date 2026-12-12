@@ -1,6 +1,6 @@
 # Lnwcost
 
-**Agents:** คำศัพท์ในไฟล์นี้เป็น canonical ก่อนตั้งชื่อ UI/API/คอลัมน์ชีต — ดัชนีเอกสาร `docs/README.md`; แผนที่ route/API/module อยู่ `docs/ARCHITECTURE.md`; สคีมาชีตและคิว `docs/DATA_MODEL.md`; pitfalls สั้น ๆ ใน `AGENTS.md`
+**Agents:** คำศัพท์ในไฟล์นี้เป็น canonical ก่อนตั้งชื่อ UI/API/คอลัมน์ชีต — ดัชนี `docs/README.md`; route/API + **เลเยอร์ชีต** `docs/ARCHITECTURE.md` § Google Sheets modules; แท็บชีต คิว ชีต `lnwcostSheetKind` → `docs/DATA_MODEL.md`; pitfalls `AGENTS.md`
 
 โดเมนหลัก: จัดซื้อ SME ไทย — จับเอกสารราคา (บิล/ใบเสนอราคา), คำนวณราคาต่อหน่วยที่เทียบกันได้, ซิงก์ลง Google Sheet และออกเอกสารสั่งซื้อ/ใบเสนอราคาขายเมื่อต้องการ
 
@@ -101,7 +101,11 @@ Google Spreadsheet ที่ผู้ใช้เชื่อม — แหล�
 _Avoid_: Excel export (เป็นสำเนาชั่วคราว)
 
 **Linked sheets**:
-ผู้ใช้หนึ่งบัญชี Google ผูกได้หลายสเปรดชีต เลือกตัวที่ active สำหรับซิงก์
+ผู้ใช้หนึ่งบัญชี Google ผูกได้หลายสเปรดชีต เลือกตัวที่ active สำหรับซิงก์ (ชีตหลัก — มัก `ฐานข้อมูลรวม`)
+
+**Kind spreadsheets (ชีตชนิดเอกสารออก)**:
+สเปรดชีตแยกต่อ `IssuedDocKind` (`po`, `pqt`, …) ติดเครื่องหมาย Drive `lnwcostSheetKind` — แคตตาล็อก `/documents` รวมจากชีตหลัก + ชีตชนิด; รายละเอียด `docs/DATA_MODEL.md` § ชีตชนิดเอกสารออก
+_Avoid_: สับสนกับชีตหลักที่เก็บ quote/bill จับ — kind sheet เก็บเฉพาะแท็บ `{kind}_documents` / `{kind}_document_lines`
 
 **Account (บัญชี Google)**:
 การลงชื่อ OAuth สลับบัญชีโหลดคิวและชีตของบัญชีนั้น
