@@ -22,8 +22,8 @@ import {
   cancelIssuedDocument,
   readIssuedLineCountsByDocId,
   readIssuedSalesDocumentsCatalog,
-  readPurchasePoRows,
-} from "@/lib/sheets/google";
+} from "@/lib/issued-doc";
+import { readPurchasePoRows } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 

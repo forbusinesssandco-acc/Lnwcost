@@ -1,4 +1,4 @@
-import { SheetsError } from "@/lib/sheets/google";
+import { SheetsError } from "@/lib/sheets/google-sheets-client";
 
 export function sheetsFailure(error: unknown): { status: number; error: string } {
   if (error instanceof SheetsError) {

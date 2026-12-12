@@ -33,26 +33,16 @@ import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
 import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
 import { lineItemDisplayFromParts } from "@/lib/line-item-display";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
-import { draftToPricing } from "@/lib/draft";
 import {
   deleteQueueItem,
   getQueueItem,
   putQueueItem,
-  queuePreviewBlob,
   type QueueRecord,
 } from "@/lib/offline/db";
 import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
-import { priceBill } from "@/lib/pricing-engine";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
-import {
-  quickCompareArchiveTotal,
-  quickComparePreVatFromGross,
-} from "@/lib/quick-compare";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
-import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
-import { isUnknownSupplierName } from "@/constants/supplier-display";
-import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import {
   driveFolderTitle,
@@ -68,19 +58,14 @@ import {
 } from "@/lib/linked-sheets";
 import {
   importSheetDisplayTitle,
-  resolveImportSaveTarget,
 } from "@/lib/import-save-target";
 import { GlassSelect } from "@/components/glass-select";
 import { DATABASE_SHEET_TITLE, defaultSheetBase } from "@/lib/sheet-title";
-import { todayIsoDate } from "@/lib/dates";
-import { tryDec, money } from "@/lib/money";
-import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
+import { formatQtyAmount } from "@/utils/format";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
-import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
+import type { CompanyIdentity } from "@/lib/companies/own-party";
 import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
-import { mergeVendorFields } from "@/lib/import/merge-vendor-fields";
-import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
-import { contactPersonOnly, displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
+import { displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
 import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
@@ -88,279 +73,29 @@ import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
 import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";
 import { defaultCompany } from "@/lib/purchase/documents";
-
-const SHEET_PRESENCE_GRACE_MS = 20_000;
-
-function parsePurchaseQty(value: string): number {
-  return parseQtyNumber(value);
-}
-
-const presenceCache = new Map<string, { at: number; ids: string[] }>();
-type PurchasePresence = {
-  purchasedSourceDocIds: string[];
-  purchasedItemIdsByDoc: Record<string, string[]>;
-};
-
-const purchasePresenceCache = new Map<string, { at: number; value: PurchasePresence }>();
-const purchasePresenceInflight = new Map<string, Promise<PurchasePresence | null>>();
-const sheetDocIdsInflight = new Map<string, Promise<Set<string> | null>>();
-
-function shareInflight<T>(bucket: Map<string, Promise<T>>, key: string, work: () => Promise<T>): Promise<T> {
-  const pending = bucket.get(key);
-  if (pending) return pending;
-  const run = work().finally(() => {
-    if (bucket.get(key) === run) bucket.delete(key);
-  });
-  bucket.set(key, run);
-  return run;
-}
-
-async function fetchPurchasePresence(spreadsheetId: string, force = false): Promise<PurchasePresence | null> {
-  const hit = purchasePresenceCache.get(spreadsheetId);
-  if (!force && hit && Date.now() - hit.at < SHEET_PRESENCE_GRACE_MS) return hit.value;
-  // shortcut: force during an in-flight read reuses it; split the flight if a purchase can finish before this response.
-  return shareInflight(purchasePresenceInflight, spreadsheetId, async () => {
-    const response = await fetch(
-      `/api/sheets/purchase?spreadsheetId=${encodeURIComponent(spreadsheetId)}`,
-      { cache: "no-store" },
-    );
-    const data = (await response.json().catch(() => ({}))) as Partial<PurchasePresence> & { error?: string };
-    if (!response.ok) return null;
-    const value: PurchasePresence = {
-      purchasedSourceDocIds: (data.purchasedSourceDocIds ?? []).filter(Boolean),
-      purchasedItemIdsByDoc: data.purchasedItemIdsByDoc ?? {},
-    };
-    purchasePresenceCache.set(spreadsheetId, { at: Date.now(), value });
-    return value;
-  });
-}
-
-async function fetchSheetDocIds(spreadsheetId: string, force = false): Promise<Set<string> | null> {
-  const hit = presenceCache.get(spreadsheetId);
-  if (!force && hit && Date.now() - hit.at < SHEET_PRESENCE_GRACE_MS) return new Set(hit.ids);
-  return shareInflight(sheetDocIdsInflight, spreadsheetId, async () => {
-    const response = await fetch(
-      `/api/sheets/history?spreadsheetId=${encodeURIComponent(spreadsheetId)}&view=ids`,
-    );
-    const data = (await response.json().catch(() => ({}))) as { quotes?: { docId: string }[] };
-    if (!response.ok) return null;
-    const ids = (data.quotes ?? []).map((row) => row.docId).filter(Boolean);
-    presenceCache.set(spreadsheetId, { at: Date.now(), ids });
-    return new Set(ids);
-  });
-}
-
-type QuoteView = {
-  id: string;
-  docId: string;
-  docType: "quote" | "bill";
-  seller: string;
-  sellerAddress: string;
-  sellerTaxId: string;
-  sellerPhone: string;
-  sellerMobile: string;
-  sellerEmail: string;
-  sellerContact: string;
-  billDiscount: string;
-  docNumber: string;
-  referenceNo: string;
-  note: string;
-  fileName: string;
-  driveUrl?: string;
-  driveFileId?: string;
-  mimeType: string;
-  blob?: Blob;
-  lines: {
-    rowId: string;
-    name: string;
-    sku: string;
-    spec: string;
-    quantity: string;
-    unit: string;
-    lineAmount: string;
-    unitPrice: string;
-    discount: string;
-  }[];
-  total: number;
-  totalLabel: string;
-  /** เทียบเร็ว — แสดงเมื่อยอดบนการ์ดไม่ใช่ราคารวม VAT (เช่น รวม VAT 1,070) */
-  compareAmountHint?: string;
-};
+import {
+  compareValue,
+  formatSaveVsBaseline,
+  queueRecordToQuoteView,
+  ranksByUnitPrice,
+  sameQuoteSnapshot,
+  withoutZeroFraction,
+  type QuoteView,
+} from "@/lib/home-import/quote-view";
+import {
+  fetchPurchasePresence,
+  fetchSheetDocIds,
+  SHEET_PRESENCE_GRACE_MS,
+} from "@/lib/home-import/sheet-presence-client";
+import { refillMissingVendor } from "@/lib/home-import/refill-vendor";
+import { launchFromQuote, referenceDocsForGroup } from "@/lib/home-import/launch-from-quote";
+import { quotePurchaseState } from "@/lib/home-import/purchase-state";
+import { resolveImportSaveFlow, syncCapturedQueueToSheet } from "@/lib/home-import/save-to-sheet";
 
 type SellerGroup = {
   seller: string;
   quotes: QuoteView[];
 };
-
-function lineQuantity(quote: QuoteView): number | null {
-  if (quote.lines.length !== 1) return null;
-  const qty = Number.parseFloat(quote.lines[0]!.quantity.replace(/,/g, ""));
-  return Number.isFinite(qty) && qty > 0 ? qty : null;
-}
-
-/** ทุกใบมีจำนวนชัด (เทียบเร็ว หรือใบเสนอราคาบรรทัดเดียว) — จัดอันดับตามราคาต่อหน่วย */
-function ranksByUnitPrice(quotes: QuoteView[]): boolean {
-  const priced = quotes.filter((quote) => quote.total > 0);
-  return priced.length > 0 && priced.every((quote) => lineQuantity(quote) != null);
-}
-
-function compareValue(quote: QuoteView, byUnit: boolean): number {
-  if (!byUnit) return quote.total;
-  const qty = lineQuantity(quote);
-  if (qty == null || qty <= 0) return quote.total;
-  return quote.total / qty;
-}
-
-async function refillMissingVendor(
-  item: QueueRecord,
-  companies: CompanyIdentity[],
-  spreadsheetId: string,
-): Promise<QueueRecord> {
-  const current = resolveSellerParty(detachOwnCompany(item.draft, companies), item.fileName, companies);
-  if (current.name) return item;
-  const file = item.blob ?? item.previewBlob;
-  if (!file) return item;
-  const bytes = await file.arrayBuffer();
-  let draft = detachOwnCompany(item.draft, companies);
-  const { pdfPlainText } = await import("@/lib/pdf/client-render");
-  const plain = await pdfPlainText(bytes.slice(0)).catch(() => "");
-  if (plain.trim()) {
-    const parsed = parseProcurementMarkdown(plain);
-    draft = detachOwnCompany(
-      mergeVendorFields(draft, {
-        lines: draft.lines,
-        warnings: [],
-        note: draft.note,
-        supplierName: parsed.meta.supplierName,
-        sellerAddress: parsed.meta.sellerAddress,
-        sellerTaxId: parsed.meta.sellerTaxId,
-        sellerPhone: parsed.meta.sellerPhone,
-        sellerMobile: parsed.meta.sellerMobile,
-        sellerEmail: parsed.meta.sellerEmail,
-        salesperson: parsed.meta.salesperson,
-      }),
-      companies,
-    );
-  }
-  let party = resolveSellerParty(draft, item.fileName, companies);
-  if (!party.name && spreadsheetId) {
-    const taxIds = [...plain.matchAll(/(?<!\d)(\d{13})(?!\d)/g)].map((match) => match[1] ?? "");
-    const response = await fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
-    const data = (await response.json().catch(() => ({}))) as {
-      suppliers?: { supplierName?: string; taxId?: string }[];
-    };
-    const known = (data.suppliers ?? []).find((row) => {
-      const tax = (row.taxId ?? "").replace(/\D/g, "");
-      return tax.length === 13 && taxIds.includes(tax) && (row.supplierName ?? "").trim();
-    });
-    if (known?.supplierName) {
-      draft.supplierName = known.supplierName.trim();
-      if (!draft.sellerTaxId) draft.sellerTaxId = (known.taxId ?? "").replace(/\D/g, "");
-      party = resolveSellerParty(draft, item.fileName, companies);
-    }
-  }
-  if (party.name) draft.supplierName = party.name;
-  if (!party.name && /\.pdf$/i.test(item.fileName)) {
-    const { fillScannedPdfInBrowser } = await import("@/lib/ocr/scanned-pdf-client");
-    if (await fillScannedPdfInBrowser(draft, bytes)) {
-      const next = { ...item, draft, updatedAt: new Date().toISOString() };
-      await putQueueItem(next);
-      return next;
-    }
-  }
-  if (!party.name) return item;
-  const next = { ...item, draft, updatedAt: new Date().toISOString() };
-  await putQueueItem(next);
-  return next;
-}
-
-function toView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
-  const detached = detachOwnCompany(item.draft, companies);
-  const pricing = priceBill(draftToPricing(detached));
-  const archiveTotal = quickCompareArchiveTotal(item.draft);
-  const archiveDec = archiveTotal ? tryDec(archiveTotal.replace(/,/g, "")) : null;
-  const printedTotal =
-    item.draft.note.startsWith("อ่าน") ? tryDec(item.draft.statedTotal.replace(/,/g, "")) : null;
-  const displayTotal = archiveDec
-    ? money(archiveDec)
-    : printedTotal && printedTotal.gt(0)
-      ? money(printedTotal)
-      : pricing.calculatedTotal;
-  const displayAmount = archiveDec ? displayTotal : pricing.calculatedTotal;
-  let compareAmountHint: string | undefined;
-  let archiveTotalLabel = formatBaht(displayTotal);
-  let archiveCompareTotal = archiveDec?.toNumber() ?? 0;
-  if (archiveDec && item.draft.note === QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT) {
-    const preFromRef = tryDec((item.draft.referenceNo ?? "").replace(/,/g, ""));
-    const preRaw =
-      preFromRef && preFromRef.gt(0)
-        ? money(preFromRef)
-        : quickComparePreVatFromGross(item.draft.statedTotal);
-    const preVat = preRaw ? tryDec(preRaw.replace(/,/g, "")) : null;
-    if (preVat && preVat.gt(0)) {
-      archiveCompareTotal = preVat.toNumber();
-      archiveTotalLabel = formatBaht(money(preVat));
-      if (!archiveDec.eq(preVat)) {
-        compareAmountHint = `รวม VAT ${formatBaht(displayTotal)}`;
-      }
-    }
-  }
-  const party = resolveSellerParty(detached, item.fileName, companies);
-  return {
-    id: item.id,
-    docId: item.draft.docId,
-    docType: item.draft.docType === "bill" ? "bill" : "quote",
-    seller: displaySellerName(party),
-    sellerAddress: party.address,
-    sellerTaxId: party.taxId,
-    sellerPhone: party.phone,
-    sellerMobile: party.phoneAlt,
-    sellerEmail: detached.sellerEmail?.trim() || detached.customerEmail?.trim() || "",
-    sellerContact: party.contact,
-    billDiscount: item.draft.billDiscount?.trim() || "0",
-    docNumber: item.draft.docNumber.trim(),
-    referenceNo: item.draft.referenceNo?.trim() ?? "",
-    note: item.draft.note,
-    fileName: item.fileName,
-    driveUrl: item.driveUrl,
-    driveFileId: item.driveFileId,
-    mimeType: item.mimeType,
-    blob: queuePreviewBlob(item),
-    lines: pricing.lines.map((line) => {
-      const source = item.draft.lines.find((draftLine) => draftLine.rowId === line.rowId);
-      return {
-        rowId: line.rowId,
-        name: line.name,
-        sku: source?.sku?.trim() ?? "",
-        spec: source?.spec?.trim() ?? "",
-        quantity: line.originalQuantity,
-        unit: line.originalUnit,
-        lineAmount: archiveDec ? formatBaht(displayAmount) : formatBaht(line.lineAmount),
-        unitPrice: formatBaht(line.effectiveUnitPrice),
-        discount: source?.lineDiscount?.trim() || "0",
-      };
-    }),
-    total: archiveDec
-      ? archiveCompareTotal
-      : printedTotal && printedTotal.gt(0)
-        ? printedTotal.toNumber()
-        : Number.parseFloat(pricing.calculatedTotal) || 0,
-    totalLabel: archiveDec ? archiveTotalLabel : formatBaht(displayTotal),
-    compareAmountHint,
-  };
-}
-
-function sameQuoteSnapshot(left: QuoteView[], right: QuoteView[]): boolean {
-  if (left.length !== right.length) return false;
-  for (let i = 0; i < left.length; i++) {
-    const a = left[i]!;
-    const b = right[i]!;
-    if (a.id !== b.id || a.seller !== b.seller || a.totalLabel !== b.totalLabel || a.lines.length !== b.lines.length) {
-      return false;
-    }
-  }
-  return true;
-}
 
 const SELLER_SCROLL_MARGIN = 96;
 
@@ -483,17 +218,6 @@ function scrollDetailsOnToggle(event: SyntheticEvent<HTMLDetailsElement>) {
 
     window.scrollTo({ top: nextScroll, behavior: "smooth" });
   });
-}
-
-function withoutZeroFraction(value: string): string {
-  return value.replace(/\.0+$/, "");
-}
-
-function formatSaveVsBaseline(best: number, baseline: number): { pct: string; amount: string } | null {
-  if (!(baseline > best)) return null;
-  const pct = (((baseline - best) / baseline) * 100).toFixed(2).replace(/\.?0+$/, "");
-  const amount = withoutZeroFraction(formatBaht(String(Math.round((baseline - best) * 100) / 100)));
-  return { pct, amount };
 }
 
 type CompareBaselineChoice = { rank: number; pct: string; amount: string };
@@ -904,7 +628,7 @@ export function HomeImportStack({
       for (const id of queueIds) {
         const item = byId.get(id) ?? (await getQueueItem(id));
         if (!item) continue;
-        painted.push(toView(item, localCompanies));
+        painted.push(queueRecordToQuoteView(item, localCompanies));
       }
       if (cancelled) return;
       if (painted.length > 0) setQuotes(painted);
@@ -918,7 +642,7 @@ export function HomeImportStack({
         if (!item) continue;
         const ready = app.online ? await refillMissingVendor(item, companies, app.spreadsheetId) : item;
         if (cancelled) return;
-        next.push(toView(ready, companies));
+        next.push(queueRecordToQuoteView(ready, companies));
       }
       if (!cancelled && !sameQuoteSnapshot(painted, next)) setQuotes(next);
     })();
@@ -1140,18 +864,6 @@ export function HomeImportStack({
     queueMicrotask(() => { void refreshPurchasedPresence(true); });
   }, [refreshPurchasedPresence, queueIds.length, source, sheetSaved, syncing]);
 
-  function purchasedItemsFor(docId: string): Set<string> {
-    return new Set(purchasedItemIdsByDoc[docId] ?? []);
-  }
-
-  function quotePurchaseState(quote: QuoteView): "none" | "partial" | "full" {
-    const bought = purchasedItemsFor(quote.docId);
-    if (bought.size === 0) return "none";
-    const lineIds = quote.lines.map((line) => line.rowId).filter(Boolean);
-    if (lineIds.length > 0 && lineIds.every((id) => bought.has(id))) return "full";
-    return "partial";
-  }
-
   async function draftWithVendorFromSource(
     item: QueueRecord,
     companies: CompanyIdentity[],
@@ -1183,66 +895,6 @@ export function HomeImportStack({
     return companyIssuerNameForKind(company, SALES_DOC_EDITOR[mode].issuedDocKind);
   }
 
-  function referenceDocsForGroup(): PoLaunch["referenceDocs"] {
-    return quotes.map((row) => ({
-      id: row.id,
-      fileName: row.fileName,
-      mimeType: row.mimeType,
-      docNumber: row.docNumber,
-      seller: row.seller,
-      docType: row.docType,
-      driveFileId: row.driveFileId,
-    }));
-  }
-
-  function launchFromQuote(quote: QuoteView, ids: string[], qtyMap: Record<string, string>): PoLaunch {
-    const picked = new Set(ids);
-    const sourceQtyByRowId: Record<string, string> = {};
-    for (const line of quote.lines) {
-      if (!line.rowId) continue;
-      sourceQtyByRowId[line.rowId] = line.quantity.trim() || "1";
-    }
-    const lines = quote.lines
-      .filter((line) => picked.has(line.rowId) && parsePurchaseQty(qtyMap[line.rowId] ?? line.quantity) > 0)
-      .map((line) => {
-        const display = lineItemDisplayFromParts(line.name, line.sku, line.spec);
-        const detail = display.secondary.trim() || line.spec.trim();
-        return {
-          id: line.rowId,
-          description: display.primary,
-          itemDetail: detail,
-          quantity: qtyMap[line.rowId] ?? line.quantity,
-          unit: line.unit,
-          unitPrice: line.unitPrice,
-          discount: line.discount || "0",
-        };
-      });
-    return {
-      lockLines: true,
-      lockSeller: false,
-      docDate: todayIsoDate(),
-      includeVat: true,
-      billDiscount: lines.length === quote.lines.length ? quote.billDiscount || "0" : "0",
-      sellerName: isUnknownSupplierName(quote.seller) ? "" : quote.seller,
-      sellerAddress: quote.sellerAddress,
-      sellerTaxId: quote.sellerTaxId,
-      sellerPhone: quote.sellerPhone,
-      sellerMobile: quote.sellerMobile,
-      sellerEmail: quote.sellerEmail,
-      sellerContact: contactPersonOnly(quote.sellerContact),
-      driveFileId: quote.driveFileId,
-      sourceDocId: quote.docId,
-      quoteNumber: quote.docNumber,
-      queueId: quote.id,
-      sourceLineIds: quote.lines.map((line) => line.rowId).filter(Boolean),
-      sourceQtyByRowId,
-      purchaseState: quotePurchaseState(quote),
-      referenceDocs: referenceDocsForGroup(),
-      customerReferenceNo: quote.referenceNo?.trim() ?? "",
-      lines,
-    };
-  }
-
   const closeSalesDocEditors = useCallback(() => {
     setPoLaunch(null);
     setQuoteLaunch(null);
@@ -1269,7 +921,13 @@ export function HomeImportStack({
     const enriched = await quoteWithResolvedSeller(quote);
     const resolvedBuyer = buyerName?.trim() || resolvedIssuerNameForDoc(defaultCompany(rows), mode);
     const launch: PoLaunch = {
-      ...launchFromQuote(enriched, ids, qtyMap),
+      ...launchFromQuote(
+        enriched,
+        ids,
+        qtyMap,
+        purchasedItemIdsByDoc,
+        referenceDocsForGroup(quotes),
+      ),
       buyerName: resolvedBuyer,
     };
     if (mode === "po") {
@@ -1310,7 +968,7 @@ export function HomeImportStack({
     const openEditor = () => {
       void openIssuedDocFromQuote(mode, quote, pick.ids, pick.qtyMap);
     };
-    if (mode === "po" && quotePurchaseState(quote) !== "none") {
+    if (mode === "po" && quotePurchaseState(quote, purchasedItemIdsByDoc) !== "none") {
       const seller = quote.seller.trim() || "ซัพพลายเออร์";
       showSyncMessage(
         `ใบของ ${seller} เคยสั่งซื้อแล้ว`,
@@ -1341,7 +999,7 @@ export function HomeImportStack({
     }
     setSaveResolving(true);
     try {
-      const result = await resolveImportSaveTarget({
+      const result = await resolveImportSaveFlow({
         accountId: app.accountId,
         activeSpreadsheetId: app.spreadsheetId,
         onDropDead: dropDeadSpreadsheetId,
@@ -1413,100 +1071,50 @@ export function HomeImportStack({
     setSyncTargetIds(onlyQueueIds?.length === 1 ? onlyQueueIds : null);
     syncSmooth.start();
     setSyncNotice(null);
-    let ok = 0;
-    let failed = 0;
-    let lastError = "";
-    let processed = 0;
     try {
-      const pending: QueueRecord[] = [];
-      const idsToSave = onlyQueueIds ?? queueIds;
-      for (const id of idsToSave) {
-        const item = await getQueueItem(id);
-        if (!item) continue;
-        if (onSheetByQueueId.get(id) === true) continue;
-        pending.push(item);
-      }
-      const total = pending.length;
-      const bump = () => {
-        const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 100;
-        syncSmooth.aim(percent);
-      };
-      if (total === 0) {
+      const outcome = await syncCapturedQueueToSheet({
+        spreadsheetId,
+        queueIds,
+        onlyQueueIds,
+        onSheetByQueueId,
+        signedIn: app.signedIn,
+        activeSpreadsheetId: app.spreadsheetId,
+        onProgress: (processed, total) => {
+          const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 100;
+          syncSmooth.aim(percent);
+        },
+      });
+      if (outcome.allAlreadySaved) {
         showSyncMessage("บันทึกครบแล้ว");
         return;
       }
-      const companies = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
-      const skipped: string[] = [];
-      for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
-        const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
-        const response = await fetch("/api/sheets/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            spreadsheetId,
-            drafts: await Promise.all(
-              chunk.map(async (item) => {
-                const draft = detachOwnCompany(item.draft, companies);
-                if (draft !== item.draft) {
-                  item.draft = draft;
-                  await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
-                }
-                return draft;
-              }),
-            ),
-          }),
+      for (const docId of outcome.syncedDocIds) {
+        syncedAtRef.current.set(docId, Date.now());
+      }
+      if (outcome.syncedDocIds.length > 0) {
+        setSheetDocIds((prev) => {
+          const next = new Set(prev ?? []);
+          for (const docId of outcome.syncedDocIds) next.add(docId);
+          return next;
         });
-        const data = (await response.json().catch(() => ({}))) as {
-          error?: string;
-          results?: { docId: string; ok: boolean; unchanged?: boolean; error?: string }[];
-        };
-        const byDoc = new Map((data.results ?? []).map((result) => [result.docId, result]));
-        for (const item of chunk) {
-          const result = byDoc.get(item.draft.docId);
-          const succeeded = response.ok && result?.ok === true;
-          const sameData = succeeded && result?.unchanged === true;
-          const error = result?.error ?? data.error;
-          await putQueueItem({
-            ...item,
-            status: sameData ? item.status : succeeded ? "synced" : "failed",
-            blob: item.blob,
-            previewBlob: item.previewBlob ?? item.blob,
-            error,
-            updatedAt: new Date().toISOString(),
-          });
-          if (sameData) {
-            skipped.push(item.fileName || item.draft.docNumber || item.draft.docId);
-          } else if (succeeded) {
-            ok += 1;
-            syncedAtRef.current.set(item.draft.docId, Date.now());
-            setSheetDocIds((prev) => {
-              const next = new Set(prev ?? []);
-              next.add(item.draft.docId);
-              return next;
-            });
-          } else {
-            failed += 1;
-            if (error) lastError = error;
-          }
-          processed += 1;
-          bump();
-        }
       }
       await app.refreshQueue();
       await refreshSheetPresence(true);
-      if (ok > 0) invalidateSpreadsheetClientCache(spreadsheetId);
-      if (skipped.length > 0) {
-        setDuplicateNames(skipped);
+      if (outcome.ok > 0) invalidateSpreadsheetClientCache(spreadsheetId);
+      if (outcome.skippedFileNames.length > 0) {
+        setDuplicateNames(outcome.skippedFileNames);
         setSameFileOpen(true);
       }
       const summary =
-        failed === 0 ? `บันทึกลงชีตแล้ว ${ok} ใบ` : `บันทึกได้ ${ok} ใบ · ไม่สำเร็จ ${failed} ใบ`;
-      if (ok > 0 || failed > 0) {
+        outcome.failed === 0
+          ? `บันทึกลงชีตแล้ว ${outcome.ok} ใบ`
+          : `บันทึกได้ ${outcome.ok} ใบ · ไม่สำเร็จ ${outcome.failed} ใบ`;
+      if (outcome.ok > 0 || outcome.failed > 0) {
         const headline = summary;
-        if (lastError && failed > 0) {
+        if (outcome.lastError && outcome.failed > 0) {
           setSyncNotice({
             title: headline,
-            description: lastError,
+            description: outcome.lastError,
             noticeKind: "error",
             wide: true,
           });

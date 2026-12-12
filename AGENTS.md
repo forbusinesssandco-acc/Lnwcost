@@ -78,7 +78,21 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 **Env** (see `.env.example`): `GOOGLE_*`, `SESSION_SECRET` required; `DATABASE_URL` optional; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` optional for OCR/AI.
 
-**Quality before done:** `npm test`, `npm run lint`, `npm run impeccable:detect` (UI changes).
+**Quality before done:** `npm test`, `npm run lint`, `npm run impeccable:detect` (UI changes). URL gate: `npm run impeccable:detect:live` (`next start` on `3010`; needs `npm run build` first).
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `forbusinesssandco-acc/Lnwcost` via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five default role labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context; glossary at `CONTEXT.md`, ADRs under `docs/adr/` when added. See `docs/agents/domain.md`.
 
 ## UI/UX (Impeccable + ui-ux-pro-max)
 

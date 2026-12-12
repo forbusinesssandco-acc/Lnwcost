@@ -1,38 +1,21 @@
-import { headerRowsForSchema, sheetDataRowOffset, thaiLabelsForHeaders } from "@/lib/sheets/sheet-header-rows";
+import { headerRowsForSchema } from "@/lib/sheets/sheet-header-rows";
 import { isProjectCostTab } from "@/constants/projects";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
+import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import {
-  ISSUED_DOC_KINDS,
-  REQUIRED_TABS,
-  SALES_DOC_HEADERS,
-  SALES_DOC_LINE_HEADERS,
-  TAB_NAMES,
-} from "@/constants/sheets";
-import { alignBlankDocGridToSchema } from "@/lib/sheets/blank-doc-schema";
-import {
-  RETIRED_ISSUED_ENGLISH_DOC_TAB,
-  RETIRED_ISSUED_ENGLISH_LINE_TAB,
-  RETIRED_THAI_ISSUED_DOC_TAB,
-  RETIRED_THAI_ISSUED_LINE_TAB,
   allIssuedDocumentTabTitles,
-  allIssuedLineTabTitles,
-  allIssuedSyncTabTitles,
-  allRetiredBlankDocTabTitles,
   issuedDocLineTabTitle,
   issuedDocTabTitle,
 } from "@/lib/sheets/issued-doc-tabs";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
-import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
-import { gridNeedsForWrites, gridResizeRequests } from "@/lib/sheets/sheet-grid-fit";
+import { gridsMatchAppSchema } from "@/lib/sheets/heal";
 import {
   applyCompanies,
   repairAllGrids,
   applyDocument,
-  applyIssuedSalesDoc,
   applySupplierRecords,
   cloneGrids,
-  removeIssuedSalesDoc,
   planOwnedRemoval,
   snapshotRowsForDeletion,
   type SheetDeleteSnapshot,
@@ -43,7 +26,6 @@ import {
 import {
   applyPurchase,
   revertPurchase,
-  revertPurchasesByPoNumber,
   listPurchasedItemRowIds,
   listPurchasedLineKeys,
   listWholeDocPurchasedSourceIds,
@@ -55,162 +37,73 @@ import {
 } from "@/lib/parties/catalog-vendors";
 import { quoteBusinessKey } from "@/lib/quote-data-key";
 import {
-  driveFileIdFromUrl,
   driveFolderIdFromUrl,
-  trashDriveFile,
   trashDriveFolder,
   untrashDriveFile,
   untrashDriveFolder,
 } from "@/lib/drive/files";
-import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
-import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
-import { chooseIssuedKindSpreadsheetId } from "@/lib/sheets/issued-kind-spreadsheet";
+import { tokenKey } from "@/lib/sheets/quota";
 import type { SyncRecords } from "@/lib/sheets/rows";
+import { issuedSalesDocTableRows } from "@/lib/sheets/issued-sales-table";
 import {
-  issuedKindFromFolderWorkbookTitle,
-  issuedKindSpreadsheetTitle,
-  issuedKindWorkbookTitleCandidates,
-} from "@/lib/po/issued-doc-labels";
+  DRIVE_V3,
+  HISTORY_CACHE_MS,
+  SHEETS_V4,
+  SheetsError,
+  applyTabColumnNumberFormat,
+  batchRead,
+  catalogEpoch,
+  columnLetter,
+  googleFetch,
+  gridCells,
+  historyCache,
+  historyEpoch,
+  historyInflight,
+  listAppSpreadsheets,
+  quotedSheet,
+  readOwner,
+  readSpreadsheetTitle,
+  readValues,
+  renameSpreadsheet,
+  spreadsheetFileLive,
+  spreadsheetMeta,
+  trashSpreadsheet,
+  writeRanges,
+  type HistoryScope,
+  type HistoryTables,
+} from "@/lib/sheets/google-sheets-client";
 
-const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
-const DRIVE = "https://www.googleapis.com/drive/v3/files";
-const SHEET_MIME = "application/vnd.google-apps.spreadsheet";
-const KIND_SHEET_MARK = "lnwcostSheetKind";
+export {
+  SheetsError,
+  applyTabColumnNumberFormat,
+  batchRead,
+  columnLetter,
+  listAppSpreadsheets,
+  quotedSheet,
+  readOwner,
+  readSpreadsheetTitle,
+  renameSpreadsheet,
+  spreadsheetFileLive,
+  trashSpreadsheet,
+} from "@/lib/sheets/google-sheets-client";
+import {
+  ISSUED_SALES_SYNC_TABS,
+  PURCHASE_TABS,
+  flushGrids,
+  prepareWorkbook,
+  tableRows,
+  toGrid,
+} from "@/lib/sheets/google-workbook-core";
 
-export class SheetsError extends Error {
-  constructor(readonly status: number) {
-    super("sheets_failed");
-  }
-}
+export {
+  ISSUED_SALES_SYNC_TABS,
+  PURCHASE_TABS,
+  healKindSpreadsheetMarks,
+  stampKindSpreadsheet,
+} from "@/lib/sheets/google-workbook-core";
 
-interface SheetProps {
-  title: string;
-  sheetId: number;
-  columnCount?: number;
-  rowCount?: number;
-}
-
-const RETRYABLE = new Set([429, 500, 503]);
-const READ_CACHE_MS = 20_000;
-const readCache = new Map<string, { at: number; text: string }>();
-const readInflight = new Map<string, Promise<unknown>>();
-const readEpoch = new Map<string, number>();
-
-type HistoryScope = "full" | "ids";
-
-interface HistoryTables {
-  title: string;
-  ownerEmail: string;
-  quotes: Record<string, string>[];
-  suppliers: Record<string, string>[];
-}
-
-const HISTORY_CACHE_MS = 15_000;
-const historyCache = new Map<string, { at: number; value: HistoryTables }>();
-const historyInflight = new Map<string, Promise<HistoryTables>>();
-const historyEpoch = new Map<string, number>();
-const catalogEpoch = new Map<string, number>();
-
-function spreadsheetIdFromUrl(url: string): string | null {
-  return url.match(/spreadsheets\/([a-zA-Z0-9-_]+)/)?.[1] ?? null;
-}
-
-function dropCachedReads(token: string, spreadsheetId: string | null): void {
-  if (!spreadsheetId) return;
-  const prefix = `${tokenKey(token)}:${spreadsheetId}:`;
-  readEpoch.set(prefix, (readEpoch.get(prefix) ?? 0) + 1);
-  for (const cacheKey of readCache.keys()) {
-    if (cacheKey.startsWith(prefix)) readCache.delete(cacheKey);
-  }
-  for (const cacheKey of historyCache.keys()) {
-    if (cacheKey.startsWith(prefix)) historyCache.delete(cacheKey);
-  }
-  for (const scope of ["full", "ids"] as const) {
-    const key = `${prefix}${scope}`;
-    historyEpoch.set(key, (historyEpoch.get(key) ?? 0) + 1);
-  }
-  catalogEpoch.set(`${prefix}catalog`, (catalogEpoch.get(`${prefix}catalog`) ?? 0) + 1);
-}
-
-async function googleFetch<T>(token: string, url: string, init?: RequestInit): Promise<T> {
-  const key = tokenKey(token);
-  const method = (init?.method ?? "GET").toUpperCase();
-  const spreadsheetId = spreadsheetIdFromUrl(url);
-  const cacheKey = spreadsheetId ? `${key}:${spreadsheetId}:${url}` : "";
-  const epochPrefix = spreadsheetId ? `${key}:${spreadsheetId}:` : "";
-  if (method === "GET" && cacheKey) {
-    const hit = readCache.get(cacheKey);
-    if (hit && Date.now() - hit.at < READ_CACHE_MS) {
-      if (!hit.text) return {} as T;
-      return JSON.parse(hit.text) as T;
-    }
-    const pending = readInflight.get(`${cacheKey}#${readEpoch.get(epochPrefix) ?? 0}`);
-    if (pending) return pending as Promise<T>;
-  } else {
-    dropCachedReads(token, spreadsheetId);
-  }
-  const epoch = epochPrefix ? (readEpoch.get(epochPrefix) ?? 0) : 0;
-  const run = (async (): Promise<T> => {
-  let lastStatus = 502;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    await paceSheetsCall(key);
-    const response = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        ...(init?.headers ?? {}),
-      },
-    });
-    const text = await response.text();
-    if (response.ok) {
-      if (method === "GET" && cacheKey && (readEpoch.get(epochPrefix) ?? 0) === epoch) {
-        readCache.set(cacheKey, { at: Date.now(), text });
-      }
-      if (!text) return {} as T;
-      try {
-        return JSON.parse(text) as T;
-      } catch {
-        throw new SheetsError(502);
-      }
-    }
-    lastStatus = response.status;
-    if (!RETRYABLE.has(response.status) || attempt === 3) {
-      console.error(JSON.stringify({ sheets: response.status, detail: text.slice(0, 200) }));
-      throw new SheetsError(response.status);
-    }
-    const retryAfter = response.headers.get("Retry-After");
-    const wait = Math.max(retryDelayMs(attempt, retryAfter), response.status === 429 && !retryAfter ? 8_000 : 0);
-    if (response.status === 429) holdQuota(key, wait);
-    await new Promise((resolve) => setTimeout(resolve, wait));
-  }
-  throw new SheetsError(lastStatus);
-  })();
-  if (method === "GET" && cacheKey) {
-    const inflightKey = `${cacheKey}#${epoch}`;
-    readInflight.set(inflightKey, run);
-    void run.finally(() => {
-      if (readInflight.get(inflightKey) === run) readInflight.delete(inflightKey);
-    });
-  }
-  return run;
-}
-
-/** A1 notation quotes any sheet title, including spaces and apostrophes. */
-export function quotedSheet(title: string): string {
-  return `'${title.replace(/'/g, "''")}'`;
-}
-
-export function columnLetter(index: number): string {
-  let current = index + 1;
-  let letters = "";
-  while (current > 0) {
-    const remainder = (current - 1) % 26;
-    letters = String.fromCharCode(65 + remainder) + letters;
-    current = Math.floor((current - 1) / 26);
-  }
-  return letters;
-}
+const SHEETS = SHEETS_V4;
+const DRIVE = DRIVE_V3;
 
 /** First rows of one tab. Read-only; used to skip a Thai label row on import. */
 export async function readSheetPrefix(
@@ -303,36 +196,6 @@ export async function readSpreadsheetColumnChunk(
   return rows;
 }
 
-async function spreadsheetMeta(token: string, spreadsheetId: string): Promise<{ title: string; sheets: SheetProps[] }> {
-  const data = await googleFetch<{
-    properties?: { title?: string };
-    sheets?: {
-      properties?: {
-        title?: string;
-        sheetId?: number;
-        gridProperties?: { columnCount?: number; rowCount?: number };
-      };
-    }[];
-  }>(
-    token,
-    `${SHEETS}/${spreadsheetId}?fields=properties.title,sheets.properties(sheetId,title,gridProperties(columnCount,rowCount))`,
-  );
-  return {
-    title: data.properties?.title ?? "",
-    sheets: (data.sheets ?? []).map((sheet) => ({
-      title: sheet.properties?.title ?? "",
-      sheetId: sheet.properties?.sheetId ?? 0,
-      columnCount: sheet.properties?.gridProperties?.columnCount,
-      rowCount: sheet.properties?.gridProperties?.rowCount,
-    })),
-  };
-}
-
-function gridCells(values: unknown[] | undefined): string[][] {
-  if (!Array.isArray(values)) return [];
-  return values.map((row) => (Array.isArray(row) ? row : []).map((cell) => String(cell ?? "")));
-}
-
 const QUOTE_DOC_ID = "doc_id";
 
 /** Home presence only needs document ids. Column A stays doc_id because heals append headers. */
@@ -352,283 +215,9 @@ async function readQuoteDocIdColumn(token: string, spreadsheetId: string): Promi
   }
 }
 
-async function batchRead(token: string, spreadsheetId: string, titles: string[]): Promise<Map<string, string[][]>> {
-  const found = new Map<string, string[][]>();
-  if (titles.length === 0) return found;
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const existing = new Set(meta.sheets.map((sheet) => sheet.title));
-  const wanted = titles.filter((title) => existing.has(title));
-  for (const title of titles) {
-    if (!existing.has(title)) found.set(title, []);
-  }
-  if (wanted.length === 0) return found;
-  const params = new URLSearchParams();
-  for (const title of wanted) params.append("ranges", `${quotedSheet(title)}!A:ZZ`);
-  params.set("majorDimension", "ROWS");
-  try {
-    const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
-      token,
-      `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
-    );
-    wanted.forEach((title, index) => {
-      found.set(title, gridCells(data.valueRanges?.[index]?.values));
-    });
-    return found;
-  } catch (error) {
-    if (!(error instanceof SheetsError) || (error.status !== 400 && error.status !== 413)) throw error;
-    for (const title of wanted) found.set(title, await readValues(token, spreadsheetId, title));
-    return found;
-  }
-}
 
-function toGrid(values: string[][], fallback: readonly string[]): TabGrid {
-  const header = values[0];
-  const headers = header && header.length > 0 ? header : [...fallback];
-  const offset = values.length > 0 ? sheetDataRowOffset(values) : 1;
-  const rows = values.length > offset ? values.slice(offset) : [];
-  return { headers: [...headers], rows: rows.map((row) => [...row]) };
-}
+type SheetsValueInputOption = "RAW" | "USER_ENTERED";
 
-interface PreparedWorkbook {
-  title: string;
-  createdTabs: string[];
-  addedHeaders: number;
-  sheetIds: Map<string, number>;
-  grids: Record<string, TabGrid>;
-}
-
-const prepareLocks = new Map<string, Promise<unknown>>();
-
-function withPrepareLock<T>(spreadsheetId: string, work: () => Promise<T>): Promise<T> {
-  const previous = prepareLocks.get(spreadsheetId) ?? Promise.resolve();
-  const run = previous.catch(() => undefined).then(work);
-  const tracked = run.finally(() => {
-    if (prepareLocks.get(spreadsheetId) === tracked) prepareLocks.delete(spreadsheetId);
-  });
-  prepareLocks.set(spreadsheetId, tracked);
-  return run;
-}
-
-async function prepareWorkbook(
-  token: string,
-  spreadsheetId: string,
-  adoptBlank = false,
-): Promise<PreparedWorkbook> {
-  return withPrepareLock(spreadsheetId, () => prepareWorkbookUnlocked(token, spreadsheetId, adoptBlank));
-}
-
-async function adoptBlankWorkbook(
-  token: string,
-  spreadsheetId: string,
-  title: string,
-  oldSheetIds: number[],
-): Promise<PreparedWorkbook> {
-  const tabs = requiredTabsInDisplayOrder();
-  const created = await googleFetch<{
-    replies?: { addSheet?: { properties?: { sheetId?: number; title?: string } } }[];
-  }>(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-    method: "POST",
-    body: JSON.stringify({
-      requests: tabs.map((tab) => ({ addSheet: { properties: { title: tab.title } } })),
-    }),
-  });
-  const sheetIds = new Map<string, number>();
-  for (const reply of created.replies ?? []) {
-    const props = reply.addSheet?.properties;
-    if (props?.title && props.sheetId != null) sheetIds.set(props.title, props.sheetId);
-  }
-  if (oldSheetIds.length > 0) {
-    await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-      method: "POST",
-      body: JSON.stringify({
-        requests: oldSheetIds.map((sheetId) => ({ deleteSheet: { sheetId } })),
-      }),
-    });
-  }
-  const writes = tabs.map((tab) => ({
-    range: `${quotedSheet(tab.title)}!A1`,
-    values: headerRowsForSchema(tab.headers),
-  }));
-  await writeRanges(token, spreadsheetId, writes);
-  const grids: Record<string, TabGrid> = {};
-  for (const tab of REQUIRED_TABS) {
-    grids[tab.title] = toGrid(headerRowsForSchema(tab.headers), tab.headers);
-  }
-  return { title, createdTabs: tabs.map((tab) => tab.title), addedHeaders: 0, sheetIds, grids };
-}
-
-async function prepareWorkbookUnlocked(
-  token: string,
-  spreadsheetId: string,
-  adoptBlank = false,
-): Promise<PreparedWorkbook> {
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  let kindMark = await spreadsheetKindMark(token, spreadsheetId);
-  if (!kindMark) {
-    const fromTitle = issuedKindFromFolderWorkbookTitle(meta.title);
-    if (fromTitle) {
-      kindMark = fromTitle;
-      await stampKindSpreadsheet(token, spreadsheetId, fromTitle);
-    }
-  }
-  if (kindMark) {
-    return prepareKindWorkbookUnlocked(token, spreadsheetId, kindMark);
-  }
-  const conflictIds = meta.sheets
-    .filter((sheet) => conflictSheetTitles([sheet.title]).length > 0)
-    .map((sheet) => sheet.sheetId);
-  if (conflictIds.length > 0) {
-    await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-      method: "POST",
-      body: JSON.stringify({
-        requests: conflictIds.map((sheetId) => ({ deleteSheet: { sheetId } })),
-      }),
-    });
-    meta.sheets = meta.sheets.filter((sheet) => !conflictIds.includes(sheet.sheetId));
-  }
-  const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
-  const values = await batchRead(token, spreadsheetId, titles);
-  const snapshots = titles.map((title) => ({ title, headers: values.get(title)?.[0] ?? [] }));
-  if (adoptBlank && workbookCellsAreEmpty([...values.values()]) && !gridsMatchAppSchema(snapshots)) {
-    return adoptBlankWorkbook(
-      token,
-      spreadsheetId,
-      meta.title,
-      meta.sheets.map((sheet) => sheet.sheetId),
-    );
-  }
-  const plan = planSheetHeal(snapshots);
-  if (plan.createTabs.length > 0) {
-    const created = await googleFetch<{
-      replies?: { addSheet?: { properties?: { sheetId?: number; title?: string } } }[];
-    }>(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-      method: "POST",
-      body: JSON.stringify({
-        requests: plan.createTabs.map((title) => ({ addSheet: { properties: { title } } })),
-      }),
-    });
-    const raced: number[] = [];
-    for (const reply of created.replies ?? []) {
-      const props = reply.addSheet?.properties;
-      if (!props?.title || props.sheetId == null) continue;
-      if (conflictSheetTitles([props.title]).length > 0) {
-        raced.push(props.sheetId);
-        continue;
-      }
-      meta.sheets.push({ title: props.title, sheetId: props.sheetId });
-    }
-    if (raced.length > 0) {
-      await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-        method: "POST",
-        body: JSON.stringify({ requests: raced.map((sheetId) => ({ deleteSheet: { sheetId } })) }),
-      });
-      plan.createTabs = plan.createTabs.filter((title) => meta.sheets.some((sheet) => sheet.title === title));
-    }
-  }
-  const writes: { range: string; values: string[][] }[] = [];
-  for (const title of plan.createTabs) {
-    const headers = REQUIRED_TABS.find((tab) => tab.title === title)?.headers ?? [];
-    const headerBlock = headerRowsForSchema(headers);
-    writes.push({ range: `${quotedSheet(title)}!A1`, values: headerBlock });
-    values.set(title, headerBlock);
-  }
-  for (const append of plan.appendHeaders) {
-    const existing = snapshots.find((sheet) => sheet.title === append.tab)?.headers.length ?? 0;
-    writes.push({ range: `${quotedSheet(append.tab)}!${columnLetter(existing)}1`, values: [append.headers] });
-    const rows = values.get(append.tab) ?? [];
-    const header = [...(rows[0] ?? []), ...append.headers];
-    if (rows.length === 0) {
-      values.set(append.tab, [header]);
-    } else {
-      rows[0] = header;
-      const offset = sheetDataRowOffset(rows);
-      if (offset === 2 && rows[1]) {
-        rows[1] = [...rows[1], ...thaiLabelsForHeaders(append.headers)];
-        writes.push({
-          range: `${quotedSheet(append.tab)}!${columnLetter(rows[1].length - append.headers.length)}2`,
-          values: [thaiLabelsForHeaders(append.headers)],
-        });
-      }
-      values.set(append.tab, rows);
-    }
-  }
-  await writeRanges(token, spreadsheetId, writes);
-  const grids: Record<string, TabGrid> = {};
-  for (const tab of REQUIRED_TABS) {
-    grids[tab.title] = toGrid(values.get(tab.title) ?? [], tab.headers);
-  }
-  for (const legacy of [
-    { title: TAB_NAMES.salesDocs, headers: SALES_DOC_HEADERS },
-    { title: TAB_NAMES.salesDocLines, headers: SALES_DOC_LINE_HEADERS },
-    ...Object.values(RETIRED_THAI_ISSUED_DOC_TAB).map((title) => ({
-      title,
-      headers: SALES_DOC_HEADERS,
-    })),
-    ...Object.values(RETIRED_THAI_ISSUED_LINE_TAB).map((title) => ({
-      title,
-      headers: SALES_DOC_LINE_HEADERS,
-    })),
-    ...Object.values(RETIRED_ISSUED_ENGLISH_DOC_TAB).map((title) => ({
-      title,
-      headers: SALES_DOC_HEADERS,
-    })),
-    ...Object.values(RETIRED_ISSUED_ENGLISH_LINE_TAB).map((title) => ({
-      title,
-      headers: SALES_DOC_LINE_HEADERS,
-    })),
-  ] as const) {
-    if (!titles.includes(legacy.title)) continue;
-    grids[legacy.title] = toGrid(values.get(legacy.title) ?? [], [...legacy.headers]);
-  }
-  for (const title of allIssuedSyncTabTitles()) {
-    const grid = grids[title];
-    if (!grid) continue;
-    grids[title] = alignBlankDocGridToSchema(grid, title.endsWith("_document_lines"));
-  }
-  return {
-    title: meta.title,
-    createdTabs: plan.createTabs,
-    addedHeaders: plan.appendHeaders.reduce((sum, item) => sum + item.headers.length, 0),
-    sheetIds: new Map(meta.sheets.map((sheet) => [sheet.title, sheet.sheetId])),
-    grids,
-  };
-}
-
-function issuedSalesDocTableRows(values: Map<string, string[][]>): Record<string, string>[] {
-  const rows: Record<string, string>[] = [];
-  for (const title of [
-    ...allIssuedDocumentTabTitles(),
-    ...Object.values(RETIRED_THAI_ISSUED_DOC_TAB),
-    ...Object.values(RETIRED_ISSUED_ENGLISH_DOC_TAB),
-    TAB_NAMES.salesDocs,
-  ]) {
-    rows.push(...tableRows(values.get(title) ?? []));
-  }
-  return rows;
-}
-
-async function readValues(token: string, spreadsheetId: string, tab: string): Promise<string[][]> {
-  const range = encodeURIComponent(`${quotedSheet(tab)}!A:ZZ`);
-  const data = await googleFetch<{ values?: unknown[][] }>(
-    token,
-    `${SHEETS}/${spreadsheetId}/values/${range}`,
-  );
-  return gridCells(data.values);
-}
-
-function rowObject(headers: string[], row: string[]): Record<string, string> {
-  return Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""]));
-}
-
-function tableRows(values: string[][]): Record<string, string>[] {
-  if (values.length === 0) return [];
-  const headers = values[0] ?? [];
-  const offset = sheetDataRowOffset(values);
-  return values
-    .slice(offset)
-    .filter((row) => row.some((cell) => cell.trim() !== ""))
-    .map((row) => rowObject(headers, row));
-}
 
 function rowsFromGrid(grid: TabGrid | undefined): Record<string, string>[] {
   if (!grid) return [];
@@ -642,93 +231,7 @@ function headersCover(title: string, headerRow: string[]): boolean {
   return required.headers.every((header) => present.has(header));
 }
 
-type SheetsValueInputOption = "RAW" | "USER_ENTERED";
-
-async function ensureGridFitsWrites(
-  token: string,
-  spreadsheetId: string,
-  data: { range: string; values: string[][] }[],
-): Promise<void> {
-  const needs = gridNeedsForWrites(data);
-  if (needs.size === 0) return;
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const requests = gridResizeRequests(meta.sheets, needs);
-  if (requests.length === 0) return;
-  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-    method: "POST",
-    body: JSON.stringify({ requests }),
-  });
-}
-
-async function writeRanges(
-  token: string,
-  spreadsheetId: string,
-  data: { range: string; values: string[][] }[],
-  valueInputOption: SheetsValueInputOption = "RAW",
-): Promise<void> {
-  if (data.length === 0) return;
-  await ensureGridFitsWrites(token, spreadsheetId, data);
-  await googleFetch(token, `${SHEETS}/${spreadsheetId}/values:batchUpdate`, {
-    method: "POST",
-    body: JSON.stringify({ valueInputOption, data }),
-  });
-}
-
-/** คอลัมน์ตัวเลขบนชีต — แสดงคั่นหลัก , ในหน้า Google Sheets */
-export async function applyTabColumnNumberFormat(
-  token: string,
-  spreadsheetId: string,
-  tab: string,
-  startColumnIndex: number,
-  endColumnIndex: number,
-  pattern = "#,##0.00",
-): Promise<void> {
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const sheet = meta.sheets.find((entry) => entry.title === tab);
-  if (!sheet?.sheetId) return;
-  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-    method: "POST",
-    body: JSON.stringify({
-      requests: [
-        {
-          repeatCell: {
-            range: {
-              sheetId: sheet.sheetId,
-              startRowIndex: 1,
-              endRowIndex: 5000,
-              startColumnIndex,
-              endColumnIndex,
-            },
-            cell: {
-              userEnteredFormat: {
-                numberFormat: { type: "NUMBER", pattern },
-              },
-            },
-            fields: "userEnteredFormat.numberFormat",
-          },
-        },
-      ],
-    }),
-  });
-}
-
 export { uniqueSheetTitle };
-
-export async function listAppSpreadsheets(
-  token: string,
-  trashed = false,
-): Promise<{ id: string; title: string }[]> {
-  const params = new URLSearchParams({
-    q: `mimeType='application/vnd.google-apps.spreadsheet' and trashed=${trashed ? "true" : "false"}`,
-    fields: "files(id,name)",
-    pageSize: "50",
-    spaces: "drive",
-  });
-  const data = await googleFetch<{ files?: { id?: string; name?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
-  return (data.files ?? [])
-    .filter((file): file is { id: string; name?: string } => Boolean(file.id))
-    .map((file) => ({ id: file.id, title: file.name?.trim() || "ชีต" }));
-}
 
 /** ชื่อชีตที่ยังอยู่ใน Drive (ไม่รวมถังขยะ) — ใช้ตัดสินเลขกำกับ */
 export async function activeSpreadsheetTitleNames(token: string): Promise<string[]> {
@@ -757,39 +260,6 @@ export async function listSpreadsheetTitles(token: string, nameContains: string)
     if (!pageToken) break;
   }
   return titles;
-}
-
-export async function trashSpreadsheet(token: string, spreadsheetId: string): Promise<void> {
-  await googleFetch(token, `${DRIVE}/${encodeURIComponent(spreadsheetId)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ trashed: true }),
-  });
-}
-
-export async function renameSpreadsheet(token: string, spreadsheetId: string, title: string): Promise<void> {
-  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-    method: "POST",
-    body: JSON.stringify({
-      requests: [{ updateSpreadsheetProperties: { properties: { title }, fields: "title" } }],
-    }),
-  });
-}
-
-export async function readSpreadsheetTitle(token: string, spreadsheetId: string): Promise<string> {
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  return meta.title;
-}
-
-export async function readOwner(token: string, spreadsheetId: string): Promise<string> {
-  try {
-    const data = await googleFetch<{ owners?: { emailAddress?: string }[] }>(
-      token,
-      `${DRIVE}/${spreadsheetId}?fields=owners(emailAddress)`,
-    );
-    return data.owners?.[0]?.emailAddress ?? "";
-  } catch {
-    return "";
-  }
 }
 
 export async function healSpreadsheet(token: string, spreadsheetId: string): Promise<{
@@ -826,330 +296,10 @@ export interface DocumentWriteResult {
   unchanged?: boolean;
 }
 
-const SYNC_TABS = [
-  TAB_NAMES.quotes,
-  TAB_NAMES.suppliers,
-  TAB_NAMES.companies,
-  TAB_NAMES.lines,
-  TAB_NAMES.history,
-  TAB_NAMES.banks,
-] as const;
 
 const COMPANY_SYNC_TABS = [TAB_NAMES.companies] as const;
 const SUPPLIER_SYNC_TABS = [TAB_NAMES.suppliers] as const;
 
-const ISSUED_SALES_SYNC_TABS = [
-  ...allIssuedSyncTabTitles(),
-  ...allRetiredBlankDocTabTitles(),
-  TAB_NAMES.suppliers,
-  TAB_NAMES.customers,
-  TAB_NAMES.salesDocs,
-  TAB_NAMES.salesDocLines,
-] as const;
-
-const PURCHASE_TABS = [TAB_NAMES.purchases, TAB_NAMES.purchaseLines] as const;
-
-async function flushGrids(
-  token: string,
-  spreadsheetId: string,
-  sheetIds: Map<string, number>,
-  before: Record<string, TabGrid>,
-  after: Record<string, TabGrid>,
-  tabs: readonly string[] = SYNC_TABS,
-): Promise<void> {
-  const data: { range: string; values: string[][] }[] = [];
-  const deletes: { deleteDimension: { range: { sheetId: number; dimension: "ROWS"; startIndex: number; endIndex: number } } }[] = [];
-  for (const tab of tabs) {
-    const plan = planTabFlush(tab, before[tab]?.rows ?? [], after[tab]?.rows ?? []);
-    if (!plan) continue;
-    if (plan.values) data.push({ range: `${quotedSheet(tab)}!A2`, values: plan.values });
-    if (plan.deleteStart == null || plan.deleteEnd == null) continue;
-    const sheetId = sheetIds.get(tab);
-    if (sheetId == null) continue;
-    deletes.push({
-      deleteDimension: {
-        range: { sheetId, dimension: "ROWS", startIndex: plan.deleteStart, endIndex: plan.deleteEnd },
-      },
-    });
-  }
-  await writeRanges(token, spreadsheetId, data);
-  if (deletes.length === 0) return;
-  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-    method: "POST",
-    body: JSON.stringify({ requests: deletes }),
-  });
-}
-
-function gridObjects(grid: TabGrid | undefined): Record<string, string>[] {
-  const headers = grid?.headers ?? [];
-  return (grid?.rows ?? []).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""])));
-}
-
-function matchesSavedQuote(grids: Record<string, TabGrid>, records: SyncRecords): boolean {
-  const docId = records.quote.doc_id ?? "";
-  const key = quoteBusinessKey(records.quote, records.lines, records.payments ?? []);
-  const quotes = gridObjects(grids[TAB_NAMES.quotes]);
-  const lines = gridObjects(grids[TAB_NAMES.lines]);
-  const banks = gridObjects(grids[TAB_NAMES.banks]);
-  return quotes.some((quote) => {
-    if (!quote.doc_id || quote.doc_id === docId) return false;
-    const docLines = lines.filter((line) => line.doc_id === quote.doc_id);
-    const docBanks = banks.filter((row) => row.doc_id === quote.doc_id);
-    return quoteBusinessKey(quote, docLines, docBanks) === key;
-  });
-}
-
-async function spreadsheetFileLive(token: string, fileId: string): Promise<boolean> {
-  try {
-    const file = await googleFetch<{ mimeType?: string; trashed?: boolean }>(
-      token,
-      `${DRIVE}/${encodeURIComponent(fileId)}?fields=mimeType,trashed`,
-    );
-    return file.mimeType === SHEET_MIME && !file.trashed;
-  } catch (error) {
-    if (error instanceof SheetsError && (error.status === 404 || error.status === 400)) return false;
-    throw error;
-  }
-}
-
-async function findMarkedKindSpreadsheet(token: string, kind: string): Promise<string | null> {
-  const params = new URLSearchParams({
-    q: `appProperties has { key='${KIND_SHEET_MARK}' and value='${kind}' } and mimeType='${SHEET_MIME}' and trashed=false`,
-    fields: "files(id)",
-    pageSize: "1",
-    spaces: "drive",
-  });
-  const found = await googleFetch<{ files?: { id?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
-  return found.files?.[0]?.id ?? null;
-}
-
-async function findKindSpreadsheet(token: string, kind: string): Promise<string | null> {
-  const marked = await findMarkedKindSpreadsheet(token, kind);
-  if (marked) return marked;
-  for (const rawTitle of issuedKindWorkbookTitleCandidates(kind)) {
-    const title = rawTitle.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-    const params = new URLSearchParams({
-      q: `mimeType='${SHEET_MIME}' and name='${title}' and trashed=false`,
-      fields: "files(id)",
-      pageSize: "2",
-      spaces: "drive",
-    });
-    const found = await googleFetch<{ files?: { id?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
-    const files = (found.files ?? []).filter((file) => file.id);
-    if (files.length !== 1 || !files[0]?.id) continue;
-    await stampKindSpreadsheet(token, files[0].id, kind);
-    return files[0].id;
-  }
-  return null;
-}
-
-export async function stampKindSpreadsheet(token: string, spreadsheetId: string, kind: string): Promise<void> {
-  await googleFetch(token, `${DRIVE}/${encodeURIComponent(spreadsheetId)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ appProperties: { [KIND_SHEET_MARK]: kind } }),
-  });
-}
-
-/** ติด lnwcostSheetKind บนชีตชนิดที่ค้นเจอจากชื่อ; คืนรายการที่ stamp หรือมีเครื่องหมายอยู่แล้ว */
-export async function healKindSpreadsheetMarks(
-  token: string,
-): Promise<Array<{ kind: string; spreadsheetId: string; status: "stamped" | "already_marked" }>> {
-  const out: Array<{ kind: string; spreadsheetId: string; status: "stamped" | "already_marked" }> = [];
-  for (const kind of ISSUED_DOC_KINDS) {
-    const marked = await findMarkedKindSpreadsheet(token, kind);
-    if (marked) {
-      out.push({ kind, spreadsheetId: marked, status: "already_marked" });
-      continue;
-    }
-    const found = await findKindSpreadsheet(token, kind);
-    if (found) out.push({ kind, spreadsheetId: found, status: "stamped" });
-  }
-  return out;
-}
-
-async function spreadsheetKindMark(token: string, spreadsheetId: string): Promise<string | null> {
-  const meta = await googleFetch<{ appProperties?: Record<string, string> }>(
-    token,
-    `${DRIVE}/${encodeURIComponent(spreadsheetId)}?fields=appProperties`,
-  ).catch(() => null);
-  return meta?.appProperties?.[KIND_SHEET_MARK]?.trim() || null;
-}
-
-async function pruneKindSpreadsheetTabs(
-  token: string,
-  spreadsheetId: string,
-  docTitle: string,
-  lineTitle: string,
-): Promise<void> {
-  const keep = new Set([docTitle, lineTitle]);
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const extras = meta.sheets.filter((sheet) => !keep.has(sheet.title)).map((sheet) => sheet.sheetId);
-  if (extras.length === 0) return;
-  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-    method: "POST",
-    body: JSON.stringify({ requests: extras.map((sheetId) => ({ deleteSheet: { sheetId } })) }),
-  });
-}
-
-async function prepareKindWorkbookUnlocked(
-  token: string,
-  spreadsheetId: string,
-  kind: string,
-): Promise<PreparedWorkbook> {
-  const docTitle = issuedDocTabTitle(kind);
-  const lineTitle = issuedDocLineTabTitle(kind);
-  if (!docTitle || !lineTitle) throw new SheetsError(400);
-  const sheetIds = await ensureKindTabs(token, spreadsheetId, docTitle, lineTitle);
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const values = await batchRead(token, spreadsheetId, [docTitle, lineTitle]);
-  const grids: Record<string, TabGrid> = {
-    [docTitle]: toGrid(values.get(docTitle) ?? [], SALES_DOC_HEADERS),
-    [lineTitle]: toGrid(values.get(lineTitle) ?? [], SALES_DOC_LINE_HEADERS),
-  };
-  return {
-    title: meta.title,
-    createdTabs: [],
-    addedHeaders: 0,
-    sheetIds,
-    grids,
-  };
-}
-
-async function createIssuedKindSpreadsheet(token: string, kind: string): Promise<string> {
-  const docTitle = issuedDocTabTitle(kind);
-  const lineTitle = issuedDocLineTabTitle(kind);
-  if (!docTitle || !lineTitle) throw new SheetsError(400);
-  const created = await googleFetch<{ spreadsheetId?: string }>(token, SHEETS, {
-    method: "POST",
-    body: JSON.stringify({
-      properties: { title: issuedKindSpreadsheetTitle(kind) },
-      sheets: [{ properties: { title: docTitle } }, { properties: { title: lineTitle } }],
-    }),
-  });
-  if (!created.spreadsheetId) throw new SheetsError(502);
-  await writeRanges(token, created.spreadsheetId, [
-    { range: `${quotedSheet(docTitle)}!A1`, values: [[...SALES_DOC_HEADERS]] },
-    { range: `${quotedSheet(lineTitle)}!A1`, values: [[...SALES_DOC_LINE_HEADERS]] },
-  ]);
-  await stampKindSpreadsheet(token, created.spreadsheetId, kind);
-  return created.spreadsheetId;
-}
-
-async function ensureKindTabs(
-  token: string,
-  spreadsheetId: string,
-  docTitle: string,
-  lineTitle: string,
-): Promise<Map<string, number>> {
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const missing = [docTitle, lineTitle].filter((title) => !meta.sheets.some((sheet) => sheet.title === title));
-  if (missing.length > 0) {
-    const created = await googleFetch<{
-      replies?: { addSheet?: { properties?: { sheetId?: number; title?: string } } }[];
-    }>(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
-      method: "POST",
-      body: JSON.stringify({
-        requests: missing.map((title) => ({ addSheet: { properties: { title } } })),
-      }),
-    });
-    for (const reply of created.replies ?? []) {
-      const props = reply.addSheet?.properties;
-      if (props?.title && props.sheetId != null) meta.sheets.push({ title: props.title, sheetId: props.sheetId });
-    }
-  }
-  const values = await batchRead(token, spreadsheetId, [docTitle, lineTitle]);
-  const writes: { range: string; values: string[][] }[] = [];
-  for (const [title, headers] of [
-    [docTitle, SALES_DOC_HEADERS],
-    [lineTitle, SALES_DOC_LINE_HEADERS],
-  ] as const) {
-    const first = values.get(title)?.[0] ?? [];
-    if (first.some((cell) => cell.trim())) continue;
-    writes.push({ range: `${quotedSheet(title)}!A1`, values: [[...headers]] });
-  }
-  await writeRanges(token, spreadsheetId, writes);
-  await pruneKindSpreadsheetTabs(token, spreadsheetId, docTitle, lineTitle);
-  const trimmedMeta = await spreadsheetMeta(token, spreadsheetId);
-  return new Map(trimmedMeta.sheets.map((sheet) => [sheet.title, sheet.sheetId]));
-}
-
-async function writeIssuedKindRows(
-  token: string,
-  spreadsheetId: string,
-  records: IssuedSalesDocRecords,
-  createdBy: string,
-): Promise<void> {
-  const kind = (records.document.doc_kind ?? "").trim();
-  const docTitle = issuedDocTabTitle(kind);
-  const lineTitle = issuedDocLineTabTitle(kind);
-  if (!docTitle || !lineTitle) throw new SheetsError(400);
-  const wantTitle = issuedKindSpreadsheetTitle(kind);
-  const workbookTitle = (await spreadsheetMeta(token, spreadsheetId)).title.trim();
-  // ย้ายใน Drive ใช้รหัสไฟล์เดิม — เปลี่ยนชื่อได้; แปลงเฉพาะชื่อเก่าที่ตรงรูปแบบระบบ
-  if (issuedKindWorkbookTitleCandidates(kind).includes(workbookTitle) && workbookTitle !== wantTitle) {
-    await renameSpreadsheet(token, spreadsheetId, wantTitle);
-  }
-  const sheetIds = await ensureKindTabs(token, spreadsheetId, docTitle, lineTitle);
-  const values = await batchRead(token, spreadsheetId, [docTitle, lineTitle]);
-  const grids: Record<string, TabGrid> = {
-    [docTitle]: toGrid(values.get(docTitle) ?? [], SALES_DOC_HEADERS),
-    [lineTitle]: toGrid(values.get(lineTitle) ?? [], SALES_DOC_LINE_HEADERS),
-  };
-  const before = cloneGrids(grids);
-  const applied = applyIssuedSalesDoc(grids, records, createdBy);
-  if (!applied.ok) throw new SheetsError(applied.status);
-  const tabs = [docTitle, lineTitle];
-  if (tabs.every((tab) => sameRows(before[tab]?.rows ?? [], grids[tab]?.rows ?? []))) return;
-  await flushGrids(token, spreadsheetId, sheetIds, before, grids, tabs);
-}
-
-/** สำเนาหัวใบ+รายการลงชีตตามชนิด once=ใช้รหัสครั้งนี้โดยไม่สร้างและไม่ประทับเครื่องหมาย */
-export async function mirrorIssuedKindSpreadsheet(
-  token: string,
-  records: IssuedSalesDocRecords,
-  createdBy: string,
-  options: { preferredId?: string; once?: boolean; mainSpreadsheetId: string },
-): Promise<{ spreadsheetId: string }> {
-  const kind = (records.document.doc_kind ?? "").trim();
-  const main = options.mainSpreadsheetId.trim();
-  const preferred = options.preferredId?.trim() && options.preferredId.trim() !== main ? options.preferredId.trim() : "";
-  if (options.once) {
-    if (!preferred) return { spreadsheetId: main };
-    if (!(await spreadsheetFileLive(token, preferred))) throw new SheetsError(404);
-    await writeIssuedKindRows(token, preferred, records, createdBy);
-    return { spreadsheetId: preferred };
-  }
-  const preferredLive = preferred ? await spreadsheetFileLive(token, preferred) : false;
-  const markedRaw = await findKindSpreadsheet(token, kind);
-  const marked = markedRaw && markedRaw !== main ? markedRaw : null;
-  const chosen = chooseIssuedKindSpreadsheetId({
-    preferredId: preferred,
-    preferredLive,
-    markedId: marked,
-  });
-  const spreadsheetId = chosen ?? (await createIssuedKindSpreadsheet(token, kind));
-  await stampKindSpreadsheet(token, spreadsheetId, kind);
-  await writeIssuedKindRows(token, spreadsheetId, records, createdBy);
-  return { spreadsheetId };
-}
-
-export async function syncIssuedSalesDocument(
-  token: string,
-  spreadsheetId: string,
-  records: IssuedSalesDocRecords,
-  createdBy: string,
-): Promise<{ ok: boolean; status?: number }> {
-  const prepared = await prepareWorkbook(token, spreadsheetId, true);
-  const before = cloneGrids(prepared.grids);
-  const applied = applyIssuedSalesDoc(prepared.grids, records, createdBy);
-  if (!applied.ok) return { ok: false, status: applied.status };
-  const changed = ISSUED_SALES_SYNC_TABS.some(
-    (tab) => !sameRows(before[tab]?.rows ?? [], prepared.grids[tab]?.rows ?? []),
-  );
-  if (!changed) return { ok: true };
-  await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, ISSUED_SALES_SYNC_TABS);
-  return { ok: true };
-}
 
 export async function syncCompanyRecords(
   token: string,
@@ -1194,6 +344,25 @@ export async function syncSupplierRecords(
   if (sameSupplierOrCompanyGrids(before, prepared.grids, SUPPLIER_SYNC_TABS)) return { ok: true, unchanged: true };
   await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, SUPPLIER_SYNC_TABS);
   return { ok: true };
+}
+
+function gridObjects(grid: TabGrid | undefined): Record<string, string>[] {
+  const headers = grid?.headers ?? [];
+  return (grid?.rows ?? []).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""])));
+}
+
+function matchesSavedQuote(grids: Record<string, TabGrid>, records: SyncRecords): boolean {
+  const docId = records.quote.doc_id ?? "";
+  const key = quoteBusinessKey(records.quote, records.lines, records.payments ?? []);
+  const quotes = gridObjects(grids[TAB_NAMES.quotes]);
+  const lines = gridObjects(grids[TAB_NAMES.lines]);
+  const banks = gridObjects(grids[TAB_NAMES.banks]);
+  return quotes.some((quote) => {
+    if (!quote.doc_id || quote.doc_id === docId) return false;
+    const docLines = lines.filter((line) => line.doc_id === quote.doc_id);
+    const docBanks = banks.filter((row) => row.doc_id === quote.doc_id);
+    return quoteBusinessKey(quote, docLines, docBanks) === key;
+  });
 }
 
 function sameSupplierOrCompanyGrids(
@@ -1865,87 +1034,6 @@ async function loadPoCatalog(
   };
 }
 
-/** ใบที่ออกจากแอป (issued_*) และมีลิงก์ Drive */
-export async function readIssuedSalesDocuments(
-  token: string,
-  spreadsheetId: string,
-): Promise<Record<string, string>[]> {
-  const values = await batchRead(token, spreadsheetId, [...allIssuedDocumentTabTitles(), TAB_NAMES.salesDocs]);
-  const rows = issuedSalesDocTableRows(values);
-  return rows.filter((row) => (row.source ?? "").startsWith("issued_") && (row.drive_url ?? "").trim());
-}
-
-/** ฐานข้อมูลรวม + ชีตชนิดเอกสาร (lnwcostSheetKind) — ไม่ซ้ำตาม Drive file id */
-export async function readIssuedSalesDocumentsCatalog(
-  token: string,
-  mainSpreadsheetId: string,
-): Promise<Record<string, string>[]> {
-  const seen = new Set<string>();
-  const rows: Record<string, string>[] = [];
-  const push = (batch: Record<string, string>[]) => {
-    for (const row of batch) {
-      const fileId = driveFileIdFromUrl(row.drive_url ?? "");
-      const key =
-        fileId ??
-        `${(row.doc_kind ?? "").trim()}:${(row.doc_number ?? "").trim()}:${(row.doc_id ?? "").trim()}`;
-      if (!key.trim() || seen.has(key)) continue;
-      seen.add(key);
-      rows.push(row);
-    }
-  };
-  push(await readIssuedSalesDocuments(token, mainSpreadsheetId));
-  for (const kind of ISSUED_DOC_KINDS) {
-    const kindSheetId = await findKindSpreadsheet(token, kind);
-    if (!kindSheetId || kindSheetId === mainSpreadsheetId) continue;
-    const docTitle = issuedDocTabTitle(kind);
-    const lineTitle = issuedDocLineTabTitle(kind);
-    if (docTitle && lineTitle) {
-      await ensureKindTabs(token, kindSheetId, docTitle, lineTitle);
-    }
-    push(await readIssuedSalesDocuments(token, kindSheetId));
-  }
-  return rows;
-}
-
-/** นับแถวรายการต่อ doc_id จากแท็บ *_document_lines */
-export async function readIssuedLineCountsByDocId(
-  token: string,
-  spreadsheetId: string,
-): Promise<Map<string, number>> {
-  const values = await batchRead(token, spreadsheetId, [...allIssuedLineTabTitles()]);
-  const counts = new Map<string, number>();
-  for (const title of allIssuedLineTabTitles()) {
-    for (const row of tableRows(values.get(title) ?? [])) {
-      const docId = (row.doc_id ?? row.sales_doc_id ?? "").trim();
-      if (!docId) continue;
-      counts.set(docId, (counts.get(docId) ?? 0) + 1);
-    }
-  }
-  return counts;
-}
-
-/** หัวใบ + รายการจากแท็บตามชนิด — สำหรับแปลงเป็นขั้นถัดไป */
-export async function readIssuedSalesDocumentDetail(
-  token: string,
-  spreadsheetId: string,
-  kind: string,
-  salesDocId: string,
-): Promise<{ document: Record<string, string>; lines: Record<string, string>[] } | null> {
-  const docTab = issuedDocTabTitle(kind);
-  const lineTab = issuedDocLineTabTitle(kind);
-  const id = salesDocId.trim();
-  if (!docTab || !lineTab || !id) return null;
-  const values = await batchRead(token, spreadsheetId, [docTab, lineTab]);
-  const document = tableRows(values.get(docTab) ?? []).find(
-    (row) => (row.doc_id ?? row.sales_doc_id ?? "").trim() === id,
-  );
-  if (!document) return null;
-  const lines = tableRows(values.get(lineTab) ?? []).filter(
-    (row) => (row.doc_id ?? row.sales_doc_id ?? "").trim() === id,
-  );
-  return { document, lines };
-}
-
 export type PurchasePoRow = {
   purchaseId: string;
   poNumber: string;
@@ -1968,108 +1056,6 @@ export async function readPurchasePoRows(token: string, spreadsheetId: string): 
       createdAt: (row.created_at ?? "").trim(),
     }))
     .filter((row) => row.poNumber && row.folderUrl);
-}
-
-export async function cancelIssuedDocument(
-  token: string,
-  spreadsheetId: string,
-  options: {
-    createdBy: string;
-    docNumber: string;
-    kind: string;
-    driveFileId: string;
-    salesDocId?: string;
-    purchaseId?: string;
-  },
-): Promise<{ ok: true }> {
-  const prepared = await prepareWorkbook(token, spreadsheetId, true);
-  const before = cloneGrids(prepared.grids);
-  let touched = false;
-  const tabs = new Set<string>(ISSUED_SALES_SYNC_TABS);
-
-  const purchaseId = options.purchaseId?.trim() ?? "";
-  if (purchaseId) {
-    const reverted = revertPurchase(prepared.grids, { purchaseId, createdBy: options.createdBy });
-    if (!reverted.ok) {
-      if (reverted.status === 403) {
-        const error = new Error(reverted.error) as Error & { status: number };
-        error.status = 403;
-        throw error;
-      }
-    } else {
-      touched = true;
-      for (const tab of PURCHASE_TABS) tabs.add(tab);
-    }
-  }
-
-  const poNumber = options.kind === "po" ? options.docNumber.trim() : "";
-  if (poNumber) {
-    const reverted = revertPurchasesByPoNumber(prepared.grids, {
-      poNumber,
-      createdBy: options.createdBy,
-    });
-    if (reverted.ok) {
-      touched = true;
-      for (const tab of PURCHASE_TABS) tabs.add(tab);
-    } else if (reverted.status === 403) {
-      const error = new Error(reverted.error) as Error & { status: number };
-      error.status = 403;
-      throw error;
-    }
-  }
-
-  const salesDocIdRaw = options.salesDocId?.trim() ?? "";
-  const docId =
-    salesDocIdRaw &&
-    !salesDocIdRaw.startsWith("purchase:") &&
-    !salesDocIdRaw.startsWith("drive:")
-      ? salesDocIdRaw
-      : "";
-  const removeOpts = {
-    docId: docId || undefined,
-    docNumber: options.docNumber,
-    kind: options.kind,
-    createdBy: options.createdBy,
-  };
-  const removed = removeIssuedSalesDoc(prepared.grids, removeOpts);
-  if (removed.ok) touched = true;
-  else if (removed.status === 403) {
-    const error = new Error(removed.error) as Error & { status: number };
-    error.status = 403;
-    throw error;
-  }
-
-  if (touched) {
-    await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, [...tabs]);
-  }
-
-  const kindSheetId = await findKindSpreadsheet(token, options.kind);
-  if (kindSheetId && kindSheetId !== spreadsheetId) {
-    const kindPrepared = await prepareKindWorkbookUnlocked(token, kindSheetId, options.kind);
-    const kindDocTab = issuedDocTabTitle(options.kind);
-    const kindLineTab = issuedDocLineTabTitle(options.kind);
-    const kindTabs = [kindDocTab, kindLineTab].filter((title): title is string => Boolean(title));
-    const kindBefore = cloneGrids(kindPrepared.grids);
-    const kindRemoved = removeIssuedSalesDoc(kindPrepared.grids, removeOpts);
-    if (!kindRemoved.ok && kindRemoved.status === 403) {
-      const error = new Error(kindRemoved.error) as Error & { status: number };
-      error.status = 403;
-      throw error;
-    }
-    if (kindRemoved.ok && kindTabs.length === 2) {
-      await flushGrids(
-        token,
-        kindSheetId,
-        kindPrepared.sheetIds,
-        kindBefore,
-        kindPrepared.grids,
-        kindTabs,
-      );
-    }
-  }
-
-  await trashDriveFile(token, options.driveFileId);
-  return { ok: true };
 }
 
 export async function listWorkbookTabTitles(token: string, spreadsheetId: string): Promise<string[]> {
@@ -2189,3 +1175,4 @@ export async function deleteWorkbookTabs(
     }),
   });
 }
+

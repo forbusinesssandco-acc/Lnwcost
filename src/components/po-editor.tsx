@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   startTransition,
-  type ChangeEvent,
 } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -22,13 +21,19 @@ import {
   Field,
   GlassHintIconButton,
   PageHeader,
-  QtyStepper,
   SectionHead,
   TextInput,
   ThaiDateInput,
   focusRing,
 } from "@/components/ui";
-import { lineItemDisplayFromParts, mergePoLineDescription, splitPoLineDescription } from "@/lib/line-item-display";
+import { lineItemDisplayFromParts } from "@/lib/line-item-display";
+import {
+  newPoLine,
+  normalizePoLaunchLine,
+  qtyLabel,
+  qtyOf,
+} from "@/lib/po/po-launch-line";
+import { PoDocSignatureSlot, PoGrandTotalReadout, PoLineEditorRow } from "@/components/po-editor-lines";
 import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { matchesCompany } from "@/lib/companies/own-party";
 import { catalogPartyByName, unifiedSheetParties } from "@/lib/parties/catalog-party";
@@ -36,9 +41,8 @@ import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { poTotals } from "@/lib/po/money";
-import { formatQuickCompareFieldInput } from "@/lib/quick-compare";
-import { formatBaht, formatQtyAmount, parseQtyNumber } from "@/utils/format";
-import { ensureCompaniesWithSheet, loadSettingsCompanies } from "@/lib/sheets/pull-companies";
+import { formatBaht } from "@/utils/format";
+import { loadSettingsCompanies } from "@/lib/sheets/pull-companies";
 import {
   listIssuedPos,
   listIssuedQuotes,
@@ -62,14 +66,16 @@ import {
   type BillingIncludedInvoice,
   serializeBillingIncludedInvoices,
 } from "@/lib/po/billing-note";
-import { issuedDocDrivePdfFileName } from "@/lib/po/drive-pdf-name";
-import { buildPurchaseOrderPdf, issuedDocPdfFileName, loadPoFont } from "@/lib/po/pdf";
+import { issuedDocPdfFileName } from "@/lib/po/pdf";
+import { buildIssuedDocPreviewPdf } from "@/lib/po/issued-doc-preview-pdf";
+import { buildIssuedDocSheetPayload } from "@/lib/po/issued-doc-sheet-payload";
+import { issuedDocPdfFile } from "@/lib/po/issued-doc-pdf-file";
+import { persistIssuedDocPdfAndSheet, pushIssuedDocSheetFromEditor } from "@/lib/po/issued-doc-persist";
 import {
   consumeNextSeqOnceRule,
 } from "@/lib/po/doc-number-rules";
 import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
 import { companyDefaultsForIssuedDoc } from "@/lib/po/company-defaults-for-issued-doc";
-import { gateIssuedDocDocumentFields } from "@/lib/po/issued-doc-document-fields";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import {
   issuedDocKindLabel,
@@ -79,16 +85,13 @@ import {
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
-  signatureDatesForSheet,
   signatureSlotsFromDrafts,
   type SignatureSlotEditorDraft,
 } from "@/lib/po/signature-slots";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { ensureIssuedKindFolder } from "@/lib/drive/issued-kind-folder";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
-import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
-import { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
 import { forgetSheet, readLinkedSheets, rememberSheet } from "@/lib/linked-sheets";
 import { importSheetDisplayTitle, resolveIssuedDocSpreadsheetId } from "@/lib/import-save-target";
 import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
@@ -104,455 +107,6 @@ type IssuedDocEditorHostProps = {
   embedInHostOverlay?: boolean;
   onHostDismissBlockedChange?: (blocked: boolean) => void;
 };
-
-function pdfFile(bytes: Uint8Array, fileName: string): File {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return new File([copy], fileName, { type: "application/pdf" });
-}
-
-function qtyOf(value: string): number {
-  return parseQtyNumber(value);
-}
-
-function lineAmount(line: PoLaunchLine): string {
-  return poTotals(
-    [{ quantity: line.quantity, unitPrice: line.unitPrice, discount: line.discount }],
-    "0",
-    false,
-  ).lineAmounts[0]!;
-}
-
-function newPoLine(partial?: Partial<PoLaunchLine>): PoLaunchLine {
-  return normalizePoLaunchLine({
-    id: crypto.randomUUID(),
-    description: "",
-    itemDetail: "",
-    quantity: "1",
-    unit: "",
-    unitPrice: "",
-    discount: "0",
-    ...partial,
-  });
-}
-
-function qtyLabel(value: string): string {
-  const n = qtyOf(value);
-  if (n <= 0) return "1";
-  return formatQtyAmount(n);
-}
-
-function poLineNameAndDetail(line: PoLaunchLine): { primary: string; detail: string } {
-  if (line.itemDetail !== undefined) {
-    return { primary: line.description, detail: line.itemDetail };
-  }
-  const split = splitPoLineDescription(line.description);
-  return { primary: split.primary, detail: split.secondary };
-}
-
-function poLineDescriptionForExport(line: PoLaunchLine): string {
-  const { primary, detail } = poLineNameAndDetail(line);
-  return mergePoLineDescription(primary, detail);
-}
-
-function normalizePoLaunchLine(line: PoLaunchLine): PoLaunchLine {
-  if (line.itemDetail !== undefined) return line;
-  const split = splitPoLineDescription(line.description);
-  return {
-    ...line,
-    description: split.primary,
-    itemDetail: split.secondary,
-  };
-}
-
-const poLineShell =
-  "rounded-xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] shadow-[0_1px_2px_rgba(58,82,120,0.08)]";
-const poLineText = "text-[0.6875rem] font-normal leading-[1.125rem]";
-const poLineTitleText = "text-sm font-normal leading-snug";
-const poLineMetricRow = "inline-flex h-[1.125rem] items-center";
-const poLineMetricLabelClass = `${poLineText} shrink-0 font-[var(--font-sarabun)] text-muted`;
-const poLineMetricShell = `${poLineShell} inline-flex min-h-8 w-fit max-w-full shrink-0 items-center gap-1.5 overflow-visible px-2 py-1`;
-/** Same vertical footprint as metric chips, without border (e.g. รวม). */
-const poLineMetricReadoutShell = "inline-flex min-h-8 w-fit max-w-none shrink-0 items-center gap-1.5 overflow-visible px-2 py-1";
-const poLineGrandTotalText = "text-xs font-normal leading-5";
-const poLineGrandTotalRow = "inline-flex h-5 items-center";
-const poLineFieldInputReset = `m-0 h-[1.125rem] min-h-0 shrink-0 border-0 bg-transparent p-0 outline-none [field-sizing:content] ${focusRing}`;
-const poLineMetricCell = "grid h-[1.125rem] shrink-0 place-items-center";
-const poLineMetricLabelInner = "text-[0.6875rem] font-normal leading-none font-[var(--font-sarabun)] text-muted";
-const poLineMetricValueInner = (numeric?: boolean, numericFull?: boolean) =>
-  `text-[0.6875rem] font-normal leading-none shrink-0 text-ink ${
-    numeric
-      ? `num tabular-nums ${numericFull ? "whitespace-nowrap" : "max-w-[9ch] truncate"}`
-      : "font-[var(--font-sarabun)]"
-  }`;
-const poLineDescriptionField = `po-line-description m-0 min-h-[1.375rem] w-full resize-none border-0 bg-transparent p-0 outline-none [field-sizing:content] ${focusRing} ${poLineTitleText} whitespace-pre-wrap break-words text-ink`;
-
-function PoLineMetricInput({
-  label,
-  labelTitle,
-  value,
-  inputMode,
-  numeric,
-  numericFull,
-  onChange,
-}: {
-  label: string;
-  labelTitle?: string;
-  value: string;
-  inputMode?: "decimal" | "text";
-  numeric?: boolean;
-  numericFull?: boolean;
-  onChange: (next: string) => void;
-}) {
-  const [focused, setFocused] = useState(false);
-  const hint = labelTitle ?? label;
-  const stripped = value.replace(/,/g, "").trim();
-  const displayValue =
-    numeric && !focused && stripped ? formatBaht(stripped) : value;
-  return (
-    <label className={`${poLineMetricShell} cursor-text`} title={hint}>
-      <span className={poLineMetricCell}>
-        <span className={poLineMetricLabelInner}>{label}</span>
-      </span>
-      <span className={poLineMetricCell}>
-        <input
-          type="text"
-          aria-label={hint}
-          title={displayValue}
-          value={displayValue}
-          inputMode={inputMode === "decimal" ? "decimal" : undefined}
-          className={`po-line-metric-input ${poLineFieldInputReset} ${poLineMetricValueInner(numeric, numericFull)} !leading-none`}
-          onFocus={() => setFocused(true)}
-          onBlur={() => {
-            setFocused(false);
-            if (numeric && stripped) onChange(formatBaht(stripped));
-          }}
-          onChange={(event) =>
-            onChange(numeric ? formatQuickCompareFieldInput(event.target.value) : event.target.value)
-          }
-        />
-      </span>
-    </label>
-  );
-}
-
-function PoLineTotalReadout({ total }: { total: string }) {
-  return (
-    <div className={poLineMetricReadoutShell} title={`รวม ${total}`}>
-      <span className={`${poLineMetricRow} ${poLineMetricLabelClass}`}>รวม</span>
-      <span
-        className={`${poLineMetricRow} ${poLineText} num shrink-0 whitespace-nowrap text-ink tabular-nums`}
-      >
-        {total}
-      </span>
-    </div>
-  );
-}
-
-function PoGrandTotalReadout({ total }: { total: string }) {
-  return (
-    <div className={poLineMetricReadoutShell} title={`ยอดรวมทั้งหมด ${total}`}>
-      <span className={`${poLineGrandTotalRow} ${poLineGrandTotalText} shrink-0 font-[var(--font-sarabun)] text-muted`}>
-        ยอดรวมทั้งหมด
-      </span>
-      <span
-        className={`${poLineGrandTotalRow} ${poLineGrandTotalText} num shrink-0 whitespace-nowrap text-ink tabular-nums`}
-      >
-        {total}
-      </span>
-    </div>
-  );
-}
-
-function PoLineQtyControl({
-  description,
-  index,
-  quantity,
-  onQuantity,
-  onStep,
-}: {
-  description: string;
-  index: number;
-  quantity: string;
-  onQuantity: (next: string) => void;
-  onStep: (delta: number) => void;
-}) {
-  const title = description || `รายการ ${index + 1}`;
-  return (
-    <QtyStepper
-      density="po"
-      value={quantity}
-      itemLabel={title}
-      minQty={1}
-      onStep={onStep}
-      onChange={onQuantity}
-      onBlur={() => onQuantity(qtyLabel(quantity))}
-    />
-  );
-}
-
-function PoLineEditorRow({
-  line,
-  index,
-  onPatch,
-  onRemove,
-  onStepQty,
-  taxLineMeta,
-  deliveryNote,
-}: {
-  line: PoLaunchLine;
-  index: number;
-  onPatch: (partial: Partial<PoLaunchLine>) => void;
-  onRemove: () => void;
-  onStepQty: (delta: number) => void;
-  taxLineMeta?: boolean;
-  deliveryNote?: boolean;
-}) {
-  const { primary, detail } = poLineNameAndDetail(line);
-
-  return (
-    <li className="po-line-row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] grid-rows-[auto_auto] items-start gap-x-2 gap-y-2.5 border-b border-[color-mix(in_srgb,var(--emerald-ink)_20%,var(--line))] py-3 last:border-b-0 last:pb-0 first:pt-0">
-      <span
-        className={`col-start-1 row-span-2 row-start-1 num min-w-[2.25rem] shrink-0 self-start pt-0.5 text-end font-[var(--font-sarabun)] tabular-nums tracking-tight text-muted ${poLineTitleText}`}
-        aria-hidden
-      >
-        #{index + 1}
-      </span>
-      <div className="col-start-2 row-start-1 flex min-w-0 flex-col gap-0.5 overflow-visible pt-0.5">
-        <textarea
-          rows={1}
-          aria-label={`ชื่อรายการ ${index + 1}`}
-          value={primary}
-          placeholder="ชื่อรายการ"
-          className={poLineDescriptionField}
-          onChange={(event) =>
-            onPatch({
-              description: event.target.value,
-              itemDetail: detail,
-            })
-          }
-        />
-        {detail.trim() ? (
-          <textarea
-            rows={Math.max(1, detail.split(/\r?\n/).length)}
-            aria-label={`รายละเอียดรายการ ${index + 1}`}
-            value={detail}
-            className={`${poLineDescriptionField} min-h-[1.125rem] text-xs leading-snug text-muted`}
-            onChange={(event) =>
-              onPatch({
-                description: primary,
-                itemDetail: event.target.value,
-              })
-            }
-          />
-        ) : null}
-      </div>
-      <div className="col-start-3 row-start-1 flex shrink-0 justify-center self-start pt-0.5">
-        <PoLineQtyControl
-          description={line.description}
-          index={index}
-          quantity={line.quantity}
-          onQuantity={(quantity) => onPatch({ quantity })}
-          onStep={onStepQty}
-        />
-      </div>
-      <button
-        type="button"
-        className={`col-start-4 row-start-1 glass-btn flex size-[1.375rem] shrink-0 items-center justify-center self-start rounded-md touch-manipulation pt-0.5 ${focusRing}`}
-        aria-label={`ลบ ${line.description || `รายการ ${index + 1}`}`}
-        onClick={onRemove}
-      >
-        <LucideGlyph icon={UiIcons.trash} size={13} className="text-muted" />
-      </button>
-      <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 overflow-visible pt-0.5 pb-0.5">
-        {taxLineMeta ? (
-          <>
-            <PoLineMetricInput
-              label="ชนิด"
-              value={line.itemKind ?? ""}
-              onChange={(itemKind) => onPatch({ itemKind })}
-            />
-            <PoLineMetricInput
-              label="ประเภท"
-              value={line.itemCategory ?? ""}
-              onChange={(itemCategory) => onPatch({ itemCategory })}
-            />
-          </>
-        ) : null}
-        <PoLineMetricInput label="หน่วย" value={line.unit} onChange={(unit) => onPatch({ unit })} />
-        {deliveryNote ? null : (
-          <PoLineMetricInput
-            label="ราคา"
-            labelTitle="ราคา/หน่วย"
-            value={line.unitPrice}
-            inputMode="decimal"
-            numeric
-            numericFull
-            onChange={(unitPrice) => onPatch({ unitPrice })}
-          />
-        )}
-      </div>
-      <div className="col-start-3 row-start-2 flex shrink-0 justify-center self-center pt-0.5 pb-0.5">
-        {deliveryNote ? null : <PoLineTotalReadout total={formatBaht(lineAmount(line))} />}
-      </div>
-    </li>
-  );
-}
-
-async function signaturePickToPng(file: File): Promise<Blob | null> {
-  if (file.size > 2_000_000) return null;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) {
-      bitmap.close();
-      return null;
-    }
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  } catch {
-    return null;
-  }
-}
-
-function PoDocSignatureSlot({
-  slot,
-  disabled,
-  isCompanySlot,
-  onPatch,
-  onNote,
-}: {
-  slot: SignatureSlotEditorDraft;
-  disabled: boolean;
-  isCompanySlot: boolean;
-  onPatch: (partial: Partial<SignatureSlotEditorDraft>) => void;
-  onNote: (message: string) => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
-  const previewUrl = useMemo(
-    () => (slot.signature ? URL.createObjectURL(slot.signature) : ""),
-    [slot.signature],
-  );
-  useEffect(
-    () => () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    },
-    [previewUrl],
-  );
-
-  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    if (file.size > 2_000_000) {
-      onNote("ลายเซ็นใหญ่เกิน 2 MB");
-      return;
-    }
-    void signaturePickToPng(file).then((blob) => {
-      if (!blob) {
-        onNote("อ่านไฟล์รูปไม่ได้");
-        return;
-      }
-      onPatch({ signature: blob });
-    });
-  }
-
-  return (
-    <div className="po-signature-slot-col relative isolate flex min-w-0 flex-col gap-2">
-      <TextInput
-        value={slot.label}
-        disabled={disabled}
-        aria-label="บทบาทบนลายเซ็น"
-        onChange={(event) => onPatch({ label: event.target.value })}
-      />
-      <Field label="ชื่อ">
-        <TextInput value={slot.name} disabled={disabled} onChange={(event) => onPatch({ name: event.target.value })} />
-      </Field>
-      <div className={isCompanySlot ? undefined : "invisible"} aria-hidden={isCompanySlot ? undefined : true}>
-        <Field label="วันลงนาม">
-          <div className="flex w-full min-w-0 items-center gap-1">
-            <ThaiDateInput
-              value={isCompanySlot ? slot.signedDate : ""}
-              disabled={disabled || !isCompanySlot}
-              compact
-              displaySeparator="/"
-              className="shrink-0"
-              inputClassName="!w-[7.5rem] !min-w-[7.5rem] !max-w-none shrink-0"
-              onChange={(signedDate) => {
-                if (isCompanySlot) onPatch({ signedDate });
-              }}
-            />
-            <GlassHintIconButton
-              hint="ล้างวันที่"
-              ariaLabel="ล้างวันที่ลงนาม"
-              className="!size-9 shrink-0"
-              disabled={!isCompanySlot || disabled || !slot.signedDate.trim()}
-              onClick={() => onPatch({ signedDate: "" })}
-            >
-              <LucideGlyph icon={UiIcons.eraser} size={18} />
-            </GlassHintIconButton>
-          </div>
-        </Field>
-      </div>
-      <span className="text-sm text-ink">ลายเซ็น</span>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        className="sr-only"
-        disabled={disabled}
-        onChange={onFileChange}
-      />
-      <div
-        className="flex h-20 w-full items-center justify-center rounded-lg border border-dashed border-[var(--line)] bg-[var(--canvas)]"
-        aria-hidden={!previewUrl}
-      >
-        {previewUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- blob preview
-          <img src={previewUrl} alt="" className="max-h-[4.5rem] max-w-full object-contain" />
-        ) : (
-          <LucideGlyph icon={UiIcons.image} size={22} className="text-muted" />
-        )}
-      </div>
-      <div className="flex w-full shrink-0 items-center justify-center gap-1">
-        <GlassHintIconButton
-          hint="เลือกไฟล์"
-          ariaLabel="เลือกไฟล์ลายเซ็น"
-          className="!size-9 shrink-0"
-          disabled={disabled}
-          onClick={() => inputRef.current?.click()}
-        >
-          <LucideGlyph icon={UiIcons.attachFile} size={18} />
-        </GlassHintIconButton>
-        <GlassHintIconButton
-          hint="ลบรูป"
-          ariaLabel="ลบรูปลายเซ็น"
-          className="!size-9 shrink-0"
-          disabled={disabled || !slot.signature}
-          onClick={() => setConfirmClear(true)}
-        >
-          <LucideGlyph icon={UiIcons.trash} size={18} className="text-[var(--color-destructive)]" />
-        </GlassHintIconButton>
-      </div>
-      <ConfirmDialog
-        open={confirmClear}
-        onDismiss={() => setConfirmClear(false)}
-        title="ลบลายเซ็น?"
-        confirmLabel="ลบ"
-        onConfirm={() => {
-          setConfirmClear(false);
-          onPatch({ signature: undefined });
-        }}
-      />
-    </div>
-  );
-}
 
 function PoForm({
   launch,
@@ -991,7 +545,6 @@ function PoForm({
     const runPreview = () => {
       void (async () => {
         try {
-          const font = await loadPoFont();
           const logo = company?.logo ? new Uint8Array(await company.logo.arrayBuffer()) : null;
           const promptPayQr =
             company?.promptPayQr ? new Uint8Array(await company.promptPayQr.arrayBuffer()) : null;
@@ -1000,64 +553,56 @@ function PoForm({
               index === modeConfig.companySignatureIndex ? slot : { ...slot, signedDate: "" },
             ),
           );
-          const gated = gateIssuedDocDocumentFields(
+          const bytes = await buildIssuedDocPreviewPdf({
+            companyForPdf,
+            issuedDocLayout: company?.issuedDocLayout,
+            logoPng: logo,
+            promptPayQrPng: promptPayQr,
+            partyLayout: modeConfig.partyLayout,
+            partySectionTitle: modeConfig.partySectionTitle,
+            docTitle: modeConfig.docTitle,
+            signatureSlots: slotsForPdf,
+            issuerContactLabel: modeConfig.issuerContactLabel,
+            counterpartyContactLabel: modeConfig.counterpartyContactLabel,
+            dueDateLabel: modeConfig.dueDateLabel,
+            companySignatureIndex: modeConfig.companySignatureIndex,
+            number,
+            docDate,
+            deliveryDate,
+            paymentTerms,
+            customerReferenceNo,
+            documentCopyLabel,
             docFields,
-            { paymentTerms, deliveryDate, customerReferenceNo, documentCopyLabel },
-            "pdf",
-          );
-          const bytes = await buildPurchaseOrderPdf(
-            {
-              company: companyForPdf,
-              issuedDocLayout: company?.issuedDocLayout,
-              logoPng: logo,
-              signaturePng: null,
-              partyLayout: modeConfig.partyLayout,
-              partySectionTitle: modeConfig.partySectionTitle,
-              docTitle: modeConfig.docTitle,
-              signatureSlots: slotsForPdf,
-              issuerContactLabel: modeConfig.issuerContactLabel,
-              counterpartyContactLabel: modeConfig.counterpartyContactLabel,
-              dueDateLabel: modeConfig.dueDateLabel,
-              companySignatureIndex: modeConfig.companySignatureIndex,
-              number,
-              docDate,
-              deliveryDate: gated.deliveryDate ?? "",
-              paymentTerms: gated.paymentTerms ?? "",
-              customerReferenceNo: gated.customerReferenceNo,
-              sellerName,
-              sellerAddress,
-              sellerTaxId,
-              sellerPhone: sellerPhonesForDoc,
-              sellerEmail,
-              sellerContact,
-              lines: lines.map((row) => ({
-                ...row,
-                description: poLineDescriptionForExport(row),
-              })),
-              billDiscount: "0",
-              includeVat,
-              remarks,
-              projectTitle: quoteDoc ? projectTitle : undefined,
-              quoteValidityText: quoteDoc ? quoteValidityText : undefined,
-              quoteDepositTerms: quoteDoc ? quoteDepositTerms : undefined,
-              quoteWorkScope: quoteDoc ? quoteWorkScope : undefined,
-              billingIncludedInvoices: billingDoc ? billingIncludedInvoices : undefined,
-              whtAmount: whtDoc ? whtAmount.trim() || undefined : undefined,
-              checkPickupDate: billingDoc ? checkPickupDate.trim() || undefined : undefined,
-              creditTerms: billingDoc ? creditTerms.trim() || undefined : undefined,
-              billingReceivedDate: billingDoc ? billingReceivedDate.trim() || undefined : undefined,
-              taxInvoiceBookNo: taxInvoiceDoc ? taxInvoiceBookNo.trim() || undefined : undefined,
-              counterpartyBranch: taxInvoiceDoc ? counterpartyBranch.trim() || undefined : undefined,
-              issuerBranchCode: taxInvoiceDoc ? issuerBranchCode.trim() || undefined : undefined,
-              counterpartyBranchCode: taxInvoiceDoc ? counterpartyBranchCode.trim() || undefined : undefined,
-              documentCopyLabel: gated.documentCopyLabel,
-              promptPayQrPng: docFields.paymentBlockPdf ? promptPayQr : null,
-            },
-            font,
-          );
+            sellerName,
+            sellerAddress,
+            sellerTaxId,
+            sellerPhonesForDoc,
+            sellerEmail,
+            sellerContact,
+            lines,
+            includeVat,
+            remarks,
+            quoteDoc,
+            projectTitle,
+            quoteValidityText,
+            quoteDepositTerms,
+            quoteWorkScope,
+            billingDoc,
+            billingIncludedInvoices,
+            whtDoc,
+            whtAmount,
+            checkPickupDate,
+            creditTerms,
+            billingReceivedDate,
+            taxInvoiceDoc,
+            taxInvoiceBookNo,
+            counterpartyBranch,
+            issuerBranchCode,
+            counterpartyBranchCode,
+          });
           if (cancelled) return;
           bytesRef.current = bytes;
-          const url = URL.createObjectURL(pdfFile(bytes, issuedDocPdfFileName(number)));
+          const url = URL.createObjectURL(issuedDocPdfFile(bytes, issuedDocPdfFileName(number)));
           if (previewRef.current) URL.revokeObjectURL(previewRef.current);
           previewRef.current = url;
           setPreviewUrl(url);
@@ -1185,66 +730,48 @@ function PoForm({
 
   function issuedSheetDocument(driveUrl: string): IssuedDocSheetInput | null {
     if (!company || !companyForPdf) return null;
-    const gated = gateIssuedDocDocumentFields(
+    return buildIssuedDocSheetPayload({
+      company,
+      companyForPdf,
       docFields,
-      { paymentTerms, deliveryDate, customerReferenceNo, documentCopyLabel },
-      "sheet",
-    );
-    return {
-      companyId: company.id,
-      kind: modeConfig.issuedDocKind,
-      docNumber: number.trim(),
+      issuedDocKind: modeConfig.issuedDocKind,
+      number,
       docDate,
-      deliveryDate: gated.deliveryDate,
-      paymentTerms: gated.paymentTerms,
-      referenceNo: gated.customerReferenceNo,
-      includedInvoicesJson: billingDoc
-        ? serializeBillingIncludedInvoices(billingIncludedInvoices) || undefined
-        : undefined,
-      whtAmount: whtDoc ? whtAmount.trim() || undefined : undefined,
-      checkPickupDate: billingDoc ? checkPickupDate.trim() || undefined : undefined,
-      billingReceivedDate: billingDoc ? billingReceivedDate.trim() || undefined : undefined,
-      creditTerms: billingDoc ? creditTerms.trim() || undefined : undefined,
-      taxInvoiceBookNo: taxInvoiceDoc ? taxInvoiceBookNo.trim() || undefined : undefined,
-      counterpartyBranch: taxInvoiceDoc ? counterpartyBranch.trim() || undefined : undefined,
-      issuerBranchCode: taxInvoiceDoc ? issuerBranchCode.trim() || undefined : undefined,
-      counterpartyBranchCode: taxInvoiceDoc ? counterpartyBranchCode.trim() || undefined : undefined,
-      documentCopyLabel: gated.documentCopyLabel,
-      signatureDates: signatureSlots
-        ? signatureDatesForSheet(signatureSlots, modeConfig.companySignatureIndex)
-        : undefined,
+      paymentTerms,
+      deliveryDate,
+      customerReferenceNo,
+      documentCopyLabel,
+      billingIncludedInvoices,
+      billingDoc,
+      whtDoc,
+      taxInvoiceDoc,
+      quoteDoc,
+      whtAmount,
+      checkPickupDate,
+      billingReceivedDate,
+      creditTerms,
+      taxInvoiceBookNo,
+      counterpartyBranch,
+      issuerBranchCode,
+      counterpartyBranchCode,
+      signatureSlots,
+      companySignatureIndex: modeConfig.companySignatureIndex,
       remarks,
       includeVat,
       driveUrl,
-      partyName: sellerName.trim(),
-      partyAddress: sellerAddress.trim(),
-      partyTaxId: sellerTaxId.trim(),
-      partyPhone: sellerPhonesForDoc,
-      partyEmail: sellerEmail.trim(),
-      partyContact: sellerContact.trim(),
-      companyName: companyForPdf.legalName.trim(),
-      companyAddress: companyForPdf.address.trim(),
-      companyTaxId: companyForPdf.taxId.trim(),
-      companyPhone: companyForPdf.phone.trim(),
-      companyEmail: companyForPdf.email.trim(),
-      buyerName: companyForPdf.buyerName.trim(),
-      projectTitle: quoteDoc ? projectTitle.trim() : undefined,
-      quoteValidityText: quoteDoc ? quoteValidityText.trim() : undefined,
-      quoteDepositTerms: quoteDoc ? quoteDepositTerms.trim() : undefined,
-      quoteWorkScope: quoteDoc ? quoteWorkScope.trim() : undefined,
-      lines: lines
-        .filter((line) => line.description.trim() && qtyOf(line.quantity) > 0)
-        .map((line) => ({
-          id: line.id,
-          description: poLineDescriptionForExport(line).trim(),
-          quantity: line.quantity.trim(),
-          unit: line.unit.trim(),
-          unitPrice: line.unitPrice.trim(),
-          discount: line.discount.trim() || "0",
-          itemKind: line.itemKind?.trim() || undefined,
-          itemCategory: line.itemCategory?.trim() || undefined,
-        })),
-    };
+      sellerName,
+      sellerAddress,
+      sellerTaxId,
+      sellerPhonesForDoc,
+      sellerEmail,
+      sellerContact,
+      projectTitle,
+      quoteValidityText,
+      quoteDepositTerms,
+      quoteWorkScope,
+      serializeBillingIncludedInvoices,
+      lines,
+    });
   }
 
   async function pushEditorToIssuedSheet(
@@ -1252,16 +779,9 @@ function PoForm({
     spreadsheetId = app.spreadsheetId,
     kindTarget?: { once?: boolean; sheetId?: string },
   ): Promise<{ ok: boolean; error?: string; kindError?: string }> {
-    if (!spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
     const document = issuedSheetDocument(driveUrl);
     if (!document) return { ok: false, error: "ข้อมูลบริษัทไม่ครบ" };
-    const rows = await ensureCompaniesWithSheet(spreadsheetId, app.signedIn);
-    await pushCompaniesToSheet(spreadsheetId, rows);
-    return pushIssuedDocToSheet(spreadsheetId, document, {
-      accountId: app.accountId,
-      kindSheetId: kindTarget?.sheetId,
-      kindSheetOnce: kindTarget?.once,
-    });
+    return pushIssuedDocSheetFromEditor(spreadsheetId, document, app.accountId, app.signedIn, kindTarget);
   }
 
   function dropDeadSpreadsheet(spreadsheetId: string) {
@@ -1507,28 +1027,30 @@ function PoForm({
   ): Promise<{ ok: boolean; kindError?: string }> {
     const bytes = bytesRef.current;
     if (!bytes || !company || !companyForPdf || !spreadsheetId) return { ok: false };
-    const body = new FormData();
-    body.set("file", pdfFile(bytes, issuedDocDrivePdfFileName(number, sellerName)));
-    if (parent) body.set("folderId", parent);
-    const response = await fetch("/api/drive/upload", { method: "POST", body });
-    const data = (await response.json()) as { id?: string; url?: string; error?: string };
-    if (!response.ok || !data.id) {
-      setNote(data.error ?? "เก็บไฟล์ใน Drive ไม่ได้");
+    const document = issuedSheetDocument("");
+    if (!document) {
+      setNote("ข้อมูลบริษัทไม่ครบ");
       return { ok: false };
     }
-    await remember({ url: data.url, id: data.id });
-    const driveUrl = data.url?.trim();
-    if (!driveUrl) {
-      setNote("บันทึกชีตไม่สำเร็จ: ไม่มีลิงก์ไฟล์หลังอัปโหลด Drive · ไฟล์อยู่ใน Drive แล้ว");
+    aimOrderProgress(55, "อัปโหลด PDF");
+    const saved = await persistIssuedDocPdfAndSheet({
+      bytes,
+      docNumber: number,
+      sellerName,
+      folderId: parent,
+      spreadsheetId,
+      document,
+      accountId: app.accountId,
+      signedIn: app.signedIn,
+      kindTarget,
+      onSheetProgress: () => aimOrderProgress(72, "บันทึกลงชีต"),
+    });
+    if (!saved.ok) {
+      setNote(saved.error ?? "บันทึกไม่สำเร็จ");
       return { ok: false };
     }
-    aimOrderProgress(72, "บันทึกลงชีต");
-    const sheet = await pushEditorToIssuedSheet(driveUrl, spreadsheetId, kindTarget);
-    if (!sheet.ok) {
-      setNote(`บันทึกชีตไม่สำเร็จ: ${sheet.error ?? "ข้อมูลไม่ครบ"} · ไฟล์อยู่ใน Drive แล้ว`);
-      return { ok: false };
-    }
-    return { ok: true, kindError: sheet.kindError };
+    if (saved.drive) await remember({ url: saved.drive.url, id: saved.drive.id });
+    return { ok: true, kindError: saved.kindError };
   }
 
   async function createDocument(
