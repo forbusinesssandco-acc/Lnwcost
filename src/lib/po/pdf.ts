@@ -465,25 +465,45 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     ].filter((block) => block.trim());
   }
 
-  function docMetaRightRows(): string[] {
-    const rows: string[] = [];
+  type DocMetaEntry = { label: string; value?: string; muted?: boolean };
+
+  function docMetaRightEntries(): DocMetaEntry[] {
+    const rows: DocMetaEntry[] = [];
     const copy = input.documentCopyLabel?.trim() ?? "";
-    if (copy && taxInvoice) rows.push(copy);
-    rows.push(`เลขที่  ${input.number || "—"}`);
-    rows.push(`วันที่  ${formatDisplayDate(input.docDate) || "—"}`);
+    if (copy && taxInvoice) rows.push({ label: copy, muted: true });
+    rows.push({ label: "เลขที่", value: input.number || "—" });
+    rows.push({ label: "วันที่", value: formatDisplayDate(input.docDate) || "—" });
     const customerRef = input.customerReferenceNo?.trim() ?? "";
-    if (customerRef) rows.push(`อ้างอิง  ${customerRef}`);
+    if (customerRef) rows.push({ label: "อ้างอิง", value: customerRef });
     const bookNo = input.taxInvoiceBookNo?.trim() ?? "";
-    if (bookNo) rows.push(`เล่มที่  ${bookNo}`);
+    if (bookNo) rows.push({ label: "เล่มที่", value: bookNo });
     return rows;
   }
 
   function drawDocMetaRight(top: number) {
+    const entries = docMetaRightEntries();
+    const size = 9;
+    const gap = 8;
+    const paired = entries.filter((row): row is DocMetaEntry & { value: string } => row.value != null);
+    const maxLabelW =
+      paired.length > 0 ? Math.max(...paired.map((row) => font.widthOfTextAtSize(row.label, size))) : 0;
+    const maxValueW =
+      paired.length > 0 ? Math.max(...paired.map((row) => font.widthOfTextAtSize(row.value, size))) : 0;
+    const valueStartX = PAGE_W - M - maxValueW;
+    const labelAnchorX = valueStartX - gap;
+
     let lineY = top - 16;
-    const copyLabel = input.documentCopyLabel?.trim() ?? "";
-    for (const label of docMetaRightRows()) {
-      const muted = Boolean(copyLabel) && label === copyLabel;
-      text(page, label, PAGE_W - M - font.widthOfTextAtSize(label, 9), lineY, 9, muted ? MUTED : INK);
+    for (const entry of entries) {
+      const color = entry.muted ? MUTED : INK;
+      if (entry.value == null) {
+        const w = font.widthOfTextAtSize(entry.label, size);
+        text(page, entry.label, PAGE_W - M - w, lineY, size, color);
+      } else {
+        const labelW = font.widthOfTextAtSize(entry.label, size);
+        const valueW = font.widthOfTextAtSize(entry.value, size);
+        text(page, entry.label, labelAnchorX - labelW, lineY, size, color);
+        text(page, entry.value, valueStartX + maxValueW - valueW, lineY, size, color);
+      }
       lineY -= 12;
     }
   }
@@ -525,7 +545,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       text(page, docSubtitle, PAGE_W - M - subW, titleBaseline - 13, 7.5, MUTED);
     }
     drawDocMetaRight(titleBaseline - 20);
-    const metaDepth = docMetaRightRows().length > 0 ? 16 + (docMetaRightRows().length - 1) * 12 : 0;
+    const metaCount = docMetaRightEntries().length;
+    const metaDepth = metaCount > 0 ? 16 + (metaCount - 1) * 12 : 0;
     y = Math.min(cursor, y - logoH, titleBaseline - (docSubtitle ? 13 : 0) - 20 - metaDepth) - 8;
     rule(page, y, accent, layout.headerRule);
     y -= 12;
@@ -554,7 +575,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     leftFields.push(["โทร", input.sellerPhone], ["อีเมล", input.sellerEmail]);
     const dueLabel = input.dueDateLabel?.trim() || "วันที่กำหนดส่ง";
     const counterpartyContactLabel =
-      input.counterpartyContactLabel?.trim() || (salesParty ? "ผู้ประสานลูกค้า" : "ผู้ติดต่อ");
+      input.counterpartyContactLabel?.trim() || (salesParty ? "ผู้ประสานงาน" : "ผู้ติดต่อ");
     const rightFields: [string, string][] = salesParty
       ? billingNote
       ? [
@@ -563,8 +584,6 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
             ["เงื่อนไขเครดิต", input.creditTerms?.trim() ?? ""],
             ["วันนัดรับเช็ค", formatDisplayDate(input.checkPickupDate?.trim() ?? "")],
           ["เงื่อนไขการชำระ", input.paymentTerms],
-            ["โทร", input.sellerPhone],
-            ["อีเมล", input.sellerEmail],
           ]
         : salesQuote
           ? [
@@ -593,7 +612,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
           ["ผู้สั่งซื้อ", input.company.buyerName],
           ["อีเมล", input.company.email],
         ];
-    return { left: leftFields, right: rightFields };
+    const dropEmpty = (fields: [string, string][]) =>
+      fields.filter(([, value]) => value.trim().length > 0);
+    return { left: dropEmpty(leftFields), right: dropEmpty(rightFields) };
   }
 
   type PartyRow = { label: string; lines: string[]; height: number };
@@ -722,6 +743,23 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const rows = input.billingIncludedInvoices ?? [];
     if (!billingNote || rows.length === 0) return;
     const title = "รายการใบแจ้งหนี้ที่นำมารวม";
+    if (rows.length === 1) {
+      const row = rows[0]!;
+      text(page, title, M, y, 9);
+      y -= 12;
+      const detail = [
+        `เลขที่ ${row.docNumber.trim() || "—"}`,
+        `วันที่ ${formatDisplayDate(row.docDate) || row.docDate.trim() || "—"}`,
+        `จำนวนเงิน ${moneyLabel(row.amount || "0")}`,
+      ].join("    ");
+      for (const line of wrapInk(detail, 8.5, CONTENT_W)) {
+        text(page, line, M, y, 8.5, MUTED);
+        y -= 12;
+      }
+      rule(page, y, HAIR, 0.4);
+      y -= 10;
+      return;
+    }
     text(page, title, M, y, 9);
     y -= 12;
     const colWidths = [CONTENT_W * 0.42, CONTENT_W * 0.28, CONTENT_W * 0.3];
@@ -911,8 +949,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     return embedRaster(doc, input.promptPayQrPng);
   }
 
-  const PAYMENT_QR_SIZE = 112;
-  const PAYMENT_QR_LIFT = 20;
+  const PAYMENT_QR_SIZE = 96;
+  const PAYMENT_QR_LIFT = 16;
   /** ช่องว่างหลังบรรทัดยอดรวม/ตัวอักษรก่อนหัวข้อชำระเงิน */
   const PAYMENT_AFTER_TOTALS_GAP = 10;
   /** ช่องว่างหลังรายละเอียดชำระก่อนหัวข้อหมายเหตุ — แยกส่วนชัด ไม่ชิดเกิน */
@@ -962,6 +1000,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     return remarkBaseline - 8;
   }
 
+  /** ระยะจากจุดเริ่มบล็อกชำระเงิน (หลังยอดรวม) ถึงลายเซ็น — mirror drawPaymentBlock + drawRemarksBlock */
   function paymentAndRemarksReserveHeight(
     pairs: [string, string][],
     qr: PDFImage | null,
@@ -969,16 +1008,56 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     perRow: number,
     remarkLineCount: number,
   ): number {
-    if (pairs.length === 0 && !qr && remarkLineCount === 0) return 0;
+    const hasQr = Boolean(qr);
+    if (pairs.length === 0 && !hasQr && remarkLineCount === 0) return PAYMENT_AFTER_TOTALS_GAP + 10;
+    const pairsHeader = 20;
     const lineCount = pairs.length ? compactPairLineCount(pairs, perRow, blockW) : 0;
-    const textDepth = lineCount * FOOTER_LINE_LEAD;
-    const payHeader = 22;
-    const remarkPart = remarkLineCount
-      ? REMARK_AFTER_PAYMENT_GAP + 14 + 22 + remarkLineCount * FOOTER_LINE_LEAD + 8
-      : 0;
-    const leftDepth = payHeader + textDepth + remarkPart + 4;
-    const qrDepth = qr ? payHeader + PAYMENT_QR_SIZE - PAYMENT_QR_LIFT + 4 : 0;
-    return PAYMENT_AFTER_TOTALS_GAP + Math.max(leftDepth, qrDepth);
+    const textBottomOff =
+      pairsHeader + (pairs.length > 0 ? lineCount * FOOTER_LINE_LEAD + 4 : FOOTER_LINE_LEAD + 4);
+    let blockBottomOff = textBottomOff;
+    if (hasQr) {
+      blockBottomOff = Math.min(textBottomOff, pairsHeader + PAYMENT_QR_SIZE - PAYMENT_QR_LIFT + 4);
+    }
+    let footerOff = blockBottomOff;
+    if (remarkLineCount > 0) {
+      const remarkEndOff =
+        textBottomOff + REMARK_AFTER_PAYMENT_GAP + 14 + remarkLineCount * FOOTER_LINE_LEAD + 8;
+      footerOff = Math.min(blockBottomOff, remarkEndOff);
+    }
+    return PAYMENT_AFTER_TOTALS_GAP + footerOff + 10;
+  }
+
+  function buildTotalRows(): [string, string][] {
+    const totalRows: [string, string][] = [];
+    if (deliveryNote) return totalRows;
+    if (salesWhtDoc && input.includeVat) {
+      const base = vatBaseFromTotals(totals.subtotal, totals.billDiscount);
+      totalRows.push(["มูลค่าก่อนหักส่วนลด", moneyLabel(totals.subtotal)]);
+      if (Number.parseFloat(totals.billDiscount.replace(/,/g, "")) > 0) {
+        totalRows.push(["ส่วนลดท้ายบิล", moneyLabel(totals.billDiscount)]);
+      }
+      totalRows.push(["ฐานภาษี", moneyLabel(base)]);
+      totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
+    } else {
+      totalRows.push(["รวมเงิน", moneyLabel(totals.subtotal)]);
+      if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
+    }
+    totalRows.push(["รวมเงินทั้งสิ้น", moneyLabel(totals.net)]);
+    const wht = input.whtAmount?.replace(/,/g, "").trim() ?? "";
+    if (salesWhtDoc && wht && Number.parseFloat(wht) > 0) {
+      totalRows.push(["หัก ณ ที่จ่าย", moneyLabel(wht)]);
+      totalRows.push(["ยอดรับสุทธิ", moneyLabel(netPayableAfterWht(totals.net, wht))]);
+    }
+    return totalRows;
+  }
+
+  function totalsSectionReserveHeight(totalRows: [string, string][]): number {
+    if (deliveryNote) return 2;
+    let h = 4;
+    for (const [label] of totalRows) {
+      h += label === "รวมเงินทั้งสิ้น" ? 16 : 13;
+    }
+    return h + 6;
   }
 
   const tableW = tableCols.reduce((sum, col) => sum + col.w, 0);
@@ -1149,33 +1228,16 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     paymentPerRow,
     remarkLineCount,
   );
-  const totalsBlock = deliveryNote ? 0 : input.includeVat ? 52 : 39;
-  const signatureBlock = 102;
+  const totalRows = buildTotalRows();
+  const totalsBlock = totalsSectionReserveHeight(totalRows);
+  const SIGNATURE_RESERVE = 78;
+  const SIGNATURE_SEAT_ABOVE_PAGE = 28;
   const paymentRemarkForFooter = deliveryNote ? 0 : paymentRemarkExtra;
-  const footerBlock = totalsBlock + signatureBlock + termsExtra + paymentRemarkForFooter;
+  const footerBlock = totalsBlock + SIGNATURE_RESERVE + termsExtra + paymentRemarkForFooter;
   if (y - footerBlock < pageBottomMin) newPage(false, { withTableHeader: false });
 
   let totalY = y - (deliveryNote ? 2 : 4);
   if (!deliveryNote) {
-    const totalRows: [string, string][] = [];
-    if (salesWhtDoc && input.includeVat) {
-      const base = vatBaseFromTotals(totals.subtotal, totals.billDiscount);
-      totalRows.push(["มูลค่าก่อนหักส่วนลด", moneyLabel(totals.subtotal)]);
-      if (Number.parseFloat(totals.billDiscount.replace(/,/g, "")) > 0) {
-        totalRows.push(["ส่วนลดท้ายบิล", moneyLabel(totals.billDiscount)]);
-      }
-      totalRows.push(["ฐานภาษี", moneyLabel(base)]);
-      totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
-    } else {
-      totalRows.push(["รวมเงิน", moneyLabel(totals.subtotal)]);
-  if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
-    }
-  totalRows.push(["รวมเงินทั้งสิ้น", moneyLabel(totals.net)]);
-    const wht = input.whtAmount?.replace(/,/g, "").trim() ?? "";
-    if (salesWhtDoc && wht && Number.parseFloat(wht) > 0) {
-      totalRows.push(["หัก ณ ที่จ่าย", moneyLabel(wht)]);
-      totalRows.push(["ยอดรับสุทธิ", moneyLabel(netPayableAfterWht(totals.net, wht))]);
-    }
   for (const [label, value] of totalRows) {
     const strong = label === "รวมเงินทั้งสิ้น";
     const size = strong ? 10 : 8.5;
@@ -1208,8 +1270,22 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
       : deliveryNote
         ? remarkEnd
         : paymentLayout.blockBottom;
-  y = footerCursor - 10;
-  if (y - 68 < pageBottomMin) newPage(false, { withTableHeader: false });
+  const contentFloorY = footerCursor;
+  const signatureBlockH =
+    SIGNATURE_RESERVE + (billingNote && input.billingReceivedDate?.trim() ? 12 : 0);
+  const signatureSeatY = pageBottomMin + signatureBlockH;
+  const floatSignatures = !paymentBlockPdf;
+  const snugSignatureY = contentFloorY - SIGNATURE_SEAT_ABOVE_PAGE;
+  let signTopY = floatSignatures
+    ? snugSignatureY >= signatureSeatY
+      ? signatureSeatY
+      : snugSignatureY
+    : contentFloorY - 10;
+  if (signTopY - signatureBlockH < pageBottomMin) {
+    newPage(false, { withTableHeader: false });
+    signTopY = signatureSeatY;
+  }
+  y = signTopY;
   const signW = CONTENT_W / footerSlots.length;
   footerSlots.forEach((slot, index) => {
     const x = M + signW * index;

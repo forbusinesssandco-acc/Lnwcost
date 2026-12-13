@@ -13,6 +13,8 @@ export function NoticeModal({
   noticeKind = "success",
   confirmLabel = "ตกลง",
   wide = false,
+  secondaryLabel,
+  onSecondary,
 }: {
   open: boolean;
   onDismiss: () => void;
@@ -21,6 +23,8 @@ export function NoticeModal({
   noticeKind?: NoticeKind;
   confirmLabel?: string;
   wide?: boolean;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 }) {
   return (
     <ConfirmDialog
@@ -32,6 +36,8 @@ export function NoticeModal({
       tone="notice"
       noticeKind={noticeKind}
       wide={wide}
+      noticeSecondaryLabel={secondaryLabel}
+      onNoticeSecondary={onSecondary}
     />
   );
 }

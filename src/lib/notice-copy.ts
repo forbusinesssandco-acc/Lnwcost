@@ -75,12 +75,23 @@ export function successModalCopy(message: string): { title: string; description?
 
 const DEFAULT_FAILURE_TITLE = "ดำเนินการไม่สำเร็จ";
 
+/** บริษัทบันทึกใน IndexedDB แล้ว แต่ push แท็บ companies ไม่ผ่าน */
+export const COMPANY_SAVED_SHEET_PUSH_FAILED =
+  "บันทึกในเครื่องแล้ว ส่งชีตไม่สำเร็จ ลองอีกครั้ง";
+
+export function isCompanySavedSheetPushFailed(message: string): boolean {
+  return message.trim() === COMPANY_SAVED_SHEET_PUSH_FAILED;
+}
+
 export function failureModalCopy(
   message: string,
   kind: "error" | "warn",
 ): { title: string; description?: string } {
   const trimmed = message.trim();
   if (!trimmed) return { title: kind === "warn" ? "ต้องตรวจสอบ" : DEFAULT_FAILURE_TITLE };
+  if (isCompanySavedSheetPushFailed(trimmed)) {
+    return { title: "ส่งชีตไม่สำเร็จ", description: trimmed };
+  }
   if (/^บันทึกชีตไม่สำเร็จ:/.test(trimmed) || /^เก็บใน Drive แล้ว\s*·\s*ชีต:/.test(trimmed)) {
     return { title: "บันทึกชีตไม่สำเร็จ", description: trimmed };
   }

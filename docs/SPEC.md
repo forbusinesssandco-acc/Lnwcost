@@ -2,7 +2,7 @@
 
 English body is the implementation contract. Thai footnotes (`[^g*]`) are mandatory overrides from product grilling.
 
-**Agents:** domain terms in [`CONTEXT.md`](../CONTEXT.md); shipped routes, stores, module index (รวมเลเยอร์ชีต) in [`ARCHITECTURE.md`](ARCHITECTURE.md); kind spreadsheets ใน [`DATA_MODEL.md`](DATA_MODEL.md). Scaffold renames: [`ROUTE_MAP.md`](ROUTE_MAP.md).
+**Agents:** domain terms in [`CONTEXT.md`](../CONTEXT.md); shipped routes, stores, module index (รวมเลเยอร์ชีต) in [`ARCHITECTURE.md`](ARCHITECTURE.md); kind spreadsheets ใน [`DATA_MODEL.md`](DATA_MODEL.md); issued-doc **PDF layout and format settings** in [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md). Scaffold renames: [`ROUTE_MAP.md`](ROUTE_MAP.md).
 
 **UI copy:** Thai only.
 
@@ -81,6 +81,21 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 - Statuses: `queued` | `processing` | `synced` | `failed`; sync when online.
 
+### 4.5 Issued documents (format & PDF)
+
+Self-issued sales/procurement PDFs (not captured supplier quotes): kinds `po` | `pqt` | `inv` | `dn` | `ivi` | `bn` | `rcpt` (`ISSUED_DOC_KINDS`). Editors and PDF titles: `src/lib/po/sales-doc-mode.ts`. Per-kind header/footer flags: `ISSUED_DOC_FIELDS` in `issued-doc-fields.ts`; per-document values must pass `gateIssuedDocDocumentFields` before PDF or sheet write.
+
+- **Settings — company profile** (`company-settings.tsx`): text and blobs (logo, signature, PromptPay QR) per `COMPANY_PROFILE_FORM_*_KEYS` in `company-profile-contract.ts`.
+- **Settings — document format** (`issued-doc-formats-panel.tsx`): **only** `docNumberRules` and `issuedDocLayout` (`COMPANY_PROFILE_FORMAT_PANEL_KEYS`). Do not duplicate document-number rules in the company profile form.
+- **Layout theme**: `issued-doc-layouts.ts` (currently `classic` only; retired layout ids normalize to `classic`).
+- **PDF renderer**: single path `buildPurchaseOrderPdf` (`pdf.ts`) for real documents and blank format previews (`blank-preview-pdf.ts`). Font: Sarabun regular in `public/fonts/`.
+- **Format preview thumbnails** (`/settings` rail and panel): generated PDF sample per company × kind × layout; cache layers in `issued-doc-format-preview*.ts`. Bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV` on any PDF layout/template change; extend `issuedDocFormatPreviewRevision` when company fields that appear on samples change; purge stale IndexedDB rows (`purgeIssuedFormatPreviewStore`). Sample date fixed: `ISSUED_DOC_FORMAT_PREVIEW_DATE`.
+- **Pagination**: multi-page is allowed when content requires it; do **not** force one page. Do **not** break to a new page while printable space remains (footer height reserves must match actual draw, especially payment block + QR beside text, remarks under the payment column). On kinds with `paymentBlockPdf: false` (e.g. delivery note, PO without payment block), signature blocks **use lower page whitespace** (seat toward bottom margin) instead of sitting tight under the line table when room allows.
+
+Implementation map and file index: [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md).
+
+`[^g23]` เอกสารออกเอง: UI ใช้ป้ายตาม `CONTEXT.md` (PQT ≠ ใบเสนอราคาจับ, UI «ซัพพลายเออร์»). ตั้งค่าเลขที่/เลย์เอาต์เอกสารอยู่แผงรูปแบบเอกสารเท่านั้น — ห้ามย้ายเข้าฟอร์มบริษัท. แก้เลย์เอาต์ PDF ตัวอย่างโดยไม่ bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV` ห้าม ship.
+
 ---
 
 ## 5. ACCOUNTS & SHARING
@@ -118,6 +133,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 - Scaffold renames: `docs/ROUTE_MAP.md`
 - Routes, APIs, UI map: `docs/ARCHITECTURE.md`
 - Sheet tabs, `DraftDocument`, project tabs: `docs/DATA_MODEL.md`
+- Issued-doc format, PDF layout, preview cache: `docs/ISSUED_DOC_FORMAT.md`
 
 Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, `src/lib/issued-doc/index.ts` (เอกสารออก), เลเยอร์ชีต `src/lib/sheets/*` (ดู `ARCHITECTURE.md` § Google Sheets modules), hook `useGoogleSheets` (queue state via `useApp` / `app-state.tsx`).
 

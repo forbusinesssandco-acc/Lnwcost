@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMPANY_SAVED_SHEET_PUSH_FAILED,
   capturedDocIdentify,
+  failureModalCopy,
   saveCapturedDocsConfirmTitle,
 } from "@/lib/notice-copy";
 
@@ -13,6 +15,14 @@ describe("capturedDocIdentify", () => {
 
   it("falls back to file name", () => {
     expect(capturedDocIdentify({ docType: "bill", fileName: "bill.pdf" })).toBe("บิล bill.pdf");
+  });
+});
+
+describe("failureModalCopy", () => {
+  it("titles company sheet push failure", () => {
+    const copy = failureModalCopy(COMPANY_SAVED_SHEET_PUSH_FAILED, "error");
+    expect(copy.title).toBe("ส่งชีตไม่สำเร็จ");
+    expect(copy.description).toBe(COMPANY_SAVED_SHEET_PUSH_FAILED);
   });
 });
 

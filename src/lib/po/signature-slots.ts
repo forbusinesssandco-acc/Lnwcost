@@ -17,6 +17,26 @@ export type SignatureSlotEditorDraft = {
 
 const TAX_INVOICE_TITLE = "ใบกำกับภาษี";
 
+/** คงค่าที่ผู้ใช้แก้ใน editor เมื่อโหลดบริษัทซ้ำ (เช่น สลับแท็บแล้วกลับ) */
+export function reconcileSignatureSlotDrafts(
+  fresh: SignatureSlotEditorDraft[],
+  current: readonly SignatureSlotEditorDraft[] | null,
+  companySignatureIndex: number,
+): SignatureSlotEditorDraft[] {
+  if (!current || current.length !== fresh.length) return fresh;
+  return fresh.map((slot, index) => {
+    const prev = current[index];
+    if (!prev) return slot;
+    return {
+      ...slot,
+      label: prev.label.trim() ? prev.label : slot.label,
+      name: index === companySignatureIndex ? slot.name : prev.name.trim() ? prev.name : slot.name,
+      signature: prev.signature ?? slot.signature,
+      signedDate: prev.signedDate.trim() ? prev.signedDate : slot.signedDate,
+    };
+  });
+}
+
 export function defaultSignatureSlotDrafts(
   signatureLabels: readonly string[],
   companySignatureIndex: 0 | 1 | 2,

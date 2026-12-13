@@ -2396,7 +2396,7 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   margin: 0;
   padding: 0 0 var(--space-sm);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 92%, transparent);
-  background: var(--glass-fill-subtle);
+  background: color-mix(in srgb, var(--glass-fallback) 74%, var(--glass-fill-strong));
   backdrop-filter: blur(var(--glass-blur-heavy)) saturate(1.2);
   -webkit-backdrop-filter: blur(var(--glass-blur-heavy)) saturate(1.2);
 }

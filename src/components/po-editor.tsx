@@ -85,6 +85,7 @@ import {
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
+  reconcileSignatureSlotDrafts,
   signatureSlotsFromDrafts,
   type SignatureSlotEditorDraft,
 } from "@/lib/po/signature-slots";
@@ -441,19 +442,23 @@ function PoForm({
     }
     const config = SALES_DOC_EDITOR[mode];
     queueMicrotask(() => {
-      setSignatureSlots(
-        defaultSignatureSlotDrafts(
-          config.signatureLabels,
+      setSignatureSlots((current) =>
+        reconcileSignatureSlotDrafts(
+          defaultSignatureSlotDrafts(
+            config.signatureLabels,
+            config.companySignatureIndex,
+            company,
+            config.issuedDocKind,
+            launch.buyerName,
+            launch.signatureDates,
+            launch.signatureDates === undefined ? launch.docDate : undefined,
+          ),
+          current,
           config.companySignatureIndex,
-          company,
-          config.issuedDocKind,
-          launch.buyerName,
-          launch.signatureDates,
-          launch.signatureDates === undefined ? launch.docDate : undefined,
         ),
       );
     });
-  }, [company?.id, mode, launch.buyerName, launch.signatureDates, launch.docDate, company]);
+  }, [company?.id, mode, launch.buyerName, launch.signatureDates, launch.docDate]);
 
   useEffect(() => {
     if (!company || !quoteDoc) return;
@@ -1509,7 +1514,7 @@ function PoForm({
                 />
               </Field>
             </div>
-            <Field label={customerParty ? "ผู้ประสานลูกค้า" : "ผู้ติดต่อ"} htmlFor="po-seller-contact">
+            <Field label={modeConfig.counterpartyContactLabel} htmlFor="po-seller-contact">
               <TextInput
                 id="po-seller-contact"
                 name="vendor_contact_name"

@@ -57,7 +57,7 @@ export type PoDocumentInput = {
   signatureSlots?: PoSignatureSlot[];
   /** ป้ายผู้ออกเอกสารฝั่งขวา */
   issuerContactLabel?: string;
-  /** ป้ายชื่อผู้ประสานลูกค้าในคอลัมน์ขวา (เอกสารขาย) */
+  /** ป้ายชื่อผู้ประสานงานในคอลัมน์ขวา (เอกสารขาย) */
   counterpartyContactLabel?: string;
   /** ป้ายวันที่รองในบล็อกคู่ค้า (วันส่ง / ครบกำหนดชำระ ฯลฯ) */
   dueDateLabel?: string;

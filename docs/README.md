@@ -10,7 +10,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | 2 | [`PRODUCT.md`](../PRODUCT.md) + [`DESIGN.md`](../DESIGN.md) | ผู้ใช้ โทน Operate ข้อจำกัด glass / Impeccable |
 | 3 | [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | routes, API index, client stores, module entry |
 | 4 | [`docs/DATA_MODEL.md`](DATA_MODEL.md) | แท็บชีต ความสัมพันธ์ entity ไลฟ์ไซเคิลข้อมูล |
-| 5 | [`docs/SPEC.md`](SPEC.md) | สัญญาพฤติกรรม — footnote `[^g*]` **ชนะ** ข้อความหลักเมื่อขัด |
+| 5 | [`docs/SPEC.md`](SPEC.md) | สัญญาพฤติกรรม — footnote `[^g*]` **ชนะ** ข้อความหลักเมื่อขัด (รูปแบบเอกสารออก: § 4.5) |
 | 6 | [`docs/OCR.md`](OCR.md) | แตะ capture / parse / OCR (บังคับอัปเดตคู่กับโค้ด) |
 
 จุดเริ่มสั้น ๆ ใน repo: [`AGENTS.md`](../AGENTS.md) (อ้างอิงตารางนี้ + pitfalls + Cursor rules)
@@ -32,6 +32,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | [`SPEC.md`](SPEC.md) | Spec เต็ม + grill footnotes |
 | [`OCR.md`](OCR.md) | ท่อ ingest → `DraftDocument` |
 | [`ROUTE_MAP.md`](ROUTE_MAP.md) | ชื่อ scaffold เดิม → โค้ดปัจจุบัน |
+| [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md) | รูปแบบเอกสารออก: เลย์เอาต์ PDF, ตั้งค่า `/settings`, flags ต่อชนิด, แคชตัวอย่าง |
 | [`agents/README.md`](agents/README.md) | Issues, triage, คู่มืออภิธานสำหรับ skill |
 | [`adr/README.md`](adr/README.md) | ที่เก็บ ADR (เมื่อมี) |
 
@@ -53,3 +54,4 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | คำศัพท์โดเมนใหม่ | `CONTEXT.md` ก่อนไฟล์อื่น |
 | ตัดสินใจสถาปัตยกรรมถาวร | `docs/adr/NNNN-title.md` (ดู `docs/adr/README.md`) |
 | DNS / โดเมนเว็บ production | `docs/WEB_DOMAIN.md` |
+| รูปแบบเอกสารออก / PDF ตัวอย่าง / `ISSUED_DOC_FIELDS` | `docs/ISSUED_DOC_FORMAT.md`, `issued-doc-fields.ts`, bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV` |

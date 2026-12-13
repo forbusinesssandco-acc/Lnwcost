@@ -10,6 +10,10 @@ export async function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+export function isUsableImageBlob(value: unknown): value is Blob {
+  return value instanceof Blob && value.size > 0;
+}
+
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob | undefined> {
   const trimmed = dataUrl.trim();
   if (!trimmed.startsWith("data:")) return undefined;

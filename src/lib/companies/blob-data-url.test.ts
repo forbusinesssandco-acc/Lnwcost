@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { SHEET_DATA_URL_MAX_CHARS, promptPayQrForSheet } from "@/lib/companies/blob-data-url";
+import { SHEET_DATA_URL_MAX_CHARS, isUsableImageBlob, promptPayQrForSheet } from "@/lib/companies/blob-data-url";
+
+describe("isUsableImageBlob", () => {
+  it("rejects empty blobs", () => {
+    expect(isUsableImageBlob(new Blob())).toBe(false);
+    expect(isUsableImageBlob(new Blob([new Uint8Array([1])]))).toBe(true);
+  });
+});
 
 describe("promptPayQrForSheet", () => {
   it("uses sheet cell char limit under Google 50k cap", () => {

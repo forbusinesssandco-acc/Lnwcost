@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
-import { defaultSignatureSlotDrafts, resolveSignatureSlots } from "@/lib/po/signature-slots";
+import {
+  defaultSignatureSlotDrafts,
+  reconcileSignatureSlotDrafts,
+  resolveSignatureSlots,
+} from "@/lib/po/signature-slots";
 import { PO_COMPANY_PAYMENT_DEFAULTS } from "@/lib/po/po-company-for-pdf";
 import type { PoDocumentInput } from "@/lib/po/types";
 
@@ -61,6 +65,17 @@ describe("resolveSignatureSlots", () => {
     expect(slots[1]?.name).toBe("วรัญญา");
     expect(slots[1]?.signaturePng).toEqual(new Uint8Array([1]));
     expect(slots[0]?.name).toBe("");
+  });
+});
+
+describe("reconcileSignatureSlotDrafts", () => {
+  it("keeps uploaded slot blobs when defaults are rebuilt", () => {
+    const labels = ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้อนุมัติ"] as const;
+    const fresh = defaultSignatureSlotDrafts(labels, 1, company, "inv");
+    const uploaded = new Blob(["x"], { type: "image/png" });
+    const current = fresh.map((slot, index) => (index === 2 ? { ...slot, signature: uploaded } : slot));
+    const merged = reconcileSignatureSlotDrafts(fresh, current, 1);
+    expect(merged[2]?.signature).toBe(uploaded);
   });
 });
 

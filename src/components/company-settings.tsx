@@ -21,11 +21,14 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { PageFeedback } from "@/components/page-feedback";
+import { COMPANY_SAVED_SHEET_PUSH_FAILED } from "@/lib/notice-copy";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { BentoTile, Button, Field, PageHeader, SectionHead, TextInput, focusRing } from "@/components/ui";
+import { isUsableImageBlob } from "@/lib/companies/blob-data-url";
 import {
   deleteCompany,
   emptyCompany,
+  listCompanies,
   saveCompany,
   type CompanyRecord,
 } from "@/lib/companies/store";
@@ -48,11 +51,17 @@ function CompanyMark({
 }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
-    if (!logo) {
+    if (!isUsableImageBlob(logo)) {
       queueMicrotask(() => { setUrl(""); });
       return;
     }
-    const next = URL.createObjectURL(logo);
+    let next = "";
+    try {
+      next = URL.createObjectURL(logo);
+    } catch {
+      queueMicrotask(() => { setUrl(""); });
+      return;
+    }
     queueMicrotask(() => setUrl(next));
     return () => URL.revokeObjectURL(next);
   }, [logo]);
@@ -148,7 +157,7 @@ function CompanyImageUpload({
     />
   );
 
-  const hasImage = Boolean(image);
+  const hasImage = isUsableImageBlob(image);
 
   return (
     <div className="flex flex-col gap-2">
@@ -296,6 +305,8 @@ export function CompanySettings({
         bankAccountName: draft.bankAccountName.trim(),
         promptPayId: draft.promptPayId.trim(),
         promptPayQr: draft.promptPayQr,
+        logo: draft.logo,
+        signature: draft.signature,
         quoteValidityText: draft.quoteValidityText.trim(),
         quoteDepositTerms: draft.quoteDepositTerms.trim(),
         quoteWorkScope: draft.quoteWorkScope.trim(),
@@ -306,18 +317,18 @@ export function CompanySettings({
       if (companies.length === 0) next.isDefault = true;
       await saveCompany(next);
       draftBaselineRef.current = snapshotFromCompany(next);
-      const rows = await refreshCompanies();
+      let rows: CompanyRecord[];
+      if (app.signedIn && app.spreadsheetId) {
+        const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
+        rows = pushed ? await refreshCompanies() : await listCompanies();
+        setNote(pushed ? "บันทึกบริษัทแล้ว" : COMPANY_SAVED_SHEET_PUSH_FAILED);
+      } else {
+        rows = await listCompanies();
+        setNote("บันทึกบริษัทแล้ว");
+      }
       setCompanies(rows);
       closeCompanyDraft();
       setNeedCompany(false);
-      if (app.signedIn && app.spreadsheetId) {
-        const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
-        setNote(
-          pushed ? "บันทึกบริษัทแล้ว" : "บันทึกในเครื่องแล้ว ส่งชีตไม่สำเร็จ ลองอีกครั้ง",
-        );
-      } else {
-        setNote("บันทึกบริษัทแล้ว");
-      }
     } finally {
       setSaving(false);
     }
@@ -580,14 +591,19 @@ export function CompanySettings({
                         const next = { ...draft, isDefault: true, updatedAt: new Date().toISOString() };
                         setDraft(next);
                         void saveCompany(next).then(async () => {
+                          let rows: CompanyRecord[];
                           if (app.signedIn && app.spreadsheetId) {
                             const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
                             if (!pushed) {
-                              setNote("บันทึกในเครื่องแล้ว ส่งชีตไม่สำเร็จ ลองอีกครั้ง");
-                              return;
+                              setNote(COMPANY_SAVED_SHEET_PUSH_FAILED);
+                              rows = await listCompanies();
+                            } else {
+                              rows = await refreshCompanies();
                             }
+                          } else {
+                            rows = await listCompanies();
                           }
-                          setCompanies(await refreshCompanies());
+                          setCompanies(rows);
                           draftBaselineRef.current = snapshotFromCompany(next);
                         });
                       }}

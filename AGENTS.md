@@ -15,6 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Doc index:** `docs/README.md` — ลำดับอ่านและดัชนีไฟล์ทั้งหมด.
 - **Architecture map:** `docs/ARCHITECTURE.md` — routes, client stores, API groups, invariants, module index.
 - **Sheet + client data:** `docs/DATA_MODEL.md` — `REQUIRED_TABS`, `DraftDocument`, project tabs, authority layers.
+- **Issued doc format (PDF layout, settings panel, preview cache):** `docs/ISSUED_DOC_FORMAT.md`
 - **Product contract:** `PRODUCT.md` (agents + Impeccable) + `docs/SPEC.md` (implementation; `[^g*]` grill footnotes override main text).
 - **Scaffold renames:** `docs/ROUTE_MAP.md`.
 - **Pilot:** 4 Engineering Solution flows; all features free during pilot (`docs/SPEC.md` `[^g21]`–`[^g22]`).

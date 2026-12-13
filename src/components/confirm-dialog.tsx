@@ -42,6 +42,8 @@ export function ConfirmDialog({
   contentClassName,
   descriptionClassName,
   wide = false,
+  noticeSecondaryLabel,
+  onNoticeSecondary,
 }: {
   open: boolean;
   onDismiss: () => void;
@@ -59,6 +61,8 @@ export function ConfirmDialog({
   contentClassName?: string;
   descriptionClassName?: string;
   wide?: boolean;
+  noticeSecondaryLabel?: string;
+  onNoticeSecondary?: () => void;
 }) {
   const titleId = useId();
   const descId = useId();
@@ -85,17 +89,43 @@ export function ConfirmDialog({
 
   const actions =
     tone === "notice" ? (
-      <div className="flex justify-center pt-0.5">
-        <Button
-          type="button"
-          variant="primary"
-          className="min-h-11 min-w-[8.5rem] rounded-2xl px-4"
-          disabled={pending || confirmDisabled}
-          onClick={() => (onConfirm ? onConfirm() : onDismiss())}
-        >
-          {confirmLabel}
-        </Button>
-      </div>
+      noticeSecondaryLabel && onNoticeSecondary ? (
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <Button
+            type="button"
+            variant="cancel"
+            className="min-h-11 w-full rounded-2xl"
+            disabled={pending}
+            onClick={onDismiss}
+          >
+            {confirmLabel}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            className="min-h-11 w-full rounded-2xl"
+            disabled={pending || confirmDisabled}
+            onClick={() => {
+              onNoticeSecondary();
+              onDismiss();
+            }}
+          >
+            {noticeSecondaryLabel}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex justify-center pt-0.5">
+          <Button
+            type="button"
+            variant="primary"
+            className="min-h-11 min-w-[8.5rem] rounded-2xl px-4"
+            disabled={pending || confirmDisabled}
+            onClick={() => (onConfirm ? onConfirm() : onDismiss())}
+          >
+            {confirmLabel}
+          </Button>
+        </div>
+      )
     ) : (
       <div className="grid grid-cols-2 gap-2 pt-0.5">
         <Button type="button" variant="cancel" className="min-h-11 w-full rounded-2xl" disabled={pending} onClick={onDismiss}>

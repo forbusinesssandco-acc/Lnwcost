@@ -1,4 +1,4 @@
-import { dataUrlToBlob } from "@/lib/companies/blob-data-url";
+import { dataUrlToBlob, isUsableImageBlob } from "@/lib/companies/blob-data-url";
 import { companySheetRowPatch, type CompanySheetRowPatch } from "@/lib/companies/sheet-row";
 import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
 import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
@@ -234,11 +234,20 @@ function applyNonemptyScalars(local: CompanyRecord, patch: CompanySheetRowPatch)
   };
 }
 
+function preserveLocalCompanyBlobs(prior: CompanyRecord, next: CompanyRecord): CompanyRecord {
+  return {
+    ...next,
+    logo: prior.logo,
+    signature: prior.signature,
+    promptPayQr: isUsableImageBlob(next.promptPayQr) ? next.promptPayQr : prior.promptPayQr,
+  };
+}
+
 async function applyPromptPayQrFromPatch(local: CompanyRecord, patch: CompanySheetRowPatch): Promise<CompanyRecord> {
   const dataUrl = patch.promptPayQrDataUrl?.trim() ?? "";
   if (!dataUrl) return local;
   const blob = await dataUrlToBlob(dataUrl);
-  return blob ? { ...local, promptPayQr: blob } : local;
+  return isUsableImageBlob(blob) ? { ...local, promptPayQr: blob } : local;
 }
 
 /** ผสานแถวชีต — เน้น docNumberRules ให้ตรงข้ามเครื่อง */
@@ -254,6 +263,7 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
       let next = applyNonemptyScalars(existing, patch);
       if (patch.docNumberRules) next.docNumberRules = patch.docNumberRules;
       next = await applyPromptPayQrFromPatch(next, patch);
+      next = preserveLocalCompanyBlobs(existing, next);
       next.updatedAt = now;
       await saveCompany(next);
       merged += 1;
