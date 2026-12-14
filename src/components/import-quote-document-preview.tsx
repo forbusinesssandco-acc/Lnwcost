@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
@@ -427,7 +427,7 @@ export function ImportQuoteDocumentPreview({
               setConfirmRemove(true);
             }}
           >
-            <LucideGlyph icon={UiIcons.trash} size={14} className="text-[var(--color-destructive)]" />
+            <DeleteTrashGlyph size={14} />
           </button>
         </GlassHint>
       ) : null}

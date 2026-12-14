@@ -3,7 +3,7 @@
 import { Fragment, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PROJECT_COST_HEADERS } from "@/constants/projects";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { SheetSuggest } from "@/components/sheet-suggest";
 import { GlassHint } from "@/components/glass-hint";
 import { ProjectCalcFormulaHint } from "@/components/project-calc-formula-hint";
@@ -1169,7 +1169,7 @@ function ExpenseRowRemoveButton({ onClick, disabled }: { onClick: () => void; di
         disabled={disabled}
         onClick={onClick}
       >
-        <LucideGlyph icon={UiIcons.trash} size={18} className="text-[var(--color-destructive)]" />
+        <DeleteTrashGlyph size={18} />
       </GlassHintIconButton>
     </div>
   );

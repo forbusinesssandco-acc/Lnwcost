@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ProjectDeleteProgressOverlay } from "@/components/project-delete-progress-overlay";
 import {
@@ -166,7 +166,7 @@ export function ProjectsScreen() {
           <EmptyState
             unframed
             title="ยังไม่ได้เชื่อมชีต"
-            description="เลือกชีตหลักในตั้งค่าก่อนสร้าง Project"
+            description="สร้าง Project เป็นแท็บงานในชีต กรอกค่าใช้จ่ายและกำหนดส่วนบวกเพิ่มต่องาน เลือกชีตหลักในตั้งค่าก่อนเริ่ม"
             icon={UiIcons.settings}
             action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ตั้งค่า</PrimaryCtaLink>}
           />
@@ -242,7 +242,7 @@ export function ProjectsScreen() {
                   className="glass-btn-danger shrink-0"
                   onClick={() => setDeleteTarget(project.title)}
                 >
-                  <LucideGlyph icon={UiIcons.trash} size={18} className="text-[var(--color-destructive)]" />
+                  <DeleteTrashGlyph size={18} />
                 </GlassHintIconButton>
                 <Link
                   href={projectHref(project.title)}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldCalculator } from "@/components/field-calculator";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import {
   Button,
   EditableGroupNameInput,
@@ -568,12 +568,12 @@ export function QuickPriceCompare({
                 </button>
                 <button
                   type="button"
-                  className={`${qcIconBtn} ${focusRing}`}
+                  className={`${qcIconBtn} glass-btn-danger ${focusRing}`}
                   aria-label={`ลบแถว ${row.name || optionLetter(index + 1)}`}
                   disabled={rows.length <= 1}
                   onClick={() => setConfirmRemoveRowId(row.id)}
                 >
-                  <LucideGlyph icon={UiIcons.trash} size={17} />
+                  <DeleteTrashGlyph size={17} />
                 </button>
               </div>
             </div>
@@ -663,10 +663,10 @@ export function QuickPriceCompare({
                 <button
                   type="button"
                   aria-label="ลบและไม่บันทึก"
-                  className={`${qcIconBtn} ${focusRing}`}
+                  className={`${qcIconBtn} glass-btn-danger ${focusRing}`}
                   onClick={() => setConfirmDiscard(true)}
                 >
-                  <LucideGlyph icon={UiIcons.trash} size={17} />
+                  <DeleteTrashGlyph size={17} />
                 </button>
                 <button
                   type="button"

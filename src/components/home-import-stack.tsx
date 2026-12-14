@@ -10,7 +10,7 @@ import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sal
 import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import {
   saveCapturedDocsConfirmDetail,
   saveCapturedDocsConfirmTitle,
@@ -1348,7 +1348,7 @@ export function HomeImportStack({
         className="glass-btn-danger"
         onClick={() => setConfirmDismiss(true)}
       >
-        <LucideGlyph icon={UiIcons.trash} size={17} className="text-[var(--color-destructive)]" />
+        <DeleteTrashGlyph size={17} />
       </GlassHintIconButton>
       {expanded ? (
         <GlassHintIconButton hint="หุบแผง" ariaLabel="หุบแผง" onClick={() => setExpanded(false)}>

@@ -6,7 +6,7 @@ import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sal
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { GlassSelect } from "@/components/glass-select";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
@@ -448,6 +448,7 @@ export function IssuedDocumentsScreen() {
                             })
                           }
                         >
+                          <DeleteTrashGlyph size={14} />
                           ลบไฟล์แนบ
                         </Button>
                       </div>

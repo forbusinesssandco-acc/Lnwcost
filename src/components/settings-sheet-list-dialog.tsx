@@ -1,6 +1,6 @@
 "use client";
 
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { SettingsListDialogShell } from "@/components/settings-list-dialog-shell";
 import { SettingsResourceRow } from "@/components/settings-resource-row";
 import { GlassHintIconButton, TextInput, focusRing } from "@/components/ui";
@@ -121,7 +121,7 @@ export function SettingsSheetListDialog({
                       className="glass-btn-danger"
                       onClick={() => onRemove(sheet)}
                     >
-                      <LucideGlyph icon={UiIcons.trash} size={16} className="text-[var(--color-destructive)]" />
+                      <DeleteTrashGlyph size={16} />
                     </GlassHintIconButton>
                   </>
                 }

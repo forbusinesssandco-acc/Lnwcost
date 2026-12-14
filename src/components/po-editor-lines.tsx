@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassHintIconButton, QtyStepper, TextInput, ThaiDateInput, Field, focusRing } from "@/components/ui";
 import { poLineAmount, poLineNameAndDetail, qtyLabel } from "@/lib/po/po-launch-line";
 import { formatQuickCompareFieldInput } from "@/lib/quick-compare";
@@ -199,11 +199,11 @@ export function PoLineEditorRow({
       </div>
       <button
         type="button"
-        className={`col-start-4 row-start-1 glass-btn flex size-[1.375rem] shrink-0 items-center justify-center self-start rounded-md touch-manipulation pt-0.5 ${focusRing}`}
+        className={`col-start-4 row-start-1 glass-btn glass-btn-danger flex size-[1.375rem] shrink-0 items-center justify-center self-start rounded-md touch-manipulation pt-0.5 ${focusRing}`}
         aria-label={`ลบ ${line.description || `รายการ ${index + 1}`}`}
         onClick={onRemove}
       >
-        <LucideGlyph icon={UiIcons.trash} size={13} className="text-muted" />
+        <DeleteTrashGlyph size={13} />
       </button>
       <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 overflow-visible pt-0.5 pb-0.5">
         {taxLineMeta ? (
@@ -378,7 +378,7 @@ export function PoDocSignatureSlot({
           disabled={disabled || !slot.signature}
           onClick={() => setConfirmClear(true)}
         >
-          <LucideGlyph icon={UiIcons.trash} size={18} className="text-[var(--color-destructive)]" />
+          <DeleteTrashGlyph size={18} />
         </GlassHintIconButton>
       </div>
       <ConfirmDialog

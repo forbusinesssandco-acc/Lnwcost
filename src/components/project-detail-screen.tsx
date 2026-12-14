@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ProjectDeleteProgressOverlay } from "@/components/project-delete-progress-overlay";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-unsync-button";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { GlassHintIconButton, PageHeader, PrimaryCtaLink } from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
@@ -271,7 +271,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
             className="glass-btn-danger min-h-11 min-w-11"
             onClick={() => setConfirmDelete(true)}
           >
-            <LucideGlyph icon={UiIcons.trash} size={20} className="text-[var(--color-destructive)]" />
+            <DeleteTrashGlyph size={20} />
           </GlassHintIconButton>
         </div>
       </div>

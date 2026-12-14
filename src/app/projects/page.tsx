@@ -4,7 +4,7 @@ import { brand } from "@/config/brand";
 
 export const metadata: Metadata = {
   title: "Project",
-  description: `${brand.description} จัดการแท็บงานและมาร์กอัปในชีต`,
+  description: `${brand.description} จัดการแท็บงานและส่วนบวกเพิ่มในชีต`,
 };
 
 export default function ProjectsPage() {

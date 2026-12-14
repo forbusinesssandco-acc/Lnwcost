@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { PriceTicket } from "@/components/price-ticket";
-import { ChevronEnd, UiIcons } from "@/components/icons";
+import { ChevronEnd, DeleteTrashGlyph, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PageFeedback } from "@/components/page-feedback";
 import { inferNoticeKind } from "@/lib/notice-kind";
@@ -319,13 +319,15 @@ export function QuickReviewPanel({
               <Field label="ชื่อบัญชี">
                 <TextInput value={payment.accountName} onChange={(event) => patchPayment(payment.rowId, { accountName: event.target.value })} />
               </Field>
-              <button
+              <Button
                 type="button"
-                className="min-h-11 text-left text-sm text-amber"
+                variant="danger"
+                className="min-h-11 rounded-2xl px-3 text-sm"
                 onClick={() => setConfirmRemovePaymentId(payment.rowId)}
               >
+                <DeleteTrashGlyph size={16} />
                 ลบบัญชีนี้
-              </button>
+              </Button>
             </div>
           ))}
           <Button
@@ -433,9 +435,15 @@ export function QuickReviewPanel({
               ของแถม
             </label>
             {priced ? <PriceTicket price={priced.effectiveUnitPrice} unit={priced.standardUnit} tone="plain" /> : null}
-            <button type="button" className="min-h-11 text-sm text-amber" onClick={() => setConfirmRemoveLineId(line.rowId)}>
+            <Button
+              type="button"
+              variant="danger"
+              className="min-h-11 rounded-2xl px-3 text-sm"
+              onClick={() => setConfirmRemoveLineId(line.rowId)}
+            >
+              <DeleteTrashGlyph size={16} />
               ลบรายการ
-            </button>
+            </Button>
           </article>
         );
       })}

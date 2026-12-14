@@ -19,7 +19,7 @@ import { useApp } from "@/components/app-state";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { PageFeedback } from "@/components/page-feedback";
 import { COMPANY_SAVED_SHEET_PUSH_FAILED } from "@/lib/notice-copy";
 import { inferNoticeKind } from "@/lib/notice-kind";
@@ -181,7 +181,7 @@ function CompanyImageUpload({
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
         >
-          <LucideGlyph icon={UiIcons.image} size={18} />
+          <LucideGlyph icon={UiIcons.attachFile} size={18} />
           เลือกไฟล์
         </Button>
         <Button
@@ -191,7 +191,7 @@ function CompanyImageUpload({
           disabled={disabled || !hasImage}
           onClick={() => setConfirmClear(true)}
         >
-          <LucideGlyph icon={UiIcons.trash} size={16} />
+          <DeleteTrashGlyph size={16} />
           ลบรูป
         </Button>
       </div>
@@ -621,7 +621,7 @@ export function CompanySettings({
                       disabled={saving}
                       onClick={() => setRemoveId(draft.id)}
                     >
-                      <LucideGlyph icon={UiIcons.trash} size={16} />
+                      <DeleteTrashGlyph size={16} />
                       ลบ
                     </Button>
                   ) : null}

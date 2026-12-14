@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { Button, Field, SectionHead, TextInput, focusRing } from "@/components/ui";
 import {
@@ -671,6 +671,7 @@ export function ColumnImportDialog({
                     title={files.length >= IMPORT_FILE_MAX ? `เลือกได้สูงสุด ${IMPORT_FILE_MAX} ไฟล์` : undefined}
                     onClick={() => openFilePicker(acceptForKind(kind))}
                   >
+                    <LucideGlyph icon={UiIcons.attachFile} size={18} />
                     {hasFiles ? "เพิ่มไฟล์" : "เลือกไฟล์"}
                   </Button>
                   {hasFiles ? (
@@ -697,11 +698,11 @@ export function ColumnImportDialog({
                           </span>
                           <button
                             type="button"
-                            className={`glass-btn flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
+                            className={`glass-btn glass-btn-danger flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
                             aria-label={`ลบ ${item.name}`}
                             onClick={() => setFileRemoveKey(key)}
                           >
-                            <LucideGlyph icon={UiIcons.close} size={16} className="text-[var(--color-destructive)]" />
+                            <DeleteTrashGlyph size={16} />
                           </button>
                         </li>
                       );

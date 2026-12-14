@@ -7,7 +7,14 @@ import {
   lnwOverlayPanelNarrow,
   lnwOverlayPanelWide,
 } from "@/components/dismissible-overlay";
-import { LucideGlyph, NoticeIcons, UiIcons, type LucideIcon } from "@/components/icons";
+import {
+  DeleteTrashGlyph,
+  LucideGlyph,
+  NoticeIcons,
+  RestoreGlyph,
+  UiIcons,
+  type LucideIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui";
 import { type NoticeKind } from "@/lib/notice-kind";
 
@@ -53,7 +60,7 @@ export function ConfirmDialog({
   confirmLabel: string;
   onConfirm?: () => void;
   tone?: ConfirmTone;
-  intent?: "default" | "save" | "unsync";
+  intent?: "default" | "save" | "unsync" | "restore";
   noticeKind?: NoticeKind;
   pending?: boolean;
   confirmDisabled?: boolean;
@@ -70,18 +77,22 @@ export function ConfirmDialog({
   const icon =
     tone === "notice" ? (
       <LucideGlyph icon={noticeIcon[noticeKind]} size={22} />
+    ) : intent === "restore" ? (
+      <RestoreGlyph size={22} />
     ) : intent === "save" || tone === "neutral" ? (
       <LucideGlyph icon={UiIcons.fileSpreadsheet} size={22} className="text-[var(--emerald)]" />
     ) : intent === "unsync" ? (
       <LucideGlyph icon={UiIcons.cloudOff} size={22} className="text-[var(--amber)]" />
     ) : (
-      <LucideGlyph icon={UiIcons.trash} size={22} className="text-[var(--color-destructive)]" />
+      <DeleteTrashGlyph size={22} />
     );
 
   const iconToneClass =
     tone === "notice"
       ? noticeIconTone[noticeKind]
-      : intent === "save" || tone === "neutral"
+      : intent === "restore"
+        ? "app-dialog-icon--info"
+        : intent === "save" || tone === "neutral"
         ? "app-dialog-icon--info"
         : intent === "unsync"
           ? "app-dialog-icon--warn"
@@ -138,6 +149,8 @@ export function ConfirmDialog({
           disabled={pending || confirmDisabled}
           onClick={() => (onConfirm ? onConfirm() : onDismiss())}
         >
+          {tone === "danger" ? <DeleteTrashGlyph size={16} /> : null}
+          {intent === "restore" ? <RestoreGlyph size={16} /> : null}
           {confirmLabel}
         </Button>
       </div>

@@ -13,7 +13,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import { PageFeedback } from "@/components/page-feedback";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { SheetSuggest, sheetSuggestAreaClass } from "@/components/sheet-suggest";
 import {
@@ -1348,12 +1348,13 @@ function PoForm({
                       />
                       <Button
                         type="button"
-                        variant="cancel"
+                        variant="danger"
                         className="min-h-11"
                         onClick={() =>
                           setBillingIncludedInvoices(billingIncludedInvoices.filter((_, i) => i !== index))
                         }
                       >
+                        <DeleteTrashGlyph size={16} />
                         ลบ
                       </Button>
                     </div>

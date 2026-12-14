@@ -7,7 +7,7 @@ import { OperationProgressDialog } from "@/components/operation-progress-dialog"
 import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
-import { UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, RestoreGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import {
   Button,
@@ -308,6 +308,7 @@ export function TrashScreen() {
               disabled={restoreOpen || selectedRecords.length === 0}
               onClick={() => setBulkRestoreOpen(true)}
             >
+              <RestoreGlyph size={16} />
               กู้คืน ({selectedRecords.length})
             </Button>
             <Button
@@ -317,6 +318,7 @@ export function TrashScreen() {
               disabled={restoreOpen || selectedRecords.length === 0}
               onClick={() => setBulkPurgeOpen(true)}
             >
+              <DeleteTrashGlyph size={16} />
               ลบถาวร ({selectedRecords.length})
             </Button>
           </div>
@@ -380,6 +382,7 @@ export function TrashScreen() {
                         disabled={restoreOpen}
                         onClick={() => setRestoreTarget(row)}
                       >
+                        <RestoreGlyph size={16} />
                         กู้คืน
                       </Button>
                       <Button
@@ -389,6 +392,7 @@ export function TrashScreen() {
                         disabled={restoreOpen}
                         onClick={() => setPurgeTarget(row)}
                       >
+                        <DeleteTrashGlyph size={16} />
                         ลบถาวร
                       </Button>
                     </div>
@@ -428,6 +432,7 @@ export function TrashScreen() {
           </p>
         }
         tone="neutral"
+        intent="restore"
         confirmLabel="กู้คืน"
         onConfirm={() => {
           const targets = [...selectedRecords];
@@ -469,6 +474,7 @@ export function TrashScreen() {
           ) : null
         }
         tone="neutral"
+        intent="restore"
         confirmLabel="กู้คืน"
         onConfirm={() => {
           const target = restoreTarget;

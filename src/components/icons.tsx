@@ -27,8 +27,6 @@ import {
   Files,
   FileSpreadsheet,
   FileText,
-  FileUp,
-  FolderInput,
   FolderKanban,
   LayoutDashboard,
   Image,
@@ -54,7 +52,6 @@ import {
   Sheet,
   ShoppingCart,
   Trash2,
-  Upload,
   X,
   ZoomIn,
   ZoomOut,
@@ -81,6 +78,28 @@ export function LucideGlyph({
   ...props
 }: { icon: LucideIcon } & Omit<LucideProps, "ref">) {
   return <Icon size={size} strokeWidth={LUCIDE_STROKE} className={className} aria-hidden focusable="false" {...props} />;
+}
+
+/** ถังขยะสีแดง — ปุ่ม/คำว่า “ลบ” และยืนยันลบ */
+export function DeleteTrashGlyph({ size = 18, className = "" }: { size?: number; className?: string }) {
+  return (
+    <LucideGlyph
+      icon={Trash2}
+      size={size}
+      className={className ? `text-[var(--color-destructive)] ${className}` : "text-[var(--color-destructive)]"}
+    />
+  );
+}
+
+/** กู้คืนจากถังขยะ — ลูกศรย้อน (สีเน้น) */
+export function RestoreGlyph({ size = 18, className = "" }: { size?: number; className?: string }) {
+  return (
+    <LucideGlyph
+      icon={RotateCcw}
+      size={size}
+      className={className ? `text-emerald ${className}` : "text-emerald"}
+    />
+  );
 }
 
 export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 opacity-55" }: { className?: string }) {
@@ -193,7 +212,7 @@ export const NoticeIcons: Record<NoticeKind, LucideIcon> = {
 
 export const UiIcons = {
   addCompareRow: ListPlus,
-  addFiles: FilePlus,
+  addFiles: Paperclip,
   alert: AlertTriangle,
   backspace: Delete,
   blankDoc: FilePlus,
@@ -213,14 +232,14 @@ export const UiIcons = {
   home: LayoutDashboard,
   projects: FolderKanban,
   documents: Files,
-  importFromFiles: FolderInput,
+  importFromFiles: Paperclip,
   /** ออกเอกสารจากใบที่จับในกลุ่มนำเข้า */
   issueDoc: ScrollText,
   pendingStacks: Layers,
   quickCompare: Scale,
-  /** อัปโหลดบิล — นำเข้าเอกสาร (เมนู / CTA) */
-  recordBill: Upload,
-  capture: Upload,
+  /** เลือก/แนบไฟล์จากเครื่อง — คลิปหนีบกระดาษ */
+  recordBill: Paperclip,
+  capture: Paperclip,
   chart: ChartNoAxesColumn,
   check: Check,
   chevron: ChevronRight,
@@ -255,9 +274,7 @@ export const UiIcons = {
   suppliers: Building2,
   trash: Trash2,
   driveFolder: DriveLineIcon,
-  /** เลือกไฟล์จากเครื่อง — PDF รูป ตาราง */
-  uploadFile: FileUp,
-  /** แนบไฟล์จากเครื่อง — คลิปหนีบกระดาษ */
+  uploadFile: Paperclip,
   attachFile: Paperclip,
   /** บันทึกขึ้นชีต (ไม่ใช่เลือกไฟล์) */
   syncSheet: CloudUpload,
