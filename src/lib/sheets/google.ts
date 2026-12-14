@@ -740,12 +740,14 @@ export async function deleteOwnedDocuments(
   return { removed, snapshot };
 }
 
+export type RestoreOwnedDocumentsResult = { driveMissed: number };
+
 export async function restoreOwnedDocuments(
   token: string,
   spreadsheetId: string,
   snapshot: SheetDeleteSnapshot,
   driveFileIds: string[],
-): Promise<void> {
+): Promise<RestoreOwnedDocumentsResult> {
   const quotes = await readTable(token, spreadsheetId, TAB_NAMES.quotes);
   const present = new Set(quotes.map((row) => (row.doc_id ?? "").trim()).filter(Boolean));
   const clash = snapshot.docIds.filter((id) => present.has(id));
@@ -763,12 +765,22 @@ export async function restoreOwnedDocuments(
     await appendTabValues(token, spreadsheetId, tab, matrix);
   }
 
+  let driveMissed = 0;
   for (const fileId of driveFileIds) {
-    await untrashDriveFile(token, fileId).catch(() => undefined);
+    try {
+      await untrashDriveFile(token, fileId);
+    } catch {
+      driveMissed += 1;
+    }
   }
   for (const folderId of snapshot.purchaseFolderIds) {
-    await untrashDriveFolder(token, folderId).catch(() => undefined);
+    try {
+      await untrashDriveFolder(token, folderId);
+    } catch {
+      driveMissed += 1;
+    }
   }
+  return { driveMissed };
 }
 
 function pickCatalogContact(current: string, ...candidates: string[]): string {

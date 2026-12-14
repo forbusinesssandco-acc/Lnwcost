@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
@@ -9,7 +9,14 @@ import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
-import { Button, EmptyState, PageHeader, operateRecordListClass, operateRecordRowClass } from "@/components/ui";
+import {
+  Button,
+  EmptyState,
+  PageHeader,
+  focusRing,
+  operateRecordListClass,
+  operateRecordRowClass,
+} from "@/components/ui";
 import { BentoTile, SectionHead } from "@/components/ui-surface";
 import { formatDisplayDate } from "@/lib/dates";
 import { inferNoticeKind } from "@/lib/notice-kind";
@@ -17,6 +24,7 @@ import {
   SHEET_TRASH_RETENTION_MS,
   listSheetTrashForAccount,
   purgeSheetTrashRecord,
+  sheetTrashRecordDetailSummary,
   sheetTrashRecordKindLabel,
   type SheetTrashRecord,
 } from "@/lib/offline/sheet-trash";
@@ -40,6 +48,10 @@ export function TrashScreen() {
   const [restoreStep, setRestoreStep] = useState("");
   const [restoreDone, setRestoreDone] = useState<string | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<SheetTrashRecord | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkPurgeOpen, setBulkPurgeOpen] = useState(false);
+  const [bulkRestoreOpen, setBulkRestoreOpen] = useState(false);
   const loadTrash = useCallback(async () => {
     if (!sheets.signedIn) {
       setItems([]);
@@ -65,6 +77,24 @@ export function TrashScreen() {
   }, [loadTrash]);
 
   const visible = items;
+  const selectedRecords = useMemo(
+    () => visible.filter((row) => selectedIds.includes(row.id)),
+    [visible, selectedIds],
+  );
+  const allSelected = visible.length > 0 && selectedIds.length === visible.length;
+
+  function exitSelectMode() {
+    setSelectMode(false);
+    setSelectedIds([]);
+  }
+
+  function toggleRowSelected(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? [] : visible.map((row) => row.id));
+  }
 
   async function restoreRecord(record: SheetTrashRecord) {
     if (restoreOpen || !sheets.signedIn) return;
@@ -104,8 +134,97 @@ export function TrashScreen() {
   }
 
   async function purgeRecord(record: SheetTrashRecord) {
-    await purgeSheetTrashRecord(record);
+    const result = await purgeSheetTrashRecord(record);
+    if (!result.ok) {
+      setMessage(result.message);
+      return;
+    }
     await loadTrash();
+  }
+
+  async function purgeMany(records: SheetTrashRecord[]) {
+    let okCount = 0;
+    let lastError = "";
+    for (const record of records) {
+      const result = await purgeSheetTrashRecord(record);
+      if (result.ok) okCount += 1;
+      else lastError = result.message;
+    }
+    if (okCount === records.length) {
+      exitSelectMode();
+      await loadTrash();
+      return;
+    }
+    if (okCount > 0) {
+      setMessage(
+        lastError
+          ? `ลบได้ ${okCount} จาก ${records.length} รายการ — ${lastError}`
+          : `ลบได้ ${okCount} จาก ${records.length} รายการ`,
+      );
+      await loadTrash();
+      return;
+    }
+    setMessage(lastError || "ลบไม่สำเร็จ");
+  }
+
+  async function restoreMany(records: SheetTrashRecord[]) {
+    if (restoreOpen || !sheets.signedIn || records.length === 0) return;
+    restoreAbortRef.current?.abort();
+    const abort = new AbortController();
+    restoreAbortRef.current = abort;
+    setRestoreOpen(true);
+    restoreSmooth.start();
+    let closeDelay = 200;
+    let okCount = 0;
+    let lastError = "";
+    try {
+      for (let i = 0; i < records.length; i += 1) {
+        if (abort.signal.aborted) break;
+        const record = records[i]!;
+        setRestoreStep(`กำลังกู้คืน ${i + 1}/${records.length}`);
+        const base = Math.round((i / records.length) * 90);
+        restoreSmooth.aim(base + 5);
+        const result = await restoreSheetTrashRecord({
+          record,
+          refreshQueue: app.refreshQueue,
+          signal: abort.signal,
+          onProgress: (pct) => restoreSmooth.aim(base + Math.round((pct / 100) * (90 / records.length))),
+          onStep: (step) => setRestoreStep(step),
+        });
+        if (result.ok) okCount += 1;
+        else lastError = result.message;
+      }
+      restoreSmooth.aim(100);
+      if (abort.signal.aborted) {
+        setMessage("ยกเลิกแล้ว");
+      } else if (okCount === records.length) {
+        setRestoreDone(
+          records.length === 1 ? "กู้คืนแล้ว" : `กู้คืนแล้ว ${okCount} รายการ`,
+        );
+        closeDelay = 350;
+        exitSelectMode();
+        await loadTrash();
+      } else if (okCount > 0) {
+        setMessage(
+          lastError
+            ? `กู้คืนได้ ${okCount} จาก ${records.length} รายการ — ${lastError}`
+            : `กู้คืนได้ ${okCount} จาก ${records.length} รายการ`,
+        );
+        await loadTrash();
+      } else {
+        setMessage(lastError || "กู้คืนไม่สำเร็จ");
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) throw error;
+      setMessage("ยกเลิกแล้ว");
+    } finally {
+      window.setTimeout(() => {
+        restoreSmooth.clear();
+        setRestoreOpen(false);
+        setRestoreStep("");
+        restoreAbortRef.current = null;
+      }, closeDelay);
+    }
   }
 
   if (!sheets.signedIn) {
@@ -138,10 +257,70 @@ export function TrashScreen() {
       ) : null}
 
       <BentoTile span="bento-span-6" className="operate-list-panel">
-        <SectionHead
-          title="รายการที่ยกเลิกบันทึก"
-          hint="กู้คืนหรือลบถาวรจากเครื่อง"
-        />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <SectionHead
+            title="รายการที่ยกเลิกบันทึก"
+            hint={selectMode ? "เลือกรายการแล้วกู้คืนหรือลบถาวร" : "กู้คืนหรือลบถาวรจากเครื่อง"}
+          />
+          {!loading && visible.length > 0 ? (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {selectMode ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="min-h-11 rounded-2xl px-4"
+                    disabled={restoreOpen}
+                    onClick={toggleSelectAll}
+                  >
+                    {allSelected ? "ยกเลิกทั้งหมด" : "เลือกทั้งหมด"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="min-h-11 rounded-2xl px-4"
+                    disabled={restoreOpen}
+                    onClick={exitSelectMode}
+                  >
+                    เสร็จ
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="min-h-11 rounded-2xl px-4"
+                  disabled={restoreOpen}
+                  onClick={() => setSelectMode(true)}
+                >
+                  เลือก
+                </Button>
+              )}
+            </div>
+          ) : null}
+        </div>
+        {selectMode ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              className="min-h-11 rounded-2xl px-4"
+              disabled={restoreOpen || selectedRecords.length === 0}
+              onClick={() => setBulkRestoreOpen(true)}
+            >
+              กู้คืน ({selectedRecords.length})
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              className="min-h-11 rounded-2xl px-4"
+              disabled={restoreOpen || selectedRecords.length === 0}
+              onClick={() => setBulkPurgeOpen(true)}
+            >
+              ลบถาวร ({selectedRecords.length})
+            </Button>
+          </div>
+        ) : null}
         {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
 
         {!loading && visible.length === 0 ? (
@@ -157,43 +336,105 @@ export function TrashScreen() {
             const name = row.supplierName || UNKNOWN_SUPPLIER_LABEL;
             const deleted = formatDisplayDate(row.deletedAt);
             const days = daysUntilPurge(row.deletedAt);
-            const kind = sheetTrashRecordKindLabel(row);
+            const detail = sheetTrashRecordDetailSummary(row);
+            const checked = selectedIds.includes(row.id);
+            const meta = (
+              <>
+                <p className="font-normal">{name}</p>
+                <p className="text-sm text-muted">
+                  {detail}
+                  {deleted ? ` · ยกเลิก ${deleted}` : null}
+                  {days > 0 ? ` · เหลือ ${days} วัน` : " · หมดอายุเร็ว ๆ นี้"}
+                </p>
+              </>
+            );
             return (
-              <li key={row.id} className={`${operateRecordRowClass} items-start justify-between`}>
-                <div className="min-w-0 flex-1">
-                  <p className="font-normal">{name}</p>
-                  <p className="text-sm text-muted">
-                    {kind}
-                    {deleted ? ` · ยกเลิก ${deleted}` : null}
-                    {days > 0 ? ` · เหลือ ${days} วัน` : " · หมดอายุเร็ว ๆ นี้"}
-                  </p>
-                </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="primary"
-                    className="min-h-11 rounded-2xl px-4"
-                    disabled={restoreOpen}
-                    onClick={() => setRestoreTarget(row)}
+              <li
+                key={row.id}
+                className={`${operateRecordRowClass} w-full ${selectMode ? "" : "items-start justify-between"}`}
+              >
+                {selectMode ? (
+                  <label
+                    className={`flex min-h-11 w-full flex-1 cursor-pointer items-start gap-3 rounded-2xl py-0.5 touch-manipulation -mx-1 px-1 sm:items-center ${focusRing}`}
                   >
-                    กู้คืน
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    className="min-h-11 rounded-2xl px-4"
-                    disabled={restoreOpen}
-                    onClick={() => setPurgeTarget(row)}
-                  >
-                    ลบถาวร
-                  </Button>
-                </div>
+                    <span className="flex min-h-11 min-w-11 shrink-0 items-center justify-center">
+                      <input
+                        type="checkbox"
+                        className="size-5 accent-[var(--emerald)]"
+                        checked={checked}
+                        disabled={restoreOpen}
+                        onChange={() => toggleRowSelected(row.id)}
+                        aria-label={`เลือก ${name}`}
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1 py-1">{meta}</div>
+                  </label>
+                ) : (
+                  <>
+                    <div className="min-w-0 flex-1">{meta}</div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        className="min-h-11 rounded-2xl px-4"
+                        disabled={restoreOpen}
+                        onClick={() => setRestoreTarget(row)}
+                      >
+                        กู้คืน
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        className="min-h-11 rounded-2xl px-4"
+                        disabled={restoreOpen}
+                        onClick={() => setPurgeTarget(row)}
+                      >
+                        ลบถาวร
+                      </Button>
+                    </div>
+                  </>
+                )}
               </li>
             );
           })}
           </ul>
         )}
       </BentoTile>
+
+      <ConfirmDialog
+        open={bulkPurgeOpen}
+        onDismiss={() => setBulkPurgeOpen(false)}
+        title="ลบจากถังขยะถาวร?"
+        description={
+          <p className="text-sm text-muted">
+            ลบ {selectedRecords.length} รายการจากเครื่องนี้ กู้คืนจากถังขยะไม่ได้อีก
+          </p>
+        }
+        confirmLabel="ลบ"
+        onConfirm={() => {
+          const targets = [...selectedRecords];
+          setBulkPurgeOpen(false);
+          void purgeMany(targets);
+        }}
+      />
+
+      <ConfirmDialog
+        open={bulkRestoreOpen && !restoreOpen}
+        onDismiss={() => setBulkRestoreOpen(false)}
+        title="กู้คืนข้อมูลที่เลือก?"
+        description={
+          <p className="text-sm text-muted">
+            กู้คืน {selectedRecords.length} รายการลงชีต และคืนไฟล์ใน Drive ถ้ายังอยู่ในถังขยะ
+          </p>
+        }
+        tone="neutral"
+        confirmLabel="กู้คืน"
+        onConfirm={() => {
+          const targets = [...selectedRecords];
+          setBulkRestoreOpen(false);
+          void restoreMany(targets);
+        }}
+      />
 
       <ConfirmDialog
         open={purgeTarget != null}

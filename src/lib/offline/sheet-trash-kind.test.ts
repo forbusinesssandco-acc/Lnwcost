@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TAB_NAMES } from "@/constants/sheets";
-import { sheetTrashRecordKindLabel } from "@/lib/offline/sheet-trash";
+import { sheetTrashRecordDetailSummary, sheetTrashRecordKindLabel } from "@/lib/offline/sheet-trash";
 
 describe("sheetTrashRecordKindLabel", () => {
   it("labels captured quote sync as ฐานข้อมูลรวม", () => {
@@ -40,5 +40,50 @@ describe("sheetTrashRecordKindLabel", () => {
         },
       }),
     ).toBe("ฐานข้อมูลรวม");
+  });
+});
+
+describe("sheetTrashRecordDetailSummary", () => {
+  it("describes captured quote rows on the main sheet", () => {
+    expect(
+      sheetTrashRecordDetailSummary({
+        driveFileIds: ["file1234567890"],
+        snapshot: {
+          docIds: ["d1"],
+          tabs: {
+            [TAB_NAMES.quotes]: [{ doc_id: "d1", doc_type: "quote", doc_number: "Q-1" }],
+          },
+          purchaseFolderIds: [],
+        },
+      }),
+    ).toBe("ข้อมูลในชีต · ใบเสนอราคา · เลขที่ Q-1 · เอกสาร · 1 ไฟล์");
+  });
+
+  it("omits document segment when there is no Drive file", () => {
+    expect(
+      sheetTrashRecordDetailSummary({
+        driveFileIds: [],
+        snapshot: {
+          docIds: ["d1"],
+          tabs: {
+            [TAB_NAMES.quotes]: [{ doc_id: "d1", doc_type: "bill" }],
+          },
+          purchaseFolderIds: [],
+        },
+      }),
+    ).toBe("ข้อมูลในชีต · บิล");
+  });
+
+  it("describes issued PO with PDF", () => {
+    expect(
+      sheetTrashRecordDetailSummary({
+        driveFileIds: ["abc1234567890"],
+        snapshot: {
+          docIds: ["po-1"],
+          tabs: { po_documents: [{ doc_id: "po-1", doc_number: "PO-9" }] },
+          purchaseFolderIds: [],
+        },
+      }),
+    ).toBe("ข้อมูลในชีต · ใบสั่งซื้อ · เลขที่ PO-9 · เอกสาร · 1 ไฟล์");
   });
 });

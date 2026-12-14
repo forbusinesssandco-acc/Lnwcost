@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
-import { deleteSheetTrashFromServer } from "@/lib/db/sheet-trash";
+import { deleteSheetTrashFromServer, getSheetTrashEntry } from "@/lib/db/sheet-trash";
+import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { restoreOwnedDocuments } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
@@ -39,17 +40,43 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "ข้อมูลกู้คืนไม่ครบ" }, { status: 400 });
   }
   try {
-    await restoreOwnedDocuments(
+    let snapshot: SheetDeleteSnapshot = parsed.data.snapshot;
+    let driveFileIds = parsed.data.driveFileIds ?? [];
+    if (parsed.data.trashId) {
+      const entry = await getSheetTrashEntry(session.sub, parsed.data.trashId);
+      if (!entry) {
+        logDone(guard.requestId, route, 404);
+        return NextResponse.json({ error: "ไม่พบรายการในถังขยะ" }, { status: 404 });
+      }
+      if (parseSpreadsheetId(entry.spreadsheetId) !== spreadsheetId) {
+        logDone(guard.requestId, route, 400);
+        return NextResponse.json({ error: "ชีตปลายทางไม่ตรงกับรายการถังขยะ" }, { status: 400 });
+      }
+      snapshot = entry.snapshot;
+      driveFileIds = entry.driveFileIds;
+    }
+    const { driveMissed } = await restoreOwnedDocuments(
       session.accessToken,
       spreadsheetId,
-      parsed.data.snapshot,
-      parsed.data.driveFileIds ?? [],
+      snapshot,
+      driveFileIds,
     );
     if (parsed.data.trashId) {
-      await deleteSheetTrashFromServer(session.sub, parsed.data.trashId);
+      const removed = await deleteSheetTrashFromServer(session.sub, parsed.data.trashId);
+      if (!removed) {
+        logDone(guard.requestId, route, 500);
+        return NextResponse.json(
+          {
+            error:
+              "ข้อมูลกลับเข้าชีตแล้ว แต่ลบรายการถังขยะบนเซิร์ฟเวอร์ไม่สำเร็จ — รีเฟรชแล้วลบถาวรจากถังขยะ",
+            restored: true,
+          },
+          { status: 500 },
+        );
+      }
     }
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, driveMissed });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);

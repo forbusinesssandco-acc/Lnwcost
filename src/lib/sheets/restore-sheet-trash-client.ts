@@ -5,6 +5,7 @@ import {
   sheetTrashRecordKindLabel,
   type SheetTrashRecord,
 } from "@/lib/offline/sheet-trash";
+import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 export async function restoreSheetTrashRecord({
   record,
@@ -32,10 +33,20 @@ export async function restoreSheetTrashRecord({
     }),
     signal,
   });
-  const data = (await response.json().catch(() => ({}))) as { error?: string };
-  if (!response.ok) {
-    return { ok: false, message: data.error ?? "กู้คืนไม่สำเร็จ" };
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    restored?: boolean;
+    driveMissed?: number;
+  };
+  const sheetRestored = response.ok || data.restored === true;
+  if (!sheetRestored) {
+    return {
+      ok: false,
+      message: data.error ?? "กู้คืนไม่สำเร็จ",
+    };
   }
+
+  invalidateSpreadsheetClientCache(record.spreadsheetId);
 
   onProgress?.(55);
   onStep?.("คืนสถานะคิวหน้าหลัก");
@@ -58,14 +69,23 @@ export async function restoreSheetTrashRecord({
 
   onProgress?.(85);
   await refreshQueue();
-  await deleteSheetTrash(record.id);
+  try {
+    await deleteSheetTrash(record.id);
+  } catch {
+    // ชีตกู้คืนแล้ว — รายการอาจยังโผล่ในรายการเครื่องจนกว่าจะลบถาวร
+  }
   onProgress?.(100);
   onStep?.("กู้คืนแล้ว");
 
   const kind = sheetTrashRecordKindLabel(record);
+  const driveNote =
+    typeof data.driveMissed === "number" && data.driveMissed > 0
+      ? ` — คืนไฟล์ Drive ไม่ครบ ${data.driveMissed} รายการ`
+      : "";
+  const queueNote = updated > 0 ? " — คิวหน้าหลักอัปเดตแล้ว" : "";
+  const trashNote = !response.ok && data.error ? ` — ${data.error}` : "";
   return {
     ok: true,
-    message:
-      updated > 0 ? `กู้คืน${kind}แล้ว — คิวหน้าหลักอัปเดตแล้ว` : `กู้คืน${kind}แล้ว`,
+    message: `กู้คืน${kind}แล้ว${queueNote}${driveNote}${trashNote}`,
   };
 }
