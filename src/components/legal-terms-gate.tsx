@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { AppDialogShell } from "@/components/app-dialog-shell";
@@ -75,6 +76,7 @@ function LegalReaderOverlay({
 
 export function LegalTermsGate() {
   const app = useApp();
+  const router = useRouter();
   const titleId = useId();
   const descId = useId();
   const checkId = useId();
@@ -168,7 +170,18 @@ export function LegalTermsGate() {
               <Button type="button" variant="confirm" disabled={!checked || busy} onClick={() => void submit()}>
                 {busy ? "กำลังบันทึก…" : "ยอมรับและดำเนินการต่อ"}
               </Button>
-              <Button type="button" variant="cancel" disabled={busy} onClick={() => void app.logout()}>
+              <Button
+                type="button"
+                variant="cancel"
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  void app.logout().then((left) => {
+                    if (left) router.replace("/welcome");
+                    else setError("ออกจากระบบไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองอีกครั้ง");
+                  });
+                }}
+              >
                 ออกจากระบบ
               </Button>
             </div>

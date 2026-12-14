@@ -1,5 +1,6 @@
 import { clearQuickCompareSessionStorage } from "@/components/quick-price-compare-session";
 import { resetCompaniesBoot } from "@/lib/companies/store";
+import { resetHomeWorkspaceLive } from "@/lib/home-workspace-live";
 import { clearHomeImportSessionStorage } from "@/lib/home-import-session";
 import { wipeAppIndexedDb } from "@/lib/offline/db";
 
@@ -16,6 +17,7 @@ export function clearLoggedOutClientStorage(): void {
     if (key?.startsWith("lnwcost:workbook-reconcile:")) drop.push(key);
   }
   for (const key of drop) sessionStorage.removeItem(key);
+  resetHomeWorkspaceLive();
   window.dispatchEvent(new Event(LOGGED_OUT_CLIENT_EVENT));
 }
 

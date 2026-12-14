@@ -25,6 +25,7 @@
 | `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว / upload) | ไม่ |
 | `/history` | ประวัติราคาต่อหน่วยจากชีต — `HistoryScreen` | ไม่ |
 | `/captured` | redirect → `/suppliers` | ไม่ |
+| `/welcome` | ต้อนรับและเข้าสู่ระบบด้วย Google หลังออกจากระบบ | ไม่ |
 | `/privacy`, `/terms` | ข้อความกฎหมาย (Read mode) | ไม่ |
 
 เส้นทาง scaffold เดิม (`/capture`, `/compare`, `/queue`) ไม่ใช้แล้ว — ฟลูว์รวมที่ `/` ดู `.impeccable/surfaces/src-app-page-tsx.md`
@@ -44,6 +45,7 @@
 | `/settings` | `src/app/settings/page.tsx` | `settings-screen.tsx` | `company-settings.tsx`, `column-import-dialog.tsx`, dialogs ชีต/โฟลเดอร์ |
 | `/review` | `src/app/review/page.tsx` | `review-screen.tsx` | แก้ `DraftDocument` ก่อน sync |
 | `/history` | `src/app/history/page.tsx` | `history-screen.tsx` | อ่าน `price_history` |
+| `/welcome` | `src/app/welcome/page.tsx` | `welcome-screen.tsx` | ไม่มีแถบนำทาง; ล็อกอินล้มเหลวกลับมาหน้านี้ |
 | `/privacy`, `/terms` | แต่ละโฟลเดอร์ | ใน `page.tsx` (legal prose) | Read mode — ไม่ใช่ Operate workflow |
 
 เลย์เอาต์ทุกหน้า: `src/components/shell.tsx` (nav + `useApp()` จาก `app-state.tsx`). Overlay มาตรฐาน: `confirm-dialog.tsx`, `dismissible-overlay.tsx`, `app-dialog-shell.tsx`.

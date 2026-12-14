@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Suspense,
   useEffect,
@@ -33,6 +33,7 @@ import {
 import { loadPoFont } from "@/lib/po/pdf";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { capturedDocIdentify } from "@/lib/notice-copy";
+import { logoutConfirmDescription } from "@/lib/notice-copy-logout";
 import type { QueueRecord } from "@/lib/offline/db";
 
 function localQueueLineLabel(item: QueueRecord): string {
@@ -143,7 +144,9 @@ function ShellAccountAccess({
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const router = useRouter();
   const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const reduceMotion = useReducedMotion();
@@ -192,13 +195,13 @@ function ShellAccountAccess({
 
   if (!signedIn) {
     return (
-      <a
-        href="/api/auth/google"
+      <Link
+        href="/welcome"
         className={`glass-btn glass-btn-emphasis spring flex min-h-11 items-center justify-center gap-2 rounded-2xl px-3 text-sm touch-manipulation ${focusRing}`}
       >
         <LucideGlyph icon={UiIcons.signIn} size={22} className="shrink-0 text-ink" />
         <span className="glass-btn-label whitespace-nowrap text-ink">เข้าสู่ระบบ</span>
-      </a>
+      </Link>
     );
   }
 
@@ -311,6 +314,7 @@ function ShellAccountAccess({
             className={`account-menu-item gap-2 text-sm text-[var(--color-destructive)] touch-manipulation ${focusRing}`}
             onClick={() => {
               setOpen(false);
+              setLogoutError("");
               setConfirmLogout(true);
             }}
           >
@@ -323,19 +327,32 @@ function ShellAccountAccess({
       </AnimatePresence>
       <ConfirmDialog
         open={confirmLogout}
+        intent="logout"
         onDismiss={() => {
           if (!logoutPending) setConfirmLogout(false);
         }}
         title="ออกจากระบบ?"
-        description="ข้อมูลค้างบนเครื่องนี้ (คิวซิงก์ บริษัทในแอป) จะถูกลบถาวร ข้อมูลในชีตและ Drive ไม่เปลี่ยน"
+        description={
+          logoutError ||
+          logoutConfirmDescription({
+            localCount: app.localCount,
+            accountQueueCount: app.items.length,
+          })
+        }
         confirmLabel={logoutPending ? "กำลังออกจากระบบ…" : "ออกจากระบบ"}
         pending={logoutPending}
         dismissOnEscape={!logoutPending}
         onConfirm={() => {
           setLogoutPending(true);
-          void app.logout().finally(() => {
+          setLogoutError("");
+          void app.logout().then((left) => {
             setLogoutPending(false);
-            setConfirmLogout(false);
+            if (left) {
+              setConfirmLogout(false);
+              router.replace("/welcome");
+              return;
+            }
+            setLogoutError("ออกจากระบบไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองอีกครั้ง");
           });
         }}
       />
@@ -532,9 +549,11 @@ function ShellRailSupport() {
 }
 
 function Frame({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const shrunk = useNavShrunk();
   const app = useApp();
   const [motionReady, setMotionReady] = useState(false);
+  const bare = pathname === "/welcome" || pathname === "/welcome-workspace-capture";
   const account = app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
 
   useEffect(() => {
@@ -571,6 +590,20 @@ function Frame({ children }: { children: ReactNode }) {
       document.documentElement.style.removeProperty("--browser-chrome-bottom");
     };
   }, []);
+
+  if (bare) {
+    return (
+      <div className="min-h-dvh min-w-0">
+        <CookieConsentHost />
+        <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
+          ข้ามไปเนื้อหา
+        </a>
+        <main id="content" className="min-h-dvh min-w-0">
+          {children}
+        </main>
+      </div>
+    );
+  }
 
   const mainBody = motionReady ? (
     <RouteMotion>

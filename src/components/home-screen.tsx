@@ -33,7 +33,9 @@ const QuickPriceCompare = dynamic(
   { ssr: false },
 );
 import { UiIcons } from "@/components/icons";
+import { HomeWorkspacePanelLive } from "@/components/home-workspace-panel";
 import { BentoTile, Card, EmptyState, IconActionButton, SectionHead } from "@/components/ui-surface";
+import { publishHomeWorkspaceLive } from "@/lib/home-workspace-live";
 import {
   blankBillingLaunch,
   blankInvoiceLaunch,
@@ -46,12 +48,14 @@ import {
 import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
-  HOME_IMPORT_SESSION_KEY,
   createImportStack,
-  parseHomeImportSession,
-  serializeHomeImportSession,
+  pruneImportStacks,
+  readHomeImportSession,
+  reconcileImportStacks,
+  writeHomeImportSession,
   type HomeImportStackRecord,
 } from "@/lib/home-import-session";
+import { listQueue } from "@/lib/offline/db";
 import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
 import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
@@ -69,11 +73,13 @@ export function HomeScreen() {
   const [uploadMessage, setUploadMessage] = useState("");
   const [importJobs, setImportJobs] = useState<{ id: string; progress: CaptureBatchProgress }[]>([]);
   const [importStacks, setImportStacks] = useState<HomeImportStackRecord[]>([]);
+  const [hiddenQueueIds, setHiddenQueueIds] = useState<string[]>([]);
   const [importQueueReady, setImportQueueReady] = useState(false);
   const closeQuickCompareRef = useRef<() => void>(() => quickCompare.setOpen(false));
   const [quickCompareEditStackId, setQuickCompareEditStackId] = useState<string | null>(null);
   const quickCompareEditQueueIdsRef = useRef<string[]>([]);
   const uploadCancelRef = useRef<Record<string, () => void>>({});
+  const importHydrateGenRef = useRef(0);
 
   const closeBlankSalesDocs = useCallback(() => {
     setPoLaunch(null);
@@ -86,19 +92,49 @@ export function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    const session = parseHomeImportSession(sessionStorage.getItem(HOME_IMPORT_SESSION_KEY));
-    queueMicrotask(() => {
-      setImportStacks(session.stacks);
-      setImportQueueReady(true);
-    });
-  }, [app.signedIn]);
+    const gen = ++importHydrateGenRef.current;
+    queueMicrotask(() => setImportQueueReady(false));
+    void (async () => {
+      const session = readHomeImportSession(app.accountId);
+      const items = app.signedIn ? await listQueue(app.accountId) : [];
+      const itemIds = new Set(items.map((item) => item.id));
+      const hidden = (session.hiddenQueueIds ?? []).filter((id) => itemIds.has(id));
+      const pruned = pruneImportStacks(session.stacks, itemIds);
+      const stacks = reconcileImportStacks(pruned, [...itemIds], hidden);
+      if (gen !== importHydrateGenRef.current) return;
+      queueMicrotask(() => {
+        setImportStacks(stacks);
+        setHiddenQueueIds(hidden);
+        setImportQueueReady(true);
+      });
+    })();
+  }, [app.accountId, app.signedIn]);
 
   useEffect(() => {
     if (!importQueueReady) return;
-    const payload = serializeHomeImportSession({ stacks: importStacks });
-    if (payload === null) sessionStorage.removeItem(HOME_IMPORT_SESSION_KEY);
-    else sessionStorage.setItem(HOME_IMPORT_SESSION_KEY, payload);
-  }, [importStacks, importQueueReady]);
+    writeHomeImportSession(app.accountId, { stacks: importStacks, hiddenQueueIds });
+  }, [importStacks, hiddenQueueIds, importQueueReady, app.accountId]);
+
+  useEffect(() => {
+    publishHomeWorkspaceLive({
+      accountId: app.accountId,
+      stackCount: importStacks.length,
+      importJobCount: importJobs.length,
+      uploadMessage,
+      quickCompareOpen: quickCompare.open,
+    });
+  }, [
+    app.accountId,
+    importStacks.length,
+    importJobs.length,
+    uploadMessage,
+    quickCompare.open,
+  ]);
+
+  const hideQueueIdsFromHome = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    setHiddenQueueIds((current) => [...new Set([...current, ...ids])]);
+  }, []);
 
   const dismissImportStack = useCallback((stackId: string) => {
     setImportStacks((current) => current.filter((stack) => stack.id !== stackId));
@@ -181,107 +217,98 @@ export function HomeScreen() {
     importQueueReady && stackCount === 0 && importJobs.length === 0 && !uploadMessage;
   return (
     <>
-      <BentoTile span="bento-span-6" className="home-workspace-panel">
-        <SectionHead
-          icon={UiIcons.uploadFile}
-          title="นำเข้าและเปรียบเทียบ"
-          hint="PDF รูป หรือไฟล์ Office"
-        />
-        <div className="home-primary-actions">
-          <HomeUploadAction
-            onError={setUploadMessage}
-            onRegisterCancel={(jobId, cancel) => {
-              uploadCancelRef.current[jobId] = cancel;
-            }}
-            onProgress={(jobId, progress) => {
-              setImportJobs((current) => {
-                if (!progress) {
-                  delete uploadCancelRef.current[jobId];
-                  return current.filter((job) => job.id !== jobId);
+      <HomeWorkspacePanelLive
+        onPrefetchSalesDocEditors={prefetchSalesDocEditors}
+        primaryActions={
+          <>
+            <HomeUploadAction
+              onError={setUploadMessage}
+              onRegisterCancel={(jobId, cancel) => {
+                uploadCancelRef.current[jobId] = cancel;
+              }}
+              onProgress={(jobId, progress) => {
+                setImportJobs((current) => {
+                  if (!progress) {
+                    delete uploadCancelRef.current[jobId];
+                    return current.filter((job) => job.id !== jobId);
+                  }
+                  const rest = current.filter((job) => job.id !== jobId);
+                  return [...rest, { id: jobId, progress }];
+                });
+              }}
+              onComplete={(ids) => {
+                if (ids.length === 0) return;
+                setImportStacks((current) => [createImportStack(ids), ...current]);
+              }}
+            />
+            <QuickCompareOpenIcon
+              open={quickCompare.open}
+              onOpenChange={(next) => {
+                if (next) {
+                  setQuickCompareEditStackId(null);
+                  quickCompareEditQueueIdsRef.current = [];
+                  resetQuickCompareVatToggleInSession();
                 }
-                const rest = current.filter((job) => job.id !== jobId);
-                return [...rest, { id: jobId, progress }];
-              });
-            }}
-            onComplete={(ids) => {
-              if (ids.length === 0) return;
-              setImportStacks((current) => [createImportStack(ids), ...current]);
-            }}
-          />
-          <QuickCompareOpenIcon
-            open={quickCompare.open}
-            onOpenChange={(next) => {
-              if (next) {
-                setQuickCompareEditStackId(null);
-                quickCompareEditQueueIdsRef.current = [];
-                resetQuickCompareVatToggleInSession();
-              }
-              quickCompare.setOpen(next);
-            }}
-          />
-          <HomeCameraAction onError={setUploadMessage} />
-        </div>
-        <hr className="home-section-rule" />
-        <SectionHead
-          icon={UiIcons.blankDoc}
-          title="สร้างเอกสารเปล่า"
-          hint="บันทึกแถวในชีตและไฟล์ใน Drive"
-        />
-        <div
-          className="home-secondary-actions home-doc-actions"
-          onPointerEnter={prefetchSalesDocEditors}
-        >
-          <IconActionButton
-            icon={UiIcons.docPo}
-            iconClassName="home-doc-icon home-doc-icon--po"
-            label="ใบสั่งซื้อ"
-            className="home-doc-action-btn"
-            onClick={() => openBlankSalesDoc(() => setPoLaunch(blankPoLaunch()))}
-          />
-          <IconActionButton
-            icon={UiIcons.docQuote}
-            iconClassName="home-doc-icon home-doc-icon--quote"
-            label="ใบเสนอราคา"
-            className="home-doc-action-btn"
-            onClick={() => openBlankSalesDoc(() => setQuoteLaunch(blankQuoteLaunch()))}
-          />
-          <IconActionButton
-            icon={UiIcons.docTaxInvoice}
-            iconClassName="home-doc-icon home-doc-icon--inv"
-            label="ใบกำกับภาษี"
-            className="home-doc-action-btn"
-            onClick={() => openBlankSalesDoc(() => setTaxInvoiceLaunch(blankTaxInvoiceLaunch()))}
-          />
-          <IconActionButton
-            icon={UiIcons.docDeliveryNote}
-            iconClassName="home-doc-icon home-doc-icon--dn"
-            label="ใบส่งสินค้า"
-            className="home-doc-action-btn"
-            onClick={() => openBlankSalesDoc(() => setDeliveryNoteLaunch(blankDeliveryNoteLaunch()))}
-          />
-          <IconActionButton
-            icon={UiIcons.issueDoc}
-            iconClassName="home-doc-icon home-doc-icon--ivi"
-            label="ใบแจ้งหนี้"
-            className="home-doc-action-btn"
-            onClick={() => openBlankSalesDoc(() => setInvoiceLaunch(blankInvoiceLaunch()))}
-          />
-          <IconActionButton
-            icon={UiIcons.docBilling}
-            iconClassName="home-doc-icon home-doc-icon--bn"
-            label="ใบวางบิล"
-            className="home-doc-action-btn"
-            onClick={() => openBlankSalesDoc(() => setBillingLaunch(blankBillingLaunch()))}
-          />
-          <IconActionButton
-            icon={UiIcons.docReceipt}
-            iconClassName="home-doc-icon home-doc-icon--rcpt"
-            label="ใบเสร็จรับเงิน"
-            className="home-doc-action-btn"
-            onClick={() => openBlankSalesDoc(() => setReceiptLaunch(blankReceiptLaunch()))}
-          />
-        </div>
-      </BentoTile>
+                quickCompare.setOpen(next);
+              }}
+            />
+            <HomeCameraAction onError={setUploadMessage} />
+          </>
+        }
+        blankDocActions={
+          <>
+            <IconActionButton
+              icon={UiIcons.docPo}
+              iconClassName="home-doc-icon home-doc-icon--po"
+              label="ใบสั่งซื้อ"
+              className="home-doc-action-btn"
+              onClick={() => openBlankSalesDoc(() => setPoLaunch(blankPoLaunch()))}
+            />
+            <IconActionButton
+              icon={UiIcons.docQuote}
+              iconClassName="home-doc-icon home-doc-icon--quote"
+              label="ใบเสนอราคา"
+              className="home-doc-action-btn"
+              onClick={() => openBlankSalesDoc(() => setQuoteLaunch(blankQuoteLaunch()))}
+            />
+            <IconActionButton
+              icon={UiIcons.docTaxInvoice}
+              iconClassName="home-doc-icon home-doc-icon--inv"
+              label="ใบกำกับภาษี"
+              className="home-doc-action-btn"
+              onClick={() => openBlankSalesDoc(() => setTaxInvoiceLaunch(blankTaxInvoiceLaunch()))}
+            />
+            <IconActionButton
+              icon={UiIcons.docDeliveryNote}
+              iconClassName="home-doc-icon home-doc-icon--dn"
+              label="ใบส่งสินค้า"
+              className="home-doc-action-btn"
+              onClick={() => openBlankSalesDoc(() => setDeliveryNoteLaunch(blankDeliveryNoteLaunch()))}
+            />
+            <IconActionButton
+              icon={UiIcons.issueDoc}
+              iconClassName="home-doc-icon home-doc-icon--ivi"
+              label="ใบแจ้งหนี้"
+              className="home-doc-action-btn"
+              onClick={() => openBlankSalesDoc(() => setInvoiceLaunch(blankInvoiceLaunch()))}
+            />
+            <IconActionButton
+              icon={UiIcons.docBilling}
+              iconClassName="home-doc-icon home-doc-icon--bn"
+              label="ใบวางบิล"
+              className="home-doc-action-btn"
+              onClick={() => openBlankSalesDoc(() => setBillingLaunch(blankBillingLaunch()))}
+            />
+            <IconActionButton
+              icon={UiIcons.docReceipt}
+              iconClassName="home-doc-icon home-doc-icon--rcpt"
+              label="ใบเสร็จรับเงิน"
+              className="home-doc-action-btn"
+              onClick={() => openBlankSalesDoc(() => setReceiptLaunch(blankReceiptLaunch()))}
+            />
+          </>
+        }
+      />
 
       {importJobs.map((job) => (
         <BentoTile key={job.id} span="bento-span-6">
@@ -340,6 +367,7 @@ export function HomeScreen() {
               initialExpanded={stack.expandOnMount === true}
               onGroupNameChange={(name) => setImportStackGroupName(stack.id, name)}
               onDismiss={() => dismissImportStack(stack.id)}
+              onHideQueueIds={hideQueueIdsFromHome}
               onAppendQueueIds={(ids) =>
                 setImportStacks((current) =>
                   current.map((item) =>

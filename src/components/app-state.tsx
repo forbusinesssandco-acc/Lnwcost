@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { clearLoggedOutClientStorage, wipeClientDataOnLogout } from "@/lib/logged-out-client";
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { wipeClientDataOnLogout } from "@/lib/logged-out-client";
 import { bufferToBase64 } from "@/lib/hash";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { listQueue, putQueueItem, type QueueRecord } from "@/lib/offline/db";
@@ -63,7 +63,7 @@ interface AppValue {
   confirmLegalTerms: (acceptedVersion: string) => void;
   accounts: AccountChoice[];
   switchAccount: (sub: string) => Promise<string | null>;
-  logout: () => Promise<void>;
+  logout: () => Promise<boolean>;
   legalRequiredVersion: string;
   legalAcceptedVersion: string;
   legalTermsOk: boolean;
@@ -155,7 +155,10 @@ function loadSession(force = false): Promise<void> {
         emit(sessionListeners);
       } catch {
         if (loadId !== sessionLoadId) return;
-        sessionState = { ...serverSession, ready: true };
+        // อย่าทำให้ signedIn เป็น false ชั่วคราว — จะล้างกลุ่มรอบันทึกใน sessionStorage โดยไม่ตั้งใจ
+        sessionState = sessionState.sub
+          ? { ...sessionState, ready: true }
+          : { ...serverSession, ready: true };
         emit(sessionListeners);
       }
     })();
@@ -311,7 +314,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => (session.sub ? prefsFor(session.sub) : EMPTY_PREFS),
     () => EMPTY_PREFS,
   );
-  const wasSignedInRef = useRef(false);
   const queue = useSyncExternalStore(subscribeQueue, () => queueState, () => queueState);
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   const visibleQueue =
@@ -320,11 +322,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     scheduleAfterPaint(() => void refreshQueue(accountId, signedIn));
   }, [accountId, signedIn]);
-
-  useEffect(() => {
-    if (wasSignedInRef.current && !signedIn) clearLoggedOutClientStorage();
-    wasSignedInRef.current = signedIn;
-  }, [signedIn]);
 
   useEffect(() => {
     if (!online) return;
@@ -454,17 +451,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       confirmLegalTerms,
       logout: async () => {
         const hadSub = Boolean(sessionState.sub);
+        let ok = false;
         try {
-          await fetch("/api/auth/logout", { method: "POST" });
+          const response = await fetch("/api/auth/logout", { method: "POST" });
+          ok = response.ok;
         } catch {
-          /* offline */
+          ok = false;
         }
+        if (!ok) return false;
+        clearSignedInSession();
+        await refreshSession();
+        if (sessionState.sub) return false;
         if (hadSub) {
           await wipeClientDataOnLogout();
-          clearSignedInSession();
           await refreshQueue("__local__", false);
         }
-        await refreshSession();
+        return true;
       },
       legalRequiredVersion: session.legalRequiredVersion,
       legalAcceptedVersion: session.legalAcceptedVersion,

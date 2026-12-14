@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GOOGLE_SCOPES } from "@/lib/security/google-auth";
 import { appOrigin, guardRequest, logDone } from "@/lib/security/guard";
+import { oauthErrorHref, oauthReturnPath } from "@/lib/security/oauth-return";
 import { beginOAuth } from "@/lib/security/session";
 
 export async function GET(request: Request) {
@@ -11,16 +12,17 @@ export async function GET(request: Request) {
     logDone(guard.requestId, "/api/auth/google", 400);
     return NextResponse.json({ error: "คำขอถูกปฏิเสธ" }, { status: 400 });
   }
+  const fail = oauthReturnPath(new URL(request.url).searchParams.get("from"));
   if (
     !process.env.GOOGLE_CLIENT_ID ||
     !process.env.GOOGLE_CLIENT_SECRET ||
     !process.env.SESSION_SECRET
   ) {
     logDone(guard.requestId, "/api/auth/google", 503);
-    return NextResponse.redirect(new URL("/settings?error=oauth", origin));
+    return NextResponse.redirect(new URL(oauthErrorHref(fail, "oauth"), origin));
   }
   try {
-    const pending = await beginOAuth();
+    const pending = await beginOAuth(fail);
     const auth = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     auth.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID);
     auth.searchParams.set("redirect_uri", `${origin}/api/auth/callback`);
@@ -36,6 +38,6 @@ export async function GET(request: Request) {
     return NextResponse.redirect(auth);
   } catch {
     logDone(guard.requestId, "/api/auth/google", 503);
-    return NextResponse.redirect(new URL("/settings?error=oauth", origin));
+    return NextResponse.redirect(new URL(oauthErrorHref(fail, "oauth"), origin));
   }
 }

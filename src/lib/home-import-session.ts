@@ -1,5 +1,10 @@
 export const HOME_IMPORT_SESSION_KEY = "lnwcost:home-import-queue";
 
+export function homeImportSessionStorageKey(accountId: string): string {
+  const id = accountId.trim() || "__local__";
+  return `${HOME_IMPORT_SESSION_KEY}:${id}`;
+}
+
 export type HomeImportStackSource = "upload" | "quick-compare";
 
 export type HomeImportStackRecord = {
@@ -13,6 +18,8 @@ export type HomeImportStackRecord = {
 
 export type HomeImportSession = {
   stacks: HomeImportStackRecord[];
+  /** คิวที่ผู้ใช้นำออกจากหน้าหลักแล้ว (ข้อมูลในชีตยังอยู่) — ห้ามกู้คืนอัตโนมัติ */
+  hiddenQueueIds?: string[];
 };
 
 function newStackId(): string {
@@ -60,7 +67,11 @@ export function parseHomeImportSession(raw: string | null): HomeImportSession {
         const stacks = record.stacks
           .map((stack) => parseStackRecord(stack))
           .filter((stack): stack is HomeImportStackRecord => stack !== null);
-        return { stacks };
+        const hiddenRaw = (record as { hiddenQueueIds?: unknown }).hiddenQueueIds;
+        const hiddenQueueIds = Array.isArray(hiddenRaw)
+          ? hiddenRaw.filter((id): id is string => typeof id === "string")
+          : undefined;
+        return { stacks, hiddenQueueIds };
       }
       const queueIds = Array.isArray(record.queueIds)
         ? record.queueIds.filter((id): id is string => typeof id === "string")
@@ -75,9 +86,63 @@ export function parseHomeImportSession(raw: string | null): HomeImportSession {
   return { stacks: [] };
 }
 
+/** ตัด id ที่ถูกลบจากคิวแล้วออกจากกลุ่มที่จำไว้ */
+export function pruneImportStacks(
+  stacks: HomeImportStackRecord[],
+  existingQueueIds: Iterable<string>,
+): HomeImportStackRecord[] {
+  const existing = new Set(existingQueueIds);
+  return stacks
+    .map((stack) => ({
+      ...stack,
+      queueIds: stack.queueIds.filter((id) => existing.has(id)),
+    }))
+    .filter((stack) => stack.queueIds.length > 0);
+}
+
+/** กู้กลุ่มเมื่อ sessionStorage หายเท่านั้น — ไม่เติมกลุ่มใหม่ทับรายการที่ผู้ใช้จัดไว้แล้ว */
+export function reconcileImportStacks(
+  stacks: HomeImportStackRecord[],
+  orphanQueueIds: string[],
+  hiddenQueueIds: string[] = [],
+): HomeImportStackRecord[] {
+  if (stacks.length > 0) return stacks;
+  const hidden = new Set(hiddenQueueIds);
+  const orphans = orphanQueueIds.filter((id) => !hidden.has(id));
+  if (orphans.length === 0) return stacks;
+  return [createImportStack(orphans)];
+}
+
+export function readHomeImportSession(accountId: string): HomeImportSession {
+  const keyed = parseHomeImportSession(
+    typeof sessionStorage === "undefined"
+      ? null
+      : sessionStorage.getItem(homeImportSessionStorageKey(accountId)),
+  );
+  if (keyed.stacks.length > 0 || (keyed.hiddenQueueIds?.length ?? 0) > 0) return keyed;
+  if (typeof sessionStorage === "undefined") return { stacks: [] };
+  const legacy = parseHomeImportSession(sessionStorage.getItem(HOME_IMPORT_SESSION_KEY));
+  if (legacy.stacks.length === 0 && (legacy.hiddenQueueIds?.length ?? 0) === 0) return { stacks: [] };
+  sessionStorage.removeItem(HOME_IMPORT_SESSION_KEY);
+  return legacy;
+}
+
+export function writeHomeImportSession(accountId: string, session: HomeImportSession): void {
+  if (typeof sessionStorage === "undefined") return;
+  const key = homeImportSessionStorageKey(accountId);
+  const payload = serializeHomeImportSession(session);
+  if (payload === null) sessionStorage.removeItem(key);
+  else sessionStorage.setItem(key, payload);
+}
+
 export function clearHomeImportSessionStorage(): void {
   if (typeof sessionStorage === "undefined") return;
-  sessionStorage.removeItem(HOME_IMPORT_SESSION_KEY);
+  const drop: string[] = [];
+  for (let i = 0; i < sessionStorage.length; i += 1) {
+    const key = sessionStorage.key(i);
+    if (key === HOME_IMPORT_SESSION_KEY || key?.startsWith(`${HOME_IMPORT_SESSION_KEY}:`)) drop.push(key);
+  }
+  for (const key of drop) sessionStorage.removeItem(key);
 }
 
 export function serializeHomeImportSession(session: HomeImportSession): string | null {
@@ -88,6 +153,12 @@ export function serializeHomeImportSession(session: HomeImportSession): string |
       delete copy.expandOnMount;
       return copy;
     });
-  if (stacks.length === 0) return null;
-  return JSON.stringify({ stacks });
+  const hiddenQueueIds = (session.hiddenQueueIds ?? []).filter(
+    (id, index, list) => id && list.indexOf(id) === index,
+  );
+  if (stacks.length === 0 && hiddenQueueIds.length === 0) return null;
+  return JSON.stringify({
+    stacks,
+    ...(hiddenQueueIds.length > 0 ? { hiddenQueueIds } : {}),
+  });
 }

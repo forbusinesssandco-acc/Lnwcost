@@ -60,7 +60,7 @@ export function ConfirmDialog({
   confirmLabel: string;
   onConfirm?: () => void;
   tone?: ConfirmTone;
-  intent?: "default" | "save" | "unsync" | "restore";
+  intent?: "default" | "save" | "unsync" | "restore" | "logout";
   noticeKind?: NoticeKind;
   pending?: boolean;
   confirmDisabled?: boolean;
@@ -79,6 +79,8 @@ export function ConfirmDialog({
       <LucideGlyph icon={noticeIcon[noticeKind]} size={22} />
     ) : intent === "restore" ? (
       <RestoreGlyph size={22} />
+    ) : intent === "logout" ? (
+      <LucideGlyph icon={UiIcons.signOut} size={22} className="text-[var(--color-destructive)]" />
     ) : intent === "save" || tone === "neutral" ? (
       <LucideGlyph icon={UiIcons.fileSpreadsheet} size={22} className="text-[var(--emerald)]" />
     ) : intent === "unsync" ? (
@@ -92,11 +94,13 @@ export function ConfirmDialog({
       ? noticeIconTone[noticeKind]
       : intent === "restore"
         ? "app-dialog-icon--info"
-        : intent === "save" || tone === "neutral"
-        ? "app-dialog-icon--info"
-        : intent === "unsync"
-          ? "app-dialog-icon--warn"
-          : "app-dialog-icon--danger";
+        : intent === "logout"
+          ? "app-dialog-icon--danger"
+          : intent === "save" || tone === "neutral"
+            ? "app-dialog-icon--info"
+            : intent === "unsync"
+              ? "app-dialog-icon--warn"
+              : "app-dialog-icon--danger";
 
   const actions =
     tone === "notice" ? (
@@ -149,8 +153,11 @@ export function ConfirmDialog({
           disabled={pending || confirmDisabled}
           onClick={() => (onConfirm ? onConfirm() : onDismiss())}
         >
-          {tone === "danger" ? <DeleteTrashGlyph size={16} /> : null}
+          {tone === "danger" && intent !== "logout" ? <DeleteTrashGlyph size={16} /> : null}
           {intent === "restore" ? <RestoreGlyph size={16} /> : null}
+          {intent === "logout" ? (
+            <LucideGlyph icon={UiIcons.signOut} size={16} className="text-[var(--color-destructive)]" />
+          ) : null}
           {confirmLabel}
         </Button>
       </div>

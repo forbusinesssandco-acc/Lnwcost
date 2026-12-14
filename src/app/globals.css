@@ -1369,6 +1369,105 @@ select:not([multiple]):not([size]) {
   opacity: 0.88;
 }
 
+/* หน้า /welcome — พื้น mint เบา + การ์ดโทนเดียวกับ Operate */
+.welcome-screen {
+  position: relative;
+  isolation: isolate;
+  background: color-mix(in srgb, var(--pastel-mint-soft) 52%, white);
+}
+
+.welcome-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 90% 70% at 12% 0%,
+      color-mix(in srgb, var(--pastel-mint) 70%, transparent),
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse 72% 52% at 100% 100%,
+      color-mix(in srgb, var(--pastel-lilac) 48%, transparent),
+      transparent 52%
+    );
+}
+
+.welcome-screen > * {
+  position: relative;
+  z-index: 1;
+}
+
+.welcome-screen .bento-home.glass-card.bento-tile {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.welcome-layout {
+  display: grid;
+  width: 100%;
+  max-width: 72rem;
+  align-items: center;
+  gap: clamp(1.25rem, 3vw, 2rem);
+}
+
+@media (min-width: 1024px) {
+  .welcome-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 28rem);
+    align-items: stretch;
+  }
+
+  /* Row height follows the sign-in card; preview does not stretch the row. */
+  .welcome-preview-pane {
+    height: 0;
+    min-height: 100%;
+  }
+
+  .welcome-preview-frame {
+    height: 100%;
+  }
+}
+
+.welcome-preview-pane {
+  min-width: 0;
+  overflow: visible;
+}
+
+.welcome-preview-pane .welcome-preview-shot {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+/* Single border: frame owns glass-card edge; trim baked fill edge in the PNG */
+.welcome-preview-frame .welcome-preview-shot {
+  clip-path: inset(2px round 26px);
+}
+
+@media (min-width: 1024px) {
+  .welcome-preview-pane .welcome-preview-shot {
+    height: 100%;
+    object-fit: contain;
+    object-position: center top;
+  }
+}
+
+
+.welcome-workspace-capture .glass-card.bento-tile {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.welcome-home-mirror.bento-home {
+  width: 100%;
+  gap: 0;
+}
+
 .hero-panel {
   border-radius: 28px;
   border: 1px solid var(--glass-edge);

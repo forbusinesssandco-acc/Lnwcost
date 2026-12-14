@@ -1,5 +1,6 @@
 import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
+import { oauthReturnPath, type OAuthReturnPath } from "@/lib/security/oauth-return";
 import { isUserBanned, recordActivity } from "@/lib/db/users";
 import { oauthCodeChallenge, oauthCodeVerifier } from "@/lib/security/google-auth";
 
@@ -96,24 +97,24 @@ export async function forgetAccount(sub: string): Promise<void> {
   await writeAccounts(accounts.filter((account) => account.sub !== sub));
 }
 
-export async function beginOAuth(): Promise<{ state: string; challenge: string }> {
+export async function beginOAuth(fail: OAuthReturnPath = "/settings"): Promise<{ state: string; challenge: string }> {
   const state = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
   const verifier = oauthCodeVerifier();
   const challenge = await oauthCodeChallenge(verifier);
   const jar = await cookies();
-  const sealed = await sealData({ state, verifier }, { password: password(), ttl: 60 * 10 });
+  const sealed = await sealData({ state, verifier, fail }, { password: password(), ttl: 60 * 10 });
   jar.set(STATE_COOKIE, sealed, cookieOptions(60 * 10));
   return { state, challenge };
 }
 
-export async function readOAuthState(): Promise<{ state: string; verifier: string } | null> {
+export async function readOAuthState(): Promise<{ state: string; verifier: string; fail: OAuthReturnPath } | null> {
   try {
     const jar = await cookies();
     const raw = jar.get(STATE_COOKIE)?.value;
     if (!raw) return null;
-    const data = await unsealData<{ state?: string; verifier?: string }>(raw, { password: password() });
+    const data = await unsealData<{ state?: string; verifier?: string; fail?: string }>(raw, { password: password() });
     if (!data.state || !data.verifier) return null;
-    return { state: data.state, verifier: data.verifier };
+    return { state: data.state, verifier: data.verifier, fail: oauthReturnPath(data.fail) };
   } catch {
     return null;
   }

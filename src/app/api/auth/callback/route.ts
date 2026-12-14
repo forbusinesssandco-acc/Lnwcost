@@ -7,6 +7,7 @@ import {
 } from "@/lib/db/users";
 import { exchangeCode, fetchProfile } from "@/lib/security/google-auth";
 import { appOrigin, guardRequest, logDone } from "@/lib/security/guard";
+import { oauthErrorHref, oauthReturnPath } from "@/lib/security/oauth-return";
 import {
   clearOAuthState,
   readOAuthState,
@@ -34,9 +35,10 @@ export async function GET(request: Request) {
   const state = url.searchParams.get("state");
   const pending = await readOAuthState();
   await clearOAuthState();
+  const fail = oauthReturnPath(pending?.fail);
   if (!code || !state || !pending || !sameSecret(pending.state, state)) {
     logDone(guard.requestId, "/api/auth/callback", 302);
-    return NextResponse.redirect(new URL("/settings?error=oauth", origin));
+    return NextResponse.redirect(new URL(oauthErrorHref(fail, "oauth"), origin));
   }
   try {
     const tokens = await exchangeCode(
@@ -58,7 +60,7 @@ export async function GET(request: Request) {
         route: "/api/auth/callback",
       });
       logDone(guard.requestId, "/api/auth/callback", 302);
-      return NextResponse.redirect(new URL("/settings?error=banned", origin));
+      return NextResponse.redirect(new URL(oauthErrorHref(fail, "banned"), origin));
     }
     await recordActivity({
       googleSub: profile.sub,
@@ -86,6 +88,6 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/", origin));
   } catch {
     logDone(guard.requestId, "/api/auth/callback", 302);
-    return NextResponse.redirect(new URL("/settings?error=oauth", origin));
+    return NextResponse.redirect(new URL(oauthErrorHref(fail, "oauth"), origin));
   }
 }

@@ -366,6 +366,7 @@ export function HomeImportStack({
   initialExpanded = false,
   onGroupNameChange,
   onDismiss,
+  onHideQueueIds,
   onAppendQueueIds,
   onOpenQuickCompare,
   onRemoveQueueId,
@@ -377,6 +378,8 @@ export function HomeImportStack({
   initialExpanded?: boolean;
   onGroupNameChange: (name: string) => void;
   onDismiss: () => void;
+  /** นำออกจากหน้าหลักเมื่อบันทึกชีตแล้ว — ไม่ลบคิวในเครื่อง */
+  onHideQueueIds?: (ids: string[]) => void;
   onAppendQueueIds?: (ids: string[]) => void;
   onOpenQuickCompare?: () => void;
   onRemoveQueueId?: (id: string) => void | Promise<void>;
@@ -1272,8 +1275,12 @@ export function HomeImportStack({
 
   async function removeQuote(id: string) {
     if (!onRemoveQueueId) return;
-    await deleteQueueItem(id);
-    await app.refreshQueue();
+    if (source === "upload" && sheetSaved) {
+      onHideQueueIds?.([id]);
+    } else {
+      await deleteQueueItem(id);
+      await app.refreshQueue();
+    }
     await onRemoveQueueId(id);
   }
 
@@ -1876,7 +1883,15 @@ export function HomeImportStack({
       confirmLabel={source === "upload" && sheetSaved ? "นำออก" : "ลบ"}
       onConfirm={() => {
         setConfirmDismiss(false);
-        onDismiss();
+        void (async () => {
+          if (source === "upload" && sheetSaved) {
+            onHideQueueIds?.(queueIds);
+          } else {
+            for (const id of queueIds) await deleteQueueItem(id);
+            await app.refreshQueue();
+          }
+          onDismiss();
+        })();
       }}
     />
 
