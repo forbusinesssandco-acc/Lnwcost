@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <TermsProse className="pt-6 pb-8" />;
+  return <TermsProse />;
 }

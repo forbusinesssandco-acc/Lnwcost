@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <PrivacyProse className="pt-6 pb-8" />;
+  return <PrivacyProse />;
 }

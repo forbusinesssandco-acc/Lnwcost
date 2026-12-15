@@ -19,4 +19,12 @@ Understand acceptable use and limitations before relying on the tool.
 
 ## Success
 
-Plain Thai, clearly marked as draft; links to privacy.
+Scannable sections; `legal-read` at 70ch, size-only hierarchy (Sarabun 400), plain Thai legal tone; draft label where applicable; link to privacy.
+
+## Layout strategy
+
+Article prose in `main`; no marketing chrome.
+
+## Constraints
+
+Factual only; no invented claims beyond PRODUCT.md.

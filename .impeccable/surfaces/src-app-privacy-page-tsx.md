@@ -19,7 +19,7 @@ Understand how data is processed and retained.
 
 ## Success
 
-Scannable sections, 65–75ch comfortable line length, plain Thai legal tone.
+Scannable sections; `legal-read` at 70ch, size-only hierarchy (Sarabun 400), plain Thai legal tone.
 
 ## Layout strategy
 

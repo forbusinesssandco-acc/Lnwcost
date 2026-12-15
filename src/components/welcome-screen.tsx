@@ -39,23 +39,7 @@ export function WelcomeScreen() {
   }
 
   return (
-    <div className="welcome-screen flex min-h-dvh items-center px-4 py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
-      <div className="welcome-layout mx-auto w-full min-w-0">
-        <aside className="welcome-preview-pane order-2 flex w-full min-w-0 justify-center lg:order-1">
-          <div className="welcome-preview-frame bento-home glass-card bento-tile w-full min-w-0 overflow-hidden rounded-[28px] p-0">
-            <img
-              src="/welcome-workspace.png"
-              srcSet="/welcome-workspace.png 1x, /welcome-workspace@2x.png 2x"
-              alt=""
-              width={760}
-              height={436}
-              decoding="sync"
-              fetchPriority="high"
-              className="welcome-preview-shot shrink-0"
-            />
-          </div>
-        </aside>
-        <div className="welcome-sign-in-pane order-1 flex min-w-0 justify-center lg:order-2 lg:justify-end">
+    <div className="welcome-screen flex min-h-dvh items-center justify-center px-4 py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
       <section
         className="bento-home glass-card bento-tile w-full min-w-0 max-w-md rounded-[28px] px-6 py-8 sm:px-8"
         aria-labelledby="welcome-title"
@@ -87,8 +71,6 @@ export function WelcomeScreen() {
           </Link>
         </nav>
       </section>
-        </div>
-      </div>
     </div>
   );
 }

@@ -24,10 +24,10 @@ The session starts and the app opens on `/`. A failed sign-in stays on this page
 
 ## Direction contract
 
-THESIS: A two-column gate on large viewports — read-only home workspace panel (import + blank docs only) on the left, sign-in card aligned right. It refuses a marketing hero grid or invented metrics.
+THESIS: A single centered sign-in gate — one `glass-card`, no workspace preview or marketing hero grid.
 OWN-WORLD: White canvas, one `glass-card` at chrome radius, Sarabun 400, borderless `glass-btn`, Lucide sign-in glyph with no well.
 STORY: The visitor sees the product name and what it does, then signs in.
-FIRST VIEWPORT: lg+ — left pane shows the home import + blank-doc workspace panel at full height without inner scroll; sign-in card right (max 28rem). md− — sign-in first, workspace preview beneath. Preview subscribes to `home-workspace-live` (published by HomeScreen + session/queue poll); no import-stack list on welcome.
+FIRST VIEWPORT: Centered sign-in card (max 28rem) on mint canvas; no second column or static preview image.
 FORM: seed: none (pinned) "ใช้ระบบกระจกของโปรเจกต์ หน้าล็อกอินและต้อนรับหลังออกจากระบบ"
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 

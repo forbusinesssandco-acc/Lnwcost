@@ -60,11 +60,7 @@ function LegalReaderOverlay({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lnw-scrollbar-v text-start pr-1">
-          {kind === "terms" ? (
-            <TermsProse embedded className="pb-2 text-[0.98rem]" />
-          ) : (
-            <PrivacyProse embedded className="pb-2 text-[0.98rem]" />
-          )}
+          {kind === "terms" ? <TermsProse embedded /> : <PrivacyProse embedded />}
         </div>
         <Button type="button" variant="quiet" className="shrink-0" onClick={onClose}>
           ปิด

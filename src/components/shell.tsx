@@ -553,7 +553,10 @@ function Frame({ children }: { children: ReactNode }) {
   const shrunk = useNavShrunk();
   const app = useApp();
   const [motionReady, setMotionReady] = useState(false);
-  const bare = pathname === "/welcome" || pathname === "/welcome-workspace-capture";
+  const legalRead =
+    pathname === "/privacy" || pathname === "/terms";
+  const bare =
+    pathname === "/welcome" || (legalRead && !(app.ready && app.signedIn));
   const account = app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
 
   useEffect(() => {
@@ -592,13 +595,16 @@ function Frame({ children }: { children: ReactNode }) {
   }, []);
 
   if (bare) {
+    const mainClass = legalRead
+      ? "min-h-dvh min-w-0 mx-auto w-full max-w-3xl px-4 sm:px-6"
+      : "min-h-dvh min-w-0";
     return (
       <div className="min-h-dvh min-w-0">
         <CookieConsentHost />
         <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
           ข้ามไปเนื้อหา
         </a>
-        <main id="content" className="min-h-dvh min-w-0">
+        <main id="content" className={mainClass}>
           {children}
         </main>
       </div>
