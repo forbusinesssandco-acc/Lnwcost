@@ -22,7 +22,9 @@ import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
 import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
+import { LoginRevealOverlay, LoginRevealProvider } from "@/components/login-reveal-splash";
 import { brand } from "@/config/brand";
+import { markLoginRevealPending } from "@/lib/login-reveal-pending";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { mobileBrowserChromeBottomPx } from "@/lib/browser-chrome-bottom";
 import {
@@ -304,6 +306,7 @@ function ShellAccountAccess({
             href="/api/auth/google"
             role="menuitem"
             className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
+            onClick={() => markLoginRevealPending()}
           >
             <LucideGlyph icon={UiIcons.signIn} size={20} className="shrink-0 text-ink" />
             <span className="min-w-0 flex-1">เพิ่มบัญชี</span>
@@ -684,7 +687,10 @@ function Frame({ children }: { children: ReactNode }) {
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <AppProvider>
-      <Frame>{children}</Frame>
+      <LoginRevealProvider>
+        <LoginRevealOverlay />
+        <Frame>{children}</Frame>
+      </LoginRevealProvider>
     </AppProvider>
   );
 }

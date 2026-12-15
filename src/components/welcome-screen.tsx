@@ -7,6 +7,7 @@ import { useApp } from "@/components/app-state";
 import { GoogleSignInIcon } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
 import { brand } from "@/config/brand";
+import { markLoginRevealPending, preloadLoginRevealVideo } from "@/lib/login-reveal-pending";
 
 const loginClass = `glass-btn glass-btn-emphasis spring home-bento-action-btn flex min-h-12 w-full items-center justify-center gap-2 rounded-[1.25rem] px-4 text-base touch-manipulation ${focusRing}`;
 const legalClass = `rounded-sm text-sm text-[var(--emerald-ink)] underline decoration-[color-mix(in_srgb,var(--emerald)_35%,var(--line))] underline-offset-[3px] hover:decoration-[var(--emerald)] ${focusRing}`;
@@ -27,15 +28,15 @@ export function WelcomeScreen() {
     brand.description.trim() || "ถ่ายรูปบิลและใบเสนอราคา แล้วเทียบราคาต่อหน่วยในชีตของคุณ";
 
   useEffect(() => {
+    preloadLoginRevealVideo();
+  }, []);
+
+  useEffect(() => {
     if (app.ready && app.signedIn) router.replace("/");
   }, [app.ready, app.signedIn, router]);
 
   if (app.ready && app.signedIn) {
-    return (
-      <div className="welcome-screen flex min-h-dvh items-center justify-center px-4">
-        <p className="text-[var(--emerald-ink)]">กำลังเปิดหน้าหลัก…</p>
-      </div>
-    );
+    return null;
   }
 
   return (
@@ -56,7 +57,11 @@ export function WelcomeScreen() {
             {alert}
           </p>
         ) : null}
-        <a href="/api/auth/google?from=welcome" className={`${loginClass} mt-8`}>
+        <a
+          href="/api/auth/google?from=welcome"
+          className={`${loginClass} mt-8`}
+          onClick={() => markLoginRevealPending()}
+        >
           <span className="glass-btn-label inline-flex items-center justify-center gap-2 text-[var(--emerald-ink)]">
             <GoogleSignInIcon size={22} />
             เข้าสู่ระบบด้วย Google

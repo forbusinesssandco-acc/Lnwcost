@@ -3,6 +3,7 @@ import { Inter, Sarabun } from "next/font/google";
 import { Shell } from "@/components/shell";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 import { brand, brandUrl, pwa } from "@/config/brand";
+import { LOGIN_REVEAL_BODY_CLASS, LOGIN_REVEAL_SESSION_KEY } from "@/lib/login-reveal-pending";
 import "./globals.css";
 
 const sarabun = Sarabun({
@@ -72,6 +73,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="th" className={`${sarabun.variable} ${inter.variable} h-full`}>
       <body className="min-h-full antialiased" suppressHydrationWarning>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(sessionStorage.getItem(${JSON.stringify(LOGIN_REVEAL_SESSION_KEY)})==="1")document.body.classList.add(${JSON.stringify(LOGIN_REVEAL_BODY_CLASS)});}catch(e){}})();`,
+          }}
+        />
         <Shell>{children}</Shell>
         <ServiceWorkerRegister />
       </body>

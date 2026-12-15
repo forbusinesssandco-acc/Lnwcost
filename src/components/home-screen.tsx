@@ -55,6 +55,8 @@ import {
   writeHomeImportSession,
   type HomeImportStackRecord,
 } from "@/lib/home-import-session";
+import { HOME_REVEAL_READY_EVENT } from "@/lib/login-reveal-pending";
+import { scheduleAfterPaint } from "@/lib/idle";
 import { listQueue } from "@/lib/offline/db";
 import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
 import type { QuickCompareRowInput } from "@/lib/quick-compare";
@@ -80,6 +82,19 @@ export function HomeScreen() {
   const quickCompareEditQueueIdsRef = useRef<string[]>([]);
   const uploadCancelRef = useRef<Record<string, () => void>>({});
   const importHydrateGenRef = useRef(0);
+
+  useEffect(() => {
+    let frame2 = 0;
+    const frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        scheduleAfterPaint(() => window.dispatchEvent(new Event(HOME_REVEAL_READY_EVENT)));
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame1);
+      cancelAnimationFrame(frame2);
+    };
+  }, []);
 
   const closeBlankSalesDocs = useCallback(() => {
     setPoLaunch(null);

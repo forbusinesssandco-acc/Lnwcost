@@ -8,6 +8,7 @@ import {
   useReducedMotion,
   type Transition,
 } from "framer-motion";
+import { loginRevealOnHome, useLoginRevealPhase } from "@/lib/login-reveal-phase";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -60,16 +61,30 @@ export function AppMotion({ children }: { children: ReactNode }) {
 function RouteMotionInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
+  const revealPhase = useLoginRevealPhase();
+  const revealHold = loginRevealOnHome(pathname, revealPhase);
   const entered = useRef(new Set<string>());
+  const postRevealHomeRef = useRef(false);
   const [skipInitial, setSkipInitial] = useState(true);
   useLayoutEffect(() => {
+    if (revealHold) {
+      postRevealHomeRef.current = pathname === "/";
+      setSkipInitial(true);
+      return;
+    }
+    if (postRevealHomeRef.current && pathname === "/") {
+      postRevealHomeRef.current = false;
+      entered.current.add(pathname);
+      setSkipInitial(true);
+      return;
+    }
     setSkipInitial(!entered.current.has(pathname));
     entered.current.add(pathname);
-  }, [pathname]);
+  }, [pathname, revealHold]);
   return (
     <m.div
       key={pathname}
-      initial={reduce || skipInitial ? false : { opacity: 0, y: 3 }}
+      initial={reduce || skipInitial || revealHold ? false : { opacity: 0, y: 3 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduce ? { duration: 0 } : lnwSpringRoute}
     >
