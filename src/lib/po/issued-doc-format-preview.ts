@@ -11,7 +11,7 @@ import {
 export const ISSUED_DOC_FORMAT_PREVIEW_DATE = "2026-12-01";
 
 /** เวอร์ชันเลย์เอาต์ตัวอย่าง — เปลี่ยนเมื่อโครง PDF ตัวอย่างเปลี่ยน เพื่อรีเฟรช thumbnail (กฎ: issued-doc-format-preview.mdc) */
-export const ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV = "company-signature-preview-2026-12-16";
+export const ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV = "party-inline-label-2026-12-16";
 
 const previewBlobCache = new Map<string, Blob>();
 

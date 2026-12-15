@@ -155,7 +155,10 @@ export function wrapPoText(
   return wrap(text, size, max, measure);
 }
 
-const PARTY_LAYOUT_VALUE_BASELINE = 25;
+/** แกน Y ของค่าบรรทัดแรกในแถว party (หัวข้อกับค่าบรรทัดเดียวกัน) */
+const PARTY_LAYOUT_VALUE_BASELINE = 11;
+/** ช่อง baseline เงื่อนไขท้ายคอลัมน์ — ใต้ขอบล่าง stack */
+const PARTY_LAYOUT_FOOTER_SLOT = 25;
 const PARTY_LAYOUT_VALUE_LEAD = 13;
 /** หางตัวอักษรใต้ baseline — ใช้คำนวณขอบล่างกล่อง */
 const PARTY_LAYOUT_INK_PAD = 4;
@@ -190,7 +193,7 @@ export function partyFooterBaselineAfterStack(
   top: number,
 ): number {
   const stackEndTop = top - rows.reduce((sum, row) => sum + row.height, 0);
-  return stackEndTop - PARTY_LAYOUT_VALUE_BASELINE;
+  return stackEndTop - PARTY_LAYOUT_FOOTER_SLOT;
 }
 
 export function partyFooterBlockHeight(lineCount: number): number {
@@ -617,20 +620,39 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     return { left: dropEmpty(leftFields), right: dropEmpty(rightFields) };
   }
 
-  type PartyRow = { label: string; lines: string[]; height: number };
+  type PartyRow = { label: string; lines: string[]; prefixW: number; height: number };
 
   const partyValueLead = 13;
-  const partyLabelBaseline = 11;
-  const partyValueBaseline = 25; // หัวข้อ→ข้อมูล 14pt (partyLabelBaseline + 14)
+  const partyLabelBaseline = PARTY_LAYOUT_VALUE_BASELINE;
+  const partyLabelSize = 8.5;
+  const partyValueSize = 9.5;
 
-  function stackParty(fields: [string, string][], colW: number, valueSize = 9.5): PartyRow[] {
+  function stackParty(fields: [string, string][], colW: number, valueSize = partyValueSize): PartyRow[] {
+    const innerW = colW - 16;
     return fields.map(([label, value]) => {
-      const lines = wrapInk(value || "—", valueSize, colW - 16);
+      const prefix = `${label} `;
+      const prefixW = measureWidthAt(prefix, partyLabelSize);
+      const lines = wrapInk(value || "—", valueSize, Math.max(24, innerW - prefixW));
       return {
         label,
         lines,
-        height: partyValueBaseline + 2 + Math.max(0, lines.length - 1) * partyValueLead,
+        prefixW,
+        height: partyLabelBaseline + 2 + Math.max(0, lines.length - 1) * partyValueLead,
       };
+    });
+  }
+
+  function paintPartyRow(
+    row: PartyRow,
+    x: number,
+    rowTop: number,
+    labelSize = partyLabelSize,
+    valueSize = partyValueSize,
+  ) {
+    const baseline = rowTop - partyLabelBaseline;
+    text(page, `${row.label} `, x, baseline, labelSize, INK);
+    row.lines.forEach((line, index) => {
+      text(page, line, x + row.prefixW, baseline - index * partyValueLead, valueSize, MUTED);
     });
   }
 
@@ -651,13 +673,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     });
     const paint = (rows: PartyRow[], x: number) => {
       let rowTop = y - 4;
-      const labelSize = 8.5;
-      const valueSize = 9.5;
       for (const row of rows) {
-        text(page, row.label, x, rowTop - partyLabelBaseline, labelSize, INK);
-        row.lines.forEach((line, index) =>
-          text(page, line, x, rowTop - partyValueBaseline - index * partyValueLead, valueSize, MUTED),
-        );
+        paintPartyRow(row, x, rowTop);
         rowTop -= row.height;
       }
     };
@@ -675,16 +692,11 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   }
 
   function paintPartyColumn(rows: PartyRow[], x: number, top: number): number {
-      const labelSize = 8.5;
-      const valueSize = 9.5;
     let rowTop = top;
-      for (const row of rows) {
-      text(page, row.label, x, rowTop - partyLabelBaseline, labelSize, INK);
-      row.lines.forEach((line, index) =>
-        text(page, line, x, rowTop - partyValueBaseline - index * partyValueLead, valueSize, MUTED),
-        );
-        rowTop -= row.height;
-      }
+    for (const row of rows) {
+      paintPartyRow(row, x, rowTop);
+      rowTop -= row.height;
+    }
     return rowTop;
   }
 
@@ -1231,7 +1243,6 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   const totalRows = buildTotalRows();
   const totalsBlock = totalsSectionReserveHeight(totalRows);
   const SIGNATURE_RESERVE = 78;
-  const SIGNATURE_SEAT_ABOVE_PAGE = 28;
   const paymentRemarkForFooter = deliveryNote ? 0 : paymentRemarkExtra;
   const footerBlock = totalsBlock + SIGNATURE_RESERVE + termsExtra + paymentRemarkForFooter;
   if (y - footerBlock < pageBottomMin) newPage(false, { withTableHeader: false });
@@ -1274,13 +1285,8 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
   const signatureBlockH =
     SIGNATURE_RESERVE + (billingNote && input.billingReceivedDate?.trim() ? 12 : 0);
   const signatureSeatY = pageBottomMin + signatureBlockH;
-  const floatSignatures = !paymentBlockPdf;
-  const snugSignatureY = contentFloorY - SIGNATURE_SEAT_ABOVE_PAGE;
-  let signTopY = floatSignatures
-    ? snugSignatureY >= signatureSeatY
-      ? signatureSeatY
-      : snugSignatureY
-    : contentFloorY - 10;
+  const snugSignatureY = contentFloorY - 10;
+  let signTopY = snugSignatureY >= signatureSeatY ? signatureSeatY : snugSignatureY;
   if (signTopY - signatureBlockH < pageBottomMin) {
     newPage(false, { withTableHeader: false });
     signTopY = signatureSeatY;
