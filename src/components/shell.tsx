@@ -547,7 +547,10 @@ function NavLinksPathname({
 
 function ShellRailSupport() {
   return (
-    <DeveloperSupportPanel className="shell-rail-support mt-auto flex min-h-0 shrink-0 flex-col border-t border-[var(--line)]/55 pt-2 pb-1" />
+    <DeveloperSupportPanel
+      collapsible
+      className="shell-rail-support mt-auto flex min-h-0 shrink-0 flex-col border-t border-[var(--line)]/55 pt-2 pb-1"
+    />
   );
 }
 

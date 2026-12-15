@@ -1,8 +1,11 @@
-const CACHE = "lnwcost-shell-v6";
+const CACHE = "lnwcost-shell-v7";
 const SHELL = ["/", "/review", "/history", "/settings", "/privacy", "/terms"];
 const PRECACHE = [
   ...SHELL,
   "/manifest.webmanifest",
+  "/favicon.ico",
+  "/icons/favicon-32.png",
+  "/icons/favicon-48.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
@@ -37,6 +40,7 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
+    url.pathname === "/favicon.ico" ||
     url.pathname === "/og.png" ||
     url.pathname.startsWith("/brand/")
   ) {

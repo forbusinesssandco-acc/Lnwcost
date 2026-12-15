@@ -1,7 +1,9 @@
 "use client";
 
+import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
+import { lnwSpringLayout } from "@/components/motion-provider";
 import { LineSupportIcon, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassHintIconButton } from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
@@ -169,17 +171,72 @@ function SupportPromptPayQr() {
   );
 }
 
-export function DeveloperSupportPanel({ className = "" }: { className?: string }) {
+export function DeveloperSupportPanel({
+  className = "",
+  collapsible = false,
+}: {
+  className?: string;
+  collapsible?: boolean;
+}) {
   const lineId = support.lineId;
-  return (
-    <div className={className}>
-      <p className="text-center text-xs text-muted">สนับสนุนผู้พัฒนา</p>
+  const [expanded, setExpanded] = useState(!collapsible);
+  const reduceMotion = useReducedMotion();
+  const contentId = useId();
+  const label = "สนับสนุนผู้พัฒนา";
+  const labelClass = "text-center text-xs text-muted";
+  const supportBody = (
+    <>
       <SupportPromptPayQr />
       {lineId ? (
         <div className="shell-rail-support-foot mt-auto pt-1.5">
           <SupportLineIdRow lineId={lineId} />
         </div>
       ) : null}
+    </>
+  );
+
+  return (
+    <div className={className}>
+      {collapsible ? (
+        <button
+          type="button"
+          className={`shell-rail-support-toggle flex w-full items-center justify-center gap-1 rounded-lg py-0.5 touch-manipulation ${focusRing}`}
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <span className={labelClass}>{label}</span>
+          <m.span
+            className="inline-flex shrink-0 text-muted"
+            aria-hidden
+            animate={{ rotate: expanded ? 180 : 0 }}
+            transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
+          >
+            <LucideGlyph icon={UiIcons.chevronDown} size={14} />
+          </m.span>
+        </button>
+      ) : (
+        <p className={labelClass}>{label}</p>
+      )}
+      {collapsible ? (
+        <AnimatePresence initial={false}>
+          {expanded ? (
+            <m.div
+              key="shell-rail-support-body"
+              id={contentId}
+              className="shell-rail-support-body overflow-clip"
+              initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
+            >
+              <div className="min-h-0">{supportBody}</div>
+            </m.div>
+          ) : null}
+        </AnimatePresence>
+      ) : (
+        <div className="shell-rail-support-body">{supportBody}</div>
+      )}
     </div>
   );
 }
