@@ -5,7 +5,6 @@ import { AppDialogShell } from "@/components/app-dialog-shell";
 import {
   COMPANY_FORM_ASSETS_HINT,
   COMPANY_FORM_BUYER_NAME_HINT,
-  COMPANY_FORM_DOC_FORMAT_NOTE,
   COMPANY_FORM_PAYMENT_HINT,
   COMPANY_FORM_PQT_DEFAULTS_HINT,
 } from "@/lib/companies/company-form-scope";
@@ -25,6 +24,16 @@ import { COMPANY_SAVED_SHEET_PUSH_FAILED } from "@/lib/notice-copy";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { BentoTile, Button, Field, PageHeader, SectionHead, TextInput, focusRing } from "@/components/ui";
 import { isUsableImageBlob } from "@/lib/companies/blob-data-url";
+import { formatThaiPhone } from "@/lib/format/thai-phone";
+import { ThaiBankAccountNumberInput } from "@/components/thai-bank-account-field";
+import { ThaiBankPicker } from "@/components/thai-bank-picker";
+import { matchThaiBank } from "@/constants/thai-banks";
+import {
+  formatThaiBankAccountDigits,
+  stripThaiBankAccountDigits,
+  thaiBankAccountFormatKind,
+  validateThaiBankAccountDigits,
+} from "@/lib/format/thai-bank-account";
 import {
   deleteCompany,
   emptyCompany,
@@ -34,11 +43,13 @@ import {
 } from "@/lib/companies/store";
 import { validateCompanyDocNumberRules, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 
-const fieldClass =
-  "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
+const companyTextInputClass = "company-form-text-input !min-h-0 rounded-xl py-0 text-sm";
+
+const companyTextareaClass =
+  "company-form-textarea glass-chip w-full rounded-xl px-3 py-2 text-sm text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 !min-h-0 resize-none";
 
 const companyAssetPreviewFrame =
-  "company-form-asset-preview flex h-28 w-full items-center justify-center rounded-2xl border border-[var(--line)] bg-white/60 p-2";
+  "company-form-asset-preview flex h-28 w-[7.5rem] shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-white/60 p-2";
 
 function CompanyMark({
   logo,
@@ -166,34 +177,36 @@ function CompanyImageUpload({
       </span>
       {hint ? <p className="text-xs text-muted">{hint}</p> : null}
       {fileInput}
-      {hasImage ? (
-        <CompanyMark logo={image} preview previewClass={previewClass} />
-      ) : (
-        <div className={companyAssetPreviewFrame} aria-hidden>
-          <LucideGlyph icon={UiIcons.image} size={24} className="text-muted" />
+      <div className="flex items-center gap-2">
+        {hasImage ? (
+          <CompanyMark logo={image} preview previewClass={previewClass} />
+        ) : (
+          <div className={companyAssetPreviewFrame} aria-hidden>
+            <LucideGlyph icon={UiIcons.image} size={24} className="text-muted" />
+          </div>
+        )}
+        <div className="flex min-w-0 flex-col items-stretch gap-2">
+          <Button
+            type="button"
+            variant="quiet"
+            className="min-h-11 shrink-0 px-3 text-xs whitespace-nowrap"
+            disabled={disabled}
+            onClick={() => inputRef.current?.click()}
+          >
+            <LucideGlyph icon={UiIcons.attachFile} size={16} />
+            เลือกไฟล์
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            className="min-h-11 shrink-0 px-3 text-xs whitespace-nowrap"
+            disabled={disabled || !hasImage}
+            onClick={() => setConfirmClear(true)}
+          >
+            <DeleteTrashGlyph size={14} />
+            ลบรูป
+          </Button>
         </div>
-      )}
-      <div className="flex flex-nowrap items-center gap-2">
-        <Button
-          type="button"
-          variant="quiet"
-          className="min-h-11 shrink-0"
-          disabled={disabled}
-          onClick={() => inputRef.current?.click()}
-        >
-          <LucideGlyph icon={UiIcons.attachFile} size={18} />
-          เลือกไฟล์
-        </Button>
-        <Button
-          type="button"
-          variant="danger"
-          className="min-h-11 shrink-0"
-          disabled={disabled || !hasImage}
-          onClick={() => setConfirmClear(true)}
-        >
-          <DeleteTrashGlyph size={16} />
-          ลบรูป
-        </Button>
       </div>
       <ConfirmDialog
         open={confirmClear}
@@ -230,6 +243,7 @@ export function CompanySettings({
   const [saving, setSaving] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [logoAlert, setLogoAlert] = useState<string | null>(null);
+  const [bankAccountError, setBankAccountError] = useState<string | null>(null);
   const [unsavedOpen, setUnsavedOpen] = useState(false);
   const [unsavedChanges, setUnsavedChanges] = useState<CompanyFieldChange[]>([]);
   const draftBaselineRef = useRef<ReturnType<typeof snapshotFromCompany> | null>(null);
@@ -242,13 +256,23 @@ export function CompanySettings({
   }, [companies.length, draft, needCompany]);
 
   function openCompanyDraft(next: CompanyRecord, asFresh: boolean) {
-    const hydrated = { ...next, docNumberRules: withDefaultDocNumberRules(next.docNumberRules) };
+    const bank = matchThaiBank(next.bankName);
+    const accountDigits = stripThaiBankAccountDigits(next.bankAccountNumber);
+    const hydrated = {
+      ...next,
+      phone: formatThaiPhone(next.phone),
+      bankAccountNumber: accountDigits
+        ? formatThaiBankAccountDigits(accountDigits, thaiBankAccountFormatKind(bank?.code))
+        : "",
+      docNumberRules: withDefaultDocNumberRules(next.docNumberRules),
+    };
     draftBaselineRef.current = snapshotFromCompany(hydrated);
     setDraft(hydrated);
     setFresh(asFresh);
     setNote("");
     setUnsavedOpen(false);
     setUnsavedChanges([]);
+    setBankAccountError(null);
   }
 
   function closeCompanyDraft() {
@@ -258,6 +282,22 @@ export function CompanySettings({
     setUnsavedOpen(false);
     setUnsavedChanges([]);
     draftBaselineRef.current = null;
+    setBankAccountError(null);
+  }
+
+  function patchBankName(bankName: string) {
+    setDraft((current) => {
+      if (!current) return current;
+      const bank = matchThaiBank(bankName);
+      const kind = thaiBankAccountFormatKind(bank?.code);
+      const digits = stripThaiBankAccountDigits(current.bankAccountNumber);
+      return {
+        ...current,
+        bankName,
+        bankAccountNumber: digits ? formatThaiBankAccountDigits(digits, kind) : "",
+      };
+    });
+    setBankAccountError(null);
   }
 
   function requestCloseCompanyDraft() {
@@ -288,6 +328,17 @@ export function CompanySettings({
       setNote(rulesErr);
       return;
     }
+    const matchedBank = matchThaiBank(draft.bankName);
+    const accountKind = thaiBankAccountFormatKind(matchedBank?.code);
+    const accountDigits = stripThaiBankAccountDigits(draft.bankAccountNumber);
+    if (accountDigits) {
+      const accountErr = validateThaiBankAccountDigits(accountDigits, accountKind);
+      if (accountErr) {
+        setBankAccountError(accountErr);
+        setNote(accountErr);
+        return;
+      }
+    }
     setSaving(true);
     try {
       const next: CompanyRecord = {
@@ -295,13 +346,13 @@ export function CompanySettings({
         legalName,
         branch: draft.branch.trim(),
         address: draft.address.trim(),
-        phone: draft.phone.trim(),
+        phone: formatThaiPhone(draft.phone).trim(),
         taxId: draft.taxId.trim(),
         email: draft.email.trim(),
         paymentTerms: draft.paymentTerms.trim(),
         buyerName: draft.buyerName.trim(),
         bankName: draft.bankName.trim(),
-        bankAccountNumber: draft.bankAccountNumber.trim(),
+        bankAccountNumber: accountDigits,
         bankAccountName: draft.bankAccountName.trim(),
         promptPayId: draft.promptPayId.trim(),
         promptPayQr: draft.promptPayQr,
@@ -320,7 +371,8 @@ export function CompanySettings({
       let rows: CompanyRecord[];
       if (app.signedIn && app.spreadsheetId) {
         const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
-        rows = pushed ? await refreshCompanies() : await listCompanies();
+        // ใช้ IndexedDB หลังบันทึก — อย่า pull ชีดทันทีเพื่อกันทับด้วยแคช/แถวเก่า
+        rows = await listCompanies();
         setNote(pushed ? "บันทึกบริษัทแล้ว" : COMPANY_SAVED_SHEET_PUSH_FAILED);
       } else {
         rows = await listCompanies();
@@ -351,7 +403,7 @@ export function CompanySettings({
         <button
           type="button"
           disabled={!app.signedIn}
-          className={`settings-add-company settings-company-row spring flex min-h-12 w-full max-w-[20rem] items-center gap-2.5 rounded-2xl px-4 text-sm text-ink touch-manipulation disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto ${focusRing}`}
+          className={`settings-add-company settings-company-row spring inline-flex w-fit min-h-12 items-center gap-2.5 rounded-2xl px-4 text-sm text-ink touch-manipulation disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`}
           onClick={() => {
             if (!app.signedIn) return;
             const next = emptyCompany();
@@ -429,15 +481,15 @@ export function CompanySettings({
               {note ? <p className="glass-chip rounded-2xl px-3 py-2 text-sm">{note}</p> : null}
             </header>
             <div className="company-form-body po-editor-scroll min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain py-3">
-              <p className="mb-3 text-xs text-muted">{COMPANY_FORM_DOC_FORMAT_NOTE}</p>
               <section className="company-form-section space-y-2">
                 <SectionHead
                   icon={UiIcons.building}
                   title="ข้อมูลพื้นฐานบนเอกสาร"
-                  hint="ใช้ทุกชนิดเอกสารออก"
+                  hint="ใช้กับเอกสารทุกชนิด"
                 />
                 <Field label="ชื่อบริษัท">
                   <TextInput
+                    className={companyTextInputClass}
                     value={draft.legalName}
                     onChange={(event) => patch({ legalName: event.target.value })}
                     required
@@ -445,10 +497,15 @@ export function CompanySettings({
                 </Field>
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="สาขา">
-                    <TextInput value={draft.branch} onChange={(event) => patch({ branch: event.target.value })} />
+                    <TextInput
+                      className={companyTextInputClass}
+                      value={draft.branch}
+                      onChange={(event) => patch({ branch: event.target.value })}
+                    />
                   </Field>
                   <Field label="เลขประจำตัวผู้เสียภาษี">
                     <TextInput
+                      className={companyTextInputClass}
                       value={draft.taxId}
                       onChange={(event) => patch({ taxId: event.target.value })}
                       inputMode="numeric"
@@ -457,7 +514,7 @@ export function CompanySettings({
                 </div>
                 <Field label="ที่อยู่">
                   <textarea
-                    className={`${fieldClass} !min-h-0 resize-none`}
+                    className={companyTextareaClass}
                     rows={2}
                     value={draft.address}
                     onChange={(event) => patch({ address: event.target.value })}
@@ -466,13 +523,16 @@ export function CompanySettings({
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="โทรศัพท์">
                     <TextInput
+                      className={companyTextInputClass}
                       value={draft.phone}
-                      onChange={(event) => patch({ phone: event.target.value })}
+                      onChange={(event) => patch({ phone: formatThaiPhone(event.target.value) })}
                       inputMode="tel"
+                      autoComplete="tel"
                     />
                   </Field>
                   <Field label="อีเมล" htmlFor="company-email">
                     <TextInput
+                      className={companyTextInputClass}
                       id="company-email"
                       name="organization_email"
                       type="email"
@@ -485,35 +545,71 @@ export function CompanySettings({
                 </div>
                 <Field label="ชื่อผู้ออกเอกสารหลัก">
                   <p className="mb-1.5 text-xs text-muted">{COMPANY_FORM_BUYER_NAME_HINT}</p>
-                  <TextInput value={draft.buyerName} onChange={(event) => patch({ buyerName: event.target.value })} />
-                </Field>
-                <Field label="เงื่อนไขชำระเริ่มต้น">
                   <TextInput
-                    value={draft.paymentTerms}
-                    onChange={(event) => patch({ paymentTerms: event.target.value })}
+                    className={companyTextInputClass}
+                    value={draft.buyerName}
+                    onChange={(event) => patch({ buyerName: event.target.value })}
                   />
                 </Field>
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.docBilling} title="ช่องทางรับชำระ" hint={COMPANY_FORM_PAYMENT_HINT} />
                 <Field label="ธนาคาร">
-                  <TextInput value={draft.bankName} onChange={(event) => patch({ bankName: event.target.value })} />
+                  <div className="flex items-center gap-2">
+                    <ThaiBankPicker
+                      value={draft.bankName}
+                      disabled={saving}
+                      onPick={patchBankName}
+                    />
+                    <TextInput
+                      className={`${companyTextInputClass} min-w-0 flex-1`}
+                      value={draft.bankName}
+                      onChange={(event) => patchBankName(event.target.value)}
+                    />
+                  </div>
                 </Field>
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="เลขบัญชี">
-                    <TextInput
+                    <ThaiBankAccountNumberInput
+                      bankName={draft.bankName}
+                      className={companyTextInputClass}
                       value={draft.bankAccountNumber}
-                      onChange={(event) => patch({ bankAccountNumber: event.target.value })}
+                      error={bankAccountError}
+                      disabled={saving}
+                      onChange={(formatted) => {
+                        patch({ bankAccountNumber: formatted });
+                        if (bankAccountError) setBankAccountError(null);
+                      }}
+                      onBlur={() => {
+                        const bank = matchThaiBank(draft.bankName);
+                        const err = validateThaiBankAccountDigits(
+                          stripThaiBankAccountDigits(draft.bankAccountNumber),
+                          thaiBankAccountFormatKind(bank?.code),
+                        );
+                        setBankAccountError(err);
+                      }}
                     />
                   </Field>
                   <Field label="ชื่อบัญชี">
                     <TextInput
+                      className={companyTextInputClass}
                       value={draft.bankAccountName}
                       onChange={(event) => patch({ bankAccountName: event.target.value })}
                     />
                   </Field>
                   <Field label="พร้อมเพย์">
-                    <TextInput value={draft.promptPayId} onChange={(event) => patch({ promptPayId: event.target.value })} />
+                    <TextInput
+                      className={companyTextInputClass}
+                      value={draft.promptPayId}
+                      onChange={(event) => patch({ promptPayId: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="เงื่อนไขชำระเริ่มต้น">
+                    <TextInput
+                      className={companyTextInputClass}
+                      value={draft.paymentTerms}
+                      onChange={(event) => patch({ paymentTerms: event.target.value })}
+                    />
                   </Field>
                 </div>
                 <CompanyImageUpload
@@ -535,25 +631,19 @@ export function CompanySettings({
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="ยืนราคา">
                     <TextInput
+                      className={companyTextInputClass}
                       value={draft.quoteValidityText}
                       onChange={(event) => patch({ quoteValidityText: event.target.value })}
                     />
                   </Field>
                   <Field label="มัดจำ">
                     <TextInput
+                      className={companyTextInputClass}
                       value={draft.quoteDepositTerms}
                       onChange={(event) => patch({ quoteDepositTerms: event.target.value })}
                     />
                   </Field>
                 </div>
-                <Field label="ขอบเขตงาน">
-                  <textarea
-                    className={`${fieldClass} !min-h-0 resize-none`}
-                    rows={2}
-                    value={draft.quoteWorkScope}
-                    onChange={(event) => patch({ quoteWorkScope: event.target.value })}
-                  />
-                </Field>
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" hint={COMPANY_FORM_ASSETS_HINT} />
@@ -594,12 +684,8 @@ export function CompanySettings({
                           let rows: CompanyRecord[];
                           if (app.signedIn && app.spreadsheetId) {
                             const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
-                            if (!pushed) {
-                              setNote(COMPANY_SAVED_SHEET_PUSH_FAILED);
-                              rows = await listCompanies();
-                            } else {
-                              rows = await refreshCompanies();
-                            }
+                            if (!pushed) setNote(COMPANY_SAVED_SHEET_PUSH_FAILED);
+                            rows = await listCompanies();
                           } else {
                             rows = await listCompanies();
                           }

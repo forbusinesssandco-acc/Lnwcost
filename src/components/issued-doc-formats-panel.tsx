@@ -20,7 +20,7 @@ import {
 } from "@/lib/po/issued-doc-format-preview";
 import {
   purgeIssuedFormatPreviewStore,
-  readStoredIssuedFormatPreviewPdf,
+  rememberStoredIssuedFormatPreviewPdf,
 } from "@/lib/po/issued-doc-format-preview-store";
 import {
   hydrateIssuedFormatPreviewThumbsFromLocal,
@@ -101,19 +101,14 @@ function IssuedDocLayoutThumb({
   const resetPreviewZoom = useCallback(() => setPreviewZoom(1), []);
 
   const loadPreviewBytes = useCallback(async (): Promise<ArrayBuffer | null> => {
-    if (blob) return blob.arrayBuffer();
-    if (cacheKey) {
-      const stored = await readStoredIssuedFormatPreviewPdf(cacheKey).catch(() => null);
-      if (stored) {
-        rememberIssuedDocFormatPreview(cacheKey, stored);
-        return stored.arrayBuffer();
-      }
-    }
     const font = await loadPoFont();
     const pdfBlob = await buildIssuedDocFormatPreviewBlob(company, previewKind, themeId, font);
-    if (cacheKey) rememberIssuedDocFormatPreview(cacheKey, pdfBlob);
+    if (cacheKey) {
+      rememberIssuedDocFormatPreview(cacheKey, pdfBlob);
+      rememberStoredIssuedFormatPreviewPdf(cacheKey, pdfBlob);
+    }
     return pdfBlob.arrayBuffer();
-  }, [blob, cacheKey, company, previewKind, themeId]);
+  }, [cacheKey, company, previewKind, themeId]);
 
   useEffect(() => {
     if (!previewOpen) {
@@ -138,7 +133,7 @@ function IssuedDocLayoutThumb({
     return () => {
       cancelled = true;
     };
-  }, [previewOpen, previewKind, blob, cacheKey, previewCacheEpoch, loadPreviewBytes]);
+  }, [previewOpen, previewKind, previewCacheEpoch, loadPreviewBytes]);
 
   useEffect(() => {
     if (!previewOpen) return;
@@ -414,11 +409,7 @@ export function IssuedDocFormatsPanel({
         {rail ? (
           <p className="text-center text-xs text-muted">รูปแบบเอกสาร</p>
         ) : (
-          <SectionHead
-            icon={UiIcons.docNumber}
-            title="รูปแบบเอกสาร"
-            hint="เลือกชนิดเอกสารด้านล่าง แตะตัวอย่างเพื่อขยายดู"
-          />
+          <SectionHead icon={UiIcons.docNumber} title="รูปแบบเอกสาร" />
         )}
         <button
           type="button"
@@ -432,7 +423,6 @@ export function IssuedDocFormatsPanel({
           รูปแบบเลขที่เอกสาร
         </button>
         <div className="mt-2 w-full min-w-0">
-          <p className="mb-1.5 text-xs text-muted">ชนิดเอกสารตัวอย่าง</p>
           <div
             className="lnw-scrollbar-h flex flex-nowrap gap-1.5 pb-0.5"
             role="radiogroup"

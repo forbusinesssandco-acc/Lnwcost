@@ -112,7 +112,7 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className={`lnw-text-input glass-chip w-full min-h-12 rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${props.className ?? ""}`}
+      className={`lnw-text-input glass-chip w-full min-h-12 rounded-xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${props.className ?? ""}`}
     />
   );
 }
@@ -199,7 +199,7 @@ const thaiDateFieldClass = (compact: boolean) =>
   `glass-chip num max-w-full text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${
     compact
       ? "thai-date-field--compact w-[6.85rem] rounded-md px-1.5 text-sm"
-      : "lnw-text-input w-full min-h-12 rounded-2xl px-3 py-2 text-base"
+      : "lnw-text-input w-full min-h-12 rounded-xl px-3 py-2 text-base"
   }`;
 
 const THAI_CALENDAR_WIDTH_PX = 276;
@@ -732,9 +732,9 @@ export function GlassTextLink({ href, children }: { href: string; children: Reac
   return (
     <Link
       href={href}
-      className={`glass-btn glass-btn-quiet spring flex min-h-11 w-full items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation ${focusRing}`}
+      className={`glass-btn glass-btn-quiet spring flex min-h-11 w-full shrink-0 items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation md:w-auto ${focusRing}`}
     >
-      <span>{children}</span>
+      <span className="whitespace-nowrap">{children}</span>
       <ChevronEnd />
     </Link>
   );

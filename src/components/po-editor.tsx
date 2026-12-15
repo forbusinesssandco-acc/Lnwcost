@@ -1726,7 +1726,7 @@ function PoForm({
                   ["manual", "เลือกเอง"],
                 ] as const
               ).map(([value, label]) => (
-                <label key={value} className="glass-chip flex min-h-11 items-center gap-2 rounded-2xl px-3 text-ink">
+                <label key={value} className="glass-chip flex min-h-11 items-center gap-2 rounded-xl px-3 text-ink">
                   <input
                     type="radio"
                     name="issued-save-target"

@@ -54,12 +54,13 @@ function previewSignatureSlots(
   mode: SalesDocEditorMode,
   issuerName: string,
   docDate: string,
+  companySignaturePng: Uint8Array | null,
 ): PoSignatureSlot[] {
   const config = SALES_DOC_EDITOR[mode];
   return config.signatureLabels.map((label, index) => ({
     label,
     name: index === config.companySignatureIndex ? issuerName : "",
-    signaturePng: null,
+    signaturePng: index === config.companySignatureIndex ? companySignaturePng : null,
     signedDate: index === config.companySignatureIndex ? docDate : "",
   }));
 }
@@ -88,6 +89,7 @@ export async function buildBlankIssuedDocPreviewPdf(
   logoPng: Uint8Array | null,
   issuedDocLayout?: IssuedDocLayoutId,
   promptPayQrPng?: Uint8Array | null,
+  companySignaturePng?: Uint8Array | null,
 ): Promise<Uint8Array> {
   const mode = SALES_DOC_EDITOR[KIND_MODE[kind]];
   const issuerName = companyIssuerNameForKind(company, kind);
@@ -104,7 +106,12 @@ export async function buildBlankIssuedDocPreviewPdf(
     partyLayout: mode.partyLayout,
     docTitle: mode.docTitle,
     signatureLabels: mode.signatureLabels,
-    signatureSlots: previewSignatureSlots(KIND_MODE[kind], issuerName, docDate),
+    signatureSlots: previewSignatureSlots(
+      KIND_MODE[kind],
+      issuerName,
+      docDate,
+      companySignaturePng ?? null,
+    ),
     issuerContactLabel: mode.issuerContactLabel,
     counterpartyContactLabel: mode.counterpartyContactLabel,
     dueDateLabel: mode.dueDateLabel,

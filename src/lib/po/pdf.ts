@@ -1308,7 +1308,7 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     if (raster) {
       const pad = 22;
       const maxW = signW - pad * 2;
-      const maxH = 28;
+      const maxH = 36;
       const scale = Math.min(maxW / raster.width, maxH / raster.height);
       const w = raster.width * scale;
       const h = raster.height * scale;

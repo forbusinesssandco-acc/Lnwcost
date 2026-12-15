@@ -6,7 +6,7 @@ import { FixedPopoverMotion } from "@/components/popover-motion";
 import { TextInput } from "@/components/ui";
 
 export const sheetSuggestAreaClass =
-  "glass-chip min-h-12 w-full rounded-2xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
+  "glass-chip min-h-12 w-full rounded-xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
 
 export function SheetSuggest<T extends { name: string }>({
   value,

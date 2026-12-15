@@ -21,17 +21,17 @@ function SiteLegalFooterPanel({ placement }: { placement: "fixed" | "inline" }) 
       <div className={frameClass}>
         <p className="shrink-0 text-center text-xs text-muted md:text-start">ช่วงทดสอบ ไม่มีค่าใช้จ่าย</p>
         <nav
-          className="flex w-full min-w-0 flex-col gap-2 md:w-auto md:max-w-md md:flex-1 md:flex-row md:justify-end"
+          className="flex w-full min-w-0 flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:justify-end md:gap-2"
           aria-label="กฎหมาย"
         >
           <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
           <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
           <button
             type="button"
-            className={`glass-btn glass-btn-quiet spring flex min-h-11 w-full items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation ${focusRing}`}
+            className={`glass-btn glass-btn-quiet spring flex min-h-11 w-full shrink-0 items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation md:w-auto ${focusRing}`}
             onClick={() => openCookiePreferences()}
           >
-            <span>การตั้งค่าคุกกี้</span>
+            <span className="whitespace-nowrap">การตั้งค่าคุกกี้</span>
             <span className="text-muted" aria-hidden>
               ›
             </span>

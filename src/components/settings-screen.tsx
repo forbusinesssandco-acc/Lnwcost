@@ -421,8 +421,8 @@ export function SettingsScreen() {
         </BentoTile>
 
         <BentoTile span="bento-span-6" className="home-workspace-panel settings-sheet-panel">
-          <SectionHead title="Google Sheet" />
-          <div className="home-primary-actions settings-primary-actions">
+          <h2 className="sr-only">Google Sheet</h2>
+          <div className="settings-sheet-actions">
             <IconActionButton
               emphasis
               disabled={!app.signedIn}
@@ -444,10 +444,6 @@ export function SettingsScreen() {
               aria-expanded={sheetConnectOpen}
               onClick={() => setSheetConnectOpen(true)}
             />
-          </div>
-          <hr className="home-section-rule" />
-          <SectionHead title="รายการที่เชื่อมแล้ว" />
-          <div className="home-secondary-actions settings-secondary-actions">
             <IconActionButton
               disabled={!app.signedIn}
               icon={UiIcons.sheetList}

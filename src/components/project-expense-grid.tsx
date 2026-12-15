@@ -58,7 +58,7 @@ const CALC_INDICES_BEFORE_MARKUP = [COL.vatUnit, COL.vatLine, COL.subtotal, COL.
 const MARKUP_INCREMENT_LABEL = "ส่วนที่บวกเพิ่ม";
 
 const entryInput =
-  "project-expense-entry !m-0 !w-full !rounded-2xl !border !border-[var(--line)] !bg-[var(--glass-fill-subtle)] shadow-none hover:!border-[var(--line)] focus:!border-[var(--line)] focus-visible:!border-[var(--line)] focus:!ring-1 focus:!ring-emerald/25";
+  "project-expense-entry !m-0 !w-full !rounded-xl !border !border-[var(--line)] !bg-[var(--glass-fill-subtle)] shadow-none hover:!border-[var(--line)] focus:!border-[var(--line)] focus-visible:!border-[var(--line)] focus:!ring-1 focus:!ring-emerald/25";
 
 const entryDateInput = `${entryInput} num !text-center !w-full !max-w-full`;
 
@@ -883,7 +883,7 @@ function EntryFieldCell({
           wrapperClassName="block min-w-0 w-full overflow-visible"
         >
           <p
-            className={`project-expense-readout min-h-[2.875rem] min-w-0 w-full rounded-2xl bg-[var(--glass-fill-subtle)] px-2 py-1.5 text-[0.8125rem] leading-[1.7] text-ink ${
+            className={`project-expense-readout min-h-[2.875rem] min-w-0 w-full rounded-xl bg-[var(--glass-fill-subtle)] px-2 py-1.5 text-[0.8125rem] leading-[1.7] text-ink ${
               field.date ? "num text-center tabular-nums" : field.decimal ? "num text-center tabular-nums" : "text-left"
             }`}
           >
@@ -1215,7 +1215,7 @@ function ProjectMarkupPctSlot({
       >
         {label}
       </span>
-      <p className="project-expense-readout num flex min-h-[2.875rem] w-full items-center justify-center rounded-2xl bg-[var(--glass-fill-subtle)] px-1 text-center text-[0.8125rem] leading-[1.7] tabular-nums text-ink">
+      <p className="project-expense-readout num flex min-h-[2.875rem] w-full items-center justify-center rounded-xl bg-[var(--glass-fill-subtle)] px-1 text-center text-[0.8125rem] leading-[1.7] tabular-nums text-ink">
         {display}
       </p>
     </div>

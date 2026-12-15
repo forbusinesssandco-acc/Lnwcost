@@ -15,6 +15,7 @@ export async function buildIssuedDocFormatPreviewBlob(
 ): Promise<Blob> {
   const font = fontBytes ?? (await loadPoFont());
   const logo = company.logo ? new Uint8Array(await company.logo.arrayBuffer()) : null;
+  const signature = company.signature ? new Uint8Array(await company.signature.arrayBuffer()) : null;
   const promptPayQr = company.promptPayQr ? new Uint8Array(await company.promptPayQr.arrayBuffer()) : null;
   const rules = withDefaultDocNumberRules(company.docNumberRules);
   const sampleNumber = formatDocNumberFromRule(rules[kind], ISSUED_DOC_FORMAT_PREVIEW_DATE, 1) || "";
@@ -27,6 +28,7 @@ export async function buildIssuedDocFormatPreviewBlob(
     logo,
     normalizeIssuedDocLayoutId(layoutId),
     promptPayQr,
+    signature,
   );
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);

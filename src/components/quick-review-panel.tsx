@@ -226,7 +226,7 @@ export function QuickReviewPanel({
               ["none", "ไม่มีภาษี"],
             ] as [VatMode, string][]
           ).map(([value, label]) => (
-            <label key={value} className="glass-chip spring flex min-h-12 items-center gap-2 rounded-2xl px-3">
+            <label key={value} className="glass-chip spring flex min-h-12 items-center gap-2 rounded-xl px-3">
               <input
                 type="radio"
                 name={`vat-${queueId}`}

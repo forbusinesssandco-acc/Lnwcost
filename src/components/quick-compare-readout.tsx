@@ -9,15 +9,15 @@ export const QC_GRID =
 export const qcColHead = "block w-full text-center text-sm text-ink sm:min-w-0 sm:justify-self-stretch";
 
 export const qcReadoutShell =
-  "glass-chip qc-readout-field flex min-h-10 w-full max-w-full items-center rounded-2xl px-3 text-sm text-ink";
+  "glass-chip qc-readout-field flex min-h-10 w-full max-w-full items-center rounded-xl px-3 text-sm text-ink";
 
 export const qcUnitReadout = `${qcReadoutShell} num justify-end text-right`;
 
 export const qcCompareReadout =
-  "glass-chip qc-readout-field qc-compare-readout flex min-h-14 w-full max-w-full items-center justify-center rounded-2xl px-3 py-1.5 text-center text-sm leading-snug";
+  "glass-chip qc-readout-field qc-compare-readout flex min-h-14 w-full max-w-full items-center justify-center rounded-xl px-3 py-1.5 text-center text-sm leading-snug";
 
 export const qcRankShell =
-  "qc-readout-field flex h-11 w-full rounded-2xl px-2 py-1.5 text-center text-xs leading-tight";
+  "qc-readout-field flex h-11 w-full rounded-xl px-2 py-1.5 text-center text-xs leading-tight";
 
 function toneSurface(tone: QuickCompareTone): string {
   const map = {

@@ -158,8 +158,8 @@ export function GlassSelect({
         onClick={() => (open ? setOpen(false) : reveal())}
       >
         <span
-          className={`min-w-0 flex-1 text-base leading-normal ${
-            compactChip ? "whitespace-nowrap" : "truncate"
+          className={`min-w-0 flex-1 ${
+            compactChip ? "whitespace-nowrap text-xs leading-[1.25rem]" : "truncate text-base leading-normal"
           }`}
         >
           {selected?.label ?? placeholder}

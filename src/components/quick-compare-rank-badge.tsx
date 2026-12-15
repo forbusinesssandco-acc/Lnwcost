@@ -71,7 +71,7 @@ export function QuickCompareRankBadge({
   const baselineChoices = compareBaselineChoices ?? [];
   const menuChoices = baselineChoices.filter((choice) => choice.rank !== compareBaselineRank);
 
-  const compareOptionClass = `home-import-compare-baseline-option glass-btn glass-btn-quiet spring qc-readout-field flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0 rounded-2xl px-2 py-1.5 text-center text-xs leading-tight text-ink touch-manipulation tone-surface tone-surface--positive qc-readout--best`;
+  const compareOptionClass = `home-import-compare-baseline-option glass-btn glass-btn-quiet spring qc-readout-field flex h-11 w-full shrink-0 flex-col items-center justify-center gap-0 rounded-xl px-2 py-1.5 text-center text-xs leading-tight text-ink touch-manipulation tone-surface tone-surface--positive qc-readout--best`;
 
   if (canPickBaseline && menuChoices.length > 0) {
     return (

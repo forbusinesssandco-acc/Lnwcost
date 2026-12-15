@@ -420,7 +420,7 @@ const DocRuleFormulaInput = forwardRef<
       contentEditable
       suppressContentEditableWarning
       dir="ltr"
-      className="doc-rule-formula glass-chip w-full overflow-x-auto whitespace-pre rounded-2xl px-3 text-sm text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15"
+      className="doc-rule-formula glass-chip w-full overflow-x-auto whitespace-pre rounded-xl px-3 text-sm text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15"
       onInput={handleInput}
       onKeyDownCapture={onKeyDown}
       onPaste={onPaste}
@@ -439,6 +439,7 @@ function KindRulePanel({
 }) {
   const formulaId = useId();
   const issuerNameId = useId();
+  const previewId = useId();
   const formulaInputRef = useRef<HTMLDivElement>(null);
   const preview = useMemo(() => {
     const iso = normalizeFlexibleDate(previewDate) || "2026-11-20";
@@ -451,34 +452,34 @@ function KindRulePanel({
   return (
     <div className="space-y-0">
       <section className="border-b border-[var(--line)] pb-3" aria-label="ตัวย่อและลำดับ">
-        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-          <div className="w-[4.5rem] shrink-0">
+        <div className="doc-rule-kind-grid">
+          <div className="min-w-0">
             <Field label="ตัวย่อ" htmlFor="doc-rule-prefix">
               <TextInput
                 id="doc-rule-prefix"
-                className={`${compactField} !w-full max-w-full text-center`}
+                className={`${compactField} w-full text-center`}
                 value={rule.prefix}
                 maxLength={20}
                 onChange={(event) => onChange({ ...rule, prefix: event.target.value })}
               />
             </Field>
           </div>
-          <Field label="จำนวนหลักลำดับ" htmlFor="doc-rule-seq-pad">
-            <div className="w-[6rem] shrink-0">
+          <div className="min-w-0">
+            <Field label="หลักลำดับ" htmlFor="doc-rule-seq-pad">
               <GlassSelect
                 id="doc-rule-seq-pad"
                 value={String(seqPad)}
-                aria-label="จำนวนหลักลำดับ"
-                className={compactField}
+                aria-label="หลักลำดับ"
+                className={`${compactField} w-full`}
                 options={SEQ_PAD_OPTIONS}
                 onChange={(value) => {
                   const next = Number.parseInt(value, 10);
                   if (Number.isFinite(next)) onChange({ ...rule, seqPad: next });
                 }}
               />
-            </div>
-          </Field>
-          <div className="min-w-[9rem] flex-1">
+            </Field>
+          </div>
+          <div className="min-w-0">
             <Field label="ชื่อผู้ออกเอกสารหลัก" htmlFor={issuerNameId}>
               <TextInput
                 id={issuerNameId}
@@ -490,11 +491,18 @@ function KindRulePanel({
               />
             </Field>
           </div>
-          <div className="ms-auto min-w-0 text-end">
-            <span className="mb-1.5 block text-sm text-ink">ตัวอย่าง · อ้างอิงวันนี้</span>
-            <span className={`glass-chip ${compactField} max-w-full justify-end truncate px-2.5 text-ink`}>
-              {preview || "—"}
-            </span>
+          <div className="min-w-0">
+            <Field label="ตัวอย่าง" htmlFor={previewId}>
+              <TextInput
+                id={previewId}
+                readOnly
+                tabIndex={-1}
+                aria-readonly
+                className={`${compactField} w-full truncate`}
+                dir="ltr"
+                value={preview || "—"}
+              />
+            </Field>
           </div>
         </div>
       </section>
@@ -594,7 +602,7 @@ export function CompanyDocNumberRulesEntry({ onOpen }: { onOpen: () => void }) {
         </div>
         <button
           type="button"
-          className={`glass-chip inline-flex min-h-10 shrink-0 items-center rounded-2xl px-3 text-sm text-ink touch-manipulation ${focusRing}`}
+          className={`glass-chip inline-flex min-h-10 shrink-0 items-center rounded-xl px-3 text-sm text-ink touch-manipulation ${focusRing}`}
           onClick={onOpen}
         >
           ตั้งรูปแบบ
@@ -642,7 +650,7 @@ export function CompanyDocNumberRulesModal({
       <form
         role="dialog"
         aria-modal="true"
-        aria-label="รูปแบบเอกสาร"
+        aria-label="รูปแบบเลขที่เอกสาร"
         className="company-form-shell glass-card flex h-auto flex-col overflow-visible rounded-3xl px-3 pt-4 sm:px-5"
         onSubmit={(event) => {
           event.preventDefault();
@@ -655,7 +663,7 @@ export function CompanyDocNumberRulesModal({
         }}
       >
         <header className="shrink-0 border-b border-[var(--line)] pb-3">
-          <PageHeader title="รูปแบบเอกสาร" icon={UiIcons.docNumber} />
+          <PageHeader title="รูปแบบเลขที่เอกสาร" icon={UiIcons.docNumber} />
         </header>
         <div className="company-form-body flex flex-col py-3 [&_label>span]:text-sm [&_input.lnw-text-input]:text-sm">
           <DocNumberRulesForm
@@ -676,7 +684,7 @@ export function CompanyDocNumberRulesModal({
             ยกเลิก
           </Button>
           <Button type="submit" variant="confirm" className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm">
-            ตกลง
+            บันทึก
           </Button>
         </footer>
       </form>

@@ -129,11 +129,34 @@ function useNavShrunk() {
   return useSyncExternalStore(subscribeNavShrunkMobile, readNavShrunkMobile, () => false);
 }
 
+function SessionCheckEllipsis({ className }: { className?: string }) {
+  const reduceMotion = useReducedMotion();
+  if (reduceMotion) {
+    return <span className={className}>…</span>;
+  }
+  return (
+    <span className={className} aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <motion.span
+          key={i}
+          className="inline-block w-[0.35em] text-center"
+          animate={{ opacity: [0.2, 1, 0.2] }}
+          transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.16, ease: "easeInOut" }}
+        >
+          ·
+        </motion.span>
+      ))}
+    </span>
+  );
+}
+
 function ShellAccountAccess({
+  sessionReady,
   signedIn,
   account,
   compact = false,
 }: {
+  sessionReady: boolean;
   signedIn: boolean;
   account: string;
   compact?: boolean;
@@ -189,6 +212,29 @@ function ShellAccountAccess({
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  if (!sessionReady) {
+    return (
+      <div
+        className={`account-switch flex min-h-11 max-w-full items-center gap-0.5 ${compact ? "max-w-[48vw]" : ""}`}
+        role="status"
+        aria-busy="true"
+        aria-label="กำลังตรวจสอบเซสชัน"
+      >
+        <span className="account-switch-icon inline-flex shrink-0 text-muted">
+          <LucideGlyph
+            icon={UiIcons.loader}
+            size={compact ? 18 : 22}
+            className="motion-safe:animate-spin"
+            aria-hidden
+          />
+        </span>
+        <SessionCheckEllipsis
+          className={`account-switch-mail min-w-[1.25rem] truncate text-muted ${compact ? "text-xs" : "text-sm"}`}
+        />
+      </div>
+    );
+  }
 
   if (!signedIn) {
     return (
@@ -335,7 +381,15 @@ function ShellAccountAccess({
   );
 }
 
-function AccountDock({ signedIn, account }: { signedIn: boolean; account: string }) {
+function AccountDock({
+  sessionReady,
+  signedIn,
+  account,
+}: {
+  sessionReady: boolean;
+  signedIn: boolean;
+  account: string;
+}) {
   const compact = useSyncExternalStore(subscribeMobileMq, readMobileMq, () => false);
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
 
@@ -346,7 +400,7 @@ function AccountDock({ signedIn, account }: { signedIn: boolean; account: string
   const dock = (
     <aside className="shell-account-dock pointer-events-none" role="banner" aria-label="บัญชี">
       <div className="pointer-events-auto min-w-0">
-        <ShellAccountAccess signedIn={signedIn} account={account} compact={compact} />
+        <ShellAccountAccess sessionReady={sessionReady} signedIn={signedIn} account={account} compact={compact} />
       </div>
     </aside>
   );
@@ -367,7 +421,11 @@ function ShellMainBody({
 
   return (
     <>
-      <MobileBar signedIn={app.signedIn} account={app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ"} />
+      <MobileBar
+        sessionReady={app.ready}
+        signedIn={app.signedIn}
+        account={!app.ready ? "…" : app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ"}
+      />
       {app.signedIn && app.localCount > 0 ? (
         <section
           className="glass-card mb-4 rounded-3xl p-3"
@@ -425,10 +483,18 @@ function ShellMainBody({
   );
 }
 
-function MobileBar({ signedIn, account }: { signedIn: boolean; account: string }) {
+function MobileBar({
+  sessionReady,
+  signedIn,
+  account,
+}: {
+  sessionReady: boolean;
+  signedIn: boolean;
+  account: string;
+}) {
   return (
     <div className="shell-mobile-bar mb-4 w-full md:hidden [&_.account-switch]:w-full [&_.account-switch]:max-w-none [&_.account-switch]:justify-start">
-      <ShellAccountAccess signedIn={signedIn} account={account} />
+      <ShellAccountAccess sessionReady={sessionReady} signedIn={signedIn} account={account} />
     </div>
   );
 }
@@ -535,7 +601,7 @@ function Frame({ children }: { children: ReactNode }) {
     pathname === "/privacy" || pathname === "/terms";
   const bare =
     pathname === "/welcome" || (legalRead && !(app.ready && app.signedIn));
-  const account = app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
+  const account = !app.ready ? "…" : app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
 
   useEffect(() => {
     scheduleAfterPaint(() => setMotionReady(true));
@@ -604,7 +670,7 @@ function Frame({ children }: { children: ReactNode }) {
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
         ข้ามไปเนื้อหา
       </a>
-      <AccountDock signedIn={app.signedIn} account={account} />
+      <AccountDock sessionReady={app.ready} signedIn={app.signedIn} account={account} />
       <aside
         className="shell-rail glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
         style={{ left: "var(--shell-rail-inset)" }}
