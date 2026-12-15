@@ -15,18 +15,10 @@ export function HomeWorkspacePanelLive({
 }) {
   return (
     <BentoTile span="bento-span-6" className="home-workspace-panel">
-      <SectionHead
-        icon={UiIcons.uploadFile}
-        title="นำเข้าและเปรียบเทียบ"
-        hint="PDF รูป หรือไฟล์ Office"
-      />
+      <SectionHead icon={UiIcons.uploadFile} title="นำเข้าและเปรียบเทียบ" />
       <div className="home-primary-actions">{primaryActions}</div>
       <hr className="home-section-rule" />
-      <SectionHead
-        icon={UiIcons.blankDoc}
-        title="สร้างเอกสารเปล่า"
-        hint="บันทึกแถวในชีตและไฟล์ใน Drive"
-      />
+      <SectionHead icon={UiIcons.blankDoc} title="สร้างเอกสารเปล่า" />
       <div className="home-secondary-actions home-doc-actions" onPointerEnter={onPrefetchSalesDocEditors}>
         {blankDocNodes}
       </div>

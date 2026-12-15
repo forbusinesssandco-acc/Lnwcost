@@ -27,11 +27,7 @@ import { brand } from "@/config/brand";
 import { markLoginRevealPending } from "@/lib/login-reveal-pending";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { mobileBrowserChromeBottomPx } from "@/lib/browser-chrome-bottom";
-import {
-  GOOGLE_DRIVE_HOME,
-  googleSpreadsheetEditUrl,
-  preferredLnwcostDriveUrl,
-} from "@/lib/google-external-links";
+import { GOOGLE_DRIVE_HOME, preferredLnwcostDriveUrl } from "@/lib/google-external-links";
 import { loadPoFont } from "@/lib/po/pdf";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { capturedDocIdentify } from "@/lib/notice-copy";
@@ -153,7 +149,6 @@ function ShellAccountAccess({
   const menuId = useId();
   const reduceMotion = useReducedMotion();
   const [driveShortcut, setDriveShortcut] = useState(GOOGLE_DRIVE_HOME);
-  const mainSheetUrl = googleSpreadsheetEditUrl(app.spreadsheetId);
 
   useEffect(() => {
     if (!open || !signedIn) return;
@@ -279,29 +274,6 @@ function ShellAccountAccess({
             <LucideGlyph icon={UiIcons.driveFolder} size={20} className="shrink-0 text-ink" />
             <span className="min-w-0 flex-1">Google Drive</span>
           </a>
-          {mainSheetUrl ? (
-            <a
-              href={mainSheetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              role="menuitem"
-              className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
-              onClick={() => setOpen(false)}
-            >
-              <LucideGlyph icon={UiIcons.fileSheet} size={20} className="shrink-0 text-ink" />
-              <span className="min-w-0 flex-1">ชีตหลัก</span>
-            </a>
-          ) : (
-            <Link
-              href="/settings"
-              role="menuitem"
-              className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
-              onClick={() => setOpen(false)}
-            >
-              <LucideGlyph icon={UiIcons.fileSheet} size={20} className="shrink-0 text-ink" />
-              <span className="min-w-0 flex-1">ชีตหลัก</span>
-            </Link>
-          )}
           <a
             href="/api/auth/google"
             role="menuitem"

@@ -352,11 +352,7 @@ export function HomeScreen() {
 
       {importQueueReady ? (
         <BentoTile plain span="bento-span-6" className="home-stacks-head">
-          <SectionHead
-            icon={UiIcons.importFromFiles}
-            title="กลุ่มที่รอบันทึก"
-            hint="ตรวจยอดแล้วบันทึกลงชีตทีละกลุ่ม"
-          />
+          <SectionHead icon={UiIcons.importFromFiles} title="กลุ่มที่รอบันทึก" />
         </BentoTile>
       ) : null}
 
