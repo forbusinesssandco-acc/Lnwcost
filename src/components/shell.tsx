@@ -631,7 +631,16 @@ function Frame({ children }: { children: ReactNode }) {
         className="shell-rail glass glass-chrome fixed top-4 bottom-4 z-30 hidden w-[var(--shell-rail-width)] flex-col rounded-[28px] p-2 md:flex"
         style={{ left: "var(--shell-rail-inset)" }}
       >
-          <p className="px-1.5 py-2.5 text-base font-normal text-emerald">{brand.name}</p>
+          <div className="px-1.5 py-2">
+            <img
+              src="/brand/lnwcost-logo.png"
+              alt={brand.name.trim() || "Lnwcost"}
+              className="h-auto w-[93%] max-w-full object-contain object-left"
+              width={1024}
+              height={576}
+              decoding="async"
+            />
+          </div>
           <nav className="flex min-h-0 flex-1 flex-col gap-0.5" aria-label="หลัก">
             <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto lnw-scrollbar-v">
               <NavLinks compact />
