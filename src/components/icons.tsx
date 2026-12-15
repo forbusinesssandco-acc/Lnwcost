@@ -28,7 +28,7 @@ import {
   FileSpreadsheet,
   FileText,
   FolderKanban,
-  LayoutDashboard,
+  LayoutGridPlus,
   Image,
   Info,
   Layers,
@@ -48,6 +48,7 @@ import {
   Scale,
   ScrollText,
   Truck,
+  Users,
   Settings2,
   Sheet,
   ShoppingCart,
@@ -107,13 +108,13 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
 }
 
 const NAV_ICONS: Record<string, LucideIcon> = {
-  "/": LayoutDashboard,
+  "/": LayoutGridPlus,
   "/projects": FolderKanban,
   "/documents": Files,
   "/settings": Settings2,
   "/review": ClipboardList,
   "/history": FileSpreadsheet,
-  "/suppliers": Building2,
+  "/suppliers": Users,
   "/trash": Trash2,
 };
 
@@ -253,7 +254,7 @@ export const UiIcons = {
   docTaxInvoice: PackageCheck,
   docDeliveryNote: Truck,
   /** ไอคอนหลักของ route — ตรงกับ `NAV_ICONS` */
-  home: LayoutDashboard,
+  home: LayoutGridPlus,
   projects: FolderKanban,
   documents: Files,
   importFromFiles: Paperclip,
@@ -295,7 +296,7 @@ export const UiIcons = {
   sheetList: List,
   shoppingCart: ShoppingCart,
   signOut: LogOut,
-  suppliers: Building2,
+  suppliers: Users,
   trash: Trash2,
   driveFolder: DriveLineIcon,
   uploadFile: Paperclip,

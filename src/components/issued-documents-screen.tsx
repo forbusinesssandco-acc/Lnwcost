@@ -337,14 +337,6 @@ export function IssuedDocumentsScreen() {
         <BentoTile plain span="bento-span-6">
           <PageHeader title="เอกสารที่สร้าง" icon={UiIcons.documents} />
         </BentoTile>
-        <BentoTile span="bento-span-6" className="operate-list-panel">
-          <EmptyState
-            unframed
-            title="ยังไม่ได้เชื่อมชีต"
-            description="เข้าสู่ระบบและเลือกชีตหลักในตั้งค่าก่อน"
-            action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ไปตั้งค่า</PrimaryCtaLink>}
-          />
-        </BentoTile>
       </div>
     );
   }

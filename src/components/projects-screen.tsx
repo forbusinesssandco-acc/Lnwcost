@@ -15,7 +15,6 @@ import {
   Field,
   GlassHintIconButton,
   PageHeader,
-  PrimaryCtaLink,
   TextInput,
   operateRecordListClass,
   operateRecordRowClass,
@@ -163,13 +162,9 @@ export function ProjectsScreen() {
           <PageHeader title="Project" icon={UiIcons.projects} />
         </BentoTile>
         <BentoTile span="bento-span-6" className="operate-list-panel">
-          <EmptyState
-            unframed
-            title="ยังไม่ได้เชื่อมชีต"
-            description="สร้าง Project เป็นแท็บงานในชีต กรอกค่าใช้จ่ายและกำหนดส่วนบวกเพิ่มต่องาน เลือกชีตหลักในตั้งค่าก่อนเริ่ม"
-            icon={UiIcons.settings}
-            action={<PrimaryCtaLink href="/settings" icon={UiIcons.settings}>ตั้งค่า</PrimaryCtaLink>}
-          />
+          <p className="max-w-full overflow-x-auto py-4 text-sm text-muted whitespace-nowrap">
+            สร้าง Project กรอกข้อมูล และกำหนดส่วนบวกเพิ่มต่องาน เพื่อดูรายละเอียดงานระดับ Project
+          </p>
         </BentoTile>
       </div>
     );
