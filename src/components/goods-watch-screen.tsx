@@ -19,15 +19,6 @@ import { isoDate, isOverdue, monthCells, type GoodsWatchItem } from "@/lib/goods
 type PoOption = { salesDocId: string; number: string; supplierName: string };
 type PendingRemove = { id: string; title: string; mode: "arrive" | "delete" };
 
-function watchClock() {
-  const now = new Date();
-  return {
-    iso: isoDate(now.getFullYear(), now.getMonth() + 1, now.getDate()),
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
-  };
-}
-
 const WEEKDAYS = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
@@ -65,8 +56,7 @@ function WatchRow({
 
 export function GoodsWatchScreen() {
   const sheets = useGoogleSheets();
-  const [clock] = useState(watchClock);
-  const today = clock.iso;
+  const [today, setToday] = useState("");
   const [items, setItems] = useState<GoodsWatchItem[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -77,10 +67,22 @@ export function GoodsWatchScreen() {
   const [poId, setPoId] = useState("");
   const [title, setTitle] = useState("");
   const [supplierName, setSupplierName] = useState("");
-  const [followUpDate, setFollowUpDate] = useState(clock.iso);
-  const [cursor, setCursor] = useState({ year: clock.year, month: clock.month });
-  const [selected, setSelected] = useState(clock.iso);
+  const [followUpDate, setFollowUpDate] = useState("");
+  const [cursor, setCursor] = useState({ year: 0, month: 0 });
+  const [selected, setSelected] = useState("");
   const [pending, setPending] = useState<PendingRemove | null>(null);
+
+  useEffect(() => {
+    // prerender ปฏิเสธ new Date() ระหว่างเรนเดอร์
+    /* eslint-disable react-hooks/set-state-in-effect */
+    const now = new Date();
+    const iso = isoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    setToday(iso);
+    setFollowUpDate(iso);
+    setSelected(iso);
+    setCursor({ year: now.getFullYear(), month: now.getMonth() + 1 });
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
 
   const load = useCallback(async () => {
     if (!sheets.spreadsheetId) return;
