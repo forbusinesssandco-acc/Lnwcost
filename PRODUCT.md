@@ -18,7 +18,7 @@ Procurement and back-office staff in Thailand who need to compare **unit prices*
 
 Lnwcost helps teams capture price documents, normalize line items, and compare cost per unit so they can pick the best offer with confidence. Success means fewer manual spreadsheet errors, faster comparisons, and a trustworthy audit trail in their sheet.
 
-Beyond capture-and-sync, the shipped app also supports **quick unit-price compare**, **batched home import stacks**, **column import into the sheet template**, **our-company profiles** (logo/signature for documents), and **issuing PO / PQT / inv / bn / rcpt** to Google Drive with rows in the linked spreadsheet.
+Beyond capture-and-sync, the shipped app also supports **quick unit-price compare**, **batched home import stacks**, **column import into the sheet template**, **our-company profiles** (logo/signature for documents), **goods-arrival calendar**, and **issuing** purchase orders, own quotes (PQT), tax invoices, delivery notes, invoices, billing notes, and receipts (`po` `pqt` `inv` `dn` `ivi` `bn` `rcpt`) to Google Drive with rows in the linked spreadsheet.
 
 ## Positioning
 
@@ -47,9 +47,10 @@ Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; la
 
 | Route | Job |
 |-------|-----|
-| `/` | Capture, import stacks, quick compare, start blank PO/PQT/inv/bn/rcpt |
+| `/` | Capture, import stacks, quick compare, open any issued document (same `PoForm`; entry `po-editor-entry.tsx`) |
 | `/projects` | Project tabs in the sheet; `/projects/[title]` is the manual expense grid (not a shell link) |
 | `/documents` | List issued PDFs (sheet rows + Drive links); cancel with confirm |
+| `/calendar` | Goods watch from purchase orders or typed rows (`goods_watch`) |
 | `/suppliers` | Captured quotes and bills (`CapturedScreen`); shell label `SUPPLIER_LABEL` |
 | `/trash` | Restore cancelled sheet rows within 30 days |
 | `/review` | Edit lines and VAT before sheet sync (not in shell; `?id=`) |

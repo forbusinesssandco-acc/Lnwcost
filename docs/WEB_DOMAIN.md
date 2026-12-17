@@ -32,7 +32,7 @@
 | Production ที่ใช้งานได้ | `https://lnwcost.vercel.app` |
 | `lnwcost.com` บน Vercel | เพิ่มในโปรเจกต์ `lnwcost` แล้ว (`vercel domains add lnwcost.com`) |
 | ยืนยันโดเมนบน Vercel | **ยังไม่สำเร็จ** — `403` ไม่มีสิทธิ์จัดการ DNS ของโดเมนใน team นี้ |
-| DNS สาธารณะ (8.8.8.8) | `NXDOMAIN` — ยังไม่ชี้ Vercel หรือโดเมนหมดอายุ/ผิด registrar |
+| DNS สาธารณะ (8.8.8.8) | `NXDOMAIN` — ตรวจอีกครั้ง 2026-12-18 ยังไม่ชี้ Vercel |
 
 อาการ `https://lnwcost.com` คืน **500** มักมาจากโฮสต์อื่นที่ชี้ชั่วคราว ไม่ใช่ deployment `lnwcost.vercel.app` ที่ `GET /api/auth/session` คืน 200
 

@@ -174,7 +174,7 @@ PoDocumentInput (+ gate + poCompanyForPdf)
 | เลย์เอาต์ธีม | `src/lib/po/issued-doc-layouts.ts` |
 | Revision / แคช | `src/lib/po/issued-doc-format-preview*.ts` |
 | UI ตั้งค่า | `src/components/issued-doc-formats-panel.tsx` |
-| Editor | `src/components/po-editor.tsx` |
+| Editor | `po-editor-entry.tsx` เปิด `PoForm` ใน `po-editor.tsx` (ทุกชนิดเอกสารออก) + `po-editor-lines.tsx` |
 | สัญญาโปรไฟล์ | `src/lib/companies/company-profile-contract.ts` |
 | สังเคราะห์ payload ชีต | `src/lib/po/issued-doc-sheet-payload.ts`, `src/lib/sheets/build-issued-doc.ts` |
 
