@@ -1,6 +1,6 @@
 "use client";
 
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from "react";
 import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ThaiCalendarPopover } from "@/components/thai-date-picker";
 import { formatDisplayDate, normalizeFlexibleDate } from "@/lib/dates";
@@ -9,7 +9,7 @@ import { createPortal, flushSync } from "react-dom";
 import { FixedPopoverMotion } from "@/components/popover-motion";
 import Link from "next/link";
 import { ChevronEnd, LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
-import { GlassHint } from "@/components/glass-hint";
+import { GlassHint, useTextOverflow } from "@/components/glass-hint";
 import { focusRing } from "@/components/ui-surface";
 
 export {
@@ -183,18 +183,30 @@ export function Field({
   );
 }
 
+function setInputRef(ref: Ref<HTMLInputElement>, el: HTMLInputElement | null) {
+  if (typeof ref === "function") ref(el);
+  else if (ref) ref.current = el;
+}
+
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function TextInput({ title, value, className, ...props }, ref) {
-    const resolvedTitle =
-      title ?? (typeof value === "string" && value.trim() ? value.trim() : undefined);
+    const innerRef = useRef<HTMLInputElement>(null);
+    const hint =
+      (typeof title === "string" ? title.trim() : "") ||
+      (typeof value === "string" ? value.trim() : "");
+    const overflows = useTextOverflow(innerRef, hint);
     return (
-      <input
-        {...props}
-        value={value}
-        title={resolvedTitle}
-        ref={ref}
-        className={`lnw-text-input glass-chip w-full min-h-12 rounded-xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${className ?? ""}`}
-      />
+      <GlassHint hint={hint} showHint={overflows && Boolean(hint)} wrapperClassName="block w-full min-w-0">
+        <input
+          {...props}
+          value={value}
+          ref={(el) => {
+            innerRef.current = el;
+            setInputRef(ref, el);
+          }}
+          className={`lnw-text-input glass-chip w-full min-h-12 rounded-xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 ${focusRing} ${className ?? ""}`}
+        />
+      </GlassHint>
     );
   },
 );
@@ -225,12 +237,14 @@ export function QtyStepper({
   const qty = parseQtyNumber(value);
   const atMin = qty <= minQty;
   const isPo = density === "po";
+  const qtyRef = useRef<HTMLInputElement>(null);
+  const qtyHint = value.trim();
+  const qtyOverflows = useTextOverflow(qtyRef, qtyHint);
   return (
     <div
       className={`flex max-w-full items-center ${qtyStepperShell} ${
         isPo ? "h-[1.375rem] w-fit min-w-0 justify-between gap-px p-px" : "gap-0.5 gap-px p-0.5"
       }`}
-      title="จำนวน"
     >
       <GlassHint hint="ลดจำนวน" wrapperClassName="shrink-0">
         <button
@@ -245,25 +259,27 @@ export function QtyStepper({
           <LucideGlyph icon={UiIcons.minus} size={isPo ? 12 : 14} className="text-ink" />
         </button>
       </GlassHint>
-      <input
-        type="text"
-        inputMode="decimal"
-        aria-label="จำนวน"
-        title={value}
-        value={value}
-        disabled={disabled}
-        className={`num min-w-0 flex-1 px-1 text-center text-ink outline-none ${focusRing} ${
-          isPo
-            ? "h-[1.25rem] w-7 min-w-0 max-w-[2.5rem] shrink border-0 bg-transparent px-0.5 text-sm leading-snug focus:ring-0"
-            : "h-6 min-w-[3.5rem] rounded-md bg-white text-[0.6875rem] leading-snug focus:ring-2 focus:ring-emerald/15"
-        }`}
-        size={isPo ? Math.max(1, value.replace(/,/g, "").length) : Math.max(4, value.replace(/,/g, "").length)}
-        onChange={(event) => onChange(formatQtyFieldInput(event.target.value))}
-        onBlur={() => {
-          onChange(formatQtyAmount(value));
-          onBlur?.();
-        }}
-      />
+      <GlassHint hint={qtyHint} showHint={qtyOverflows && Boolean(qtyHint)} wrapperClassName="min-w-0 flex-1">
+        <input
+          ref={qtyRef}
+          type="text"
+          inputMode="decimal"
+          aria-label="จำนวน"
+          value={value}
+          disabled={disabled}
+          className={`num min-w-0 w-full px-1 text-center text-ink outline-none ${focusRing} ${
+            isPo
+              ? "h-[1.25rem] w-7 min-w-0 max-w-[2.5rem] shrink border-0 bg-transparent px-0.5 text-sm leading-snug focus:ring-0"
+              : "h-6 min-w-[3.5rem] rounded-md bg-white text-[0.6875rem] leading-snug focus:ring-2 focus:ring-emerald/15"
+          }`}
+          size={isPo ? Math.max(1, value.replace(/,/g, "").length) : Math.max(4, value.replace(/,/g, "").length)}
+          onChange={(event) => onChange(formatQtyFieldInput(event.target.value))}
+          onBlur={() => {
+            onChange(formatQtyAmount(value));
+            onBlur?.();
+          }}
+        />
+      </GlassHint>
       <GlassHint hint="เพิ่มจำนวน" wrapperClassName="shrink-0">
         <button
           type="button"
@@ -717,9 +733,10 @@ export const EditableGroupNameInput = forwardRef<
   HTMLInputElement,
   InputHTMLAttributes<HTMLInputElement> & { wrapperClassName?: string }
 >(function EditableGroupNameInput(
-  { className = "", wrapperClassName = "", value, placeholder, onFocus, onBlur, onPointerDown, ...props },
+  { className = "", wrapperClassName = "", value, placeholder, onFocus, onBlur, onPointerDown, title, ...props },
   ref,
 ) {
+  void title;
   const defaultInputId = useId();
   const [live, setLive] = useState(false);
   const text = typeof value === "string" ? value : String(value ?? "");

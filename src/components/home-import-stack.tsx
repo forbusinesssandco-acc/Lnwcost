@@ -1532,7 +1532,6 @@ export function HomeImportStack({
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={(event) => event.stopPropagation()}
                 placeholder="ตั้งชื่อ"
-                title="ตั้งชื่อกลุ่ม"
                 aria-label="ชื่อกลุ่มใบเสนอราคา"
                 wrapperClassName="relative z-20 col-start-2 min-w-0 max-w-full shrink pointer-events-auto"
                 className={editableGroupNameFieldClass(groupNameEditing)}

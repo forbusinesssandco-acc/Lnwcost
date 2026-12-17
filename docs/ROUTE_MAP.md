@@ -15,7 +15,7 @@ Maps the original Lnwcost scaffold names to this repository.
 | `lib/google-sheets.ts` | `src/lib/sheets/` — `google-sheets-client.ts`, `google-workbook-core.ts`, `google-workbook-internals.ts`, `google-issued-sales.ts`, `google.ts`, `heal.ts`, `rows.ts`, `mutate.ts` |
 | `lib/offline-queue.ts` | `src/lib/offline/db.ts` |
 | Issued-doc queue UI (scaffold names) | `/documents` + `issued-documents-screen.tsx` |
-| `/captured` (legacy path) | `src/app/captured/page.tsx` → redirect `/suppliers` |
+| `/captured` (legacy path) | `next.config.ts` redirect → `/suppliers` |
 | Project tabs / expense grid | `/projects`, `/projects/[title]` + `projects-screen.tsx`, `project-expense-grid.tsx` |
 | Trash / recover cancelled | `/trash` + `trash-screen.tsx` |
 | `/capture`, `/compare`, `/queue` (removed) | รวมที่ `/` + `home-screen.tsx`, คิวใน `offline/db.ts` |

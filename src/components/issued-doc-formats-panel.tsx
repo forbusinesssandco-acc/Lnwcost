@@ -6,7 +6,7 @@ import { CompanyDocNumberRulesModal } from "@/components/company-doc-number-rule
 import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
-import { GlassHint } from "@/components/glass-hint";
+import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
 import { FieldInlineError, SectionHead, focusRing, GlassHintIconButton } from "@/components/ui";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { useIssuedDocPreviewBlob } from "@/hooks/use-issued-doc-preview-blob";
@@ -203,13 +203,13 @@ function IssuedDocLayoutThumb({
           className="flex h-[min(84dvh,46rem)] w-full min-w-0 flex-col overflow-hidden rounded-2xl border-0 bg-canvas shadow-lg"
         >
           <header className="flex shrink-0 items-center gap-2 border-b border-line/80 px-3 py-2.5 sm:px-4">
-            <p
-              id={previewDialogTitleId}
-              title={previewTitle}
-              className="doc-lightbox-header-title min-w-0 flex-1 text-sm text-ink"
+            <GlassHintTruncated
+              text={previewTitle}
+              className="doc-lightbox-header-title block min-w-0 truncate text-sm text-ink"
+              wrapperClassName="min-w-0 flex-1"
             >
-              {previewTitle}
-            </p>
+              <span id={previewDialogTitleId}>{previewTitle}</span>
+            </GlassHintTruncated>
             <p id={previewZoomLabelId} className="sr-only">
               ระดับซูม {previewZoomPercent} เปอร์เซ็นต์
             </p>

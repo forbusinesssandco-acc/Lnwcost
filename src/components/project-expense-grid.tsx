@@ -5,7 +5,7 @@ import { PROJECT_COST_HEADERS } from "@/constants/projects";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { SheetSuggest } from "@/components/sheet-suggest";
-import { GlassHint } from "@/components/glass-hint";
+import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
 import { ProjectCalcFormulaHint } from "@/components/project-calc-formula-hint";
 import { Button, GlassHintIconButton, TextInput, ThaiDateInput, focusRing } from "@/components/ui";
 import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
@@ -870,14 +870,13 @@ function EntryFieldCell({
 
   return (
     <>
-      <span
+      <GlassHintTruncated
+        text={field.label()}
         className={`${FIELD_LABEL_SLOT} w-full truncate text-xs text-muted ${
           field.labelLeft ? "justify-start text-left" : "justify-center text-center"
         }`}
-        title={field.label()}
-      >
-        {field.label()}
-      </span>
+        wrapperClassName="w-full"
+      />
       {mode === "read" ? (
         <GlassHint
           hint={readHoverTitle ?? ""}
@@ -1219,12 +1218,12 @@ function ProjectMarkupPctSlot({
   const display = `${formatMarkupPctText(derived)} %`;
   return (
     <div className={`flex min-w-0 max-w-full shrink-0 flex-col items-center ${MARKUP_PCT_BOX}`}>
-      <span
+      <GlassHintTruncated
+        text={label}
+        multiline
         className={`${FIELD_LABEL_SLOT} w-full justify-center px-0.5 text-center text-xs leading-snug text-muted line-clamp-2`}
-        title={label}
-      >
-        {label}
-      </span>
+        wrapperClassName="w-full"
+      />
       <p className="project-expense-readout num flex min-h-[2.875rem] w-full items-center justify-center rounded-xl bg-[var(--glass-fill-subtle)] px-1 text-center text-[0.8125rem] leading-[1.7] tabular-nums text-ink">
         {display}
       </p>
@@ -1272,12 +1271,12 @@ function CalcMarkupPctField({
 
   return (
     <div className={`min-w-0 max-w-full ${MARKUP_PCT_BOX}`}>
-      <span
+      <GlassHintTruncated
+        text={label}
+        multiline
         className={`${FIELD_LABEL_SLOT} w-full justify-center text-center text-xs leading-snug text-muted line-clamp-2`}
-        title={label}
-      >
-        {label}
-      </span>
+        wrapperClassName="w-full"
+      />
       <div
         className={`${markupPctShell}${disabled ? " opacity-40" : ""}`}
         data-markup-pct-shell
@@ -1333,12 +1332,12 @@ function CalcField({
 }) {
   return (
     <div className={`flex min-w-0 max-w-full flex-col items-center ${boxClass}`}>
-      <span
+      <GlassHintTruncated
+        text={label}
+        multiline
         className={`${FIELD_LABEL_SLOT} w-full justify-center px-0 text-center text-xs leading-snug text-muted line-clamp-2`}
-        title={label}
-      >
-        {label}
-      </span>
+        wrapperClassName="w-full"
+      />
       <ProjectCalcFormulaHint formula={hint} wrapperClassName="flex w-full min-w-0 justify-center">
         <p
           className={`${readOnlyValueClass} !px-0 ${hint ? "cursor-help " : ""}${

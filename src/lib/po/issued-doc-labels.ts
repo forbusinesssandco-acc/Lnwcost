@@ -26,11 +26,6 @@ export function issuedKindDriveFolderTitle(kind: string): string {
   return `${issuedDocKindLabel(kind)}${ISSUED_KIND_USER_SUFFIX}`;
 }
 
-/** @deprecated ใช้ issuedKindDriveFolderTitle หรือ issuedKindSpreadsheetTitle */
-export function issuedKindFolderTitle(kind: string): string {
-  return issuedKindDriveFolderTitle(kind);
-}
-
 function legacyIssuedKindSpreadsheetTitle(kind: string): string {
   return `${issuedDocKindLabel(kind)}${ISSUED_KIND_USER_SUFFIX}`;
 }
