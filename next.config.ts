@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: {
     inlineCss: true,
-    optimizePackageImports: ["lucide-react", "framer-motion", "simple-icons"],
+    optimizePackageImports: ["lucide-react", "framer-motion"],
   },
   poweredByHeader: false,
   productionBrowserSourceMaps: browserSourceMaps,

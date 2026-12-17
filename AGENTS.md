@@ -47,7 +47,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 **Routes:** ตารางเต็มและ API index อยู่ใน `docs/ARCHITECTURE.md` § Routes — อย่าแคชรายการ route ที่อื่น
 
-**Shell navigation** (`src/components/shell.tsx` → `links`): `/`, `/projects`, `/documents`, `/suppliers` (ป้าย `SUPPLIER_LABEL`), `/trash`, `/settings`
+**Shell navigation** (`src/components/shell.tsx` → `links`): `/`, `/projects`, `/documents`, `/calendar`, `/suppliers` (ป้าย `SUPPLIER_LABEL`), `/trash`, `/settings`
 
 **Shipped แต่ไม่อยู่ในแถบ:** `/review` (จากคิวซิงก์ `?id=`), `/history`, `/projects/[title]`, `/privacy`, `/terms` — `/captured` redirect ไป `/suppliers`
 
@@ -58,7 +58,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - UI แสดง **ซัพพลายเออร์** — ชื่อแท็บ/API ยังเป็น `suppliers` / `customers` ตามชีต
 - แท็บค่าใช้จ่าย Project: กรอกมือเท่านั้น — rule `project-expense-manual-only.mdc`
 - เอกสารออกบนชีต: import ผ่าน `src/lib/issued-doc/index.ts` / `google-issued-sales` — อย่า side-import `google.ts` จาก seam ใหม่
+- `po-editor.tsx` คือ `PoForm` ของเอกสารออกทุกชนิด (PO, PQT, ใบกำกับ, ใบส่งของ, ใบแจ้งหนี้, ใบวางบิล, ใบเสร็จ) ชื่อไฟล์ยังเป็น PO เพราะเคยเริ่มจากใบสั่งซื้อ จุดเปิดอยู่ `po-editor-entry.tsx` บรรทัดอยู่ `po-editor-lines.tsx` อย่าย้าย `createDocument` / `placeOrder` ออกโดยไม่เทสบันทึก
 - ชีต `lnwcostSheetKind` แยกต่อชนิด PO/PQT/… — ไม่สับกับชีตหลักที่เก็บ quote/bill จับ (`docs/DATA_MODEL.md`)
+- เปิดตั้งค่าครั้งแรกของเซสชัน: ถ้า Drive `appProperties.lnwcostReconcile` เป็น `1` จะข้าม migrate ที่อยู่ + ซ่อมแท็บบริษัท (`src/lib/sheets/reconcile-mark.ts`, `GET/POST /api/sheets/reconcile-mark`) ธง `sessionStorage` กันซ้ำในแท็บเดียวกัน
 
 **Cursor rules** (`.cursor/rules/`)
 

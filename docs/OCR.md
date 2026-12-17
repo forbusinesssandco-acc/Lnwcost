@@ -131,7 +131,8 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 - ใบอังกฤษที่รหัสกับคำอธิบายแยกบรรทัด → **รหัสบรรทัดแรก ชื่อบรรทัดถัดไป** (ตรงลำดับในไฟล์)
 - Anydoc ใส่ชื่อซ้ำท้ายแถว (Swift) → เก็บ `spec` = บรรทัดล่าง; `line-item-display` แสดง `name (sku)` แล้ว `spec` สองบรรทัดตามใบ
 - ใบไทยทั่วไป → ชื่อก่อน รหัส/สเปกบรรทัดถัดไป
-- ใช้ใน `home-import-stack` (ตารางใบเสนอราคา) และ `purchaseLineDescription` (PO editor)
+- ใช้ในตารางใบเสนอราคาที่จับ (`home-import-quote-lines.tsx` ผ่าน `LineItemDetail`) และตอนเติมบรรทัดใน `PoForm` (`lineItemDisplayFromParts`)
+- `purchaseLineDescription` รวมชื่อ+รหัสเป็นสตริงเดียวสำหรับส่งออก/เทส ไม่ใช่ป้ายบนจอ
 
 ---
 

@@ -13,6 +13,29 @@ describe("diffCompanyDraft", () => {
     expect(changes).toEqual([{ label: "ชื่อบริษัท", from: "เดิม", to: "ใหม่" }]);
   });
 
+  it("shows ว่าง before new image upload in diff", () => {
+    const base = emptyCompany();
+    const baseline = snapshotFromCompany(base);
+    const png = new Blob([new Uint8Array(19_000)], { type: "image/png" });
+    const current = snapshotFromCompany({ ...base, signature: png });
+    const row = diffCompanyDraft(baseline, current, "form").find((c) => c.label === "ลายเซ็น");
+    expect(row?.from).toBe("ว่าง");
+    expect(row?.to).toContain("PNG");
+  });
+
+  it("diffs address by field when only หมู่ changes", () => {
+    const base = emptyCompany();
+    base.address =
+      "856/17 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10519";
+    const baseline = snapshotFromCompany(base);
+    const current = snapshotFromCompany({
+      ...base,
+      address: "856/17 หมู่ 8 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10519",
+    });
+    const changes = diffCompanyDraft(baseline, current, "form");
+    expect(changes).toEqual([{ label: "หมู่", from: "ว่าง", to: "8" }]);
+  });
+
   it("detects doc number rule edits", () => {
     const base = emptyCompany();
     const baseline = snapshotFromCompany(base);

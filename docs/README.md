@@ -36,7 +36,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | [`agents/README.md`](agents/README.md) | Issues, triage, คู่มืออภิธานสำหรับ skill |
 | [`adr/README.md`](adr/README.md) | ที่เก็บ ADR (เมื่อมี) |
 
-เลเยอร์ชีต + UI map + 43 API routes: **[`ARCHITECTURE.md`](ARCHITECTURE.md)** เท่านั้น (อย่าซ้ำตารางที่นี่). Layout repo + Cursor rules: **[`AGENTS.md`](../AGENTS.md)**.
+เลเยอร์ชีต + UI map + ดัชนี API: **[`ARCHITECTURE.md`](ARCHITECTURE.md)** เท่านั้น (อย่าซ้ำตารางหรือจำนวน route ที่นี่). Layout repo + Cursor rules: **[`AGENTS.md`](../AGENTS.md)**.
 
 ## คุณภาพก่อนปิดงาน
 

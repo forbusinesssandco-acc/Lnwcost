@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { FixedPopoverMotion } from "@/components/popover-motion";
@@ -15,6 +16,68 @@ import { glassHintPosition } from "@/lib/glass-hint-position";
 export const glassHintTooltipClass = "glass-hint-tooltip";
 /** Wider card tooltip for formulas and multi-line hints (project expense calc). */
 export const glassHintFormulaTooltipClass = "glass-hint-tooltip--formula";
+
+/** True when `ref` text is visually clipped (single-line or line-clamp). */
+export function useTextOverflow(
+  ref: RefObject<HTMLElement | null>,
+  text: string,
+  multiline = false,
+) {
+  const [overflows, setOverflows] = useState(false);
+  const measure = useCallback(() => {
+    const el = ref.current;
+    const full = text.trim();
+    if (!el || !full) {
+      setOverflows(false);
+      return;
+    }
+    setOverflows(
+      multiline
+        ? el.scrollHeight > el.clientHeight + 1
+        : el.scrollWidth > el.clientWidth + 1,
+    );
+  }, [multiline, ref, text]);
+
+  useLayoutEffect(() => {
+    measure();
+  }, [measure]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measure, ref]);
+
+  return overflows;
+}
+
+/** Truncated label/value — glass pill only when text is clipped. */
+export function GlassHintTruncated({
+  text,
+  className = "",
+  multiline = false,
+  wrapperClassName = "block min-w-0 max-w-full",
+  children,
+}: {
+  text: string;
+  className?: string;
+  multiline?: boolean;
+  wrapperClassName?: string;
+  children?: ReactNode;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const hint = text.trim();
+  const overflows = useTextOverflow(ref, hint, multiline);
+  return (
+    <GlassHint hint={hint} showHint={overflows && Boolean(hint)} wrapperClassName={wrapperClassName}>
+      <span ref={ref} className={className}>
+        {children ?? text}
+      </span>
+    </GlassHint>
+  );
+}
 
 /** Hover/focus hint label — portaled so overflow:hidden ancestors do not clip text. */
 export function GlassHint({

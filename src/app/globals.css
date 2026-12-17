@@ -753,6 +753,12 @@ button.glass-chip.glass-combobox-field {
   background-size: 1rem 1rem;
 }
 
+input.glass-chip.glass-combobox-field {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Thai upper vowels — truncate on inner span, not the chip (glass-select) */
 button.glass-chip.glass-combobox-field > span {
   line-height: 1.5;
@@ -2367,11 +2373,32 @@ textarea.glass-chip.company-form-textarea {
   min-width: 0;
 }
 
+.company-address-street-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.65fr) minmax(0, 1.2fr);
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+@media (width >= 640px) {
+  .company-address-street-row {
+    gap: 0.75rem;
+  }
+}
+
+
 .company-form-assets > * {
   min-width: 0;
 }
 
-.company-form-asset-preview {
+.company-form-assets .company-form-asset-body {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.company-form-assets .company-form-asset-preview {
+  width: 100%;
+  max-width: none;
   min-height: 7rem;
 }
 
@@ -2789,7 +2816,24 @@ body:has(.cookie-consent-banner) .site-legal-footer {
 /* ช่องกรอกใน editor — สูงเต่ากว่า TextInput ทั่วไป ข้อความกึ่งกลางแนวตั้ง (ชนะ glass-chip ทั่วไป) */
 .po-editor-shell
   .po-editor-body
-  input.lnw-text-input.glass-chip:not(.po-line-metric-input):not(.po-line-description),
+  input.lnw-text-input.glass-chip:not(.po-line-metric-input):not(.po-line-description):not(
+    .glass-combobox-field
+  ) {
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+  height: auto !important;
+  max-height: none;
+  min-height: 2.875rem !important;
+  padding: 0.4375rem 0.875rem 0.4375rem 1.125rem !important;
+  line-height: 1.5 !important;
+  border-radius: var(--radius-xl) !important;
+  text-indent: 0.0625rem;
+  overflow: hidden !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .po-editor-shell .po-editor-body textarea.glass-chip {
   box-sizing: border-box;
   -webkit-appearance: none;
@@ -2815,6 +2859,9 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   padding: 0.4375rem 2.5rem 0.4375rem 1.125rem !important;
   line-height: 1.5 !important;
   border-radius: var(--radius-xl) !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .po-editor-shell .po-editor-body button.glass-chip.glass-combobox-field > span {
@@ -2838,6 +2885,22 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   .po-editor-shell .po-editor-lines.po-editor-section {
     display: flex;
     flex-direction: column;
+    min-height: 0;
+    height: 100%;
+    align-self: stretch;
+  }
+
+  .po-editor-shell .po-editor-grid > .po-editor-section:not(.po-editor-lines) {
+    max-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .po-editor-shell .po-editor-line-list {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
   }
 }
 

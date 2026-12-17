@@ -1,19 +1,9 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type InputHTMLAttributes,
-  type RefObject,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
-import { GlassHint } from "@/components/glass-hint";
+import { GlassHint, useTextOverflow } from "@/components/glass-hint";
 import { GlassHintIconButton, QtyStepper, TextInput, ThaiDateInput, Field, focusRing } from "@/components/ui";
 import { poLineAmount, poLineNameAndDetail, qtyLabel } from "@/lib/po/po-launch-line";
 import { formatQuickCompareFieldInput } from "@/lib/quick-compare";
@@ -70,16 +60,23 @@ function PoLineMetricInput({
   const hint = labelTitle ?? label;
   const stripped = value.replace(/,/g, "").trim();
   const displayValue = numeric && !focused ? formatBaht(stripped || "0") : value;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const valueOverflows = useTextOverflow(inputRef, displayValue.trim());
   return (
-    <label className={`${poLineMetricShell} cursor-text`} title={hint}>
+    <label className={`${poLineMetricShell} cursor-text`}>
       <span className={poLineMetricCell}>
         <span className={poLineMetricLabelInner}>{label}</span>
       </span>
       <span className={poLineMetricCell}>
+        <GlassHint
+          hint={displayValue.trim()}
+          showHint={valueOverflows && Boolean(displayValue.trim())}
+          wrapperClassName="block w-full min-w-0"
+        >
         <input
+          ref={inputRef}
           type="text"
           aria-label={hint}
-          title={displayValue}
           value={displayValue}
           inputMode={inputMode === "decimal" ? "decimal" : undefined}
           className={`po-line-metric-input ${poLineFieldInputReset} ${poLineMetricValueInner(numeric, numericFull)} !leading-none`}
@@ -100,6 +97,7 @@ function PoLineMetricInput({
             onChange(numeric ? formatQuickCompareFieldInput(event.target.value) : event.target.value)
           }
         />
+        </GlassHint>
       </span>
     </label>
   );
@@ -107,12 +105,12 @@ function PoLineMetricInput({
 
 function PoLineTotalReadout({ total }: { total: string }) {
   return (
-    <div className={poLineMetricReadoutShell} title={`รวม ${total}`}>
+    <GlassHint hint={`รวม ${total}`} wrapperClassName={poLineMetricReadoutShell}>
       <span className={`${poLineMetricRow} ${poLineMetricLabelClass}`}>รวม</span>
       <span className={`${poLineMetricRow} ${poLineText} num shrink-0 whitespace-nowrap text-ink tabular-nums`}>
         {total}
       </span>
-    </div>
+    </GlassHint>
   );
 }
 
@@ -137,7 +135,7 @@ export function PoBillDiscountChip({
 
 export function PoGrandTotalReadout({ total }: { total: string }) {
   return (
-    <div className={poLineMetricReadoutShell} title={`ยอดรวมทั้งหมด ${total}`}>
+    <GlassHint hint={`ยอดรวมทั้งหมด ${total}`} wrapperClassName={poLineMetricReadoutShell}>
       <span
         className={`${poLineGrandTotalRow} ${poLineGrandTotalText} shrink-0 font-[var(--font-sarabun)] text-muted`}
       >
@@ -146,7 +144,7 @@ export function PoGrandTotalReadout({ total }: { total: string }) {
       <span className={`${poLineGrandTotalRow} ${poLineGrandTotalText} num shrink-0 whitespace-nowrap text-ink tabular-nums`}>
         {total}
       </span>
-    </div>
+    </GlassHint>
   );
 }
 
@@ -305,47 +303,8 @@ export function PoLineEditorRow({
   );
 }
 
-function useInputOverflows(text: string, inputRef: RefObject<HTMLInputElement | null>) {
-  const [overflows, setOverflows] = useState(false);
-  const measure = useCallback(() => {
-    const el = inputRef.current;
-    const full = text.trim();
-    if (!el || !full) {
-      setOverflows(false);
-      return;
-    }
-    setOverflows(el.scrollWidth > el.clientWidth + 1);
-  }, [inputRef, text]);
-
-  useLayoutEffect(() => {
-    measure();
-  }, [measure]);
-
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => measure());
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [inputRef, measure]);
-
-  return overflows;
-}
-
 function OverflowGlassTextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const value = String(props.value ?? "");
-  const overflows = useInputOverflows(value, inputRef);
-  const hint = value.trim();
-  return (
-    <GlassHint hint={hint} showHint={overflows && Boolean(hint)} wrapperClassName="block w-full min-w-0">
-      <TextInput
-        {...props}
-        ref={inputRef}
-        className={`truncate ${props.className ?? ""}`}
-      />
-    </GlassHint>
-  );
+  return <TextInput {...props} className={`truncate ${props.className ?? ""}`.trim()} />;
 }
 
 async function signaturePickToPng(file: File): Promise<Blob | null> {

@@ -52,8 +52,8 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 ### 4.1 Capture
 
-- Camera, upload, PDF, xlsx, csv; client compression + SHA-256.
-- Tabular: client `parseTabular` only. Images: `/api/ocr/paddle`, then `/api/ocr/vision`, then `/api/extract` when `consent.ocr` — pipeline in `docs/OCR.md`.
+- Camera, upload, PDF, office, xlsx, csv; client compression + SHA-256.
+- Tabular: client `parseTabular` only. Office/PDF: `/api/convert/document` (anydoc), then Vision when the file is a scan — `docs/OCR.md`. Images: `/api/ocr/paddle`, then `/api/ocr/vision`, then `/api/extract` when `consent.ocr`.
 
 `[^g7]` Offline queue in IndexedDB; **partition by Google account** (`accountId`).
 
@@ -83,7 +83,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 ### 4.5 Issued documents (format & PDF)
 
-Self-issued sales/procurement PDFs (not captured supplier quotes): kinds `po` | `pqt` | `inv` | `dn` | `ivi` | `bn` | `rcpt` (`ISSUED_DOC_KINDS`). Editors and PDF titles: `src/lib/po/sales-doc-mode.ts`. Per-kind header/footer flags: `ISSUED_DOC_FIELDS` in `issued-doc-fields.ts`; per-document values must pass `gateIssuedDocDocumentFields` before PDF or sheet write.
+Self-issued sales/procurement PDFs (not captured supplier quotes): kinds `po` | `pqt` | `inv` | `dn` | `ivi` | `bn` | `rcpt` (`ISSUED_DOC_KINDS`). One form, `PoForm` in `src/components/po-editor.tsx`, opened by `SalesDocEditor` in `po-editor-entry.tsx`. Editors modes and PDF titles: `src/lib/po/sales-doc-mode.ts`. Per-kind header/footer flags: `ISSUED_DOC_FIELDS` in `issued-doc-fields.ts`; per-document values must pass `gateIssuedDocDocumentFields` before PDF or sheet write. Sheet payload is built only in `buildIssuedDocSheetPayload`.
 
 - **Settings — company profile** (`company-settings.tsx`): text and blobs (logo, signature, PromptPay QR) per `COMPANY_PROFILE_FORM_*_KEYS` in `company-profile-contract.ts`.
 - **Settings — document format** (`issued-doc-formats-panel.tsx`): **only** `docNumberRules` and `issuedDocLayout` (`COMPANY_PROFILE_FORMAT_PANEL_KEYS`). Do not duplicate document-number rules in the company profile form.
@@ -102,7 +102,7 @@ Implementation map and file index: [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md
 
 - Multiple Google accounts; switch loads sheet access for that account; per-account queue.
 
-`[^g14]` **Sheets = source of truth**; IndexedDB queue/transient client state only.
+`[^g14]` **Sheets = source of truth**; IndexedDB is the per-account queue plus client copies (companies, issued-doc meta, sheet trash, format-preview cache) — not a second ledger. Detail: `docs/DATA_MODEL.md`.
 
 `[^g15]` Business owner = Drive file owner; future in-app ownership transfer. Viewers unlimited; monetization via feature unlock (post-pilot).
 

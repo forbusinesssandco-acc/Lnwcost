@@ -9,7 +9,8 @@
 | รายการ | วิธีตรวจ |
 |--------|---------|
 | รหัสผ่าน Google / รหัสผ่านแอป | ไม่มีฟอร์มรหัสผ่าน — ล็อกอินผ่าน OAuth เท่านั้น (`src/app/api/auth/google/route.ts`, `callback/route.ts`) |
-| บัตรเครดิต / เลขบัตรประชาชน | ไม่มีฟิลด์/ตาราง — `grep` ใน `src/` ไม่มี flow รับค่าเหล่านี้ |
+| บัตรเครดิต | ไม่มีฟอร์มรับบัตร |
+| เลขประจำตัวในเอกสารจัดซื้อ | เลขผู้เสียภาษีของบริษัทเราและซัพพลายเออร์อยู่บนชีตและโปรไฟล์บริษัท ไม่มีฟอร์ม “บัตรประชาชน” แยก |
 | สำเนาไฟล์จัดซื้อถาวรบนดิสก์เซิร์ฟเวอร์ | คำขออ่านเอกสารประมวลผลในหน่วยความจำ; Paddle OCR เขียนชั่วคราวใน `tmpdir` แล้วลบใน `finally` (`src/app/api/ocr/paddle/route.ts`) |
 | เนื้อหาบรรทัด/ราคาใน log มาตรฐาน | `logDone` บันทึกแค่ `requestId`, `route`, `status` (`src/lib/security/guard.ts`) |
 
@@ -51,9 +52,9 @@
 
 | ที่เก็บ | ไฟล์อ้างอิง | หมายเหตุ |
 |---------|-------------|----------|
-| IndexedDB `lnwcost` | `src/lib/offline/db.ts` | คิวเอกสาร, บริษัทชั่วคราว, ถังขยะบนเครื่อง |
-| `localStorage` | `src/components/app-state.tsx`, `src/lib/cookie-consent/`, ฯลฯ | consent AI, รายชื่อชีต, คุกกี้ preference |
-| `sessionStorage` | `home-screen`, quick-compare | งานค้างบนแท็บ |
+| IndexedDB `lnwcost` | `src/lib/offline/db.ts` | คิวเอกสาร, บริษัท, เมตาเอกสารออก, ถังขยะชีต, แคชตัวอย่างรูปแบบเอกสาร |
+| `localStorage` | `src/components/app-state.tsx`, `src/lib/cookie-consent/`, `src/lib/linked-sheets.ts` | consent, รายชื่อชีตที่เชื่อม, preference คุกกี้ |
+| `sessionStorage` | `src/lib/home-import-session.ts`, `quick-price-compare-session.tsx`, `pull-companies.ts` | คิวนำเข้าบนแท็บ, เปรียบราคา, ธงว่า reconcile บริษัทในแท็บนี้ทำแล้ว |
 
 ### 5. ผู้ให้บริการภายนอก (ตามการกระทำของผู้ใช้)
 

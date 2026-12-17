@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { GlassHint } from "@/components/glass-hint";
+import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { Button, Field, SectionHead, TextInput, focusRing } from "@/components/ui";
@@ -662,17 +662,22 @@ export function ColumnImportDialog({
               <div className="space-y-2">
                 <p className="text-xs text-muted">เลือกไฟล์ได้หลายไฟล์ สูงสุด {IMPORT_FILE_MAX} ไฟล์</p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant={hasFiles ? "quiet" : "primary"}
-                    className="min-h-11 shrink-0"
-                    disabled={files.length >= IMPORT_FILE_MAX}
-                    title={files.length >= IMPORT_FILE_MAX ? `เลือกได้สูงสุด ${IMPORT_FILE_MAX} ไฟล์` : undefined}
-                    onClick={() => openFilePicker(acceptForKind(kind))}
+                  <GlassHint
+                    hint={`เลือกได้สูงสุด ${IMPORT_FILE_MAX} ไฟล์`}
+                    showHint={files.length >= IMPORT_FILE_MAX}
+                    wrapperClassName="shrink-0"
                   >
-                    <LucideGlyph icon={UiIcons.attachFile} size={18} />
-                    {hasFiles ? "เพิ่มไฟล์" : "เลือกไฟล์"}
-                  </Button>
+                    <Button
+                      type="button"
+                      variant={hasFiles ? "quiet" : "primary"}
+                      className="min-h-11 shrink-0"
+                      disabled={files.length >= IMPORT_FILE_MAX}
+                      onClick={() => openFilePicker(acceptForKind(kind))}
+                    >
+                      <LucideGlyph icon={UiIcons.attachFile} size={18} />
+                      {hasFiles ? "เพิ่มไฟล์" : "เลือกไฟล์"}
+                    </Button>
+                  </GlassHint>
                   {hasFiles ? (
                     <span className="rounded-2xl bg-[var(--tone-positive-bg)] px-3 py-2 text-sm text-ink">
                       เลือกแล้ว {files.length} ไฟล์
@@ -692,9 +697,11 @@ export function ColumnImportDialog({
                           key={key}
                           className="flex min-h-10 items-center gap-2 rounded-xl bg-[var(--tone-positive-bg)] px-2 py-1.5"
                         >
-                          <span className="min-w-0 flex-1 truncate text-sm text-ink" title={item.name}>
-                            {item.name}
-                          </span>
+                          <GlassHintTruncated
+                            text={item.name}
+                            className="min-w-0 flex-1 truncate text-sm text-ink"
+                            wrapperClassName="min-w-0 flex-1"
+                          />
                           <GlassHint hint="ลบไฟล์" wrapperClassName="shrink-0">
                             <button
                               type="button"
@@ -730,16 +737,21 @@ export function ColumnImportDialog({
               >
                 สร้างชีตใหม่
               </button>
-              <button
-                type="button"
-                aria-pressed={destMode === "merge" && !mergeDestDisabled}
-                className={choiceBtnClass(destMode === "merge" && !mergeDestDisabled, mergeDestDisabled)}
-                disabled={mergeDestDisabled}
-                title={mergeDestDisabled ? "ไม่มีชีตที่หัวคอลัมน์ตรงกับแอป" : undefined}
-                onClick={() => setDestMode("merge")}
+              <GlassHint
+                hint="ไม่มีชีตที่หัวคอลัมน์ตรงกับแอป"
+                showHint={mergeDestDisabled}
+                wrapperClassName="min-w-0 flex-1"
               >
-                รวมเข้าชีตเดิม
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={destMode === "merge" && !mergeDestDisabled}
+                  className={choiceBtnClass(destMode === "merge" && !mergeDestDisabled, mergeDestDisabled)}
+                  disabled={mergeDestDisabled}
+                  onClick={() => setDestMode("merge")}
+                >
+                  รวมเข้าชีตเดิม
+                </button>
+              </GlassHint>
             </div>
             {destMergeActive ? (
               <Field label="ชีตที่จะรวมข้อมูล">
@@ -790,12 +802,16 @@ export function ColumnImportDialog({
                   key={`${pair.sourceIndex}-${pair.sourceHeader}`}
                   className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
                 >
-                  <span className="truncate text-sm text-ink" title={pair.sourceHeader}>
+                  <GlassHintTruncated
+                    text={pair.sourceHeader || "(ว่าง)"}
+                    className="truncate text-sm text-ink"
+                    wrapperClassName="min-w-0"
+                  >
                     {pair.confidence === "unsure" ? (
                       <span className="mr-2 inline-block size-2 rounded-full bg-[var(--amber)]" aria-hidden />
                     ) : null}
                     {pair.sourceHeader || "(ว่าง)"}
-                  </span>
+                  </GlassHintTruncated>
                   <span className="text-xs text-muted">→</span>
                   <GlassSelect
                     value={pair.field ?? ""}
@@ -876,16 +892,20 @@ export function ColumnImportDialog({
           {step === "source" ? (
             <>
               {kind === "sheet" ? (
-                <Button
-                  type="button"
-                  variant={hasSheetLink ? "quiet" : "cancel"}
-                  className={`min-h-11 ${!hasSheetLink ? "opacity-70" : ""}`}
-                  disabled={pending || !hasSheetLink}
-                  title="ชีตที่หัวคอลัมน์ตรงแอปครบแล้ว ใช้เป็นชีตหลักได้โดยไม่คัดลอกข้อมูล"
-                  onClick={() => void connectAppSheet()}
+                <GlassHint
+                  hint="ชีตที่หัวคอลัมน์ตรงแอปครบแล้ว ใช้เป็นชีตหลักได้โดยไม่คัดลอกข้อมูล"
+                  wrapperClassName="shrink-0"
                 >
-                  ใช้ชีตนี้เป็นชีตหลัก
-                </Button>
+                  <Button
+                    type="button"
+                    variant={hasSheetLink ? "quiet" : "cancel"}
+                    className={`min-h-11 ${!hasSheetLink ? "opacity-70" : ""}`}
+                    disabled={pending || !hasSheetLink}
+                    onClick={() => void connectAppSheet()}
+                  >
+                    ใช้ชีตนี้เป็นชีตหลัก
+                  </Button>
+                </GlassHint>
               ) : null}
               <Button
                 type="button"

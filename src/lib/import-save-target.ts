@@ -29,6 +29,34 @@ export function importSaveSheetCandidates(accountId: string, activeSpreadsheetId
   });
 }
 
+/** คงชีตที่ยังมีใน Drive (ไม่รวมถังขยะ) — ตัดรายการ local ที่ค้าง */
+export function filterLinkedSheetsOnDrive(
+  sheets: LinkedSheet[],
+  files: { id: string }[],
+  trashedIds: string[],
+): LinkedSheet[] {
+  const trashed = new Set(trashedIds.map((id) => id.trim()).filter(Boolean));
+  const live = new Set(
+    files
+      .map((file) => file.id.trim())
+      .filter((id) => id.length > 0 && !trashed.has(id)),
+  );
+  return sheets.filter((row) => live.has(row.id.trim()));
+}
+
+async function fetchDriveSpreadsheetListing(): Promise<{
+  files: { id: string; title: string }[];
+  trashedIds: string[];
+} | null> {
+  const filesResponse = await fetch("/api/sheets/files");
+  const filesData = (await filesResponse.json().catch(() => ({}))) as {
+    files?: { id: string; title: string }[];
+    trashedIds?: string[];
+  };
+  if (!filesResponse.ok || !filesData.files) return null;
+  return { files: filesData.files, trashedIds: filesData.trashedIds ?? [] };
+}
+
 export async function listCompatibleImportSheets(
   accountId: string,
   activeSpreadsheetId: string,
@@ -40,7 +68,10 @@ export async function listCompatibleImportSheets(
     candidates.map((row) => row.id),
   );
   const idSet = new Set(matchingIds);
-  return candidates.filter((row) => idSet.has(row.id));
+  let compatible = candidates.filter((row) => idSet.has(row.id));
+  const drive = await fetchDriveSpreadsheetListing();
+  if (drive) compatible = filterLinkedSheetsOnDrive(compatible, drive.files, drive.trashedIds);
+  return compatible;
 }
 
 export function resolveDefaultImportSheetId(compatible: LinkedSheet[], activeSpreadsheetId: string): string {

@@ -1,4 +1,51 @@
+import { cachedClientFetch, invalidateClientFetch } from "@/lib/sheets/client-fetch-cache";
+
 export type LinkedSheet = { id: string; title: string };
+
+export type SpreadsheetFileList = {
+  files: { id: string; title: string }[];
+  trashedIds: string[];
+};
+
+const SHEET_FILES_KEY = "sheets:files";
+
+export function sheetOwnerCacheKey(spreadsheetId: string) {
+  return `sheet:${spreadsheetId.trim()}:owner`;
+}
+
+export function invalidateSheetFileList(): void {
+  invalidateClientFetch(SHEET_FILES_KEY);
+}
+
+/** Owner title for one spreadsheet. Shared by home and settings for 20s. */
+export async function fetchSheetOwner(
+  spreadsheetId: string,
+): Promise<{ title?: string; ownerEmail?: string; error?: string; status: number }> {
+  const id = spreadsheetId.trim();
+  return cachedClientFetch(sheetOwnerCacheKey(id), async () => {
+    const response = await fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(id)}&view=owner`);
+    const data = (await response.json().catch(() => ({}))) as {
+      title?: string;
+      ownerEmail?: string;
+      error?: string;
+    };
+    if (!response.ok && response.status !== 404) throw new Error(data.error ?? "owner");
+    return { ...data, status: response.status };
+  });
+}
+
+/** Live spreadsheet names. Successful reads are shared for 20s. */
+export async function fetchSpreadsheetFiles(): Promise<SpreadsheetFileList | null> {
+  return cachedClientFetch(SHEET_FILES_KEY, async () => {
+    const response = await fetch("/api/sheets/files");
+    const data = (await response.json().catch(() => ({}))) as {
+      files?: { id: string; title: string }[];
+      trashedIds?: string[];
+    };
+    if (!response.ok || !data.files) throw new Error("sheets");
+    return { files: data.files, trashedIds: data.trashedIds ?? [] };
+  }).catch(() => null);
+}
 
 /** shortcut: multi-file bundle sheets retired — drop from pickers until full schema sheet is linked */
 const RETIRED_BUNDLE_SHEET_TITLES = new Set([
@@ -82,11 +129,8 @@ export function sheetsForAccount(accountId: string, currentId: string): LinkedSh
 
 /** ชื่อชีตที่ยังอยู่ใน Drive — ไม่นับรายการ local ที่ลบไปแล้ว */
 export async function fetchActiveSpreadsheetTitleNames(): Promise<string[] | null> {
-  const response = await fetch("/api/sheets/files");
-  const data = (await response.json().catch(() => ({}))) as {
-    files?: { title: string }[];
-  };
-  if (!response.ok || !data.files) return null;
+  const data = await fetchSpreadsheetFiles();
+  if (!data) return null;
   return data.files
     .map((file) => file.title.trim())
     .filter((title) => title.length > 0 && !isRetiredBundleLinkedSheet(title));

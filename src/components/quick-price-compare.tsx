@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { GlassHint } from "@/components/glass-hint";
 import { FieldCalculator } from "@/components/field-calculator";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import {
@@ -134,25 +135,26 @@ function CalcTrigger({
   onToggle: (anchor: HTMLElement) => void;
 }) {
   return (
-    <button
-      type="button"
-      data-qc-calc-trigger=""
-      aria-label={label}
-      title={label}
-      aria-expanded={open}
-      className={`glass-btn !absolute top-1/2 left-0.5 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-xl ${focusRing}`}
-      style={{
-        color: open ? "var(--ink)" : "var(--muted)",
-        opacity: open ? 1 : 0.55,
-      }}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => {
-        const anchor = event.currentTarget.closest("[data-qc-calc-anchor]");
-        if (anchor instanceof HTMLElement) onToggle(anchor);
-      }}
-    >
-      <LucideGlyph icon={UiIcons.calculator} size={16} />
-    </button>
+    <GlassHint hint={label} wrapperClassName="!absolute top-1/2 left-0.5 z-10">
+      <button
+        type="button"
+        data-qc-calc-trigger=""
+        aria-label={label}
+        aria-expanded={open}
+        className={`glass-btn flex size-11 -translate-y-1/2 items-center justify-center rounded-xl ${focusRing}`}
+        style={{
+          color: open ? "var(--ink)" : "var(--muted)",
+          opacity: open ? 1 : 0.55,
+        }}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => {
+          const anchor = event.currentTarget.closest("[data-qc-calc-anchor]");
+          if (anchor instanceof HTMLElement) onToggle(anchor);
+        }}
+      >
+        <LucideGlyph icon={UiIcons.calculator} size={16} />
+      </button>
+    </GlassHint>
   );
 }
 
@@ -679,7 +681,6 @@ export function QuickPriceCompare({
                     }
                   }}
                   placeholder="ตั้งชื่อ"
-                  title="ตั้งชื่อกลุ่ม"
                   aria-label="ชื่อกลุ่มเทียบเร็ว"
                   className={editableGroupNameFieldClass(groupNameEditing)}
                 />
@@ -688,20 +689,24 @@ export function QuickPriceCompare({
                     {groupNameError}
                   </FieldInlineError>
                 ) : null}
-                <button
-                  type="button"
-                  aria-pressed={addVatOnPromote}
-                  aria-label="ราคาบวก Vat 7%"
-                  title="กรอกราคายังไม่รวม VAT — หน้าหลักจะแสดงยอดบวก VAT 7%"
-                  className={`spring min-h-9 shrink-0 touch-manipulation rounded-xl px-2.5 text-xs ${
-                    addVatOnPromote
-                      ? "glass-chip tone-surface tone-surface--positive text-emerald"
-                      : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
-                  }`}
-                  onClick={toggleAddVatOnPromote}
+                <GlassHint
+                  hint="กรอกราคายังไม่รวม VAT — หน้าหลักจะแสดงยอดบวก VAT 7%"
+                  wrapperClassName="shrink-0"
                 >
-                  {addVatOnPromote ? "บวก Vat 7%" : "ราคาบวก Vat"}
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={addVatOnPromote}
+                    aria-label="ราคาบวก Vat 7%"
+                    className={`spring min-h-9 shrink-0 touch-manipulation rounded-xl px-2.5 text-xs ${
+                      addVatOnPromote
+                        ? "glass-chip tone-surface tone-surface--positive text-emerald"
+                        : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
+                    }`}
+                    onClick={toggleAddVatOnPromote}
+                  >
+                    {addVatOnPromote ? "บวก Vat 7%" : "ราคาบวก Vat"}
+                  </button>
+                </GlassHint>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <GlassHintIconButton

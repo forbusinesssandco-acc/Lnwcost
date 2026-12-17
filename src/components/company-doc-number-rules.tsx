@@ -12,6 +12,7 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
 } from "react";
+import { GlassHint } from "@/components/glass-hint";
 import { GlassSelect, type GlassSelectOption } from "@/components/glass-select";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -92,9 +93,11 @@ function FormulaTokenInsertBar({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <button type="button" className={insertBtnClass} title="[PREFIX]" onClick={() => insert("[PREFIX]")}>
-        ตัวย่อ
-      </button>
+      <GlassHint hint="[PREFIX]" wrapperClassName="shrink-0">
+        <button type="button" className={insertBtnClass} onClick={() => insert("[PREFIX]")}>
+          ตัวย่อ
+        </button>
+      </GlassHint>
       <div className="w-[4.5rem] shrink-0">
         <GlassSelect
           value={yearPick}
@@ -109,15 +112,21 @@ function FormulaTokenInsertBar({
           }}
         />
       </div>
-      <button type="button" className={insertBtnClass} title="[MM]" onClick={() => insert("[MM]")}>
-        เดือน
-      </button>
-      <button type="button" className={insertBtnClass} title="[DD]" onClick={() => insert("[DD]")}>
-        วัน
-      </button>
-      <button type="button" className={insertBtnClass} title="[SEQ]" onClick={() => insert("[SEQ]")}>
-        ลำดับ
-      </button>
+      <GlassHint hint="[MM]" wrapperClassName="shrink-0">
+        <button type="button" className={insertBtnClass} onClick={() => insert("[MM]")}>
+          เดือน
+        </button>
+      </GlassHint>
+      <GlassHint hint="[DD]" wrapperClassName="shrink-0">
+        <button type="button" className={insertBtnClass} onClick={() => insert("[DD]")}>
+          วัน
+        </button>
+      </GlassHint>
+      <GlassHint hint="[SEQ]" wrapperClassName="shrink-0">
+        <button type="button" className={insertBtnClass} onClick={() => insert("[SEQ]")}>
+          ลำดับ
+        </button>
+      </GlassHint>
     </div>
   );
 }

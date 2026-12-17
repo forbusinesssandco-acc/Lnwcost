@@ -57,7 +57,10 @@
 | `create` | POST | สร้างสเปรดชีต | DB ถ้าเชื่อม |
 | `sync` | POST | ซิงก์คิวลงชีต | — |
 | `schema` | POST | ตรวจ/ heal schema | — |
-| `repair` | POST | ซ่อมแท็บ | — |
+| `repair` | POST | ซ่อมแท็บซ้ำ | — |
+| `reconcile-mark` | GET, POST | อ่าน/เขียน `appProperties.lnwcostReconcile` บนชีตหลัก | Drive appProperties |
+| `migrate-thai-addresses`, `migrate-identifier-digits`, `remove-thai-label-rows` | POST | ซ่อมเวิร์กบุ๊กเก่าจาก reconcile บริษัท | — |
+| `goods-watch` | GET, POST, PATCH, DELETE | แท็บ `goods_watch` | — |
 | `rename` | POST | เปลี่ยนชื่อแท็บ | — |
 | `companies` | GET, POST | อ่าน/เขียนแท็บ companies | — |
 | `suppliers` | POST | เขียน suppliers | — |

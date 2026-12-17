@@ -1,10 +1,15 @@
-import { mergePoLineDescription, splitPoLineDescription } from "@/lib/line-item-display";
+import { lineItemDisplayFromParts, mergePoLineDescription, splitPoLineDescription } from "@/lib/line-item-display";
 import { poTotals } from "@/lib/po/money";
 import type { PoLaunchLine } from "@/lib/po/types";
+import type { PoCatalogItem } from "@/lib/sheets/google";
 import { formatQtyAmount, parseQtyNumber } from "@/utils/format";
 
 export function qtyOf(value: string): number {
   return parseQtyNumber(value);
+}
+
+export function usablePoLaunchLineCount(lines: PoLaunchLine[]): number {
+  return lines.filter((line) => line.description.trim() && qtyOf(line.quantity) > 0).length;
 }
 
 export function poLineAmount(line: PoLaunchLine): string {
@@ -42,6 +47,35 @@ export function qtyLabel(value: string): string {
   const n = qtyOf(value);
   if (n <= 0) return "1";
   return formatQtyAmount(n);
+}
+
+export function poLaunchLineMatchesCatalogItem(line: PoLaunchLine, item: PoCatalogItem): boolean {
+  const display = lineItemDisplayFromParts(item.name, item.sku ?? "", item.spec ?? "");
+  const { primary, detail } = poLineNameAndDetail(line);
+  return primary.trim() === display.primary && detail.trim() === (display.secondary ?? "").trim();
+}
+
+export function catalogItemPickerGroups(
+  items: PoCatalogItem[],
+  supplierName: string,
+  lockedToSupplier = false,
+): { label: string; options: PoCatalogItem[] }[] | undefined {
+  if (items.length === 0) return undefined;
+  if (lockedToSupplier) return [{ label: "ของซัพพลายเออร์นี้", options: items }];
+  const seller = supplierName.trim();
+  if (!seller) return [{ label: "จากชีต", options: items }];
+  return [
+    { label: "ของซัพพลายเออร์นี้", options: items.filter((item) => item.supplierName === seller) },
+    { label: "ซัพพลายเออร์อื่น", options: items.filter((item) => item.supplierName !== seller) },
+  ];
+}
+
+export function catalogItemsExcludingOnLines(
+  items: PoCatalogItem[],
+  lines: PoLaunchLine[],
+): PoCatalogItem[] {
+  if (lines.length === 0) return items;
+  return items.filter((item) => !lines.some((line) => poLaunchLineMatchesCatalogItem(line, item)));
 }
 
 export function poLineNameAndDetail(line: PoLaunchLine): { primary: string; detail: string } {

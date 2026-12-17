@@ -1,4 +1,4 @@
-import { dataUrlToBlob, isUsableImageBlob } from "@/lib/companies/blob-data-url";
+import { dataUrlToBlob, isUsableImageBlob, keptCompanyImageBlob } from "@/lib/companies/blob-data-url";
 import { companySheetRowPatch, type CompanySheetRowPatch } from "@/lib/companies/sheet-row";
 import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
 import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
@@ -98,17 +98,19 @@ function hydrateCompany(record: CompanyRecord): CompanyRecord {
   });
 }
 
+let companiesListCache: CompanyRecord[] | null = null;
+
+function bustCompaniesListCache() {
+  companiesListCache = null;
+}
+
 export async function listCompanies(): Promise<CompanyRecord[]> {
+  if (companiesListCache) return companiesListCache;
   const db = await openAppDb();
   const rows = await requestToPromise(db.transaction(COMPANY_STORE).objectStore(COMPANY_STORE).getAll());
   db.close();
-  return (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
-}
-
-function keptBlob(incoming: Blob | null | undefined, stored: Blob | null | undefined): Blob | undefined {
-  if (incoming === null) return undefined;
-  if (isUsableImageBlob(incoming)) return incoming;
-  return isUsableImageBlob(stored) ? stored : undefined;
+  companiesListCache = (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
+  return companiesListCache;
 }
 
 export async function saveCompany(record: CompanyRecord): Promise<void> {
@@ -125,12 +127,13 @@ export async function saveCompany(record: CompanyRecord): Promise<void> {
   }
   store.put({
     ...normalized,
-    logo: keptBlob(normalized.logo, prior?.logo),
-    signature: keptBlob(normalized.signature, prior?.signature),
-    promptPayQr: keptBlob(normalized.promptPayQr, prior?.promptPayQr),
+    logo: keptCompanyImageBlob(normalized.logo, prior?.logo),
+    signature: keptCompanyImageBlob(normalized.signature, prior?.signature),
+    promptPayQr: keptCompanyImageBlob(normalized.promptPayQr, prior?.promptPayQr),
   });
   await txDone(tx);
   db.close();
+  bustCompaniesListCache();
 }
 
 export async function deleteCompany(id: string): Promise<void> {
@@ -146,6 +149,7 @@ export async function deleteCompany(id: string): Promise<void> {
   }
   await txDone(tx);
   db.close();
+  bustCompaniesListCache();
 }
 
 let boot: Promise<void> | null = null;
@@ -276,9 +280,9 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
       next = await applyImageFromDataUrl(next, patch.signatureDataUrl, "signature");
       next = {
         ...next,
-        logo: keptBlob(next.logo, existing.logo),
-        signature: keptBlob(next.signature, existing.signature),
-        promptPayQr: keptBlob(next.promptPayQr, existing.promptPayQr),
+        logo: keptCompanyImageBlob(next.logo, existing.logo),
+        signature: keptCompanyImageBlob(next.signature, existing.signature),
+        promptPayQr: keptCompanyImageBlob(next.promptPayQr, existing.promptPayQr),
       };
       next.updatedAt = now;
       await saveCompany(next);

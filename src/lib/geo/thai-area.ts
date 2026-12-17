@@ -1,13 +1,16 @@
+/** ตำบล/แขวง + รหัสไปรษณีย์ — กปป. ccaatt.xlsx + ไปรษณีย์ไทย (ดู src/data/thai-areas.meta.json, npm run build:thai-areas) */
 import areas from "@/data/thai-areas.json";
 
 type AreaRow = [string, string, string, number];
 
-type Area = {
+export type ThaiArea = {
   subdistrict: string;
   district: string;
   province: string;
   postalCode: number;
 };
+
+type Area = ThaiArea;
 
 const CONS: Record<string, string> = {
   ก: "k",
@@ -218,6 +221,162 @@ const indexed = (areas as AreaRow[]).map((row) => ({
   provKey: thaiKey(row[2]),
 }));
 
+const byPostalCode = (() => {
+  const map = new Map<number, ThaiArea[]>();
+  for (const row of indexed) {
+    const area: ThaiArea = {
+      subdistrict: row.subdistrict,
+      district: row.district,
+      province: row.province,
+      postalCode: row.postalCode,
+    };
+    const bucket = map.get(row.postalCode);
+    if (bucket) bucket.push(area);
+    else map.set(row.postalCode, [area]);
+  }
+  return map;
+})();
+
+export function isBangkokProvince(province: string): boolean {
+  return province.trim() === "กรุงเทพมหานคร";
+}
+
+export function areasForPostalCode(code: string | number): ThaiArea[] {
+  const digits = String(code).replace(/\D/g, "");
+  if (digits.length !== 5) return [];
+  const postal = Number(digits);
+  if (!Number.isFinite(postal)) return [];
+  return byPostalCode.get(postal) ?? [];
+}
+
+function dedupeAreas(rows: ThaiArea[], limit: number): ThaiArea[] {
+  const seen = new Set<string>();
+  const hits: ThaiArea[] = [];
+  for (const row of rows) {
+    const id = `${row.subdistrict}\0${row.district}\0${row.province}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    hits.push(row);
+    if (hits.length >= limit) break;
+  }
+  return hits;
+}
+
+/** ค้นหาตำบล/แขวงจากข้อความ — จำกัดด้วยรหัสไปรษณีย์เมื่อระบุครบ 5 หลัก */
+export function searchSubdistrictAreas(query: string, limit = 12, postalCode = ""): ThaiArea[] {
+  const raw = query.trim().replace(/^(?:แขวง|เขต|ตำบล|อำเภอ|ต\.|อ\.)\s*/u, "");
+  const digits = postalCode.replace(/\D/g, "");
+  const postalNum = digits.length === 5 ? Number(digits) : null;
+  if (raw.length < 1) {
+    if (postalNum == null) return [];
+    return dedupeAreas(areasForPostalCode(postalCode), limit);
+  }
+  const key = thaiKey(raw);
+  return dedupeAreas(
+    indexed
+      .filter((row) => {
+        if (postalNum != null && row.postalCode !== postalNum) return false;
+        return (
+          row.subdistrict.includes(raw) || (key.length > 0 && (row.subKey.startsWith(key) || row.subKey === key))
+        );
+      })
+      .map((row) => ({
+        subdistrict: row.subdistrict,
+        district: row.district,
+        province: row.province,
+        postalCode: row.postalCode,
+      })),
+    limit,
+  );
+}
+
+export type PostalCodeOption = { name: string; area: ThaiArea };
+
+/** รหัสไปรษณีย์ที่ขึ้นต้นด้วยตัวเลขที่พิมพ์ (สำหรับ combobox) */
+export function searchPostalCodeOptions(prefix: string, limit = 12): PostalCodeOption[] {
+  const digits = prefix.replace(/\D/g, "").slice(0, 5);
+  if (digits.length < 1) return [];
+  const seen = new Set<number>();
+  const hits: PostalCodeOption[] = [];
+  for (const row of indexed) {
+    const postal = row.postalCode;
+    const text = String(postal);
+    if (!text.startsWith(digits)) continue;
+    if (seen.has(postal)) continue;
+    seen.add(postal);
+    hits.push({
+      name: text,
+      area: {
+        subdistrict: row.subdistrict,
+        district: row.district,
+        province: row.province,
+        postalCode: postal,
+      },
+    });
+    if (hits.length >= limit) break;
+  }
+  return hits;
+}
+
+/** ตำบล/แขวงชื่อตรงทุกแถว (ชื่อซ้ำข้ามอำเภอได้) */
+export function areasForExactSubdistrict(subdistrict: string): ThaiArea[] {
+  const sub = subdistrict.trim().replace(/^(?:แขวง|ตำบล|ต\.)\s*/u, "");
+  if (!sub) return [];
+  const subKey = thaiKey(sub);
+  return dedupeAreas(
+    indexed
+      .filter((row) => row.subdistrict === sub || row.subKey === subKey)
+      .map((row) => ({
+        subdistrict: row.subdistrict,
+        district: row.district,
+        province: row.province,
+        postalCode: row.postalCode,
+      })),
+    100,
+  );
+}
+
+/** คืนทำเนียบเมื่อระบุตำบลได้ชัดเจนข้อเดียว (หรือตัดด้วยอำเภอ/จังหวัด) */
+export function tryResolveThaiArea(subdistrict: string, district = "", province = ""): ThaiArea | null {
+  const candidates = areasForExactSubdistrict(subdistrict);
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0]!;
+  const dist = district.trim().replace(/^(?:เขต|อำเภอ|อ\.)\s*/u, "");
+  const prov = province.trim().replace(/^(?:จังหวัด|จ\.)\s*/u, "");
+  if (!dist && !prov) return null;
+  const narrowed = candidates.filter((row) => {
+    if (dist && row.district !== dist) return false;
+    if (prov && row.province !== prov) return false;
+    return true;
+  });
+  return narrowed.length === 1 ? narrowed[0]! : null;
+}
+
+export function findAreaBySubdistrict(
+  subdistrict: string,
+  district = "",
+  province = "",
+): ThaiArea | null {
+  const sub = subdistrict.trim().replace(/^(?:แขวง|ตำบล|ต\.)\s*/u, "");
+  if (!sub) return null;
+  const subKey = thaiKey(sub);
+  const distKey = district.trim() ? thaiKey(district.replace(/^(?:เขต|อำเภอ|อ\.)\s*/u, "")) : "";
+  const provKey = province.trim() ? thaiKey(province.replace(/^(?:จังหวัด|จ\.)\s*/u, "")) : "";
+  const hit = indexed.find((row) => {
+    if (row.subKey !== subKey && row.subdistrict !== sub) return false;
+    if (distKey && row.distKey !== distKey && row.district !== district.trim()) return false;
+    if (provKey && row.provKey !== provKey && row.province !== province.trim()) return false;
+    return true;
+  });
+  if (!hit) return null;
+  return {
+    subdistrict: hit.subdistrict,
+    district: hit.district,
+    province: hit.province,
+    postalCode: hit.postalCode,
+  };
+}
+
 function provinceOf(token: string): string {
   const compact = token.toLowerCase().replace(/[^a-z]/g, "");
   if (PROVINCE_BY_KEY.has(compact)) return PROVINCE_BY_KEY.get(compact)!;
@@ -229,7 +388,7 @@ function provinceOf(token: string): string {
 export function matchThaiArea(line: string): Area | null {
   const tokens = line
     .split(/[,|/]/)
-    .map((token) => token.replace(/^(แขวง|เขต|ตำบล|อำเภอ|จังหวัด)\s*/u, "").trim())
+    .map((token) => token.replace(/^(?:แขวง|เขต|ตำบล|อำเภอ|จังหวัด|ต\.|อ\.|จ\.)\s*/u, "").trim())
     .filter((token) => token.length >= 3);
   if (tokens.length === 0) return null;
   const keys = tokens.map((token) => ({ token, key: tokenKey(token), province: provinceOf(token) }));

@@ -3,13 +3,13 @@
 import { useRouter } from "next/navigation";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout } from "@/components/motion-provider";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
 import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
-import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
+import { ImportStackSheetSyncButton, ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-sync-button";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import {
   saveCapturedDocsConfirmDetail,
@@ -25,21 +25,23 @@ import {
   FieldInlineError,
   focusRing,
   GlassHintIconButton,
-  LineItemDetail,
 } from "@/components/ui";
 import { useFieldInlineError } from "@/hooks/use-field-inline-error";
 import { validateHomeImportGroupName } from "@/lib/home-import/group-name-validation";
 import { IconActionButton } from "@/components/ui-surface";
-import { elementScrollsVertically, pageShouldScrollForWheel } from "@/lib/page-scroll";
+import { pageShouldScrollForWheel } from "@/lib/page-scroll";
+import { scrollDetailsOnToggle, verticalScrollOwner } from "@/components/home-import-seller-scroll";
+import { QuoteLinesTable } from "@/components/home-import-quote-lines";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
 import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
-import { lineItemDisplayFromParts } from "@/lib/line-item-display";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import {
   deleteQueueItem,
   getQueueItem,
+  getQueueItems,
   putQueueItem,
+  putQueueItems,
   type QueueRecord,
 } from "@/lib/offline/db";
 import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
@@ -55,6 +57,7 @@ import {
 import {
   isRetiredBundleLinkedSheet,
   forgetSheet,
+  fetchSheetOwner,
   rememberSheet,
   sheetsForAccount,
   type LinkedSheet,
@@ -71,6 +74,7 @@ import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
 import { displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
 import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
+import { listMarkedDriveFolders } from "@/lib/drive/supplier-quote-folder";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
 import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
@@ -103,266 +107,10 @@ type SellerGroup = {
   quotes: QuoteView[];
 };
 
-const SELLER_SCROLL_MARGIN = 96;
-
-function verticalScrollOwner(target: EventTarget | null, boundary: HTMLElement): boolean {
-  let node = target instanceof Element ? target : null;
-  while (node) {
-    if (
-      node instanceof HTMLElement &&
-      elementScrollsVertically(getComputedStyle(node).overflowY, node.scrollHeight, node.clientHeight)
-    ) {
-      return true;
-    }
-    if (node === boundary) break;
-    node = node.parentElement;
-  }
-  return false;
-}
-
-function runAfterLayout(fn: () => void) {
-  requestAnimationFrame(() => {
-    requestAnimationFrame(fn);
-  });
-}
-
-function docBounds(el: HTMLElement, scrollY: number) {
-  const r = el.getBoundingClientRect();
-  const top = r.top + scrollY;
-  return { top, height: r.height, bottom: top + r.height };
-}
-
-function visibleSpan(bounds: { top: number; bottom: number }, viewTop: number, viewBottom: number) {
-  const clipTop = Math.max(viewTop, bounds.top);
-  const clipBottom = Math.min(viewBottom, bounds.bottom);
-  return Math.max(0, clipBottom - clipTop);
-}
-
-/** After collapse, pick a scroll position that fits the most seller rows in the inset viewport. */
-function bestScrollAfterSellerCollapse(
-  list: HTMLElement,
-  siblings: HTMLDetailsElement[],
-  closed: HTMLDetailsElement,
-): number | null {
-  const scrollY = window.scrollY;
-  const vh = window.innerHeight;
-  const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
-  const closedIndex = siblings.indexOf(closed);
-  if (closedIndex < 0) return null;
-
-  const candidates = new Set<number>([scrollY]);
-  candidates.add(docBounds(list, scrollY).top - SELLER_SCROLL_MARGIN);
-
-  for (const row of siblings) {
-    const b = docBounds(row, scrollY);
-    candidates.add(b.top - SELLER_SCROLL_MARGIN);
-    candidates.add(b.bottom - (vh - SELLER_SCROLL_MARGIN));
-  }
-
-  const listBounds = docBounds(list, scrollY);
-  let best = scrollY;
-  let bestScore = -1;
-
-  for (const raw of candidates) {
-    const targetScroll = Math.max(0, Math.min(maxScroll, raw));
-    const winTop = targetScroll + SELLER_SCROLL_MARGIN;
-    const winBottom = targetScroll + vh - SELLER_SCROLL_MARGIN;
-
-    let fullRows = 0;
-    let visibleOther = 0;
-    for (let i = 0; i < siblings.length; i++) {
-      const b = docBounds(siblings[i]!, scrollY);
-      const vis = visibleSpan(b, winTop, winBottom);
-      if (i === closedIndex) continue;
-      visibleOther += vis;
-      if (b.height > 0 && vis >= b.height * 0.92) fullRows += 1;
-    }
-
-    const listVis = visibleSpan(listBounds, winTop, winBottom);
-    const score = fullRows * 1_000_000 + visibleOther + listVis * 0.01;
-    if (score > bestScore) {
-      bestScore = score;
-      best = targetScroll;
-    }
-  }
-
-  if (Math.abs(best - scrollY) < 4) return null;
-  return best;
-}
-
-function scrollDetailsOnToggle(event: SyntheticEvent<HTMLDetailsElement>) {
-  const node = event.currentTarget;
-
-  runAfterLayout(() => {
-    if (node.open) {
-      node.scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
-
-    const list = node.parentElement;
-    if (!list?.classList.contains("home-import-seller-list")) return;
-
-    const siblings = [...list.querySelectorAll<HTMLDetailsElement>("details.home-import-seller")];
-    const allCollapsed = siblings.length > 0 && siblings.every((row) => !row.open);
-
-    if (allCollapsed) {
-      const docs = list
-        .closest(".home-import-stack-body")
-        ?.querySelector<HTMLElement>(".home-import-documents");
-      if (docs) {
-        docs.scrollIntoView({ behavior: "smooth", block: "start" });
-        return;
-      }
-    }
-
-    const nextScroll = bestScrollAfterSellerCollapse(list, siblings, node);
-
-    if (nextScroll == null) {
-      node.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      return;
-    }
-
-    window.scrollTo({ top: nextScroll, behavior: "smooth" });
-  });
-}
-
 type CompareBaselineChoice = { rank: number; pct: string; amount: string };
-
-function QuoteLinesTable({ quote }: { quote: QuoteView }) {
-  if (quote.lines.length === 0) {
-    return <p className="px-4 py-3 text-sm text-muted">{quote.note || "ยังไม่มีรายการในใบนี้"}</p>;
-  }
-  return (
-    <>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-line/45 bg-[var(--glass-fill-subtle)] px-3 py-2.5 text-sm md:px-4">
-        <span className="text-muted">เลขที่ใบเสนอราคา</span>
-        <span className="num text-ink">{quote.docNumber || "—"}</span>
-      </div>
-      <div className="lnw-scrollbar-h px-2 py-2 md:px-3 md:py-2.5">
-      <table className="w-full min-w-[36rem] border-collapse text-sm [&_td]:align-top [&_th]:align-top">
-        <caption className="sr-only">
-          รายการ {quote.seller}
-          {quote.docNumber ? ` เลขที่ใบเสนอราคา ${quote.docNumber}` : ""}
-        </caption>
-        <thead>
-          <tr className="border-b border-line/60 text-muted">
-            <th scope="col" className="num w-11 px-2 py-2.5 text-left md:px-3">
-              <span className="sr-only">ลำดับ</span>
-            </th>
-            <th scope="col" className="min-w-[14rem] px-2 py-2.5 text-left md:px-3">
-              รายการ
-            </th>
-            <th scope="col" className="num w-[6.5rem] px-2 py-2.5 text-right md:px-3">
-              จำนวน
-            </th>
-            <th scope="col" className="num w-[7.5rem] px-2 py-2.5 text-right md:px-3">
-              ราคา/หน่วย
-            </th>
-            <th scope="col" className="num w-[7.5rem] px-2 py-2.5 text-right md:px-3">
-              รวม
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {quote.lines.map((line, index) => {
-            const display = lineItemDisplayFromParts(line.name, line.sku, line.spec);
-            return (
-            <tr key={`${quote.id}-line-${index}`} className="border-b border-line/35 last:border-b-0">
-              <td className="num px-2 py-2.5 text-muted md:px-3">{index + 1}</td>
-              <td className="max-w-[min(22rem,48vw)] px-2 py-2 md:px-3">
-                <LineItemDetail
-                  name={display.primary}
-                  spec={display.secondary}
-                  pricingMeta={{ unit: line.unit }}
-                  pricingChipsAfterSpec
-                  omitPricingKeys={["unitPrice", "discount", "total"]}
-                />
-              </td>
-              <td className="num px-2 py-2.5 text-right text-ink md:px-3">
-                {line.quantity}
-                <span className="text-muted"> {line.unit}</span>
-              </td>
-              <td className="num px-2 py-2.5 text-right md:px-3">{line.unitPrice}</td>
-              <td className="num px-2 py-2.5 text-right md:px-3">{line.lineAmount}</td>
-            </tr>
-            );
-          })}
-        </tbody>
-        <tfoot>
-          <tr className="border-t border-line/70 bg-[var(--glass-fill-subtle)]">
-            <td colSpan={3} className="px-2 py-2.5 text-muted md:px-3">
-              รวมภาษีมูลค่าเพิ่ม 7%
-            </td>
-            <td colSpan={2} className="num px-2 py-2.5 text-right text-ink md:px-3">
-              {quote.total > 0 ? withoutZeroFraction(quote.totalLabel) : "—"}
-            </td>
-          </tr>
-        </tfoot>
-      </table>
-      </div>
-    </>
-  );
-}
 
 function stackSourceIcon(source: HomeImportStackSource) {
   return source === "quick-compare" ? UiIcons.quickCompare : UiIcons.importFromFiles;
-}
-
-function ImportStackSheetUnsyncButton({
-  unsyncing,
-  unsyncPercent,
-  disabled,
-  onClick,
-}: {
-  unsyncing: boolean;
-  unsyncPercent: number | null;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  const reduceMotion = useReducedMotion();
-  const showWaves = unsyncing && !reduceMotion;
-  const hint =
-    unsyncing && unsyncPercent != null
-      ? `กำลังยกเลิก… ${Math.round(unsyncPercent)}%`
-      : unsyncing
-        ? "กำลังยกเลิก…"
-        : "ยกเลิกการบันทึกชุดนี้";
-  const ariaLabel = unsyncing && unsyncPercent != null ? `กำลังยกเลิก ${unsyncPercent} เปอร์เซ็นต์` : "ยกเลิกการบันทึกชุดนี้";
-
-  return (
-    <GlassHintIconButton
-      hint={hint}
-      ariaLabel={ariaLabel}
-      className={`import-stack-sheet-sync-btn glass-btn-danger${showWaves || unsyncing ? " overflow-visible" : ""}`}
-      disabled={disabled || unsyncing}
-      aria-busy={unsyncing}
-      aria-valuenow={unsyncing && unsyncPercent != null ? unsyncPercent : undefined}
-      aria-valuemin={unsyncing ? 0 : undefined}
-      aria-valuemax={unsyncing ? 100 : undefined}
-      onClick={onClick}
-    >
-      <span className="relative flex size-[1.125rem] items-center justify-center">
-        {showWaves ? (
-          <>
-            <span className="sheet-sync-wave" aria-hidden />
-            <span className="sheet-sync-wave sheet-sync-wave--delay" aria-hidden />
-          </>
-        ) : null}
-        <m.span
-          className={`relative z-[1] inline-flex${unsyncing && unsyncPercent != null ? " invisible" : ""}`}
-          animate={reduceMotion || (unsyncing && unsyncPercent != null) ? false : { scale: unsyncing ? 1.06 : 1 }}
-          transition={lnwSpringLayout}
-        >
-          <LucideGlyph icon={UiIcons.cloudOff} size={17} className="text-[var(--color-destructive)]" />
-        </m.span>
-        {unsyncing && unsyncPercent != null ? (
-          <span className="num op-progress-pct--destructive pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[11px] leading-none tracking-tight tabular-nums">
-            {Math.round(unsyncPercent)}%
-          </span>
-        ) : null}
-      </span>
-    </GlassHintIconButton>
-  );
 }
 
 export function HomeImportStack({
@@ -465,10 +213,12 @@ export function HomeImportStack({
       return;
     }
     let cancelled = false;
-    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(targetId)}&view=owner`)
-      .then((response) => response.json())
-      .then((data: { title?: string; error?: string }) => {
-        if (cancelled) return;
+    void fetchSheetOwner(targetId)
+      .then((data) => {
+        if (cancelled || data.status !== 200) {
+          if (!cancelled) setResolvedSheetTitle(defaultSheetBase());
+          return;
+        }
         const title = data.title?.trim() ?? "";
         if (title && !isRetiredBundleLinkedSheet(title)) {
           rememberSheet(app.accountId, { id: targetId, title });
@@ -524,11 +274,9 @@ export function HomeImportStack({
   useEffect(() => {
     if (!app.signedIn) return;
     let cancelled = false;
-    void fetch("/api/drive/folder")
-      .then((response) => response.json())
-      .then((data: { folders?: { id: string; name: string }[] }) => {
+    void listMarkedDriveFolders()
+      .then((rows) => {
         if (cancelled) return;
-        const rows = data.folders ?? [];
         setDriveFolders(rows);
         setPickedFolderId((current) => current || rows[0]?.id || "");
       })
@@ -547,11 +295,10 @@ export function HomeImportStack({
     const storageKey = `lnwcost:supplier-quote-folder:${app.accountId}`;
     const storedId = localStorage.getItem(storageKey);
     let cancelled = false;
-    void fetch("/api/drive/folder")
-      .then((response) => response.json())
-      .then((data: { folders?: { id: string; name: string }[] }) => {
+    void listMarkedDriveFolders()
+      .then((rows) => {
         if (cancelled || !storedId) return;
-        const hit = (data.folders ?? []).find((row) => row.id === storedId);
+        const hit = rows.find((row) => row.id === storedId);
         if (hit?.name) setSupplierQuoteFolderName(hit.name);
       })
       .catch(() => undefined);
@@ -662,10 +409,19 @@ export function HomeImportStack({
     prevQueueLen.current = queueIds.length;
   }, [queueIds.length]);
 
+  const sheetFillDoneRef = useRef("");
+  const sheetFillFlightRef = useRef("");
+
   useEffect(() => {
     let cancelled = false;
     const byId = new Map(app.items.map((item) => [item.id, item]));
+    const fillKey = `${app.signedIn ? 1 : 0}|${app.online ? 1 : 0}|${app.spreadsheetId}|${queueIds.join("\n")}`;
     void (async () => {
+      const missing = queueIds.filter((id) => !byId.has(id));
+      if (missing.length > 0) {
+        const extra = await getQueueItems(missing);
+        for (const [id, item] of extra) byId.set(id, item);
+      }
       const localCompanies = (await ensureCompanies(app.signedIn)).map((row) => ({
         legalName: row.legalName,
         taxId: row.taxId,
@@ -674,25 +430,40 @@ export function HomeImportStack({
       // จำนวนซัพพลายเออร์ต้องขึ้นก่อนดึงชีต — ชื่อที่ยังว่างค่อยเติมทีหลัง
       const painted: QuoteView[] = [];
       for (const id of queueIds) {
-        const item = byId.get(id) ?? (await getQueueItem(id));
+        const item = byId.get(id);
         if (!item) continue;
         painted.push(queueRecordToQuoteView(item, localCompanies));
       }
       if (cancelled) return;
       if (painted.length > 0) setQuotes(painted);
-
-      const rows = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
-      if (cancelled) return;
-      const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
-      const next: QuoteView[] = [];
-      for (const id of queueIds) {
-        const item = byId.get(id) ?? (await getQueueItem(id));
-        if (!item) continue;
-        const ready = app.online ? await refillMissingVendor(item, companies, app.spreadsheetId) : item;
-        if (cancelled) return;
-        next.push(queueRecordToQuoteView(ready, companies));
+      // shortcut: refill PDF/sheet only when membership, sheet, or online changes — status ticks stay local
+      if (
+        cancelled ||
+        sheetFillDoneRef.current === fillKey ||
+        sheetFillFlightRef.current === fillKey
+      ) {
+        return;
       }
-      if (!cancelled && !sameQuoteSnapshot(painted, next)) setQuotes(next);
+      sheetFillFlightRef.current = fillKey;
+
+      try {
+        const rows = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
+        if (cancelled) return;
+        const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
+        const next: QuoteView[] = [];
+        for (const id of queueIds) {
+          const item = byId.get(id);
+          if (!item) continue;
+          const ready = app.online ? await refillMissingVendor(item, companies, app.spreadsheetId) : item;
+          if (cancelled) return;
+          next.push(queueRecordToQuoteView(ready, companies));
+        }
+        if (cancelled) return;
+        sheetFillDoneRef.current = fillKey;
+        if (!sameQuoteSnapshot(painted, next)) setQuotes(next);
+      } finally {
+        if (sheetFillFlightRef.current === fillKey) sheetFillFlightRef.current = "";
+      }
     })();
     return () => {
       cancelled = true;
@@ -834,8 +605,10 @@ export function HomeImportStack({
       let changed = false;
       const orphanFileIds: string[] = [];
       const orphanItems: QueueRecord[] = [];
+      const queuedBack: QueueRecord[] = [];
+      const loaded = await getQueueItems(queueIds);
       for (const id of queueIds) {
-        const item = await getQueueItem(id);
+        const item = loaded.get(id);
         if (!item) continue;
         if (sheetDocIds.has(item.draft.docId)) continue;
         const syncedAt = syncedAtRef.current.get(item.draft.docId);
@@ -846,7 +619,7 @@ export function HomeImportStack({
           orphanFileIds.push(item.driveFileId);
           orphanItems.push(item);
         } else if (item.status === "synced") {
-          await putQueueItem({
+          queuedBack.push({
             ...item,
             status: "queued",
             error: undefined,
@@ -855,6 +628,7 @@ export function HomeImportStack({
           changed = true;
         }
       }
+      if (queuedBack.length > 0) await putQueueItems(queuedBack);
       const trashed = new Set<string>();
       if (orphanFileIds.length > 0) {
         const driveResponse = await fetch("/api/drive/file", {
@@ -866,10 +640,11 @@ export function HomeImportStack({
         if (driveResponse.ok) for (const fileId of driveData.trashed ?? []) trashed.add(fileId);
       }
       if (cancelled) return;
+      const driveCleared: QueueRecord[] = [];
       for (const item of orphanItems) {
         const fileGone = !item.driveFileId || trashed.has(item.driveFileId);
         if (!fileGone && item.status !== "synced") continue;
-        await putQueueItem({
+        driveCleared.push({
           ...item,
           status: "queued",
           driveFileId: fileGone ? undefined : item.driveFileId,
@@ -879,6 +654,7 @@ export function HomeImportStack({
         });
         changed = true;
       }
+      if (driveCleared.length > 0) await putQueueItems(driveCleared);
       if (!cancelled && changed) await app.refreshQueue();
     })();
     return () => {
@@ -1216,8 +992,9 @@ export function HomeImportStack({
     if (unsyncing || !app.signedIn) return;
     const docIds: string[] = [];
     const driveFileIds: string[] = [];
+    const loaded = await getQueueItems(ids);
     for (const id of ids) {
-      const item = await getQueueItem(id);
+      const item = loaded.get(id);
       const quote = quotes.find((row) => row.id === id);
       const docId = (item?.draft.docId ?? quote?.docId ?? "").trim();
       if (!docId) continue;
@@ -1532,7 +1309,6 @@ export function HomeImportStack({
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={(event) => event.stopPropagation()}
                 placeholder="ตั้งชื่อ"
-                title="ตั้งชื่อกลุ่ม"
                 aria-label="ชื่อกลุ่มใบเสนอราคา"
                 wrapperClassName="relative z-20 col-start-2 min-w-0 max-w-full shrink pointer-events-auto"
                 className={editableGroupNameFieldClass(groupNameEditing)}
@@ -1961,15 +1737,14 @@ export function HomeImportStack({
     <ConfirmDialog
       open={confirmDismiss}
       onDismiss={() => setConfirmDismiss(false)}
-      title={source === "upload" && sheetSaved ? "เอาการ์ดออก?" : "ลบรายการนี้?"}
+      title={source === "upload" && sheetSaved ? "เอากลุ่มออก?" : "ลบรายการนี้?"}
       description={
         source === "upload" && sheetSaved ? (
-          <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
-            <p className="text-sm text-muted">เอาการ์ดออกจากหน้านี้ ข้อมูลในชีตไม่เปลี่ยน</p>
-          </SyncTargetSummary>
+          <p className="text-sm text-muted">
+            เอากลุ่มออกจากหน้านี้เท่านั้น ข้อมูลในชีตและไฟล์ในโฟลเดอร์ Drive ไม่ถูกลบ
+          </p>
         ) : undefined
       }
-      descriptionClassName={source === "upload" && sheetSaved ? "w-full max-w-none" : undefined}
       confirmLabel={source === "upload" && sheetSaved ? "นำออก" : "ลบ"}
       onConfirm={() => {
         setConfirmDismiss(false);

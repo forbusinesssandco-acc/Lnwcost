@@ -37,7 +37,7 @@
 
 | Path | `page.tsx` | Screen / host | Component สำคัญที่มักแตะ |
 |------|------------|---------------|---------------------------|
-| `/` | `src/app/page.tsx` | `home-screen.tsx` | `home-import-stack.tsx`, `quick-price-compare.tsx`, `home-sales-doc-host.tsx`, `po-editor.tsx`, `po-editor-lines.tsx` |
+| `/` | `src/app/page.tsx` | `home-screen.tsx` | `home-import-stack.tsx` (เลื่อนแถว `home-import-seller-scroll.ts`, ตารางใบ `home-import-quote-lines.tsx`), `quick-price-compare.tsx`, `home-sales-doc-host.tsx` → `po-editor-entry.tsx` → `PoForm` ใน `po-editor.tsx`, `po-editor-lines.tsx` |
 | `/projects` | `src/app/projects/page.tsx` | `projects-screen.tsx` | สร้าง/ลบแท็บงานในชีต |
 | `/projects/[title]` | `src/app/projects/[title]/page.tsx` | `project-detail-route.tsx` → `project-detail-screen.tsx` | `project-expense-grid.tsx`, `project-expense-summary.tsx` |
 | `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog` |
@@ -71,7 +71,7 @@
 
 | โมดูล | บทบาท | ใช้เมื่อ |
 |--------|--------|---------|
-| `google-sheets-client.ts` | HTTP Sheets/Drive, cache, `SheetsError`, `batchRead`, `writeRanges` | ชั้น API ต่ำ |
+| `google-sheets-client.ts` | HTTP Sheets/Drive, cache, `SheetsError`, `batchRead`, `batchGetRanges`, `writeRanges` | ชั้น API ต่ำ — อ่านช่วงเซลล์ผ่าน `batchGetRanges` อย่าประกอบ `values:batchGet` ใหม่ใน `google.ts` |
 | `google-workbook-core.ts` | `prepareWorkbook`, ชีตชนิด (`findKindSpreadsheet`, `stampKindSpreadsheet`, `createIssuedKindSpreadsheet`), `flushGrids`, `ISSUED_SALES_SYNC_TABS` | เตรียมเวิร์กบุ๊ก / kind โดยไม่ผ่าน `google.ts` |
 | `google-workbook-internals.ts` | re-export **client + core** เท่านั้น — seam สำหรับ issued-sales | import จากฟีเจอร์เอกสารออกฝั่งเซิร์ฟเวอร์ |
 | `google-issued-sales.ts` | อ่านแคตตาล็อก, sync, ยกเลิก, mirror ข้ามชีตหลัก + ชีต `lnwcostSheetKind` | CRUD เอกสารออกบนชีต |
@@ -134,6 +134,8 @@ flowchart BT
 | `/api/sheets/projects`, `projects/expense`, `projects/item` | แท็บงาน Project — append/delete แถวกรอกมือ |
 | `/api/sheets/trash`, `restore` | ถังขยะ (Postgres เมื่อมี `DATABASE_URL`) และกู้คืนแถว |
 | `/api/sheets/repair` | รวมแท็บซ้ำในเวิร์กบุ๊ก |
+| `/api/sheets/reconcile-mark` | `GET` ว่าชีตหลักมี `appProperties.lnwcostReconcile=1` แล้วหรือยัง; `POST` ประทับหลัง migrate ที่อยู่ + ซ่อมบริษัทสำเร็จ (`pull-companies.ts`) |
+| `/api/sheets/migrate-thai-addresses`, `migrate-identifier-digits`, `remove-thai-label-rows` | ซ่อมเวิร์กบุ๊กเก่า เรียกจาก reconcile บริษัท ไม่ใช่งานผู้ใช้รายวัน |
 | `/api/sheets/catalog` | catalog สำหรับ PO/PQT |
 | `/api/sheets/connect`, `create`, `rename`, `schema`, `delete`, `files`, `file` | จัดการสเปรดชีต |
 | `/api/drive/*` | โฟลเดอร์, อัปโหลด, คัดลอก, ดาวน์โหลด, ไฟล์, แนบ quote ซัพพลายเออร์ (`supplier-quote-attachment`) |
@@ -151,7 +153,7 @@ flowchart BT
 | ราคา VAT ของแถว | `src/lib/pricing-engine.ts` (+ tests) |
 | แบบร่างเอกสาร | `src/types/procurement.ts`, `src/lib/draft-schema.ts` |
 | จับไฟล์ | `src/lib/capture-ingest.ts`, `home-import-stack.tsx` |
-| ออก PO/PQT/inv/bn/rcpt | `src/lib/po/*`, `src/lib/issued-doc/index.ts`, `po-editor.tsx` + `po-editor-lines.tsx`, `sheets/build-issued-doc.ts`, `/documents` → `issued-documents-screen.tsx` |
+| ออก PO/PQT/ใบกำกับ/ใบส่งของ/ใบแจ้งหนี้/ใบวางบิล/ใบเสร็จ | `src/lib/po/*` (`buildIssuedDocSheetPayload`, `catalogItemPickerGroups`, `usablePoLaunchLineCount`), `src/lib/issued-doc/index.ts`, `po-editor-entry.tsx` เปิด `PoForm` ใน `po-editor.tsx`, บรรทัด `po-editor-lines.tsx`, `sheets/build-issued-doc.ts`, `/documents` → `issued-documents-screen.tsx` |
 | นำเข้า/parse | `src/lib/capture-ingest.ts`, `src/lib/parse/*`, `src/lib/anydoc/*` |
 | OCR pipeline | `src/lib/ocr/*`, `docs/OCR.md`, rule `ocr-pipeline.mdc` |
 | บริษัทเรา | `src/lib/companies/*`, `company-settings.tsx` |

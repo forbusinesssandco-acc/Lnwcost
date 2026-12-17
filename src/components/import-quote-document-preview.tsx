@@ -9,7 +9,7 @@ import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-doc
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
 import { focusRing, GlassHintIconButton } from "@/components/ui";
-import { GlassHint } from "@/components/glass-hint";
+import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 4;
@@ -118,13 +118,13 @@ export function DocumentLightbox({
       >
         <header className="relative z-20 flex shrink-0 flex-col gap-2 overflow-visible bg-canvas px-3 py-2.5 text-ink sm:px-4">
           <div className="flex w-full items-center gap-2">
-          <p
-            id={dialogTitleId}
-            title={fileName}
-            className="doc-lightbox-header-title min-w-0 flex-1 text-pretty text-sm"
+          <GlassHintTruncated
+            text={fileName}
+            className="doc-lightbox-header-title block min-w-0 truncate text-pretty text-sm"
+            wrapperClassName="min-w-0 flex-1"
           >
-            {fileName}
-          </p>
+            <span id={dialogTitleId}>{fileName}</span>
+          </GlassHintTruncated>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <p id={zoomLabelId} className="sr-only">
               ระดับซูม {percent} เปอร์เซ็นต์

@@ -20,21 +20,30 @@ import { PageFeedback } from "@/components/page-feedback";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { suggestedSheetTitle } from "@/lib/sheet-title";
-import { REQUIRED_TABS } from "@/constants/sheets";
 import {
   forgetSheet,
   isRetiredBundleLinkedSheet,
   fetchActiveSpreadsheetTitleNames,
+  fetchSheetOwner,
+  fetchSpreadsheetFiles,
+  invalidateSheetFileList,
   readLinkedSheets,
   rememberSheet,
+  sheetOwnerCacheKey,
   writeLinkedSheets,
   type LinkedSheet,
 } from "@/lib/linked-sheets";
+import { invalidateMarkedDriveFolders, listMarkedDriveFolders } from "@/lib/drive/supplier-quote-folder";
 import {
   dropLinkedSheetSchemaCache,
   fetchLinkedSheetSchemaIds,
   splitLinkedSheetSchema,
 } from "@/lib/sheets/schema-client";
+import { invalidateClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
+import {
+  bootstrapCompaniesOnSheet,
+  clearWorkbookReconcileSession,
+} from "@/lib/sheets/pull-companies";
 import {
   BentoTile,
   IconActionButton,
@@ -57,13 +66,6 @@ function patchCompanyRecord(list: CompanyRecord[], record: CompanyRecord): Compa
 
 export function SettingsScreen() {
   const app = useApp();
-  const { companies, setCompanies, refreshCompanies } = useSettingsCompanies(app.spreadsheetId, app.signedIn);
-  const onCompanyUpdate = useCallback(
-    (record: CompanyRecord) => {
-      setCompanies((current) => patchCompanyRecord(current, record));
-    },
-    [setCompanies],
-  );
   const [sheetConnectOpen, setSheetConnectOpen] = useState(false);
   const [message, setMessage] = useState(() => {
     if (typeof window === "undefined") return "";
@@ -100,6 +102,28 @@ export function SettingsScreen() {
   const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
   const usableSheets =
     schemaIds === null ? null : linkedSheets.filter((sheet) => schemaIds.includes(sheet.id));
+
+  const detachStaleLinkedSheet = useCallback(
+    (sheetId: string) => {
+      clearWorkbookReconcileSession(sheetId);
+      invalidateSpreadsheetClientCache(sheetId);
+      const next = forgetSheet(app.accountId, sheetId);
+      setLinkedSheets(next);
+      dropLinkedSheetSchemaCache(app.accountId);
+      if (app.spreadsheetId === sheetId) app.setSpreadsheetId(next[0]?.id ?? "");
+      setMessage("ชีตที่เชื่อมไม่พบใน Drive แล้ว ยกเลิกการเชื่อมแล้ว — สร้างหรือเชื่อมชีตใหม่ได้");
+    },
+    [app],
+  );
+  const { companies, setCompanies, refreshCompanies } = useSettingsCompanies(app.spreadsheetId, app.signedIn, {
+    onSheetNotFound: detachStaleLinkedSheet,
+  });
+  const onCompanyUpdate = useCallback(
+    (record: CompanyRecord) => {
+      setCompanies((current) => patchCompanyRecord(current, record));
+    },
+    [setCompanies],
+  );
 
   useEffect(() => {
     reconcileBodyScrollLock();
@@ -176,16 +200,19 @@ export function SettingsScreen() {
     if (!app.signedIn || !app.spreadsheetId) return;
     const cached = linkedSheets.find((row) => row.id === app.spreadsheetId);
     if (cached?.title?.trim() && cached.title !== cached.id) return;
-    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}&view=owner`)
-      .then((response) => response.json())
-      .then((data: { ownerEmail?: string; title?: string; error?: string }) => {
+    const sheetId = app.spreadsheetId;
+    void fetchSheetOwner(sheetId)
+      .then((data) => {
+        if (data.status === 404) {
+          detachStaleLinkedSheet(sheetId);
+          return;
+        }
         if (data.error) setMessage(data.error);
         const title = data.title?.trim();
-        if (title && app.spreadsheetId) {
-          setLinkedSheets(rememberSheet(app.accountId, { id: app.spreadsheetId, title }));
-        }
-      });
-  }, [app.signedIn, app.accountId, app.spreadsheetId, linkedSheets]);
+        if (title) setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title }));
+      })
+      .catch(() => undefined);
+  }, [app.signedIn, app.accountId, app.spreadsheetId, linkedSheets, detachStaleLinkedSheet]);
 
   useEffect(() => {
     if (!app.signedIn || !sheetListOpen) return;
@@ -194,9 +221,8 @@ export function SettingsScreen() {
     let cancelled = false;
     void Promise.all(
       pending.map(async (row) => {
-        const response = await fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(row.id)}&view=owner`);
-        const data = (await response.json()) as { title?: string };
-        return { id: row.id, title: data.title?.trim() ?? "" };
+        const data = await fetchSheetOwner(row.id).catch(() => null);
+        return { id: row.id, title: data?.status === 200 ? data.title?.trim() ?? "" : "" };
       }),
     ).then((rows) => {
       if (cancelled) return;
@@ -216,13 +242,9 @@ export function SettingsScreen() {
 
   async function refreshSheetsFromDrive() {
     if (!app.signedIn) return;
-    const response = await fetch("/api/sheets/files");
-    const data = (await response.json().catch(() => ({}))) as {
-      files?: { id: string; title: string }[];
-      trashedIds?: string[];
-    };
-    if (!response.ok || !data.files) return;
-    const gone = new Set(data.trashedIds ?? []);
+    const data = await fetchSpreadsheetFiles();
+    if (!data) return;
+    const gone = new Set(data.trashedIds);
     const liveIds = new Set((data.files ?? []).map((file) => file.id));
     let next = readLinkedSheets(app.accountId).filter((row) => !gone.has(row.id) && liveIds.has(row.id));
     for (const file of data.files) {
@@ -264,11 +286,23 @@ export function SettingsScreen() {
         setMessage(data.error ?? "สร้างชีตไม่สำเร็จ");
         return;
       }
-      app.setSpreadsheetId(data.spreadsheetId);
-      setLinkedSheets(rememberSheet(app.accountId, { id: data.spreadsheetId, title: data.title?.trim() || title }));
+      const sheetId = data.spreadsheetId;
+      const displayTitle = data.title?.trim() || title;
+      invalidateSheetFileList();
+      invalidateClientFetch(sheetOwnerCacheKey(sheetId));
+      app.setSpreadsheetId(sheetId);
+      setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title: displayTitle }));
       dropLinkedSheetSchemaCache(app.accountId);
-      setMessage(`สร้างชีต ${data.title ?? title} แล้ว ใส่หัวคอลัมน์ครบ ${REQUIRED_TABS.length} แท็บ`);
       setCreateOpen(false);
+      setMessage(`สร้างชีต ${displayTitle} แล้ว กำลังซิงก์บริษัทลงชีต`);
+      void bootstrapCompaniesOnSheet(sheetId)
+        .then(() => refreshCompanies())
+        .then(() => setMessage(`สร้างชีต ${displayTitle} แล้ว ซิงก์บริษัทจากเครื่องลงชีตแล้ว`))
+        .catch(() =>
+          setMessage(
+            `สร้างชีต ${displayTitle} แล้ว แต่ซิงก์บริษัทลงชีตไม่สำเร็จ — กดโหลดใหม่ที่บริษัท`,
+          ),
+        );
     } finally {
       setCreating(false);
     }
@@ -289,6 +323,8 @@ export function SettingsScreen() {
         setMessage(data.error ?? "เปลี่ยนชื่อไม่สำเร็จ");
         return;
       }
+      invalidateSheetFileList();
+      invalidateClientFetch(sheetOwnerCacheKey(sheet.id));
       setLinkedSheets(rememberSheet(app.accountId, { id: sheet.id, title: data.title?.trim() || title }));
       setEditingId(null);
     } finally {
@@ -306,6 +342,8 @@ export function SettingsScreen() {
         setMessage(data.error ?? "ลบชีตไม่สำเร็จ");
         return;
       }
+      invalidateSheetFileList();
+      invalidateClientFetch(sheetOwnerCacheKey(sheet.id));
       const next = forgetSheet(app.accountId, sheet.id);
       setLinkedSheets(next);
       dropLinkedSheetSchemaCache(app.accountId);
@@ -322,17 +360,12 @@ export function SettingsScreen() {
     const cached = folderCache.get(app.accountId);
     if (cached) setFolders(cached);
     try {
-      const response = await fetch("/api/drive/folder");
-      const data = (await response.json()) as {
-        error?: string;
-        folders?: { id: string; name: string; url: string }[];
-      };
-      if (!response.ok) {
-        if (!cached?.length) setFolders([]);
-        setFolderNote(data.error ?? "อ่านโฟลเดอร์ใน Drive ไม่ได้");
-        return;
-      }
-      const rows = data.folders ?? [];
+      const listed = await listMarkedDriveFolders();
+      const rows = listed.map((folder) => ({
+        id: folder.id,
+        name: folder.name,
+        url: folder.url ?? "",
+      }));
       folderCache.set(app.accountId, rows);
       setFolders(rows);
       setFolderNote((note) =>
@@ -381,6 +414,7 @@ export function SettingsScreen() {
         return;
       }
       const nextName = data.name?.trim() || name;
+      invalidateMarkedDriveFolders();
       setFolders((current) => {
         const next = current.map((item) => (item.id === folder.id ? { ...item, name: nextName } : item));
         folderCache.set(app.accountId, next);
@@ -402,6 +436,7 @@ export function SettingsScreen() {
         setFolderNote(data.error ?? "ลบโฟลเดอร์ไม่สำเร็จ");
         return;
       }
+      invalidateMarkedDriveFolders();
       setFolders((current) => {
         const next = current.filter((item) => item.id !== folder.id);
         folderCache.set(app.accountId, next);
@@ -541,11 +576,15 @@ export function SettingsScreen() {
         linkedSheets={linkedSheets}
         activeSpreadsheetId={app.spreadsheetId}
         onImported={(result) => {
-          app.setSpreadsheetId(result.spreadsheetId);
-          setLinkedSheets(rememberSheet(app.accountId, { id: result.spreadsheetId, title: result.title }));
+          const sheetId = result.spreadsheetId;
+          app.setSpreadsheetId(sheetId);
+          setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title: result.title }));
           dropLinkedSheetSchemaCache(app.accountId);
-          setMessage(`นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped}`);
+          setMessage(`นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped} กำลังซิงก์บริษัทลงชีต`);
           setSheetConnectOpen(false);
+          void bootstrapCompaniesOnSheet(sheetId)
+            .then(() => refreshCompanies())
+            .catch(() => undefined);
         }}
       />
 

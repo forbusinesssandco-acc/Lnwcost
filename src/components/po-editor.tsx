@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  startTransition,
 } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -28,10 +27,13 @@ import {
 } from "@/components/ui";
 import { lineItemDisplayFromParts } from "@/lib/line-item-display";
 import {
+  catalogItemsExcludingOnLines,
+  catalogItemPickerGroups,
   newPoLine,
   normalizePoLaunchLine,
   qtyLabel,
   qtyOf,
+  usablePoLaunchLineCount,
 } from "@/lib/po/po-launch-line";
 import {
   PoBillDiscountChip,
@@ -48,7 +50,13 @@ import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { billDiscountForIssuedLines } from "@/lib/home-import/launch-from-quote";
 import { poTotals } from "@/lib/po/money";
 import { formatBaht } from "@/utils/format";
-import { loadSettingsCompanies } from "@/lib/sheets/pull-companies";
+import { loadEditorCompanies } from "@/lib/sheets/pull-companies";
+import { cachedClientFetch } from "@/lib/sheets/client-fetch-cache";
+import {
+  catalogItemsForReferenceSupplier,
+  referenceQuoteSuggestOptions,
+  referenceQuoteSupplierForNumber,
+} from "@/lib/po/reference-quote-suggest";
 import {
   listIssuedPos,
   listIssuedQuotes,
@@ -112,12 +120,12 @@ import { PoReferenceDocumentsButton } from "@/components/po-reference-documents"
 
 export type { SalesDocEditorMode };
 
-type IssuedDocEditorHostProps = {
+export type IssuedDocEditorHostProps = {
   embedInHostOverlay?: boolean;
   onHostDismissBlockedChange?: (blocked: boolean) => void;
 };
 
-function PoForm({
+export function PoForm({
   launch,
   mode,
   onClose,
@@ -211,6 +219,7 @@ function PoForm({
   );
   const [itemPickerQuery, setItemPickerQuery] = useState("");
   const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
+  const [sheetCapturedQuotes, setSheetCapturedQuotes] = useState<Record<string, string>[]>([]);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const { suppliers, customers, items } = useSheetCatalog(app.signedIn, app.spreadsheetId);
@@ -378,39 +387,98 @@ function PoForm({
     let seededPaymentTerms = false;
     const applyCompanyRows = (rows: CompanyRecord[]) => {
       if (cancelled) return;
-      startTransition(() => {
-        setCompanies(rows);
-        setCompanyId((prev) => {
-          if (prev && rows.some((row) => row.id === prev)) return prev;
-          const preferred = rows.find((row) => row.isDefault) ?? rows[0];
-          return preferred?.id ?? "";
-        });
-        if (!seededPaymentTerms && docFields.paymentTerms) {
-          seededPaymentTerms = true;
-          const preferred = rows.find((row) => row.isDefault) ?? rows[0];
-          if (preferred) {
-            const defaults = companyDefaultsForIssuedDoc(preferred, modeConfig.issuedDocKind);
-            setPaymentTerms((current) => current.trim() || defaults.paymentTerms);
-          }
+      setCompanies(rows);
+      setCompanyId((prev) => {
+        if (prev && rows.some((row) => row.id === prev)) return prev;
+        const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+        return preferred?.id ?? "";
+      });
+      if (!seededPaymentTerms && docFields.paymentTerms) {
+        seededPaymentTerms = true;
+        const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+        if (preferred) {
+          const defaults = companyDefaultsForIssuedDoc(preferred, modeConfig.issuedDocKind);
+          setPaymentTerms((current) => current.trim() || defaults.paymentTerms);
         }
-      });
+      }
     };
-    const load = () => {
-      void loadSettingsCompanies(
-        app.signedIn ? app.spreadsheetId : undefined,
-        app.signedIn,
-        applyCompanyRows,
-      ).then((rows) => {
-        applyCompanyRows(rows);
-      });
-    };
-    load();
-    window.addEventListener("focus", load);
+    void loadEditorCompanies(
+      app.signedIn ? app.spreadsheetId : undefined,
+      app.signedIn,
+      applyCompanyRows,
+    ).then((rows) => {
+      applyCompanyRows(rows);
+    });
     return () => {
       cancelled = true;
-      window.removeEventListener("focus", load);
     };
   }, [app.spreadsheetId, app.signedIn, docFields.paymentTerms, modeConfig.issuedDocKind]);
+
+  useEffect(() => {
+    if (mode !== "po" || !docFields.customerReferenceNo || !app.signedIn || !app.spreadsheetId?.trim()) {
+      queueMicrotask(() => setSheetCapturedQuotes([]));
+      return;
+    }
+    let cancelled = false;
+    const spreadsheetId = app.spreadsheetId.trim();
+    void cachedClientFetch(`sheet:${spreadsheetId}:captured-quotes`, async () => {
+      const response = await fetch(
+        `/api/sheets/captured?spreadsheetId=${encodeURIComponent(spreadsheetId)}`,
+      );
+      const data = (await response.json()) as { quotes?: Record<string, string>[] };
+      return data.quotes ?? [];
+    })
+      .then((quotes) => {
+        if (!cancelled) setSheetCapturedQuotes(quotes);
+      })
+      .catch(() => {
+        if (!cancelled) setSheetCapturedQuotes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [app.signedIn, app.spreadsheetId, docFields.customerReferenceNo, mode]);
+
+  const referenceQuoteOptions = useMemo(
+    () => referenceQuoteSuggestOptions(launch.referenceDocs, sheetCapturedQuotes),
+    [launch.referenceDocs, sheetCapturedQuotes],
+  );
+
+  const referenceLockedSupplier = useMemo(
+    () =>
+      mode === "po" && !customerParty
+        ? referenceQuoteSupplierForNumber(referenceQuoteOptions, customerReferenceNo)
+        : "",
+    [customerParty, customerReferenceNo, mode, referenceQuoteOptions],
+  );
+
+  const sellerPartyOptions = useMemo(() => {
+    if (!referenceLockedSupplier) return partyOptions;
+    const hit = catalogPartyByName(referenceLockedSupplier, partyOptions);
+    if (hit) return [hit];
+    return partyOptions.filter((row) => row.name.trim() === referenceLockedSupplier);
+  }, [partyOptions, referenceLockedSupplier]);
+
+  const applyReferenceSupplier = useCallback(
+    (supplierName: string) => {
+      const key = supplierName.trim();
+      if (!key) return;
+      const party = catalogPartyByName(key, partyOptions);
+      if (party) applyCatalogParty(party, true);
+      else setSellerName(key);
+    },
+    [applyCatalogParty, partyOptions],
+  );
+
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- sync seller when catalog loads under locked reference */
+    if (!referenceLockedSupplier) return;
+    const party = catalogPartyByName(referenceLockedSupplier, partyOptions);
+    const expected = (party?.name ?? referenceLockedSupplier).trim();
+    if (sellerName.trim() === expected) return;
+    applyReferenceSupplier(referenceLockedSupplier);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [applyReferenceSupplier, partyOptions, referenceLockedSupplier, sellerName]);
 
   useEffect(() => {
     if (!app.signedIn) return;
@@ -517,16 +585,16 @@ function PoForm({
     [lines, billDiscount, includeVat],
   );
 
-  const itemGroups = useMemo(() => {
-    if (items.length === 0) return undefined;
-    if (!sellerName.trim()) {
-      return [{ label: "จากชีต", options: items }];
-    }
-    return [
-      { label: "ของซัพพลายเออร์นี้", options: items.filter((item) => item.supplierName === sellerName.trim()) },
-      { label: "ซัพพลายเออร์อื่น", options: items.filter((item) => item.supplierName !== sellerName.trim()) },
-    ];
-  }, [items, sellerName]);
+  const pickerCatalogItems = useMemo(() => {
+    const available = catalogItemsExcludingOnLines(items, lines);
+    if (!referenceLockedSupplier) return available;
+    return catalogItemsForReferenceSupplier(available, referenceLockedSupplier, partyOptions);
+  }, [items, lines, partyOptions, referenceLockedSupplier]);
+
+  const itemGroups = useMemo(
+    () => catalogItemPickerGroups(pickerCatalogItems, sellerName, Boolean(referenceLockedSupplier)),
+    [pickerCatalogItems, referenceLockedSupplier, sellerName],
+  );
 
   useEffect(() => {
     numberTouchedRef.current = numberTouched;
@@ -724,10 +792,6 @@ function PoForm({
     [],
   );
 
-  function usableLines(): boolean {
-    return lines.some((line) => line.description.trim() && qtyOf(line.quantity) > 0);
-  }
-
   async function remember(drive?: { url?: string; id?: string }) {
     if (!company || !number.trim()) return;
     if (customerParty) {
@@ -806,16 +870,6 @@ function PoForm({
     });
   }
 
-  async function pushEditorToIssuedSheet(
-    driveUrl: string,
-    spreadsheetId = app.spreadsheetId,
-    kindTarget?: { once?: boolean; sheetId?: string },
-  ): Promise<{ ok: boolean; error?: string; kindError?: string }> {
-    const document = issuedSheetDocument(driveUrl);
-    if (!document) return { ok: false, error: "ข้อมูลบริษัทไม่ครบ" };
-    return pushIssuedDocSheetFromEditor(spreadsheetId, document, app.accountId, app.signedIn, kindTarget);
-  }
-
   function dropDeadSpreadsheet(spreadsheetId: string) {
     forgetSheet(app.accountId, spreadsheetId);
     if (app.spreadsheetId === spreadsheetId) app.setSpreadsheetId("");
@@ -886,7 +940,7 @@ function PoForm({
       setNote("สั่งซื้อได้จากใบเสนอราคาในกลุ่มนำเข้าเท่านั้น");
       return;
     }
-    if (!number.trim() || !usableLines()) {
+    if (!number.trim() || usablePoLaunchLineCount(lines) === 0) {
       setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
       return;
     }
@@ -921,7 +975,7 @@ function PoForm({
       setNote("สั่งซื้อได้จากใบเสนอราคาในกลุ่มนำเข้าเท่านั้น");
       return;
     }
-    if (!number.trim() || !usableLines()) {
+    if (!number.trim() || usablePoLaunchLineCount(lines) === 0) {
       setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
       return;
     }
@@ -968,7 +1022,12 @@ function PoForm({
       }
       await remember(result.poFile);
       const poDriveUrl = result.poFile?.url?.trim() ?? "";
-      const issued = poDriveUrl ? await pushEditorToIssuedSheet(poDriveUrl, spreadsheetId) : null;
+      const issuedDocument = poDriveUrl ? issuedSheetDocument(poDriveUrl) : null;
+      const issued = poDriveUrl
+        ? issuedDocument
+          ? await pushIssuedDocSheetFromEditor(spreadsheetId, issuedDocument, app.accountId, app.signedIn)
+          : { ok: false as const, error: "ข้อมูลบริษัทไม่ครบ" }
+        : null;
       const docsHint = issued?.ok ? " · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร" : "";
       if (poDriveUrl && issued && !issued.ok) {
         orderSuccessNote = `บันทึกชีตไม่สำเร็จ: ${issued.error ?? "ข้อมูลไม่ครบ"} · สั่งซื้อและไฟล์ใน Drive แล้ว`;
@@ -1005,7 +1064,7 @@ function PoForm({
       setNote("ออฟไลน์ ลองใหม่เมื่อเชื่อมต่อได้");
       return false;
     }
-    if (!number.trim() || !usableLines()) {
+    if (!number.trim() || usablePoLaunchLineCount(lines) === 0) {
       setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
       return false;
     }
@@ -1035,10 +1094,7 @@ function PoForm({
     })();
   }
 
-  const createConfirmLineCount = useMemo(
-    () => lines.filter((line) => line.description.trim() && qtyOf(line.quantity) > 0).length,
-    [lines],
-  );
+  const createConfirmLineCount = useMemo(() => usablePoLaunchLineCount(lines), [lines]);
 
   const linkedSheetOptions = useMemo(
     () => readLinkedSheets(app.accountId).map((row) => ({ value: row.id, label: importSheetDisplayTitle(row) })),
@@ -1161,12 +1217,8 @@ function PoForm({
     });
   }
 
-  function catalogLineParts(item: PoCatalogItem) {
-    return lineItemDisplayFromParts(item.name, item.sku ?? "", item.spec ?? "");
-  }
-
   function addCatalogItem(item: PoCatalogItem) {
-    const display = catalogLineParts(item);
+    const display = lineItemDisplayFromParts(item.name, item.sku ?? "", item.spec ?? "");
     appendOrMergeLine(
       newPoLine({
         description: display.primary,
@@ -1213,8 +1265,8 @@ function PoForm({
           <PageHeader title={modeConfig.title} />
           {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
-        <div className="po-editor-scroll po-editor-body mt-2 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
-        <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:items-stretch [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm [&_button.glass-combobox-field>span]:text-sm [&_button.glass-combobox-field>span]:leading-normal">
+        <div className="po-editor-scroll po-editor-body mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain lg:overflow-hidden">
+        <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:flex-1 lg:items-stretch [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm [&_button.glass-combobox-field>span]:text-sm [&_button.glass-combobox-field>span]:leading-normal">
           <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
@@ -1269,16 +1321,38 @@ function PoForm({
                 </Field>
               ) : null}
               {docFields.customerReferenceNo ? (
-                <Field
-                  label={
-                    mode === "po" ? "เลขที่เอกสารอ้างอิง" : "เลขอ้างอิง QT/PO ลูกค้า"
-                  }
-                >
-                  <TextInput
-                    value={customerReferenceNo}
-                    onChange={(event) => setCustomerReferenceNo(event.target.value)}
-                  />
-                </Field>
+                <div className="sm:col-span-2">
+                  <Field
+                    label={
+                      mode === "po" ? "เลขที่เอกสารอ้างอิง" : "เลขอ้างอิง QT/PO ลูกค้า"
+                    }
+                    htmlFor={mode === "po" ? "po-customer-reference" : undefined}
+                  >
+                    {mode === "po" ? (
+                      <SheetSuggest
+                        inputId="po-customer-reference"
+                        inputName="customer_reference_no"
+                        autoComplete="off"
+                        comboboxCaret
+                        value={customerReferenceNo}
+                        options={referenceQuoteOptions}
+                      optionKey={(option) => option.docNumber}
+                      optionSearchText={(option) => option.searchText}
+                      optionDetail={(option) => option.supplierHint}
+                        onChange={setCustomerReferenceNo}
+                        onPick={(option) => {
+                          setCustomerReferenceNo(option.docNumber);
+                          applyReferenceSupplier(option.supplierHint);
+                        }}
+                      />
+                    ) : (
+                      <TextInput
+                        value={customerReferenceNo}
+                        onChange={(event) => setCustomerReferenceNo(event.target.value)}
+                      />
+                    )}
+                  </Field>
+                </div>
               ) : null}
               {docFields.documentCopyLabel ? (
                 <Field label="ชั้นสำเนาเอกสาร">
@@ -1453,8 +1527,8 @@ function PoForm({
                 id="po-remarks"
                 name="document_remarks"
                 autoComplete="off"
-                className={`${sheetSuggestAreaClass} min-h-0 resize-y leading-relaxed`}
-                rows={Math.min(6, Math.max(2, remarks.split("\n").length))}
+                className={`${sheetSuggestAreaClass} min-h-0 max-h-48 resize-y [field-sizing:content]`}
+                rows={1}
                 value={remarks}
                 onChange={(event) => setRemarks(event.target.value)}
               />
@@ -1486,14 +1560,14 @@ function PoForm({
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.suppliers} title={modeConfig.partySectionTitle} />
             </div>
-            <Field label="ชื่อองค์กร" htmlFor="po-seller-name">
+            <Field label="บริษัท" htmlFor="po-seller-name">
               <SheetSuggest
                 inputId="po-seller-name"
                 inputName={customerParty ? "customer_organization" : "vendor_organization"}
                 autoComplete="off"
                 comboboxCaret
                 value={sellerName}
-                options={partyOptions}
+                options={sellerPartyOptions}
                 onChange={setSellerName}
                 onPick={(party) => applyCatalogParty(party, true)}
                 onBlur={() => syncPartyFieldsFromSheet(true)}
@@ -1513,8 +1587,8 @@ function PoForm({
                 id="po-seller-address"
                 name={customerParty ? "customer_street_address" : "vendor_street_address"}
                 autoComplete="street-address"
-                className={`${sheetSuggestAreaClass} min-h-0 resize-none leading-relaxed`}
-                rows={Math.min(8, Math.max(2, sellerAddress.split("\n").reduce((count, line) => count + Math.max(1, Math.ceil(line.length / 32)), 0)))}
+                className={`${sheetSuggestAreaClass} min-h-0 max-h-48 resize-none [field-sizing:content]`}
+                rows={1}
                 value={sellerAddress}
                 onChange={(event) => setSellerAddress(event.target.value)}
               />
@@ -1562,7 +1636,7 @@ function PoForm({
               />
             </Field>
           </div>
-          <div className="po-editor-section po-editor-lines flex min-h-0 w-full min-w-0 flex-col min-h-[min(32dvh,14rem)] lg:min-h-[min(40dvh,22rem)]">
+          <div className="po-editor-section po-editor-lines flex min-h-0 w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.chart} title="รายการสินค้า" />
             </div>
@@ -1570,7 +1644,7 @@ function PoForm({
               <Field label="ค้นหาสินค้า">
                 <SheetSuggest
                   value={itemPickerQuery}
-                  options={items}
+                  options={pickerCatalogItems}
                   groups={itemGroups}
                   optionKey={(item) => `${item.supplierId}:${item.name}`}
                   optionDetail={(item) =>
@@ -1586,7 +1660,7 @@ function PoForm({
                 ) : null}
               </Field>
             ) : null}
-            <ul className="po-editor-line-list max-h-[min(38dvh,17rem)] overflow-y-auto overscroll-contain lnw-scrollbar-v lg:max-h-[min(34dvh,20rem)] [&_input.po-line-metric-input]:!h-[1.125rem] [&_input.po-line-metric-input]:!min-h-0 [&_input.po-line-metric-input]:!text-[0.6875rem] [&_input.po-line-metric-input]:!leading-none">
+            <ul className="po-editor-line-list min-h-0 flex-1 overflow-y-auto overscroll-contain lnw-scrollbar-v [&_input.po-line-metric-input]:!h-[1.125rem] [&_input.po-line-metric-input]:!min-h-0 [&_input.po-line-metric-input]:!text-[0.6875rem] [&_input.po-line-metric-input]:!leading-none">
               {lines.map((line, index) => (
                 <PoLineEditorRow
                   key={line.id}
@@ -1847,106 +1921,4 @@ function PoForm({
     />
     </>
   );
-}
-
-function salesDocFormKey(mode: SalesDocEditorMode, launch: PoLaunch): string {
-  return `${mode}:${launch.docDate}:${launch.sellerName}:${launch.lines.map((line) => line.id).join(",")}`;
-}
-
-/** Single mount path for PO, PQT, ใบกำกับ, ใบส่งของ, ใบแจ้งหนี้, ใบวางบิล, ใบเสร็จ — perf + overlay host props shared. */
-export function SalesDocEditor({
-  mode,
-  launch,
-  onClose,
-  onOrdered,
-  ...hostProps
-}: {
-  mode: SalesDocEditorMode;
-  launch: PoLaunch;
-  onClose: () => void;
-  onOrdered?: () => void;
-} & IssuedDocEditorHostProps) {
-  return (
-    <PoForm
-      key={salesDocFormKey(mode, launch)}
-      mode={mode}
-      launch={launch}
-      onClose={onClose}
-      onOrdered={onOrdered}
-      {...hostProps}
-    />
-  );
-}
-
-export function PoEditor({
-  launch,
-  onClose,
-  onOrdered,
-  ...hostProps
-}: {
-  launch: PoLaunch | null;
-  onClose: () => void;
-  onOrdered?: () => void;
-} & IssuedDocEditorHostProps) {
-  if (!launch) return null;
-  return (
-    <SalesDocEditor mode="po" launch={launch} onClose={onClose} onOrdered={onOrdered} {...hostProps} />
-  );
-}
-
-export function QuoteEditor({
-  launch,
-  onClose,
-  ...hostProps
-}: {
-  launch: PoLaunch | null;
-  onClose: () => void;
-} & IssuedDocEditorHostProps) {
-  if (!launch) return null;
-  return <SalesDocEditor mode="quote" launch={launch} onClose={onClose} {...hostProps} />;
-}
-
-function salesBillingEditor(
-  mode: SalesDocEditorMode,
-  launch: PoLaunch | null,
-  onClose: () => void,
-  hostProps: IssuedDocEditorHostProps,
-) {
-  if (!launch) return null;
-  return <SalesDocEditor mode={mode} launch={launch} onClose={onClose} {...hostProps} />;
-}
-
-export function TaxInvoiceEditor(
-  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
-) {
-  const { launch, onClose, ...hostProps } = props;
-  return salesBillingEditor("tax-invoice", launch, onClose, hostProps);
-}
-
-export function DeliveryNoteEditor(
-  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
-) {
-  const { launch, onClose, ...hostProps } = props;
-  return salesBillingEditor("delivery-note", launch, onClose, hostProps);
-}
-
-export function InvoiceEditor(
-  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
-) {
-  const { launch, onClose, ...hostProps } = props;
-  return salesBillingEditor("invoice", launch, onClose, hostProps);
-}
-
-export function BillingNoteEditor(
-  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
-) {
-  const { launch, onClose, ...hostProps } = props;
-  return salesBillingEditor("billing", launch, onClose, hostProps);
-}
-
-export function ReceiptEditor(
-  props: { launch: PoLaunch | null; onClose: () => void } & IssuedDocEditorHostProps,
-) {
-  const { launch, onClose, ...hostProps } = props;
-  return salesBillingEditor("receipt", launch, onClose, hostProps);
 }

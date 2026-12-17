@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { lnwSpringLayout } from "@/components/motion-provider";
 import { LineSupportIcon, LucideGlyph, UiIcons } from "@/components/icons";
-import { GlassHint } from "@/components/glass-hint";
+import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
 import { GlassHintIconButton } from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
 import { support } from "@/config/support";
@@ -81,9 +81,11 @@ function SupportLineIdRow({ lineId }: { lineId: string }) {
             </button>
           </GlassHint>
         </div>
-        <span className="min-w-0 flex-1 truncate px-1 text-center text-[0.6875rem] text-ink" title={lineId}>
-          {lineId}
-        </span>
+        <GlassHintTruncated
+          text={lineId}
+          className="min-w-0 flex-1 truncate px-1 text-center text-[0.6875rem] text-ink"
+          wrapperClassName="min-w-0 flex-1"
+        />
         <GlassHint hint="คัดลอกไอดีไลน์" wrapperClassName="shrink-0">
           <button
             type="button"

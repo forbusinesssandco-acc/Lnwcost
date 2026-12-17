@@ -1,12 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEventHandler } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEventHandler,
+} from "react";
 import { createPortal } from "react-dom";
 import { FixedPopoverMotion } from "@/components/popover-motion";
 import { TextInput } from "@/components/ui";
 
 export const sheetSuggestAreaClass =
   "glass-chip min-h-12 w-full rounded-xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
+
+/** โซนคลิกลูกศร combobox — สอดคล้อง padding-right 2.5rem ของ .glass-combobox-field */
+const COMBOBOX_CARET_HIT_PX = 40;
+
+function comboboxCaretHit(target: HTMLElement, clientX: number): boolean {
+  const rect = target.getBoundingClientRect();
+  return clientX >= rect.right - COMBOBOX_CARET_HIT_PX;
+}
 
 export function SheetSuggest<T extends { name: string }>({
   value,
@@ -19,12 +36,15 @@ export function SheetSuggest<T extends { name: string }>({
   rows = 1,
   optionKey,
   optionDetail,
+  optionSearchText,
   inputId,
   inputName,
   autoComplete = "off",
   role = "combobox",
   comboboxCaret = false,
   inputClassName,
+  inputMode,
+  maxLength,
   onBlur,
   onKeyDown,
 }: {
@@ -39,22 +59,30 @@ export function SheetSuggest<T extends { name: string }>({
   rows?: number;
   optionKey?: (option: T) => string;
   optionDetail?: (option: T) => string;
+  optionSearchText?: (option: T) => string;
   inputId?: string;
   inputName?: string;
   autoComplete?: string;
   role?: "combobox" | "search";
   comboboxCaret?: boolean;
   inputClassName?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  maxLength?: number;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
   const [open, setOpen] = useState(false);
+  const [browseAll, setBrowseAll] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
   const [menuAt, setMenuAt] = useState<{ top: number; left: number; width: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const query = value.trim().toLowerCase();
   const shown = useMemo(() => {
-    const match = (item: T) => query.length === 0 || item.name.toLowerCase().includes(query);
+    const match = (item: T) => {
+      if (browseAll || query.length === 0) return true;
+      const hay = (optionSearchText?.(item) ?? item.name).toLowerCase();
+      return hay.includes(query);
+    };
     const sections = groups
       ? groups
           .map((group) => ({ label: group.label, options: group.options.filter(match).slice(0, 8) }))
@@ -63,7 +91,7 @@ export function SheetSuggest<T extends { name: string }>({
         ? [{ label: "", options: options.filter(match).slice(0, 12) }]
         : [];
     return open ? sections : [];
-  }, [groups, open, options, query]);
+  }, [browseAll, groups, open, optionSearchText, options, query]);
   const shownRef = useRef(shown);
   useLayoutEffect(() => {
     shownRef.current = shown;
@@ -98,6 +126,24 @@ export function SheetSuggest<T extends { name: string }>({
     }
   }
 
+  const dismissUnlessMenuFocus = useCallback((target: Node | null) => {
+    if (target && rootRef.current?.contains(target)) return;
+    if (target && menuRef.current?.contains(target)) return;
+    setOpen(false);
+  }, []);
+
+  function handleFieldBlur(event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    const related = event.relatedTarget as Node | null;
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && rootRef.current?.contains(active)) return;
+      if (active && menuRef.current?.contains(active)) return;
+      if (related && menuRef.current?.contains(related)) return;
+      setOpen(false);
+    });
+    onBlur?.();
+  }
+
   useEffect(() => {
     queueMicrotask(() => { setPortalReady(true); });
   }, []);
@@ -121,16 +167,33 @@ export function SheetSuggest<T extends { name: string }>({
   }, [alignMenu, open]);
 
   useEffect(() => {
+    if (open) return;
+    queueMicrotask(() => setBrowseAll(false));
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
     function onPointer(event: PointerEvent) {
-      const target = event.target as Node;
-      if (rootRef.current?.contains(target)) return;
-      if (menuRef.current?.contains(target)) return;
-      setOpen(false);
+      dismissUnlessMenuFocus(event.target as Node);
     }
-    document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
-  }, [open]);
+    function onScroll(event: Event) {
+      dismissUnlessMenuFocus(event.target as Node);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("scroll", onScroll, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [dismissUnlessMenuFocus, open]);
 
   const listbox =
     shown.some((group) => group.options.length > 0) ? (
@@ -189,7 +252,7 @@ export function SheetSuggest<T extends { name: string }>({
               requestAnimationFrame(() => alignMenu());
             }
           }}
-          onBlur={onBlur}
+          onBlur={handleFieldBlur}
         />
       ) : (
         <TextInput
@@ -201,20 +264,38 @@ export function SheetSuggest<T extends { name: string }>({
           aria-expanded={open}
           aria-controls={inputId ? `${inputId}-listbox` : undefined}
           aria-autocomplete="list"
-          title={value.trim() || undefined}
           value={value}
           disabled={disabled}
+          inputMode={inputMode}
+          maxLength={maxLength}
           onFocus={reveal}
-          onClick={reveal}
+          onPointerDown={(event) => {
+            if (comboboxCaret && comboboxCaretHit(event.currentTarget, event.clientX)) {
+              setBrowseAll(true);
+            }
+          }}
+          onClick={(event) => {
+            if (comboboxCaret && comboboxCaretHit(event.currentTarget, event.clientX)) {
+              setBrowseAll(true);
+            }
+            reveal();
+          }}
           onChange={(event) => {
+            setBrowseAll(false);
             onChange(event.target.value);
             if (!disabled) {
               setOpen(true);
               requestAnimationFrame(() => alignMenu());
             }
           }}
-          onBlur={onBlur}
-          onKeyDown={onKeyDown}
+          onBlur={handleFieldBlur}
+          onKeyDown={(event) => {
+            if (comboboxCaret && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+              setBrowseAll(true);
+              if (!open) reveal();
+            }
+            onKeyDown?.(event);
+          }}
         />
       )}
       {portalReady && menuAt && listbox

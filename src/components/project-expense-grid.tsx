@@ -5,13 +5,14 @@ import { PROJECT_COST_HEADERS } from "@/constants/projects";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { SheetSuggest } from "@/components/sheet-suggest";
-import { GlassHint } from "@/components/glass-hint";
+import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
 import { ProjectCalcFormulaHint } from "@/components/project-calc-formula-hint";
 import { Button, GlassHintIconButton, TextInput, ThaiDateInput, focusRing } from "@/components/ui";
 import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
+import { catalogItemPickerGroups } from "@/lib/po/po-launch-line";
 import { formatDisplayDate } from "@/lib/dates";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { formatPartyTaxIdDisplay } from "@/lib/parties/format-identifiers";
@@ -194,19 +195,6 @@ function draftHasContent(draft: DraftState): boolean {
   return (
     isProjectExpenseDraftStarted(draft) || Boolean(draft.note.trim() || draft.discount.trim())
   );
-}
-
-function buildItemGroups(
-  supplier: string,
-  items: PoCatalogItem[],
-): { label: string; options: PoCatalogItem[] }[] | undefined {
-  if (items.length === 0) return undefined;
-  const seller = supplier.trim();
-  if (!seller) return [{ label: "จากชีต", options: items }];
-  return [
-    { label: "ของซัพพลายเออร์นี้", options: items.filter((item) => item.supplierName === seller) },
-    { label: "ซัพพลายเออร์อื่น", options: items.filter((item) => item.supplierName !== seller) },
-  ];
 }
 
 function draftField(col: number, draft: DraftState): string {
@@ -591,7 +579,7 @@ export const ProjectExpenseGrid = forwardRef<
             disabled={disabled}
             supplierOptions={supplierOptions}
             catalogItems={items}
-            itemGroups={buildItemGroups(slot.draft.supplier, items)}
+            itemGroups={catalogItemPickerGroups(items, slot.draft.supplier)}
             onRemove={() => requestRemoveDraft(slot.id)}
             removeDisabled={disabled}
           />
@@ -870,14 +858,13 @@ function EntryFieldCell({
 
   return (
     <>
-      <span
+      <GlassHintTruncated
+        text={field.label()}
         className={`${FIELD_LABEL_SLOT} w-full truncate text-xs text-muted ${
           field.labelLeft ? "justify-start text-left" : "justify-center text-center"
         }`}
-        title={field.label()}
-      >
-        {field.label()}
-      </span>
+        wrapperClassName="w-full"
+      />
       {mode === "read" ? (
         <GlassHint
           hint={readHoverTitle ?? ""}
@@ -1219,12 +1206,12 @@ function ProjectMarkupPctSlot({
   const display = `${formatMarkupPctText(derived)} %`;
   return (
     <div className={`flex min-w-0 max-w-full shrink-0 flex-col items-center ${MARKUP_PCT_BOX}`}>
-      <span
+      <GlassHintTruncated
+        text={label}
+        multiline
         className={`${FIELD_LABEL_SLOT} w-full justify-center px-0.5 text-center text-xs leading-snug text-muted line-clamp-2`}
-        title={label}
-      >
-        {label}
-      </span>
+        wrapperClassName="w-full"
+      />
       <p className="project-expense-readout num flex min-h-[2.875rem] w-full items-center justify-center rounded-xl bg-[var(--glass-fill-subtle)] px-1 text-center text-[0.8125rem] leading-[1.7] tabular-nums text-ink">
         {display}
       </p>
@@ -1272,12 +1259,12 @@ function CalcMarkupPctField({
 
   return (
     <div className={`min-w-0 max-w-full ${MARKUP_PCT_BOX}`}>
-      <span
+      <GlassHintTruncated
+        text={label}
+        multiline
         className={`${FIELD_LABEL_SLOT} w-full justify-center text-center text-xs leading-snug text-muted line-clamp-2`}
-        title={label}
-      >
-        {label}
-      </span>
+        wrapperClassName="w-full"
+      />
       <div
         className={`${markupPctShell}${disabled ? " opacity-40" : ""}`}
         data-markup-pct-shell
@@ -1333,12 +1320,12 @@ function CalcField({
 }) {
   return (
     <div className={`flex min-w-0 max-w-full flex-col items-center ${boxClass}`}>
-      <span
+      <GlassHintTruncated
+        text={label}
+        multiline
         className={`${FIELD_LABEL_SLOT} w-full justify-center px-0 text-center text-xs leading-snug text-muted line-clamp-2`}
-        title={label}
-      >
-        {label}
-      </span>
+        wrapperClassName="w-full"
+      />
       <ProjectCalcFormulaHint formula={hint} wrapperClassName="flex w-full min-w-0 justify-center">
         <p
           className={`${readOnlyValueClass} !px-0 ${hint ? "cursor-help " : ""}${

@@ -65,11 +65,9 @@ import {
   type CompanyRecord,
 } from "@/lib/companies/store";
 import { validateCompanyDocNumberRules, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
+import { CompanyAddressFields } from "@/components/company-address-fields";
 
 const companyTextInputClass = "company-form-text-input !min-h-0 rounded-xl py-0 text-sm";
-
-const companyTextareaClass =
-  "company-form-textarea glass-chip w-full rounded-xl px-3 py-2 text-sm text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 !min-h-0 resize-none";
 
 const companyAssetPreviewFrame =
   "company-form-asset-preview flex h-28 w-[7.5rem] shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-white/60 p-2";
@@ -200,7 +198,7 @@ function CompanyImageUpload({
       </span>
       {hint ? <p className="text-xs text-muted">{hint}</p> : null}
       {fileInput}
-      <div className="flex items-center gap-2">
+      <div className="company-form-asset-body flex items-center gap-2">
         {hasImage ? (
           <CompanyMark logo={image} preview previewClass={previewClass} />
         ) : (
@@ -208,7 +206,7 @@ function CompanyImageUpload({
             <LucideGlyph icon={UiIcons.image} size={24} className="text-muted" />
           </div>
         )}
-        <div className="flex min-w-0 flex-col items-stretch gap-2">
+        <div className="flex min-w-0 flex-col items-stretch gap-0">
           <Button
             type="button"
             variant="quiet"
@@ -478,14 +476,16 @@ export function CompanySettings({
               <span className="flex w-full min-w-0 items-start gap-3">
                 <CompanyMark logo={company.logo ?? undefined} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-balance text-ink break-words">{company.legalName}</span>
+                  <span className="block text-sm text-ink break-words">
+                    {company.legalName}
+                    {company.isDefault ? (
+                      <span className="company-default-badge ms-2 inline-block align-middle whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
+                        ค่าเริ่มต้น
+                      </span>
+                    ) : null}
+                  </span>
                   {company.branch ? (
                     <span className="mt-0.5 block truncate text-xs text-muted">{company.branch}</span>
-                  ) : null}
-                  {company.isDefault ? (
-                    <span className="company-default-badge mt-1 inline-block shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
-                      ค่าเริ่มต้น
-                    </span>
                   ) : null}
                 </span>
               </span>
@@ -517,10 +517,7 @@ export function CompanySettings({
             }}
           >
             <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3">
-              <PageHeader
-                title={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"}
-                icon={UiIcons.building}
-              />
+              <PageHeader title={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"} />
               {draft.isDefault ? (
                 <span className="inline-flex min-h-8 items-center rounded-full border border-[var(--line)] bg-[var(--tone-positive-bg)] px-3 text-sm text-ink">
                   ค่าเริ่มต้น
@@ -570,14 +567,11 @@ export function CompanySettings({
                     />
                   </Field>
                 </div>
-                <Field label="ที่อยู่">
-                  <textarea
-                    className={companyTextareaClass}
-                    rows={2}
-                    value={draft.address}
-                    onChange={(event) => patch({ address: event.target.value })}
-                  />
-                </Field>
+                <CompanyAddressFields
+                  value={draft.address}
+                  shortInputClass={companyTextInputClass}
+                  onChange={(address) => patch({ address })}
+                />
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="โทรศัพท์" error={phoneError} errorId={phoneA11y.errorId}>
                     <TextInput
@@ -681,18 +675,6 @@ export function CompanySettings({
                     />
                   </Field>
                 </div>
-                <CompanyImageUpload
-                  fieldLabel="QR พร้อมเพย์"
-                  clearTitle="ลบ QR พร้อมเพย์?"
-                  image={draft.promptPayQr}
-                  disabled={saving}
-                  onPick={(promptPayQr) => {
-                    setUploadError(null);
-                    patch({ promptPayQr });
-                  }}
-                  onClear={() => patch({ promptPayQr: null })}
-                  onError={setUploadError}
-                />
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead
@@ -719,7 +701,7 @@ export function CompanySettings({
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" hint={COMPANY_FORM_ASSETS_HINT} />
-                <div className="company-form-assets grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
+                <div className="company-form-assets grid grid-cols-3 items-start gap-2 sm:gap-3">
                   <CompanyImageUpload
                     fieldLabel="โลโก้"
                     clearTitle="ลบโลโก้?"
@@ -742,6 +724,18 @@ export function CompanySettings({
                       patch({ signature });
                     }}
                     onClear={() => patch({ signature: null })}
+                    onError={setUploadError}
+                  />
+                  <CompanyImageUpload
+                    fieldLabel="QR พร้อมเพย์"
+                    clearTitle="ลบ QR พร้อมเพย์?"
+                    image={draft.promptPayQr}
+                    disabled={saving}
+                    onPick={(promptPayQr) => {
+                      setUploadError(null);
+                      patch({ promptPayQr });
+                    }}
+                    onClear={() => patch({ promptPayQr: null })}
                     onError={setUploadError}
                   />
                 </div>

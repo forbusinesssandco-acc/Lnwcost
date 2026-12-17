@@ -14,6 +14,16 @@ export function isUsableImageBlob(value: unknown): value is Blob {
   return value instanceof Blob && value.size > 0;
 }
 
+/** `undefined` / รูปไม่ใช้ได้ = คงรูปเดิม; `null` = ลบรูปที่บันทึกไว้ */
+export function keptCompanyImageBlob(
+  incoming: Blob | null | undefined,
+  stored: Blob | null | undefined,
+): Blob | undefined {
+  if (incoming === null) return undefined;
+  if (isUsableImageBlob(incoming)) return incoming;
+  return isUsableImageBlob(stored) ? stored : undefined;
+}
+
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob | undefined> {
   const trimmed = dataUrl.trim();
   if (!trimmed.startsWith("data:")) return undefined;

@@ -23,7 +23,7 @@ Three scroll regions on desktop; stacked sections with dividers on mobile; actio
 
 ## Layout strategy
 
-`PageHeader` (title only) + status chip in dialog header. Single scroll body; three columns: **ข้อมูลเอกสาร** (includes หมายเหตุ) · **คู่ค้า** (shared neutral labels) · **รายการสินค้า** — `SectionHead` without hints; PO and Quote share identical field layout and copy. Compact action footer inside scroll. `PoForm` / `PoEditor` / `QuoteEditor`.
+`PageHeader` (title only) + status chip in dialog header. Single scroll body; three columns: **ข้อมูลเอกสาร** (includes หมายเหตุ) · **คู่ค้า** (shared neutral labels) · **รายการสินค้า** — `SectionHead` without hints. Compact action footer inside scroll. `PoForm` ใน `po-editor.tsx` ใช้ทุกชนิดเอกสารออก จุด mount คือ `SalesDocEditor` ใน `po-editor-entry.tsx`.
 
 ## Components
 

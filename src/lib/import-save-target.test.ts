@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
-import { importSheetDisplayTitle, resolveDefaultImportSheetId } from "@/lib/import-save-target";
+import {
+  filterLinkedSheetsOnDrive,
+  importSheetDisplayTitle,
+  resolveDefaultImportSheetId,
+} from "@/lib/import-save-target";
 
 describe("import-save-target", () => {
   it("prefers active spreadsheet when schema-compatible", () => {
@@ -22,5 +26,15 @@ describe("import-save-target", () => {
   it("display title falls back to database sheet label", () => {
     expect(importSheetDisplayTitle({ id: "only-id", title: "only-id" })).toBe(DATABASE_SHEET_TITLE);
     expect(importSheetDisplayTitle({ id: "a", title: "ชีตทดสอบ" })).toBe("ชีตทดสอบ");
+  });
+
+  it("filters compatible picks to spreadsheets still on Drive", () => {
+    const sheets = [
+      { id: "live", title: DATABASE_SHEET_TITLE },
+      { id: "stale", title: DATABASE_SHEET_TITLE },
+    ];
+    expect(filterLinkedSheetsOnDrive(sheets, [{ id: "live" }], ["gone"])).toEqual([
+      { id: "live", title: DATABASE_SHEET_TITLE },
+    ]);
   });
 });
