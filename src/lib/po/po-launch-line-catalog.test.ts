@@ -34,11 +34,10 @@ describe("catalogItemPickerGroups", () => {
 
   it("groups by the named supplier, the sheet, or a locked supplier", () => {
     expect(catalogItemPickerGroups([], "ร้าน")).toBeUndefined();
-    expect(catalogItemPickerGroups([bush, other], "").map((group) => group.label)).toEqual(["จากชีต"]);
-    expect(catalogItemPickerGroups([bush, other], "หจก.สหรุ่งเรืองวิศวกรรม").map((group) => group.options)).toEqual([
-      [bush],
-      [other],
-    ]);
+    const sheet = catalogItemPickerGroups([bush, other], "");
+    const named = catalogItemPickerGroups([bush, other], "หจก.สหรุ่งเรืองวิศวกรรม");
+    expect(sheet?.map((group) => group.label)).toEqual(["จากชีต"]);
+    expect(named?.map((group) => group.options)).toEqual([[bush], [other]]);
     expect(catalogItemPickerGroups([bush], "ร้าน", true)).toEqual([{ label: "ของซัพพลายเออร์นี้", options: [bush] }]);
   });
 });

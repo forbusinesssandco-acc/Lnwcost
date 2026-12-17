@@ -1329,7 +1329,7 @@ export function PoForm({
                     {mode === "po" ? (
                       <SheetSuggest
                         inputId="po-customer-reference"
-                        name="customer_reference_no"
+                        inputName="customer_reference_no"
                         autoComplete="off"
                         comboboxCaret
                         value={customerReferenceNo}

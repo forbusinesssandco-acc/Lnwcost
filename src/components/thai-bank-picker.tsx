@@ -138,12 +138,12 @@ export function ThaiBankPicker({
     }
     const form = rootRef.current?.closest("form.company-form-shell");
     document.addEventListener("pointerdown", onDismissPointer, true);
-    form?.addEventListener("pointerdown", onDismissPointer, true);
+    form?.addEventListener("pointerdown", onDismissPointer as EventListener, true);
     window.addEventListener("scroll", onScroll, true);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onDismissPointer, true);
-      form?.removeEventListener("pointerdown", onDismissPointer, true);
+      form?.removeEventListener("pointerdown", onDismissPointer as EventListener, true);
       window.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("keydown", onKey);
     };
