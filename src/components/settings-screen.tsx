@@ -35,7 +35,6 @@ import {
   fetchLinkedSheetSchemaIds,
   splitLinkedSheetSchema,
 } from "@/lib/sheets/schema-client";
-import { removeThaiLabelRowsOnSheet } from "@/lib/sheets/pull-companies";
 import {
   BentoTile,
   IconActionButton,
@@ -97,7 +96,6 @@ export function SettingsScreen() {
   const [renaming, setRenaming] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<LinkedSheet | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [removingThaiHeaders, setRemovingThaiHeaders] = useState(false);
   const sheetListTitleId = useId();
   const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
   const usableSheets =
@@ -394,29 +392,6 @@ export function SettingsScreen() {
     }
   }
 
-  async function stripThaiHeaderRow() {
-    const id = app.spreadsheetId?.trim();
-    if (!id || !app.signedIn) {
-      setMessage("เชื่อมชีตก่อนลบแถวหัวภาษาไทย");
-      return;
-    }
-    if (removingThaiHeaders) return;
-    setRemovingThaiHeaders(true);
-    try {
-      const { removedTabs } = await removeThaiLabelRowsOnSheet(id);
-      dropLinkedSheetSchemaCache(app.accountId);
-      setMessage(
-        removedTabs.length > 0
-          ? `ลบแถวหัวภาษาไทยแล้ว ${removedTabs.length} แท็บ`
-          : "ไม่พบแถวหัวภาษาไทยที่ต้องลบ",
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "ลบแถวหัวภาษาไทยบนชีตไม่สำเร็จ");
-    } finally {
-      setRemovingThaiHeaders(false);
-    }
-  }
-
   async function removeFolder(folder: { id: string; name: string }) {
     if (folderRemoving) return;
     setFolderRemoving(true);
@@ -488,14 +463,6 @@ export function SettingsScreen() {
               aria-haspopup="dialog"
               aria-expanded={folderListOpen}
               onClick={() => setFolderListOpen(true)}
-            />
-            <IconActionButton
-              disabled={!app.signedIn || !app.spreadsheetId?.trim() || removingThaiHeaders}
-              icon={UiIcons.docNumber}
-              iconClassName="text-muted"
-              label="ลบแถวหัวไทย"
-              className="home-bento-action-btn"
-              onClick={() => void stripThaiHeaderRow()}
             />
           </div>
         </BentoTile>
