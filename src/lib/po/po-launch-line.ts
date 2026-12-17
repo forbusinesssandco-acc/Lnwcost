@@ -8,6 +8,10 @@ export function qtyOf(value: string): number {
   return parseQtyNumber(value);
 }
 
+export function usablePoLaunchLineCount(lines: PoLaunchLine[]): number {
+  return lines.filter((line) => line.description.trim() && qtyOf(line.quantity) > 0).length;
+}
+
 export function poLineAmount(line: PoLaunchLine): string {
   return poTotals(
     [{ quantity: line.quantity, unitPrice: line.unitPrice, discount: line.discount }],
@@ -49,6 +53,21 @@ export function poLaunchLineMatchesCatalogItem(line: PoLaunchLine, item: PoCatal
   const display = lineItemDisplayFromParts(item.name, item.sku ?? "", item.spec ?? "");
   const { primary, detail } = poLineNameAndDetail(line);
   return primary.trim() === display.primary && detail.trim() === (display.secondary ?? "").trim();
+}
+
+export function catalogItemPickerGroups(
+  items: PoCatalogItem[],
+  supplierName: string,
+  lockedToSupplier = false,
+): { label: string; options: PoCatalogItem[] }[] | undefined {
+  if (items.length === 0) return undefined;
+  if (lockedToSupplier) return [{ label: "ของซัพพลายเออร์นี้", options: items }];
+  const seller = supplierName.trim();
+  if (!seller) return [{ label: "จากชีต", options: items }];
+  return [
+    { label: "ของซัพพลายเออร์นี้", options: items.filter((item) => item.supplierName === seller) },
+    { label: "ซัพพลายเออร์อื่น", options: items.filter((item) => item.supplierName !== seller) },
+  ];
 }
 
 export function catalogItemsExcludingOnLines(

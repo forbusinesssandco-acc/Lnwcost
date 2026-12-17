@@ -12,6 +12,7 @@ import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/fo
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
+import { catalogItemPickerGroups } from "@/lib/po/po-launch-line";
 import { formatDisplayDate } from "@/lib/dates";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { formatPartyTaxIdDisplay } from "@/lib/parties/format-identifiers";
@@ -194,19 +195,6 @@ function draftHasContent(draft: DraftState): boolean {
   return (
     isProjectExpenseDraftStarted(draft) || Boolean(draft.note.trim() || draft.discount.trim())
   );
-}
-
-function buildItemGroups(
-  supplier: string,
-  items: PoCatalogItem[],
-): { label: string; options: PoCatalogItem[] }[] | undefined {
-  if (items.length === 0) return undefined;
-  const seller = supplier.trim();
-  if (!seller) return [{ label: "จากชีต", options: items }];
-  return [
-    { label: "ของซัพพลายเออร์นี้", options: items.filter((item) => item.supplierName === seller) },
-    { label: "ซัพพลายเออร์อื่น", options: items.filter((item) => item.supplierName !== seller) },
-  ];
 }
 
 function draftField(col: number, draft: DraftState): string {
@@ -591,7 +579,7 @@ export const ProjectExpenseGrid = forwardRef<
             disabled={disabled}
             supplierOptions={supplierOptions}
             catalogItems={items}
-            itemGroups={buildItemGroups(slot.draft.supplier, items)}
+            itemGroups={catalogItemPickerGroups(items, slot.draft.supplier)}
             onRemove={() => requestRemoveDraft(slot.id)}
             removeDisabled={disabled}
           />

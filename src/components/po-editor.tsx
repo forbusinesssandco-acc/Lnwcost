@@ -28,10 +28,12 @@ import {
 import { lineItemDisplayFromParts } from "@/lib/line-item-display";
 import {
   catalogItemsExcludingOnLines,
+  catalogItemPickerGroups,
   newPoLine,
   normalizePoLaunchLine,
   qtyLabel,
   qtyOf,
+  usablePoLaunchLineCount,
 } from "@/lib/po/po-launch-line";
 import {
   PoBillDiscountChip,
@@ -587,25 +589,10 @@ export function PoForm({
     return catalogItemsForReferenceSupplier(available, referenceLockedSupplier, partyOptions);
   }, [items, lines, partyOptions, referenceLockedSupplier]);
 
-  const itemGroups = useMemo(() => {
-    if (pickerCatalogItems.length === 0) return undefined;
-    if (referenceLockedSupplier) {
-      return [{ label: "ของซัพพลายเออร์นี้", options: pickerCatalogItems }];
-    }
-    if (!sellerName.trim()) {
-      return [{ label: "จากชีต", options: pickerCatalogItems }];
-    }
-    return [
-      {
-        label: "ของซัพพลายเออร์นี้",
-        options: pickerCatalogItems.filter((item) => item.supplierName === sellerName.trim()),
-      },
-      {
-        label: "ซัพพลายเออร์อื่น",
-        options: pickerCatalogItems.filter((item) => item.supplierName !== sellerName.trim()),
-      },
-    ];
-  }, [pickerCatalogItems, referenceLockedSupplier, sellerName]);
+  const itemGroups = useMemo(
+    () => catalogItemPickerGroups(pickerCatalogItems, sellerName, Boolean(referenceLockedSupplier)),
+    [pickerCatalogItems, referenceLockedSupplier, sellerName],
+  );
 
   useEffect(() => {
     numberTouchedRef.current = numberTouched;
@@ -803,10 +790,6 @@ export function PoForm({
     [],
   );
 
-  function usableLines(): boolean {
-    return lines.some((line) => line.description.trim() && qtyOf(line.quantity) > 0);
-  }
-
   async function remember(drive?: { url?: string; id?: string }) {
     if (!company || !number.trim()) return;
     if (customerParty) {
@@ -885,16 +868,6 @@ export function PoForm({
     });
   }
 
-  async function pushEditorToIssuedSheet(
-    driveUrl: string,
-    spreadsheetId = app.spreadsheetId,
-    kindTarget?: { once?: boolean; sheetId?: string },
-  ): Promise<{ ok: boolean; error?: string; kindError?: string }> {
-    const document = issuedSheetDocument(driveUrl);
-    if (!document) return { ok: false, error: "ข้อมูลบริษัทไม่ครบ" };
-    return pushIssuedDocSheetFromEditor(spreadsheetId, document, app.accountId, app.signedIn, kindTarget);
-  }
-
   function dropDeadSpreadsheet(spreadsheetId: string) {
     forgetSheet(app.accountId, spreadsheetId);
     if (app.spreadsheetId === spreadsheetId) app.setSpreadsheetId("");
@@ -965,7 +938,7 @@ export function PoForm({
       setNote("สั่งซื้อได้จากใบเสนอราคาในกลุ่มนำเข้าเท่านั้น");
       return;
     }
-    if (!number.trim() || !usableLines()) {
+    if (!number.trim() || usablePoLaunchLineCount(lines) === 0) {
       setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
       return;
     }
@@ -1000,7 +973,7 @@ export function PoForm({
       setNote("สั่งซื้อได้จากใบเสนอราคาในกลุ่มนำเข้าเท่านั้น");
       return;
     }
-    if (!number.trim() || !usableLines()) {
+    if (!number.trim() || usablePoLaunchLineCount(lines) === 0) {
       setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
       return;
     }
@@ -1047,7 +1020,12 @@ export function PoForm({
       }
       await remember(result.poFile);
       const poDriveUrl = result.poFile?.url?.trim() ?? "";
-      const issued = poDriveUrl ? await pushEditorToIssuedSheet(poDriveUrl, spreadsheetId) : null;
+      const issuedDocument = poDriveUrl ? issuedSheetDocument(poDriveUrl) : null;
+      const issued = poDriveUrl
+        ? issuedDocument
+          ? await pushIssuedDocSheetFromEditor(spreadsheetId, issuedDocument, app.accountId, app.signedIn)
+          : { ok: false as const, error: "ข้อมูลบริษัทไม่ครบ" }
+        : null;
       const docsHint = issued?.ok ? " · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร" : "";
       if (poDriveUrl && issued && !issued.ok) {
         orderSuccessNote = `บันทึกชีตไม่สำเร็จ: ${issued.error ?? "ข้อมูลไม่ครบ"} · สั่งซื้อและไฟล์ใน Drive แล้ว`;
@@ -1084,7 +1062,7 @@ export function PoForm({
       setNote("ออฟไลน์ ลองใหม่เมื่อเชื่อมต่อได้");
       return false;
     }
-    if (!number.trim() || !usableLines()) {
+    if (!number.trim() || usablePoLaunchLineCount(lines) === 0) {
       setNote(!number.trim() ? "ใส่เลขที่ใบ" : "ใส่รายการอย่างน้อย 1 แถว");
       return false;
     }
@@ -1114,10 +1092,7 @@ export function PoForm({
     })();
   }
 
-  const createConfirmLineCount = useMemo(
-    () => lines.filter((line) => line.description.trim() && qtyOf(line.quantity) > 0).length,
-    [lines],
-  );
+  const createConfirmLineCount = useMemo(() => usablePoLaunchLineCount(lines), [lines]);
 
   const linkedSheetOptions = useMemo(
     () => readLinkedSheets(app.accountId).map((row) => ({ value: row.id, label: importSheetDisplayTitle(row) })),
@@ -1240,12 +1215,8 @@ export function PoForm({
     });
   }
 
-  function catalogLineParts(item: PoCatalogItem) {
-    return lineItemDisplayFromParts(item.name, item.sku ?? "", item.spec ?? "");
-  }
-
   function addCatalogItem(item: PoCatalogItem) {
-    const display = catalogLineParts(item);
+    const display = lineItemDisplayFromParts(item.name, item.sku ?? "", item.spec ?? "");
     appendOrMergeLine(
       newPoLine({
         description: display.primary,
