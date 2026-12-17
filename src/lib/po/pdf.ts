@@ -474,19 +474,20 @@ export async function buildPurchaseOrderPdf(
 
   function companyMetaBlocks(): string[] {
     const companyEmail = input.company.email.trim();
-    return [
-      input.company.address,
-      [input.company.phone ? `โทร ${input.company.phone}` : "", companyEmail ? `อีเมล ${companyEmail}` : ""]
-        .filter(Boolean)
-        .join("  "),
-      [
-        input.company.taxId ? `เลขประจำตัวผู้เสียภาษี ${input.company.taxId}` : "",
-        input.company.branch,
-        input.issuerBranchCode?.trim() ? `รหัสสาขา ${input.issuerBranchCode.trim()}` : "",
-      ]
-        .filter(Boolean)
-        .join("  "),
-    ].filter((block) => block.trim());
+    const taxBlock = [
+      input.company.taxId ? `เลขประจำตัวผู้เสียภาษี ${input.company.taxId}` : "",
+      input.company.branch,
+      input.issuerBranchCode?.trim() ? `รหัสสาขา ${input.issuerBranchCode.trim()}` : "",
+    ]
+      .filter(Boolean)
+      .join("  ");
+    const contactBlock = [
+      input.company.phone ? `โทร ${input.company.phone}` : "",
+      companyEmail ? `อีเมล ${companyEmail}` : "",
+    ]
+      .filter(Boolean)
+      .join("  ");
+    return [input.company.address, taxBlock, contactBlock].filter((block) => block.trim());
   }
 
   type DocMetaEntry = { label: string; value?: string; muted?: boolean };
@@ -584,6 +585,13 @@ export async function buildPurchaseOrderPdf(
 
   const partyHead = input.partySectionTitle?.trim() || SUPPLIER_LABEL;
 
+  function partyFieldHasValue(value: string): boolean {
+    const normalized = value.replace(/\u00a0/g, " ").trim();
+    if (!normalized) return false;
+    if (normalized === "—" || normalized === "-" || normalized === "–") return false;
+    return true;
+  }
+
   function partyFieldSets(): { left: [string, string][]; right: [string, string][] } {
     const leftFields: [string, string][] = [
       [partyHead, input.sellerName],
@@ -594,68 +602,65 @@ export async function buildPurchaseOrderPdf(
     const buyerBranchCode = input.counterpartyBranchCode?.trim() ?? "";
     if (taxInvoice && buyerBranch) leftFields.push(["สาขา", buyerBranch]);
     if (taxInvoice && buyerBranchCode) leftFields.push(["รหัสสาขา", buyerBranchCode]);
-    leftFields.push(["โทร", input.sellerPhone], ["อีเมล", input.sellerEmail]);
-    const dueLabel = input.dueDateLabel?.trim() || "วันที่กำหนดส่ง";
     const counterpartyContactLabel =
       input.counterpartyContactLabel?.trim() || (salesParty ? "ผู้ประสานงาน" : "ผู้ติดต่อ");
-    const rightFields: [string, string][] = salesParty
+    const contactFields: [string, string][] = [
+      [counterpartyContactLabel, input.sellerContact],
+      ["โทร", input.sellerPhone],
+      ["อีเมล", input.sellerEmail],
+    ];
+    const dueLabel = input.dueDateLabel?.trim() || "วันที่กำหนดส่ง";
+    const paymentFields: [string, string][] = salesParty
       ? billingNote
-      ? [
-            [counterpartyContactLabel, input.sellerContact],
-          [dueLabel, formatDisplayDate(input.deliveryDate)],
+        ? [
+            [dueLabel, formatDisplayDate(input.deliveryDate)],
             ["เงื่อนไขเครดิต", input.creditTerms?.trim() ?? ""],
             ["วันนัดรับเช็ค", formatDisplayDate(input.checkPickupDate?.trim() ?? "")],
-          ["เงื่อนไขการชำระ", input.paymentTerms],
+            ["เงื่อนไขการชำระ", input.paymentTerms],
           ]
         : salesQuote
           ? [
-              [counterpartyContactLabel, input.sellerContact],
-              ["โทร", input.company.phone],
-              ["อีเมล", input.company.email],
+              [dueLabel, formatDisplayDate(input.deliveryDate)],
+              ["เงื่อนไขการชำระ", input.paymentTerms],
             ]
           : deliveryNote || receipt
-            ? [
-                [counterpartyContactLabel, input.sellerContact],
-                [dueLabel, formatDisplayDate(input.deliveryDate)],
-                ["โทร", input.company.phone],
-                ["อีเมล", input.company.email],
-              ]
+            ? [[dueLabel, formatDisplayDate(input.deliveryDate)]]
             : [
-                [counterpartyContactLabel, input.sellerContact],
                 [dueLabel, formatDisplayDate(input.deliveryDate)],
                 ["เงื่อนไขการชำระ", input.paymentTerms],
-                ["โทร", input.company.phone],
-          ["อีเมล", input.company.email],
-        ]
+              ]
       : [
-          ["ผู้ติดต่อ", input.sellerContact],
           [dueLabel, formatDisplayDate(input.deliveryDate)],
           ["เงื่อนไขการชำระ", input.paymentTerms],
-          ["ผู้สั่งซื้อ", input.company.buyerName],
-          ["อีเมล", input.company.email],
         ];
+    const rightFields = [...contactFields, ...paymentFields];
     const dropEmpty = (fields: [string, string][]) =>
-      fields.filter(([, value]) => value.trim().length > 0);
+      fields.filter(([, value]) => partyFieldHasValue(value));
     return { left: dropEmpty(leftFields), right: dropEmpty(rightFields) };
   }
 
-  type PartyRow = { label: string; lines: string[]; prefixW: number; height: number };
+  type PartyRow = { label: string; lines: string[]; valueX: number; height: number };
 
   const partyValueLead = 13;
   const partyLabelBaseline = PARTY_LAYOUT_VALUE_BASELINE;
   const partyLabelSize = 8.5;
   const partyValueSize = 9.5;
+  const partyLabelValueGap = 6;
 
   function stackParty(fields: [string, string][], colW: number, valueSize = partyValueSize): PartyRow[] {
     const innerW = colW - 16;
+    const labelColW =
+      fields.length > 0
+        ? Math.max(...fields.map(([label]) => measureWidthAt(label, partyLabelSize)))
+        : 0;
+    const valueX = labelColW + partyLabelValueGap;
+    const valueWrapW = Math.max(24, innerW - valueX);
     return fields.map(([label, value]) => {
-      const prefix = `${label} `;
-      const prefixW = measureWidthAt(prefix, partyLabelSize);
-      const lines = wrapInk(value || "—", valueSize, Math.max(24, innerW - prefixW));
+      const lines = wrapInk(value, valueSize, valueWrapW);
       return {
         label,
         lines,
-        prefixW,
+        valueX,
         height: partyLabelBaseline + 2 + Math.max(0, lines.length - 1) * partyValueLead,
       };
     });
@@ -669,45 +674,14 @@ export async function buildPurchaseOrderPdf(
     valueSize = partyValueSize,
   ) {
     const baseline = rowTop - partyLabelBaseline;
-    text(page, `${row.label} `, x, baseline, labelSize, INK);
+    text(page, row.label, x, baseline, labelSize, INK);
     row.lines.forEach((line, index) => {
-      text(page, line, x + row.prefixW, baseline - index * partyValueLead, valueSize, MUTED);
+      text(page, line, x + row.valueX, baseline - index * partyValueLead, valueSize, MUTED);
     });
-  }
-
-  function drawPartiesSplit(colW: number, left: PartyRow[], right: PartyRow[]) {
-    const boxH =
-      Math.max(
-        left.reduce((sum, row) => sum + row.height, 0),
-        right.reduce((sum, row) => sum + row.height, 0),
-      ) + 10;
-    page.drawRectangle({
-      x: M,
-      y: y - boxH,
-      width: CONTENT_W,
-      height: boxH,
-      color: layout.partyFill ? PARTY_FILL : undefined,
-      borderColor: HAIR,
-      borderWidth: 0.7,
-    });
-    const paint = (rows: PartyRow[], x: number) => {
-      let rowTop = y - 4;
-      for (const row of rows) {
-        paintPartyRow(row, x, rowTop);
-        rowTop -= row.height;
-      }
-    };
-    paint(left, M + 8);
-    paint(right, M + 8 + colW);
-    y -= boxH + 14;
   }
 
   function quotePartyRightFooterPairs(): [string, string][] {
-    const pairs: [string, string][] = [];
-    const pay = input.paymentTerms.trim();
-    if (pay) pairs.push(["เงื่อนไขการชำระ", pay]);
-    pairs.push(...quoteTermsPairs());
-    return pairs;
+    return quoteTermsPairs().filter(([, value]) => partyFieldHasValue(value));
   }
 
   function paintPartyColumn(rows: PartyRow[], x: number, top: number): number {
@@ -719,28 +693,23 @@ export async function buildPurchaseOrderPdf(
     return rowTop;
   }
 
-  function drawParties() {
-    const { left: leftFields, right: rightFields } = partyFieldSets();
-    const colW = (CONTENT_W - 16) / 2;
-    const left = stackParty(leftFields, colW);
-    if (!salesParty) {
-    const right = stackParty(rightFields, colW);
-      drawPartiesSplit(colW, left, right);
-      return;
-    }
-
-    const rightStack = stackParty(rightFields, colW);
-    const footerPairs = salesQuote ? quotePartyRightFooterPairs() : [];
+  function drawPartiesTwoColumn(
+    colW: number,
+    left: PartyRow[],
+    right: PartyRow[],
+    rightFooterPairs: [string, string][] = [],
+  ) {
     const footerInnerW = colW - 16;
-    const footerLineCount = footerPairs.length
-      ? inlinePairsFlowLineCount(footerPairs, footerInnerW, PARTY_FOOTER_PAIR_GAP)
+    const footerLineCount = rightFooterPairs.length
+      ? inlinePairsFlowLineCount(rightFooterPairs, footerInnerW, PARTY_FOOTER_PAIR_GAP)
       : 0;
     const leftH = left.reduce((sum, row) => sum + row.height, 0);
+    const rightStackH = right.reduce((sum, row) => sum + row.height, 0);
     const contentTop = y - 4;
-    const rightExtent = partyColumnExtentWithFooter(rightStack, footerLineCount);
+    const rightExtent = partyColumnExtentWithFooter(right, footerLineCount);
     const leftStackLow = partyStackLowestY(left, contentTop);
     const leftExtent = contentTop - leftStackLow;
-    const boxH = Math.max(leftExtent, rightExtent, leftH) + 10;
+    const boxH = Math.max(leftExtent, rightExtent, leftH, rightStackH) + 10;
 
     page.drawRectangle({
       x: M,
@@ -752,21 +721,31 @@ export async function buildPurchaseOrderPdf(
       borderWidth: 0.7,
     });
 
-    const top = contentTop;
     const leftX = M + 8;
     const rightX = M + 8 + colW;
-    paintPartyColumn(left, leftX, top);
-    paintPartyColumn(rightStack, rightX, top);
-    if (footerPairs.length) {
+    paintPartyColumn(left, leftX, contentTop);
+    paintPartyColumn(right, rightX, contentTop);
+    if (rightFooterPairs.length) {
       drawInlinePairsFlow(
-        partyFooterBaselineAfterStack(rightStack, contentTop),
-        footerPairs,
+        partyFooterBaselineAfterStack(right, contentTop),
+        rightFooterPairs,
         footerInnerW,
         rightX,
         PARTY_FOOTER_PAIR_GAP,
       );
     }
     y -= boxH + 14;
+  }
+
+  function drawParties() {
+    const { left: leftFields, right: rightFields } = partyFieldSets();
+    if (!leftFields.length && !rightFields.length) return;
+
+    const colW = (CONTENT_W - 16) / 2;
+    const left = stackParty(leftFields, colW);
+    const right = stackParty(rightFields, colW);
+    const rightFooterPairs = salesParty && salesQuote ? quotePartyRightFooterPairs() : [];
+    drawPartiesTwoColumn(colW, left, right, rightFooterPairs);
   }
 
   function drawBillingIncludedInvoices() {
@@ -1070,6 +1049,9 @@ export async function buildPurchaseOrderPdf(
       totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
     } else {
       totalRows.push(["รวมเงิน", moneyLabel(totals.subtotal)]);
+      if (Number.parseFloat(totals.billDiscount.replace(/,/g, "")) > 0) {
+        totalRows.push(["ส่วนลดท้ายบิล", moneyLabel(totals.billDiscount)]);
+      }
       if (input.includeVat) totalRows.push(["ภาษีมูลค่าเพิ่ม 7%", moneyLabel(totals.vat)]);
     }
     totalRows.push(["รวมเงินทั้งสิ้น", moneyLabel(totals.net)]);

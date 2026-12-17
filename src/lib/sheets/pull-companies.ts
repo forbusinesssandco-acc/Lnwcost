@@ -249,3 +249,40 @@ export function loadSettingsCompanies(
   settingsCompaniesInflight.set(key, run);
   return run;
 }
+
+const editorCompaniesInflight = new Map<string, Promise<CompanyRecord[]>>();
+
+/** ตัวแก้ไขเอกสาร — แสดงจากเครื่องทันที ดึงชีตเท่านั้น (ไม่ reconcile) */
+export function loadEditorCompanies(
+  spreadsheetId: string | undefined,
+  signedIn: boolean,
+  onRows?: (rows: CompanyRecord[]) => void,
+): Promise<CompanyRecord[]> {
+  const key = `editor:${signedIn ? 1 : 0}:${spreadsheetId?.trim() ?? ""}`;
+  const pending = editorCompaniesInflight.get(key);
+  if (pending) return pending;
+
+  const run = (async () => {
+    if (!signedIn) {
+      onRows?.([]);
+      return [];
+    }
+    const local = await ensureCompanies(true);
+    onRows?.(local);
+    if (!spreadsheetId?.trim()) return local;
+    try {
+      await pullCompaniesFromSheet(spreadsheetId);
+      const rows = await listCompanies();
+      onRows?.(rows);
+      return rows;
+    } catch (error) {
+      if (error instanceof LinkedSheetNotFoundError) return local;
+      return local;
+    }
+  })().finally(() => {
+    if (editorCompaniesInflight.get(key) === run) editorCompaniesInflight.delete(key);
+  });
+
+  editorCompaniesInflight.set(key, run);
+  return run;
+}

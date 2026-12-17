@@ -98,11 +98,19 @@ function hydrateCompany(record: CompanyRecord): CompanyRecord {
   });
 }
 
+let companiesListCache: CompanyRecord[] | null = null;
+
+function bustCompaniesListCache() {
+  companiesListCache = null;
+}
+
 export async function listCompanies(): Promise<CompanyRecord[]> {
+  if (companiesListCache) return companiesListCache;
   const db = await openAppDb();
   const rows = await requestToPromise(db.transaction(COMPANY_STORE).objectStore(COMPANY_STORE).getAll());
   db.close();
-  return (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
+  companiesListCache = (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
+  return companiesListCache;
 }
 
 export async function saveCompany(record: CompanyRecord): Promise<void> {
@@ -125,6 +133,7 @@ export async function saveCompany(record: CompanyRecord): Promise<void> {
   });
   await txDone(tx);
   db.close();
+  bustCompaniesListCache();
 }
 
 export async function deleteCompany(id: string): Promise<void> {
@@ -140,6 +149,7 @@ export async function deleteCompany(id: string): Promise<void> {
   }
   await txDone(tx);
   db.close();
+  bustCompaniesListCache();
 }
 
 let boot: Promise<void> | null = null;
