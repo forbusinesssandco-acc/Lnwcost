@@ -1,0 +1,161 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { SheetSuggest } from "@/components/sheet-suggest";
+import { Field, TextInput } from "@/components/ui";
+import {
+  applyThaiAreaToParts,
+  composeThaiAddressString,
+  formatThaiAreaSummary,
+  parseThaiAddressString,
+  partsFromPostalDigits,
+  partsFromSubdistrictTyping,
+  stripDistrictPrefix,
+  stripProvincePrefix,
+  stripStreetPrefix,
+  type ThaiAddressParts,
+} from "@/lib/geo/thai-address-fields";
+import {
+  areasForExactSubdistrict,
+  searchPostalCodeOptions,
+  searchSubdistrictAreas,
+  type PostalCodeOption,
+  type ThaiArea,
+} from "@/lib/geo/thai-area";
+
+type SubdistrictOption = { name: string; area: ThaiArea };
+
+function thaiAreaOptionKey(area: ThaiArea): string {
+  return `${area.subdistrict}\0${area.district}\0${area.province}\0${area.postalCode}`;
+}
+
+const addressRowClass = "company-form-short-row grid grid-cols-2 gap-2 sm:gap-3";
+const comboboxInputClass = (shortInputClass: string) => `${shortInputClass} glass-combobox-field`;
+
+export function CompanyAddressFields({
+  value,
+  onChange,
+  shortInputClass,
+}: {
+  value: string;
+  onChange: (address: string) => void;
+  shortInputClass: string;
+}) {
+  const subdistrictListId = useId();
+  const postalListId = useId();
+  const [parts, setParts] = useState<ThaiAddressParts>(() => parseThaiAddressString(value));
+  const lastEmitted = useRef(value);
+
+  useEffect(() => {
+    if (value === lastEmitted.current) return;
+    lastEmitted.current = value;
+    setParts(parseThaiAddressString(value));
+  }, [value]);
+
+  function commit(next: ThaiAddressParts) {
+    setParts(next);
+    const composed = composeThaiAddressString(next);
+    lastEmitted.current = composed;
+    onChange(composed);
+  }
+
+  function patch(partial: Partial<ThaiAddressParts>) {
+    commit({ ...parts, ...partial });
+  }
+
+  const subdistrictOptions = useMemo((): SubdistrictOption[] => {
+    const ambiguous = areasForExactSubdistrict(parts.subdistrict).length > 1;
+    const postalFilter =
+      !ambiguous && parts.postalCode.replace(/\D/g, "").length === 5 ? parts.postalCode : "";
+    return searchSubdistrictAreas(parts.subdistrict, 12, postalFilter).map((area) => ({
+      name: area.subdistrict,
+      area,
+    }));
+  }, [parts.postalCode, parts.subdistrict]);
+
+  const postalOptions = useMemo(
+    (): PostalCodeOption[] => searchPostalCodeOptions(parts.postalCode, 12),
+    [parts.postalCode],
+  );
+
+  return (
+    <div className="company-address-fields space-y-2">
+      <div className={addressRowClass}>
+        <Field label="ตำบล / แขวง">
+          <SheetSuggest
+            inputId={subdistrictListId}
+            value={parts.subdistrict}
+            options={subdistrictOptions}
+            optionKey={(option) => thaiAreaOptionKey(option.area)}
+            comboboxCaret
+            inputClassName={comboboxInputClass(shortInputClass)}
+            optionDetail={(option) => formatThaiAreaSummary(option.area)}
+            onChange={(subdistrict) => commit(partsFromSubdistrictTyping(parts, subdistrict))}
+            onPick={(option) =>
+              commit(
+                applyThaiAreaToParts(
+                  { ...parts, subdistrict: "", district: "", province: "", postalCode: "" },
+                  option.area,
+                ),
+              )
+            }
+          />
+        </Field>
+        <Field label="รหัสไปรษณีย์">
+          <SheetSuggest
+            inputId={postalListId}
+            value={parts.postalCode}
+            options={postalOptions}
+            optionKey={(option) => `${option.name}-${thaiAreaOptionKey(option.area)}`}
+            comboboxCaret
+            inputMode="numeric"
+            autoComplete="postal-code"
+            maxLength={5}
+            inputClassName={`${comboboxInputClass(shortInputClass)} tabular-nums`}
+            optionDetail={(option) => formatThaiAreaSummary(option.area)}
+            onChange={(raw) => {
+              const digits = raw.replace(/\D/g, "").slice(0, 5);
+              commit(partsFromPostalDigits(parts, digits));
+            }}
+            onPick={(option) => commit(partsFromPostalDigits(parts, option.name))}
+            onBlur={() => {
+              if (parts.postalCode.length === 5) commit(partsFromPostalDigits(parts, parts.postalCode));
+            }}
+          />
+        </Field>
+      </div>
+      <div className={addressRowClass}>
+        <Field label="อำเภอ / เขต">
+          <TextInput
+            className={shortInputClass}
+            value={parts.district}
+            onChange={(event) => patch({ district: stripDistrictPrefix(event.target.value) })}
+          />
+        </Field>
+        <Field label="จังหวัด">
+          <TextInput
+            className={shortInputClass}
+            value={parts.province}
+            onChange={(event) => patch({ province: stripProvincePrefix(event.target.value) })}
+          />
+        </Field>
+      </div>
+      <div className={addressRowClass}>
+        <Field label="เลขที่">
+          <TextInput
+            className={shortInputClass}
+            value={parts.houseNo}
+            onChange={(event) => patch({ houseNo: event.target.value })}
+          />
+        </Field>
+        <Field label="ถนน">
+          <TextInput
+            className={shortInputClass}
+            value={parts.street}
+            onChange={(event) => patch({ street: stripStreetPrefix(event.target.value) })}
+          />
+        </Field>
+      </div>
+    </div>
+  );
+}

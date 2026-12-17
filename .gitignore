@@ -20,6 +20,9 @@
 # production
 /build
 
+# thai-areas build cache (official downloads; not committed)
+/scripts/data/cache/
+
 # misc
 .taste-skill/
 .DS_Store

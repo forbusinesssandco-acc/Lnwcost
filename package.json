@@ -12,7 +12,10 @@
     "impeccable:detect:live": "node scripts/impeccable-detect-live.mjs",
     "hallmark:sloplint": "node .agents/skills/hallmark/scripts/sloplint.mjs --scope app --genre modern-minimal --render --url http://localhost:3000/ --url http://localhost:3000/review --url http://localhost:3000/settings",
     "perf:serve": "npm run build && next start",
-    "perf:routes": "node scripts/report-first-load.mjs"
+    "perf:routes": "node scripts/report-first-load.mjs",
+    "build:thai-areas": "node scripts/build-thai-areas.mjs",
+    "build:thai-areas:refresh": "node scripts/build-thai-areas.mjs --refresh",
+    "check:thai-areas": "node scripts/check-thai-areas.mjs"
   },
   "dependencies": {
     "@firecrawl/anydoc": "^0.2.5",

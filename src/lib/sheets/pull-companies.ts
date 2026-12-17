@@ -6,14 +6,48 @@ function companiesPullKey(spreadsheetId: string) {
   return `sheet:${spreadsheetId.trim()}:companies`;
 }
 
+/** ชีตในรายการลิงก์ถูกลบหรือไม่มีสิทธิ์ — ไม่ reconcile ต่อ */
+export class LinkedSheetNotFoundError extends Error {
+  readonly spreadsheetId: string;
+  constructor(spreadsheetId: string) {
+    super("linked_sheet_not_found");
+    this.name = "LinkedSheetNotFoundError";
+    this.spreadsheetId = spreadsheetId.trim();
+  }
+}
+
+function assertSheetResponse(id: string, response: Response, data: { error?: string }) {
+  if (response.status === 404) throw new LinkedSheetNotFoundError(id);
+}
+
+export function clearWorkbookReconcileSession(spreadsheetId: string) {
+  if (typeof sessionStorage === "undefined") return;
+  sessionStorage.removeItem(workbookReconcileSessionKey(spreadsheetId.trim()));
+}
+
+/** ชีตใหม่หรือเพิ่งเชื่อม — migrate/ซ่อม แล้ว push บริษัทจากเครื่องลงชีต */
+export async function bootstrapCompaniesOnSheet(spreadsheetId: string): Promise<void> {
+  const id = spreadsheetId.trim();
+  if (!id) return;
+  invalidateSpreadsheetClientCache(id);
+  clearWorkbookReconcileSession(id);
+  await reconcileCompaniesSheet(id);
+  if (typeof sessionStorage !== "undefined") {
+    sessionStorage.setItem(workbookReconcileSessionKey(id), "1");
+  }
+}
+
 export async function pullCompaniesFromSheet(spreadsheetId: string): Promise<number> {
   const id = spreadsheetId.trim();
   if (!id) return 0;
   return cachedClientFetch(companiesPullKey(id), async () => {
     const response = await fetch(`/api/sheets/companies?spreadsheetId=${encodeURIComponent(id)}`);
-    if (!response.ok) return 0;
-    const data = (await response.json().catch(() => null)) as { rows?: Record<string, string>[] } | null;
-    return mergeCompaniesFromSheetRows(data?.rows ?? []);
+    const data = (await response.json().catch(() => ({}))) as { error?: string; rows?: Record<string, string>[] };
+    if (!response.ok) {
+      assertSheetResponse(id, response, data);
+      return 0;
+    }
+    return mergeCompaniesFromSheetRows(data.rows ?? []);
   });
 }
 
@@ -29,6 +63,29 @@ export async function removeThaiLabelRowsOnSheet(spreadsheetId: string): Promise
   if (!response.ok) throw new Error(data.error ?? "ลบแถวหัวภาษาไทยบนชีตไม่สำเร็จ");
   invalidateSpreadsheetClientCache(id);
   return { removedTabs: data.removedTabs ?? [] };
+}
+
+export async function migrateThaiAddressesOnSheet(
+  spreadsheetId: string,
+): Promise<{ updated: number; report: Record<string, number> }> {
+  const id = spreadsheetId.trim();
+  if (!id) return { updated: 0, report: {} };
+  const response = await fetch("/api/sheets/migrate-thai-addresses", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spreadsheetId: id }),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    updated?: number;
+    report?: Record<string, number>;
+    error?: string;
+  };
+  if (!response.ok) {
+    assertSheetResponse(id, response, data);
+    throw new Error(data.error ?? "ปรับที่อยู่บนชีตไม่สำเร็จ");
+  }
+  invalidateSpreadsheetClientCache(id);
+  return { updated: data.updated ?? 0, report: data.report ?? {} };
 }
 
 export async function migrateIdentifierDigitsOnSheet(
@@ -60,7 +117,10 @@ export async function repairCompaniesOnSheet(spreadsheetId: string): Promise<num
     body: JSON.stringify({ spreadsheetId: id }),
   });
   const data = (await response.json().catch(() => ({}))) as { removed?: number; error?: string };
-  if (!response.ok) throw new Error(data.error ?? "ตรวจชีตไม่สำเร็จ");
+  if (!response.ok) {
+    assertSheetResponse(id, response, data);
+    throw new Error(data.error ?? "ตรวจชีตไม่สำเร็จ");
+  }
   invalidateSpreadsheetClientCache(id);
   return data.removed ?? 0;
 }
@@ -69,16 +129,29 @@ export async function repairCompaniesOnSheet(spreadsheetId: string): Promise<num
 export async function reconcileCompaniesSheet(
   spreadsheetId: string,
   options?: { migrateIdentifierDigits?: boolean },
-): Promise<{ removed: number; pushed: boolean; identifierCellsUpdated?: number }> {
+): Promise<{
+  removed: number;
+  pushed: boolean;
+  identifierCellsUpdated?: number;
+  addressCellsUpdated?: number;
+}> {
   let identifierCellsUpdated: number | undefined;
   if (options?.migrateIdentifierDigits) {
     const migrated = await migrateIdentifierDigitsOnSheet(spreadsheetId);
     identifierCellsUpdated = migrated.updated;
   }
+  let addressCellsUpdated: number | undefined;
+  try {
+    const migratedAddresses = await migrateThaiAddressesOnSheet(spreadsheetId);
+    addressCellsUpdated = migratedAddresses.updated;
+  } catch (error) {
+    if (error instanceof LinkedSheetNotFoundError) throw error;
+    /* offline / quota — ข้าม migrate ที่อยู่ */
+  }
   const removed = await repairCompaniesOnSheet(spreadsheetId);
   await pullCompaniesFromSheet(spreadsheetId);
   const pushed = await pushCompaniesToSheet(spreadsheetId);
-  return { removed, pushed, identifierCellsUpdated };
+  return { removed, pushed, identifierCellsUpdated, addressCellsUpdated };
 }
 
 /** โหลดจาก IndexedDB แล้วดึง doc_number_rules จากชีตเมื่อเชื่อมอยู่ */
@@ -103,7 +176,11 @@ export async function ensureCompaniesWithSheet(
       } else {
         await pullCompaniesFromSheet(spreadsheetId);
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof LinkedSheetNotFoundError) {
+        clearWorkbookReconcileSession(spreadsheetId);
+        throw error;
+      }
       /* offline / auth — ใช้ค่าในเครื่อง */
     }
   }
@@ -111,7 +188,7 @@ export async function ensureCompaniesWithSheet(
 }
 
 function workbookReconcileSessionKey(spreadsheetId: string) {
-  return `lnwcost:workbook-reconcile:${spreadsheetId.trim()}`;
+  return `lnwcost:workbook-reconcile:thai-addr:${spreadsheetId.trim()}`;
 }
 
 const settingsCompaniesInflight = new Map<string, Promise<CompanyRecord[]>>();
@@ -121,6 +198,7 @@ export function loadSettingsCompanies(
   spreadsheetId: string | undefined,
   signedIn: boolean,
   onRows?: (rows: CompanyRecord[]) => void,
+  onSheetNotFound?: (spreadsheetId: string) => void,
 ): Promise<CompanyRecord[]> {
   const key = `${signedIn ? 1 : 0}:${spreadsheetId?.trim() ?? ""}`;
   const pending = settingsCompaniesInflight.get(key);
@@ -140,7 +218,11 @@ export function loadSettingsCompanies(
       await pullCompaniesFromSheet(spreadsheetId);
       rows = await listCompanies();
       onRows?.(rows);
-    } catch {
+    } catch (error) {
+      if (error instanceof LinkedSheetNotFoundError) {
+        onSheetNotFound?.(error.spreadsheetId);
+        return local;
+      }
       return local;
     }
 
@@ -152,7 +234,11 @@ export function loadSettingsCompanies(
       if (typeof sessionStorage !== "undefined") sessionStorage.setItem(reconcileKey, "1");
       rows = await listCompanies();
       onRows?.(rows);
-    } catch {
+    } catch (error) {
+      if (error instanceof LinkedSheetNotFoundError) {
+        clearWorkbookReconcileSession(spreadsheetId);
+        onSheetNotFound?.(error.spreadsheetId);
+      }
       /* offline / auth */
     }
     return rows;

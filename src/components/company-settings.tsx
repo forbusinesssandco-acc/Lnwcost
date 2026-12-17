@@ -65,11 +65,9 @@ import {
   type CompanyRecord,
 } from "@/lib/companies/store";
 import { validateCompanyDocNumberRules, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
+import { CompanyAddressFields } from "@/components/company-address-fields";
 
 const companyTextInputClass = "company-form-text-input !min-h-0 rounded-xl py-0 text-sm";
-
-const companyTextareaClass =
-  "company-form-textarea glass-chip w-full rounded-xl px-3 py-2 text-sm text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15 !min-h-0 resize-none";
 
 const companyAssetPreviewFrame =
   "company-form-asset-preview flex h-28 w-[7.5rem] shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-white/60 p-2";
@@ -517,10 +515,7 @@ export function CompanySettings({
             }}
           >
             <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3">
-              <PageHeader
-                title={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"}
-                icon={UiIcons.building}
-              />
+              <PageHeader title={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"} />
               {draft.isDefault ? (
                 <span className="inline-flex min-h-8 items-center rounded-full border border-[var(--line)] bg-[var(--tone-positive-bg)] px-3 text-sm text-ink">
                   ค่าเริ่มต้น
@@ -570,14 +565,11 @@ export function CompanySettings({
                     />
                   </Field>
                 </div>
-                <Field label="ที่อยู่">
-                  <textarea
-                    className={companyTextareaClass}
-                    rows={2}
-                    value={draft.address}
-                    onChange={(event) => patch({ address: event.target.value })}
-                  />
-                </Field>
+                <CompanyAddressFields
+                  value={draft.address}
+                  shortInputClass={companyTextInputClass}
+                  onChange={(address) => patch({ address })}
+                />
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
                   <Field label="โทรศัพท์" error={phoneError} errorId={phoneA11y.errorId}>
                     <TextInput

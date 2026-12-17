@@ -35,6 +35,11 @@ import {
   fetchLinkedSheetSchemaIds,
   splitLinkedSheetSchema,
 } from "@/lib/sheets/schema-client";
+import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
+import {
+  bootstrapCompaniesOnSheet,
+  clearWorkbookReconcileSession,
+} from "@/lib/sheets/pull-companies";
 import {
   BentoTile,
   IconActionButton,
@@ -57,13 +62,6 @@ function patchCompanyRecord(list: CompanyRecord[], record: CompanyRecord): Compa
 
 export function SettingsScreen() {
   const app = useApp();
-  const { companies, setCompanies, refreshCompanies } = useSettingsCompanies(app.spreadsheetId, app.signedIn);
-  const onCompanyUpdate = useCallback(
-    (record: CompanyRecord) => {
-      setCompanies((current) => patchCompanyRecord(current, record));
-    },
-    [setCompanies],
-  );
   const [sheetConnectOpen, setSheetConnectOpen] = useState(false);
   const [message, setMessage] = useState(() => {
     if (typeof window === "undefined") return "";
@@ -100,6 +98,28 @@ export function SettingsScreen() {
   const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
   const usableSheets =
     schemaIds === null ? null : linkedSheets.filter((sheet) => schemaIds.includes(sheet.id));
+
+  const detachStaleLinkedSheet = useCallback(
+    (sheetId: string) => {
+      clearWorkbookReconcileSession(sheetId);
+      invalidateSpreadsheetClientCache(sheetId);
+      const next = forgetSheet(app.accountId, sheetId);
+      setLinkedSheets(next);
+      dropLinkedSheetSchemaCache(app.accountId);
+      if (app.spreadsheetId === sheetId) app.setSpreadsheetId(next[0]?.id ?? "");
+      setMessage("ชีตที่เชื่อมไม่พบใน Drive แล้ว ยกเลิกการเชื่อมแล้ว — สร้างหรือเชื่อมชีตใหม่ได้");
+    },
+    [app],
+  );
+  const { companies, setCompanies, refreshCompanies } = useSettingsCompanies(app.spreadsheetId, app.signedIn, {
+    onSheetNotFound: detachStaleLinkedSheet,
+  });
+  const onCompanyUpdate = useCallback(
+    (record: CompanyRecord) => {
+      setCompanies((current) => patchCompanyRecord(current, record));
+    },
+    [setCompanies],
+  );
 
   useEffect(() => {
     reconcileBodyScrollLock();
@@ -176,16 +196,20 @@ export function SettingsScreen() {
     if (!app.signedIn || !app.spreadsheetId) return;
     const cached = linkedSheets.find((row) => row.id === app.spreadsheetId);
     if (cached?.title?.trim() && cached.title !== cached.id) return;
-    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(app.spreadsheetId)}&view=owner`)
-      .then((response) => response.json())
-      .then((data: { ownerEmail?: string; title?: string; error?: string }) => {
+    const sheetId = app.spreadsheetId;
+    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(sheetId)}&view=owner`).then(
+      async (response) => {
+        if (response.status === 404) {
+          detachStaleLinkedSheet(sheetId);
+          return;
+        }
+        const data = (await response.json()) as { ownerEmail?: string; title?: string; error?: string };
         if (data.error) setMessage(data.error);
         const title = data.title?.trim();
-        if (title && app.spreadsheetId) {
-          setLinkedSheets(rememberSheet(app.accountId, { id: app.spreadsheetId, title }));
-        }
-      });
-  }, [app.signedIn, app.accountId, app.spreadsheetId, linkedSheets]);
+        if (title) setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title }));
+      },
+    );
+  }, [app.signedIn, app.accountId, app.spreadsheetId, linkedSheets, detachStaleLinkedSheet]);
 
   useEffect(() => {
     if (!app.signedIn || !sheetListOpen) return;
@@ -264,11 +288,21 @@ export function SettingsScreen() {
         setMessage(data.error ?? "สร้างชีตไม่สำเร็จ");
         return;
       }
-      app.setSpreadsheetId(data.spreadsheetId);
-      setLinkedSheets(rememberSheet(app.accountId, { id: data.spreadsheetId, title: data.title?.trim() || title }));
+      const sheetId = data.spreadsheetId;
+      const displayTitle = data.title?.trim() || title;
+      app.setSpreadsheetId(sheetId);
+      setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title: displayTitle }));
       dropLinkedSheetSchemaCache(app.accountId);
-      setMessage(`สร้างชีต ${data.title ?? title} แล้ว ใส่หัวคอลัมน์ครบ ${REQUIRED_TABS.length} แท็บ`);
       setCreateOpen(false);
+      setMessage(`สร้างชีต ${displayTitle} แล้ว กำลังซิงก์บริษัทลงชีต`);
+      void bootstrapCompaniesOnSheet(sheetId)
+        .then(() => refreshCompanies())
+        .then(() => setMessage(`สร้างชีต ${displayTitle} แล้ว ซิงก์บริษัทจากเครื่องลงชีตแล้ว`))
+        .catch(() =>
+          setMessage(
+            `สร้างชีต ${displayTitle} แล้ว แต่ซิงก์บริษัทลงชีตไม่สำเร็จ — กดโหลดใหม่ที่บริษัท`,
+          ),
+        );
     } finally {
       setCreating(false);
     }
@@ -541,11 +575,15 @@ export function SettingsScreen() {
         linkedSheets={linkedSheets}
         activeSpreadsheetId={app.spreadsheetId}
         onImported={(result) => {
-          app.setSpreadsheetId(result.spreadsheetId);
-          setLinkedSheets(rememberSheet(app.accountId, { id: result.spreadsheetId, title: result.title }));
+          const sheetId = result.spreadsheetId;
+          app.setSpreadsheetId(sheetId);
+          setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title: result.title }));
           dropLinkedSheetSchemaCache(app.accountId);
-          setMessage(`นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped}`);
+          setMessage(`นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped} กำลังซิงก์บริษัทลงชีต`);
           setSheetConnectOpen(false);
+          void bootstrapCompaniesOnSheet(sheetId)
+            .then(() => refreshCompanies())
+            .catch(() => undefined);
         }}
       />
 

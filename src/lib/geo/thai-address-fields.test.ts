@@ -1,0 +1,161 @@
+import { describe, expect, it } from "vitest";
+import {
+  composeThaiAddressString,
+  emptyThaiAddressParts,
+  normalizeStoredThaiAddress,
+  parseThaiAddressString,
+  partsFromPostalDigits,
+  partsFromSubdistrictTyping,
+  resolvePartsFromSubdistrictInput,
+} from "@/lib/geo/thai-address-fields";
+import {
+  areasForExactSubdistrict,
+  areasForPostalCode,
+  searchPostalCodeOptions,
+  searchSubdistrictAreas,
+} from "@/lib/geo/thai-area";
+
+describe("parseThaiAddressString", () => {
+  it("reads Bangkok company seed-style lines", () => {
+    const parts = parseThaiAddressString(
+      "856/17 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10520",
+    );
+    expect(parts.houseNo).toBe("856/17");
+    expect(parts.street).toBe("หลวงแพ่ง");
+    expect(parts.subdistrict).toBe("ทับยาว");
+    expect(parts.district).toBe("ลาดกระบัง");
+    expect(parts.province).toBe("กรุงเทพมหานคร");
+    expect(parts.postalCode).toBe("10520");
+  });
+
+  it("round-trips composed provincial addresses with abbreviated labels", () => {
+    const parts = {
+      houseNo: "99",
+      street: "สุขุมวิท",
+      subdistrict: "กันตัง",
+      district: "กันตัง",
+      province: "ตรัง",
+      postalCode: "92110",
+    };
+    const text = composeThaiAddressString(parts);
+    expect(text).toContain("ต.กันตัง");
+    expect(text).toContain("อ.กันตัง");
+    expect(text).toContain("จ.ตรัง");
+    expect(composeThaiAddressString(parseThaiAddressString(text))).toBe(text);
+  });
+});
+
+describe("searchSubdistrictAreas", () => {
+  it("lists every Bangkok บางมด when the name is complete", () => {
+    expect(areasForExactSubdistrict("บางมด").length).toBeGreaterThanOrEqual(2);
+    expect(searchSubdistrictAreas("บางมด", 12, "").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("filters by postal without crashing", () => {
+    const hits = searchSubdistrictAreas("ทับ", 12, "10520");
+    expect(hits.some((row) => row.subdistrict === "ทับยาว")).toBe(true);
+  });
+
+  it("lists subdistricts when postal is complete and query is empty", () => {
+    const hits = searchSubdistrictAreas("", 12, "10520");
+    expect(hits.length).toBeGreaterThan(1);
+  });
+});
+
+describe("searchPostalCodeOptions", () => {
+  it("suggests postal codes from a numeric prefix", () => {
+    const hits = searchPostalCodeOptions("1052", 20);
+    expect(hits.some((row) => row.name === "10520")).toBe(true);
+  });
+});
+
+describe("postal lookup", () => {
+  it("lists every subdistrict sharing a postal code", () => {
+    const rows = areasForPostalCode(10520);
+    expect(rows.some((row) => row.subdistrict === "ทับยาว")).toBe(true);
+    expect(rows.length).toBeGreaterThan(1);
+  });
+});
+
+describe("partsFromPostalDigits", () => {
+  it("replaces auto-filled admin fields when postal changes", () => {
+    const filled = parseThaiAddressString(
+      "1 ถนนเทส แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10520",
+    );
+    const next = partsFromPostalDigits(filled, "10");
+    expect(next.postalCode).toBe("10");
+    expect(next.subdistrict).toBe("");
+    expect(next.district).toBe("");
+    expect(next.province).toBe("");
+  });
+
+  it("drops subdistrict not in the new postal code", () => {
+    const filled = parseThaiAddressString(
+      "1 ถนนเทส แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10520",
+    );
+    const next = partsFromPostalDigits(filled, "10110");
+    expect(next.district).not.toBe("");
+    expect(next.subdistrict).toBe("");
+  });
+});
+
+describe("partsFromSubdistrictTyping", () => {
+  it("does not auto-fill admin fields for ambiguous subdistrict names", () => {
+    const next = partsFromSubdistrictTyping(emptyThaiAddressParts(), "บางมด");
+    expect(next.subdistrict).toBe("บางมด");
+    expect(next.district).toBe("");
+    expect(next.postalCode).toBe("");
+  });
+
+  it("clears prior lookup fields while retyping", () => {
+    const filled = parseThaiAddressString(
+      "1 ถนนเทส แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10520",
+    );
+    const next = partsFromSubdistrictTyping(filled, "ทับ");
+    expect(next.subdistrict).toBe("ทับ");
+    expect(next.district).toBe("");
+    expect(next.postalCode).toBe("");
+  });
+});
+
+describe("normalizeStoredThaiAddress", () => {
+  it("leaves foreign or free-text lines unchanged", () => {
+    expect(normalizeStoredThaiAddress("123 Main St, Singapore")).toBe("123 Main St, Singapore");
+  });
+
+  it("canonicalizes long-form Thai admin prefixes", () => {
+    const next = normalizeStoredThaiAddress(
+      "99 ถนนสุขุมวิท ตำบลกันตัง อำเภอกันตัง จังหวัดตรัง 92110",
+    );
+    expect(next).toBe(composeThaiAddressString(parseThaiAddressString(next)));
+    expect(next).toContain("ต.กันตัง");
+  });
+});
+
+describe("resolvePartsFromSubdistrictInput", () => {
+  it("fills admin area when subdistrict is known", () => {
+    const next = resolvePartsFromSubdistrictInput({
+      houseNo: "1/2",
+      street: "",
+      subdistrict: "ทับยาว",
+      district: "",
+      province: "",
+      postalCode: "",
+    });
+    expect(next.district).toBe("ลาดกระบัง");
+    expect(next.postalCode).toBe("10520");
+  });
+
+  it("stays incomplete when the subdistrict name is ambiguous", () => {
+    const next = resolvePartsFromSubdistrictInput({
+      houseNo: "",
+      street: "",
+      subdistrict: "บางมด",
+      district: "",
+      province: "",
+      postalCode: "",
+    });
+    expect(next.district).toBe("");
+    expect(next.postalCode).toBe("");
+  });
+});

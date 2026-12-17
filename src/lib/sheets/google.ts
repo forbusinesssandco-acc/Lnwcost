@@ -95,6 +95,7 @@ export {
   stampKindSpreadsheet,
 } from "@/lib/sheets/google-workbook-core";
 export { migrateWorkbookIdentifierDigits } from "@/lib/sheets/migrate-identifier-digits";
+export { migrateWorkbookThaiAddresses } from "@/lib/sheets/migrate-thai-addresses";
 export { removeThaiLabelRowsFromSpreadsheet } from "@/lib/sheets/remove-thai-label-rows";
 
 const SHEETS = SHEETS_V4;

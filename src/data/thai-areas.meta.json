@@ -1,0 +1,27 @@
+{
+  "sources": [
+    {
+      "id": "dopa_ccaatt",
+      "publisher": "กรมการปกครอง — ทำเนียบท้องที่",
+      "url": "https://stat.bora.dopa.go.th/dload/ccaatt.xlsx",
+      "sha256": "5977e39e689d229668dabb2ff47f1a1a4bec341bd1efa0792cb45cad8e16d6e9",
+      "asOf": "1 กันยายน 2566",
+      "cacheDays": 30
+    },
+    {
+      "id": "thailandpost_postal",
+      "publisher": "บริษัท ไปรษณีย์ไทย จำกัด",
+      "url": "https://trackweb.thailandpost.co.th/post/api/web/getSubdistrict",
+      "referencePdf": "https://file.thailandpost.com/upload/content/2558_56a9d444d5276.pdf",
+      "pdfUsed": false,
+      "pdfSha256": "e5b017025bb759070a03385abbb4e7d0154071ad7ead0e63e9171ecdbb4ce8f7",
+      "mode": "snapshot",
+      "snapshotPath": "scripts/data/official/thailandpost-postal-by-dopa-code.json",
+      "snapshotNote": "Snapshot ขณะ trackweb คืน [] — ชุดรหัสไปรษณีย์ไทยตามรหัสตำบล กปป. อัปเดตเมื่อ POST getSubdistrict คืนรายการเต็มอีกครั้ง (npm run build:thai-areas)"
+    }
+  ],
+  "rowCount": 7600,
+  "activeSubdistricts": 7436,
+  "subdistrictsWithPostal": 7436,
+  "builtAt": "2026-12-17T17:27:12.988Z"
+}

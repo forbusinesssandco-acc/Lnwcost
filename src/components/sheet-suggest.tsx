@@ -25,6 +25,8 @@ export function SheetSuggest<T extends { name: string }>({
   role = "combobox",
   comboboxCaret = false,
   inputClassName,
+  inputMode,
+  maxLength,
   onBlur,
   onKeyDown,
 }: {
@@ -45,6 +47,8 @@ export function SheetSuggest<T extends { name: string }>({
   role?: "combobox" | "search";
   comboboxCaret?: boolean;
   inputClassName?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  maxLength?: number;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
   const [open, setOpen] = useState(false);
@@ -204,6 +208,8 @@ export function SheetSuggest<T extends { name: string }>({
           title={value.trim() || undefined}
           value={value}
           disabled={disabled}
+          inputMode={inputMode}
+          maxLength={maxLength}
           onFocus={reveal}
           onClick={reveal}
           onChange={(event) => {
