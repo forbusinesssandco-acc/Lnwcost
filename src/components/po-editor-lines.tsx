@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassHint, useTextOverflow } from "@/components/glass-hint";

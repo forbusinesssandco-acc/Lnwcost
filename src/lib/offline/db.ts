@@ -79,16 +79,39 @@ export async function listQueue(accountId: string): Promise<QueueRecord[]> {
 }
 
 export async function getQueueItem(id: string): Promise<QueueRecord | null> {
+  const found = await getQueueItems([id]);
+  return found.get(id) ?? null;
+}
+
+/** One read transaction for a stack — avoids opening IndexedDB once per document. */
+export async function getQueueItems(ids: string[]): Promise<Map<string, QueueRecord>> {
+  const unique = [...new Set(ids)];
+  const map = new Map<string, QueueRecord>();
+  if (unique.length === 0) return map;
   const db = await openDb();
-  const item = await requestToPromise(db.transaction(STORE).objectStore(STORE).get(id));
+  const store = db.transaction(STORE).objectStore(STORE);
+  const rows = await Promise.all(
+    unique.map((id) => requestToPromise<QueueRecord | undefined>(store.get(id))),
+  );
   db.close();
-  return item ?? null;
+  unique.forEach((id, index) => {
+    const row = rows[index];
+    if (row) map.set(id, row);
+  });
+  return map;
 }
 
 export async function putQueueItem(record: QueueRecord): Promise<void> {
+  await putQueueItems([record]);
+}
+
+/** One write transaction for a sync chunk. */
+export async function putQueueItems(records: QueueRecord[]): Promise<void> {
+  if (records.length === 0) return;
   const db = await openDb();
   const tx = db.transaction(STORE, "readwrite");
-  tx.objectStore(STORE).put(record);
+  const store = tx.objectStore(STORE);
+  for (const record of records) store.put(record);
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);

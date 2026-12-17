@@ -39,7 +39,9 @@ import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import {
   deleteQueueItem,
   getQueueItem,
+  getQueueItems,
   putQueueItem,
+  putQueueItems,
   type QueueRecord,
 } from "@/lib/offline/db";
 import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
@@ -70,7 +72,7 @@ import type { CompanyIdentity } from "@/lib/companies/own-party";
 import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
 import { displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
-import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
+import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
 import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
@@ -365,6 +367,15 @@ function ImportStackSheetUnsyncButton({
   );
 }
 
+function listHomeDriveFolders() {
+  return cachedClientFetch("drive:folders", async () => {
+    const response = await fetch("/api/drive/folder");
+    const data = (await response.json().catch(() => ({}))) as { folders?: { id: string; name: string }[] };
+    if (!response.ok) throw new Error("drive");
+    return data.folders ?? [];
+  });
+}
+
 export function HomeImportStack({
   queueIds,
   groupName,
@@ -465,8 +476,14 @@ export function HomeImportStack({
       return;
     }
     let cancelled = false;
-    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(targetId)}&view=owner`)
-      .then((response) => response.json())
+    void cachedClientFetch(`sheet:${targetId}:owner`, async () => {
+      const response = await fetch(
+        `/api/sheets/history?spreadsheetId=${encodeURIComponent(targetId)}&view=owner`,
+      );
+      const data = (await response.json().catch(() => ({}))) as { title?: string; error?: string };
+      if (!response.ok) throw new Error(data.error ?? "owner");
+      return data;
+    })
       .then((data: { title?: string; error?: string }) => {
         if (cancelled) return;
         const title = data.title?.trim() ?? "";
@@ -524,11 +541,9 @@ export function HomeImportStack({
   useEffect(() => {
     if (!app.signedIn) return;
     let cancelled = false;
-    void fetch("/api/drive/folder")
-      .then((response) => response.json())
-      .then((data: { folders?: { id: string; name: string }[] }) => {
+    void listHomeDriveFolders()
+      .then((rows) => {
         if (cancelled) return;
-        const rows = data.folders ?? [];
         setDriveFolders(rows);
         setPickedFolderId((current) => current || rows[0]?.id || "");
       })
@@ -547,11 +562,10 @@ export function HomeImportStack({
     const storageKey = `lnwcost:supplier-quote-folder:${app.accountId}`;
     const storedId = localStorage.getItem(storageKey);
     let cancelled = false;
-    void fetch("/api/drive/folder")
-      .then((response) => response.json())
-      .then((data: { folders?: { id: string; name: string }[] }) => {
+    void listHomeDriveFolders()
+      .then((rows) => {
         if (cancelled || !storedId) return;
-        const hit = (data.folders ?? []).find((row) => row.id === storedId);
+        const hit = rows.find((row) => row.id === storedId);
         if (hit?.name) setSupplierQuoteFolderName(hit.name);
       })
       .catch(() => undefined);
@@ -662,10 +676,19 @@ export function HomeImportStack({
     prevQueueLen.current = queueIds.length;
   }, [queueIds.length]);
 
+  const sheetFillDoneRef = useRef("");
+  const sheetFillFlightRef = useRef("");
+
   useEffect(() => {
     let cancelled = false;
     const byId = new Map(app.items.map((item) => [item.id, item]));
+    const fillKey = `${app.signedIn ? 1 : 0}|${app.online ? 1 : 0}|${app.spreadsheetId}|${queueIds.join("\n")}`;
     void (async () => {
+      const missing = queueIds.filter((id) => !byId.has(id));
+      if (missing.length > 0) {
+        const extra = await getQueueItems(missing);
+        for (const [id, item] of extra) byId.set(id, item);
+      }
       const localCompanies = (await ensureCompanies(app.signedIn)).map((row) => ({
         legalName: row.legalName,
         taxId: row.taxId,
@@ -674,25 +697,40 @@ export function HomeImportStack({
       // จำนวนซัพพลายเออร์ต้องขึ้นก่อนดึงชีต — ชื่อที่ยังว่างค่อยเติมทีหลัง
       const painted: QuoteView[] = [];
       for (const id of queueIds) {
-        const item = byId.get(id) ?? (await getQueueItem(id));
+        const item = byId.get(id);
         if (!item) continue;
         painted.push(queueRecordToQuoteView(item, localCompanies));
       }
       if (cancelled) return;
       if (painted.length > 0) setQuotes(painted);
-
-      const rows = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
-      if (cancelled) return;
-      const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
-      const next: QuoteView[] = [];
-      for (const id of queueIds) {
-        const item = byId.get(id) ?? (await getQueueItem(id));
-        if (!item) continue;
-        const ready = app.online ? await refillMissingVendor(item, companies, app.spreadsheetId) : item;
-        if (cancelled) return;
-        next.push(queueRecordToQuoteView(ready, companies));
+      // shortcut: refill PDF/sheet only when membership, sheet, or online changes — status ticks stay local
+      if (
+        cancelled ||
+        sheetFillDoneRef.current === fillKey ||
+        sheetFillFlightRef.current === fillKey
+      ) {
+        return;
       }
-      if (!cancelled && !sameQuoteSnapshot(painted, next)) setQuotes(next);
+      sheetFillFlightRef.current = fillKey;
+
+      try {
+        const rows = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
+        if (cancelled) return;
+        const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
+        const next: QuoteView[] = [];
+        for (const id of queueIds) {
+          const item = byId.get(id);
+          if (!item) continue;
+          const ready = app.online ? await refillMissingVendor(item, companies, app.spreadsheetId) : item;
+          if (cancelled) return;
+          next.push(queueRecordToQuoteView(ready, companies));
+        }
+        if (cancelled) return;
+        sheetFillDoneRef.current = fillKey;
+        if (!sameQuoteSnapshot(painted, next)) setQuotes(next);
+      } finally {
+        if (sheetFillFlightRef.current === fillKey) sheetFillFlightRef.current = "";
+      }
     })();
     return () => {
       cancelled = true;
@@ -834,8 +872,10 @@ export function HomeImportStack({
       let changed = false;
       const orphanFileIds: string[] = [];
       const orphanItems: QueueRecord[] = [];
+      const queuedBack: QueueRecord[] = [];
+      const loaded = await getQueueItems(queueIds);
       for (const id of queueIds) {
-        const item = await getQueueItem(id);
+        const item = loaded.get(id);
         if (!item) continue;
         if (sheetDocIds.has(item.draft.docId)) continue;
         const syncedAt = syncedAtRef.current.get(item.draft.docId);
@@ -846,7 +886,7 @@ export function HomeImportStack({
           orphanFileIds.push(item.driveFileId);
           orphanItems.push(item);
         } else if (item.status === "synced") {
-          await putQueueItem({
+          queuedBack.push({
             ...item,
             status: "queued",
             error: undefined,
@@ -855,6 +895,7 @@ export function HomeImportStack({
           changed = true;
         }
       }
+      if (queuedBack.length > 0) await putQueueItems(queuedBack);
       const trashed = new Set<string>();
       if (orphanFileIds.length > 0) {
         const driveResponse = await fetch("/api/drive/file", {
@@ -866,10 +907,11 @@ export function HomeImportStack({
         if (driveResponse.ok) for (const fileId of driveData.trashed ?? []) trashed.add(fileId);
       }
       if (cancelled) return;
+      const driveCleared: QueueRecord[] = [];
       for (const item of orphanItems) {
         const fileGone = !item.driveFileId || trashed.has(item.driveFileId);
         if (!fileGone && item.status !== "synced") continue;
-        await putQueueItem({
+        driveCleared.push({
           ...item,
           status: "queued",
           driveFileId: fileGone ? undefined : item.driveFileId,
@@ -879,6 +921,7 @@ export function HomeImportStack({
         });
         changed = true;
       }
+      if (driveCleared.length > 0) await putQueueItems(driveCleared);
       if (!cancelled && changed) await app.refreshQueue();
     })();
     return () => {
@@ -1216,8 +1259,9 @@ export function HomeImportStack({
     if (unsyncing || !app.signedIn) return;
     const docIds: string[] = [];
     const driveFileIds: string[] = [];
+    const loaded = await getQueueItems(ids);
     for (const id of ids) {
-      const item = await getQueueItem(id);
+      const item = loaded.get(id);
       const quote = quotes.find((row) => row.id === id);
       const docId = (item?.draft.docId ?? quote?.docId ?? "").trim();
       if (!docId) continue;

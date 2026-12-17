@@ -1,7 +1,7 @@
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
 import { resolveImportSaveTarget, type ImportSaveTargetDeps } from "@/lib/import-save-target";
-import { getQueueItem, putQueueItem, type QueueRecord } from "@/lib/offline/db";
+import { getQueueItems, putQueueItems, type QueueRecord } from "@/lib/offline/db";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import type { LinkedSheet } from "@/lib/linked-sheets";
 
@@ -42,8 +42,9 @@ export async function syncCapturedQueueToSheet(options: {
 }): Promise<SyncCapturedQueueResult> {
   const pending: QueueRecord[] = [];
   const idsToSave = options.onlyQueueIds ?? options.queueIds;
+  const loaded = await getQueueItems(idsToSave);
   for (const id of idsToSave) {
-    const item = await getQueueItem(id);
+    const item = loaded.get(id);
     if (!item) continue;
     if (options.onSheetByQueueId.get(id) === true) continue;
     pending.push(item);
@@ -77,16 +78,19 @@ export async function syncCapturedQueueToSheet(options: {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         spreadsheetId: options.spreadsheetId,
-        drafts: await Promise.all(
-          chunk.map(async (item) => {
+        drafts: await (async () => {
+          const detached: QueueRecord[] = [];
+          const drafts = chunk.map((item) => {
             const draft = detachOwnCompany(item.draft, companies);
             if (draft !== item.draft) {
               item.draft = draft;
-              await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
+              detached.push({ ...item, draft, updatedAt: new Date().toISOString() });
             }
             return draft;
-          }),
-        ),
+          });
+          await putQueueItems(detached);
+          return drafts;
+        })(),
       }),
     });
     const data = (await response.json().catch(() => ({}))) as {
@@ -94,12 +98,13 @@ export async function syncCapturedQueueToSheet(options: {
       results?: { docId: string; ok: boolean; unchanged?: boolean; error?: string }[];
     };
     const byDoc = new Map((data.results ?? []).map((result) => [result.docId, result]));
+    const written: QueueRecord[] = [];
     for (const item of chunk) {
       const result = byDoc.get(item.draft.docId);
       const succeeded = response.ok && result?.ok === true;
       const sameData = succeeded && result?.unchanged === true;
       const error = result?.error ?? data.error;
-      await putQueueItem({
+      written.push({
         ...item,
         status: sameData ? item.status : succeeded ? "synced" : "failed",
         blob: item.blob,
@@ -119,6 +124,7 @@ export async function syncCapturedQueueToSheet(options: {
       processed += 1;
       options.onProgress?.(processed, total);
     }
+    await putQueueItems(written);
   }
 
   return {
