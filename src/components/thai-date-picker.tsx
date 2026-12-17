@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { GlassHint } from "@/components/glass-hint";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import {
   THAI_MONTH_SHORT,
@@ -55,25 +56,29 @@ export function ThaiCalendarPopover({
       className="thai-calendar-popover w-[17.25rem] max-h-[min(21rem,70dvh)] overflow-y-auto rounded-2xl border border-[var(--line)] p-3"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          className={`glass-btn flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
-          aria-label="เดือนก่อนหน้า"
-          onClick={() => setView((current) => shiftMonth(current, -1))}
-        >
-          <LucideGlyph icon={UiIcons.chevronLeft} size={18} className="text-ink" />
-        </button>
+        <GlassHint hint="เดือนก่อนหน้า" wrapperClassName="shrink-0">
+          <button
+            type="button"
+            className={`glass-btn flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
+            aria-label="เดือนก่อนหน้า"
+            onClick={() => setView((current) => shiftMonth(current, -1))}
+          >
+            <LucideGlyph icon={UiIcons.chevronLeft} size={18} className="text-ink" />
+          </button>
+        </GlassHint>
         <p className="num min-w-0 flex-1 text-center text-sm text-ink">
           {THAI_MONTH_SHORT[view.month - 1]} {beYear(view.year)}
         </p>
-        <button
-          type="button"
-          className={`glass-btn flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
-          aria-label="เดือนถัดไป"
-          onClick={() => setView((current) => shiftMonth(current, 1))}
-        >
-          <LucideGlyph icon={UiIcons.chevron} size={18} className="text-ink" />
-        </button>
+        <GlassHint hint="เดือนถัดไป" wrapperClassName="shrink-0">
+          <button
+            type="button"
+            className={`glass-btn flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
+            aria-label="เดือนถัดไป"
+            onClick={() => setView((current) => shiftMonth(current, 1))}
+          >
+            <LucideGlyph icon={UiIcons.chevron} size={18} className="text-ink" />
+          </button>
+        </GlassHint>
       </div>
       <div className="grid grid-cols-7 gap-0.5 text-center text-xs text-muted">
         {THAI_WEEKDAY_SHORT.map((label) => (

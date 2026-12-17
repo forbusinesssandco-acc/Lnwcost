@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { GlassHint } from "@/components/glass-hint";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui";
 import { matchThaiBank, THAI_BANKS, type ThaiBank } from "@/constants/thai-banks";
@@ -56,23 +57,25 @@ export function ThaiBankPicker({
 
   return (
     <div ref={rootRef} className="relative shrink-0">
-      <button
-        type="button"
-        disabled={disabled}
-        aria-label="เลือกธนาคาร"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
-        className={`glass-chip flex h-[2.375rem] w-[4.25rem] items-center justify-center gap-1 rounded-xl px-1.5 touch-manipulation disabled:opacity-45 ${focusRing}`}
-        onClick={() => setOpen((next) => !next)}
-      >
-        <BankMark bank={current} />
-        <LucideGlyph
-          icon={UiIcons.chevronDown}
-          size={14}
-          className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
-        />
-      </button>
+      <GlassHint hint="เลือกธนาคาร" wrapperClassName="shrink-0">
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label="เลือกธนาคาร"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={listId}
+          className={`glass-chip flex h-[2.375rem] w-[4.25rem] items-center justify-center gap-1 rounded-xl px-1.5 touch-manipulation disabled:opacity-45 ${focusRing}`}
+          onClick={() => setOpen((next) => !next)}
+        >
+          <BankMark bank={current} />
+          <LucideGlyph
+            icon={UiIcons.chevronDown}
+            size={14}
+            className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+      </GlassHint>
       {open ? (
         <ul
           id={listId}

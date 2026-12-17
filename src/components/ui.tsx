@@ -150,17 +150,19 @@ export function QtyStepper({
       }`}
       title="จำนวน"
     >
-      <button
-        type="button"
-        className={`glass-btn flex shrink-0 items-center justify-center rounded-md bg-white touch-manipulation disabled:opacity-40 ${focusRing} ${
-          isPo ? "size-[1.375rem]" : "size-6"
-        }`}
-        aria-label={`ลดจำนวน ${itemLabel}`}
-        disabled={disabled || atMin}
-        onClick={() => onStep(-1)}
-      >
-        <LucideGlyph icon={UiIcons.minus} size={isPo ? 12 : 14} className="text-ink" />
-      </button>
+      <GlassHint hint="ลดจำนวน" wrapperClassName="shrink-0">
+        <button
+          type="button"
+          className={`glass-btn flex shrink-0 items-center justify-center rounded-md bg-white touch-manipulation disabled:opacity-40 ${focusRing} ${
+            isPo ? "size-[1.375rem]" : "size-6"
+          }`}
+          aria-label={`ลดจำนวน ${itemLabel}`}
+          disabled={disabled || atMin}
+          onClick={() => onStep(-1)}
+        >
+          <LucideGlyph icon={UiIcons.minus} size={isPo ? 12 : 14} className="text-ink" />
+        </button>
+      </GlassHint>
       <input
         type="text"
         inputMode="decimal"
@@ -180,17 +182,19 @@ export function QtyStepper({
           onBlur?.();
         }}
       />
-      <button
-        type="button"
-        className={`glass-btn flex shrink-0 items-center justify-center rounded-md bg-white touch-manipulation disabled:opacity-40 ${focusRing} ${
-          isPo ? "size-[1.375rem]" : "size-6"
-        }`}
-        aria-label={`เพิ่มจำนวน ${itemLabel}`}
-        disabled={disabled}
-        onClick={() => onStep(1)}
-      >
-        <LucideGlyph icon={UiIcons.plus} size={isPo ? 12 : 14} className="text-[var(--emerald-ink)]" />
-      </button>
+      <GlassHint hint="เพิ่มจำนวน" wrapperClassName="shrink-0">
+        <button
+          type="button"
+          className={`glass-btn flex shrink-0 items-center justify-center rounded-md bg-white touch-manipulation disabled:opacity-40 ${focusRing} ${
+            isPo ? "size-[1.375rem]" : "size-6"
+          }`}
+          aria-label={`เพิ่มจำนวน ${itemLabel}`}
+          disabled={disabled}
+          onClick={() => onStep(1)}
+        >
+          <LucideGlyph icon={UiIcons.plus} size={isPo ? 12 : 14} className="text-[var(--emerald-ink)]" />
+        </button>
+      </GlassHint>
     </div>
   );
 }

@@ -439,6 +439,14 @@ export function ImportQuoteDocumentPreview({
       <div className="flex w-full flex-col overflow-visible" dir="ltr">
         {thumbChrome}
         <div className={`relative z-0 shrink-0 ${className}`}>
+        <GlassHint
+          hint={
+            url
+              ? `ขยาย ${fileName}`
+              : placeholderLabel?.trim() || `ไม่มีตัวอย่างสำหรับ ${fileName || "เอกสาร"}`
+          }
+          wrapperClassName="absolute inset-0"
+        >
         <button
           type="button"
           className={`group/thumb spring absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-line bg-white touch-manipulation ${focusRing}`}
@@ -509,6 +517,7 @@ export function ImportQuoteDocumentPreview({
           </span>
         ) : null}
         </button>
+        </GlassHint>
         </div>
       </div>
 

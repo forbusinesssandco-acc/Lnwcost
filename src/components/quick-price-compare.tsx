@@ -8,6 +8,7 @@ import {
   Button,
   EditableGroupNameInput,
   editableGroupNameFieldClass,
+  GlassHintIconButton,
   SectionHead,
   TextInput,
   focusRing,
@@ -127,10 +128,10 @@ function CalcTrigger({
       type="button"
       data-qc-calc-trigger=""
       aria-label={label}
+      title={label}
       aria-expanded={open}
-      className={`glass-btn top-1/2 left-0.5 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-xl ${focusRing}`}
+      className={`glass-btn !absolute top-1/2 left-0.5 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-xl ${focusRing}`}
       style={{
-        position: "absolute",
         color: open ? "var(--ink)" : "var(--muted)",
         opacity: open ? 1 : 0.55,
       }}
@@ -404,10 +405,6 @@ export function QuickPriceCompare({
     }
   }, [outcome, rows, showWinner]);
 
-  const qcIconBtn =
-    "glass-btn glass-btn-quiet flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation disabled:opacity-40";
-  const qcCopyBtn = `${qcIconBtn} rounded-lg`;
-
   if (anchored && !open) return null;
 
   const multiCompare = outcome.lines.length >= 2;
@@ -558,23 +555,23 @@ export function QuickPriceCompare({
                 <QuickCompareLineBadge line={line} multi={multiCompare} />
               </QuickCompareReadout>
               <div className="qc-row-actions flex shrink-0 items-center justify-end gap-1 sm:col-start-6 sm:w-auto sm:justify-center sm:self-center">
-                <button
-                  type="button"
-                  className={`${qcIconBtn} ${focusRing}`}
-                  aria-label={`ล้างข้อมูลแถว ${row.name || optionLetter(index + 1)}`}
+                <GlassHintIconButton
+                  hint="ล้างแถว"
+                  ariaLabel={`ล้างข้อมูลแถว ${row.name || optionLetter(index + 1)}`}
+                  className={`!size-9 rounded-xl ${focusRing}`}
                   onClick={() => clearRow(row.id)}
                 >
                   <LucideGlyph icon={UiIcons.eraser} size={17} />
-                </button>
-                <button
-                  type="button"
-                  className={`${qcIconBtn} glass-btn-danger ${focusRing}`}
-                  aria-label={`ลบแถว ${row.name || optionLetter(index + 1)}`}
+                </GlassHintIconButton>
+                <GlassHintIconButton
+                  hint="ลบแถว"
+                  ariaLabel={`ลบแถว ${row.name || optionLetter(index + 1)}`}
+                  className={`!size-9 rounded-xl glass-btn-danger ${focusRing}`}
                   disabled={rows.length <= 1}
                   onClick={() => setConfirmRemoveRowId(row.id)}
                 >
                   <DeleteTrashGlyph size={17} />
-                </button>
+                </GlassHintIconButton>
               </div>
             </div>
           </li>
@@ -651,31 +648,31 @@ export function QuickPriceCompare({
                 </button>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  aria-label="คัดลอกสรุป"
-                  className={`${qcCopyBtn} ${focusRing}`}
+                <GlassHintIconButton
+                  hint="คัดลอกสรุป"
+                  ariaLabel="คัดลอกสรุป"
+                  className={`!size-9 rounded-lg ${focusRing}`}
                   disabled={!showWinner}
                   onClick={() => void copySummary()}
                 >
                   <CopySummaryIcon phase={copyPhase} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="ลบและไม่บันทึก"
-                  className={`${qcIconBtn} glass-btn-danger ${focusRing}`}
+                </GlassHintIconButton>
+                <GlassHintIconButton
+                  hint="ลบและไม่บันทึก"
+                  ariaLabel="ลบและไม่บันทึก"
+                  className={`!size-9 rounded-xl glass-btn-danger ${focusRing}`}
                   onClick={() => setConfirmDiscard(true)}
                 >
                   <DeleteTrashGlyph size={17} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="หุบ กลับหน้าหลัก"
-                  className={`${qcIconBtn} ${focusRing}`}
+                </GlassHintIconButton>
+                <GlassHintIconButton
+                  hint="หุบ"
+                  ariaLabel="หุบ กลับหน้าหลัก"
+                  className={`!size-9 rounded-xl ${focusRing}`}
                   onClick={() => setExpanded(false)}
                 >
                   <LucideGlyph icon={UiIcons.minus} size={17} />
-                </button>
+                </GlassHintIconButton>
               </div>
           </div>
         }

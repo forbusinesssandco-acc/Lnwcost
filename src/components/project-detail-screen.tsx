@@ -10,6 +10,7 @@ import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync
 import { ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-unsync-button";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
+import { GlassHint } from "@/components/glass-hint";
 import { GlassHintIconButton, PageHeader, PrimaryCtaLink } from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
 import { useActiveProject } from "@/hooks/use-active-project";
@@ -234,13 +235,15 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   return (
     <div className="space-y-4">
       <div className="flex min-w-0 flex-wrap items-start gap-2">
-        <Link
-          href="/projects"
-          className={`glass-btn spring flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl ${focusRing}`}
-          aria-label="กลับรายการ Project"
-        >
-          <LucideGlyph icon={UiIcons.chevronLeft} size={22} />
-        </Link>
+        <GlassHint hint="กลับรายการ Project" wrapperClassName="shrink-0">
+          <Link
+            href="/projects"
+            className={`glass-btn spring flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl ${focusRing}`}
+            aria-label="กลับรายการ Project"
+          >
+            <LucideGlyph icon={UiIcons.chevronLeft} size={22} />
+          </Link>
+        </GlassHint>
         <div className="min-w-0 flex-1 basis-[12rem]">
           <PageHeader title={title} icon={UiIcons.projects} />
         </div>

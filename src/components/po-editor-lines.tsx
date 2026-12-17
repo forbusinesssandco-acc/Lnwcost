@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
+import { GlassHint } from "@/components/glass-hint";
 import { GlassHintIconButton, QtyStepper, TextInput, ThaiDateInput, Field, focusRing } from "@/components/ui";
 import { poLineAmount, poLineNameAndDetail, qtyLabel } from "@/lib/po/po-launch-line";
 import { formatQuickCompareFieldInput } from "@/lib/quick-compare";
@@ -197,14 +198,19 @@ export function PoLineEditorRow({
           onStep={onStepQty}
         />
       </div>
-      <button
-        type="button"
-        className={`col-start-4 row-start-1 glass-btn glass-btn-danger flex size-[1.375rem] shrink-0 items-center justify-center self-start rounded-md touch-manipulation pt-0.5 ${focusRing}`}
-        aria-label={`ลบ ${line.description || `รายการ ${index + 1}`}`}
-        onClick={onRemove}
+      <GlassHint
+        hint="ลบรายการ"
+        wrapperClassName="col-start-4 row-start-1 shrink-0 self-start pt-0.5"
       >
-        <DeleteTrashGlyph size={13} />
-      </button>
+        <button
+          type="button"
+          className={`glass-btn glass-btn-danger flex size-[1.375rem] shrink-0 items-center justify-center rounded-md touch-manipulation ${focusRing}`}
+          aria-label={`ลบ ${line.description || `รายการ ${index + 1}`}`}
+          onClick={onRemove}
+        >
+          <DeleteTrashGlyph size={13} />
+        </button>
+      </GlassHint>
       <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 overflow-visible pt-0.5 pb-0.5">
         {taxLineMeta ? (
           <>
@@ -324,7 +330,7 @@ export function PoDocSignatureSlot({
               compact
               displaySeparator="/"
               className="shrink-0"
-              inputClassName="!w-[7.5rem] !min-w-[7.5rem] !max-w-none shrink-0"
+              inputClassName="!w-[6.25rem] !min-w-[6.25rem] !max-w-none shrink-0 !px-1"
               onChange={(signedDate) => {
                 if (isCompanySlot) onPatch({ signedDate });
               }}

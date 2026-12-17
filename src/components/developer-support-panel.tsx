@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { lnwSpringLayout } from "@/components/motion-provider";
 import { LineSupportIcon, LucideGlyph, UiIcons } from "@/components/icons";
+import { GlassHint } from "@/components/glass-hint";
 import { GlassHintIconButton } from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
 import { support } from "@/config/support";
@@ -67,28 +68,32 @@ function SupportLineIdRow({ lineId }: { lineId: string }) {
     <>
       <div className="shell-rail-line-id flex min-h-9 items-center rounded-xl border border-[var(--line)]/50 bg-canvas/80 px-1.5">
         <div className="flex w-8 shrink-0 justify-start">
-          <button
-            type="button"
-            onClick={() => setLineOpen(true)}
-            className={`shell-rail-line-open glass-btn glass-btn-ghost spring flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
-            aria-label="ติดต่อ สอบถามผ่านไลน์"
-            aria-haspopup="dialog"
-            aria-expanded={lineOpen}
-          >
-            <LineSupportIcon size={20} />
-          </button>
+          <GlassHint hint="ติดต่อผ่านไลน์">
+            <button
+              type="button"
+              onClick={() => setLineOpen(true)}
+              className={`shell-rail-line-open glass-btn glass-btn-ghost spring flex size-8 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+              aria-label="ติดต่อ สอบถามผ่านไลน์"
+              aria-haspopup="dialog"
+              aria-expanded={lineOpen}
+            >
+              <LineSupportIcon size={20} />
+            </button>
+          </GlassHint>
         </div>
         <span className="min-w-0 flex-1 truncate px-1 text-center text-[0.6875rem] text-ink" title={lineId}>
           {lineId}
         </span>
-        <button
-          type="button"
-          onClick={() => void copyLineId()}
-          className={`shell-rail-line-id-copy glass-btn glass-btn-ghost spring flex size-8 shrink-0 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
-          aria-label={copied ? "คัดลอกไอดีไลน์แล้ว" : `คัดลอกไอดีไลน์ ${lineId}`}
-        >
-          <SupportCopyIcon phase={copyPhase} />
-        </button>
+        <GlassHint hint="คัดลอกไอดีไลน์" wrapperClassName="shrink-0">
+          <button
+            type="button"
+            onClick={() => void copyLineId()}
+            className={`shell-rail-line-id-copy glass-btn glass-btn-ghost spring flex size-8 shrink-0 items-center justify-center rounded-lg touch-manipulation ${focusRing}`}
+            aria-label={copied ? "คัดลอกไอดีไลน์แล้ว" : `คัดลอกไอดีไลน์ ${lineId}`}
+          >
+            <SupportCopyIcon phase={copyPhase} />
+          </button>
+        </GlassHint>
       </div>
       <DismissibleOverlay
         open={lineOpen}
@@ -134,14 +139,15 @@ function SupportPromptPayQr() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`shell-rail-qr-thumb glass-btn glass-btn-ghost spring mt-1.5 flex w-full justify-center rounded-xl p-0 touch-manipulation ${focusRing}`}
-        aria-label={`ขยาย${alt}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-      >
+      <GlassHint hint="ขยาย QR PromptPay" wrapperClassName="mt-1.5 w-full">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={`shell-rail-qr-thumb glass-btn glass-btn-ghost spring flex w-full justify-center rounded-xl p-0 touch-manipulation ${focusRing}`}
+          aria-label={`ขยาย${alt}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+        >
         {/* eslint-disable-next-line @next/next/no-img-element -- static QR from /public */}
         <img
           src={src}
@@ -152,7 +158,8 @@ function SupportPromptPayQr() {
           loading="lazy"
           decoding="async"
         />
-      </button>
+        </button>
+      </GlassHint>
       <DismissibleOverlay open={open} onDismiss={() => setOpen(false)} contentClassName={lnwOverlayPanelFit}>
         <div className="glass-card max-w-[min(22rem,calc(100vw-1rem))] rounded-3xl p-3 sm:p-4">
           {/* eslint-disable-next-line @next/next/no-img-element -- static QR from /public */}

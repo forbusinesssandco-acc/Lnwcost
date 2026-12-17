@@ -2392,51 +2392,8 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   width: fit-content;
 }
 
-@media (max-width: 767px) {
-  [data-lnw-overlay]:has(.column-import-dialog) {
-    box-sizing: border-box;
-    flex-direction: column;
-    justify-content: center;
-    padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem
-      calc(5.75rem + 0.5rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  [data-lnw-overlay]:has(.column-import-dialog) > [data-lnw-overlay-panel] {
-    flex: 0 0 auto;
-    width: 100%;
-    max-height: min(
-      calc(100dvh - 6.25rem - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)),
-      36rem
-    );
-  }
-
-  .column-import-dialog-body {
-    max-height: min(52dvh, 26rem);
-  }
-
-  [data-lnw-overlay] > .lnw-overlay-panel.lnw-overlay-panel--fit,
-  [data-lnw-overlay] > [data-lnw-overlay-panel].lnw-overlay-panel--fit {
-    width: 100%;
-  }
-
-  .quick-compare-dialog-header {
-    padding-top: 1rem;
-  }
-
-  .quick-compare-dialog-footer {
-    padding-bottom: 0.75rem;
-  }
-
-  .quick-compare-dialog-body {
-    padding-inline: 0.75rem;
-    padding-top: 0.75rem;
-    padding-bottom: 0.75rem;
-  }
-
-  .quick-compare-panel input.glass-chip {
-    min-height: 2.5rem;
-  }
-
+/* Match Tailwind `sm` (640px): table header/grid use sm: while card rows were 767px — misaligned 640–767px */
+@media (max-width: 639px) {
   .quick-compare-row {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -2482,6 +2439,52 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   .quick-compare-row .qc-row-qty input,
   .quick-compare-row .qc-row-name {
     width: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  [data-lnw-overlay]:has(.column-import-dialog) {
+    box-sizing: border-box;
+    flex-direction: column;
+    justify-content: center;
+    padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem
+      calc(5.75rem + 0.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  [data-lnw-overlay]:has(.column-import-dialog) > [data-lnw-overlay-panel] {
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: min(
+      calc(100dvh - 6.25rem - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)),
+      36rem
+    );
+  }
+
+  .column-import-dialog-body {
+    max-height: min(52dvh, 26rem);
+  }
+
+  [data-lnw-overlay] > .lnw-overlay-panel.lnw-overlay-panel--fit,
+  [data-lnw-overlay] > [data-lnw-overlay-panel].lnw-overlay-panel--fit {
+    width: 100%;
+  }
+
+  .quick-compare-dialog-header {
+    padding-top: 1rem;
+  }
+
+  .quick-compare-dialog-footer {
+    padding-bottom: 0.75rem;
+  }
+
+  .quick-compare-dialog-body {
+    padding-inline: 0.75rem;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .quick-compare-panel input.glass-chip {
+    min-height: 2.5rem;
   }
 
   .quick-compare-panel .qc-field-hint::placeholder {

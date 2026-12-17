@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { GlassHint } from "@/components/glass-hint";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { Button, Field, SectionHead, TextInput, focusRing } from "@/components/ui";
@@ -696,14 +697,16 @@ export function ColumnImportDialog({
                           <span className="min-w-0 flex-1 truncate text-sm text-ink" title={item.name}>
                             {item.name}
                           </span>
-                          <button
-                            type="button"
-                            className={`glass-btn glass-btn-danger flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
-                            aria-label={`ลบ ${item.name}`}
-                            onClick={() => setFileRemoveKey(key)}
-                          >
-                            <DeleteTrashGlyph size={16} />
-                          </button>
+                          <GlassHint hint="ลบไฟล์" wrapperClassName="shrink-0">
+                            <button
+                              type="button"
+                              className={`glass-btn glass-btn-danger flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
+                              aria-label={`ลบ ${item.name}`}
+                              onClick={() => setFileRemoveKey(key)}
+                            >
+                              <DeleteTrashGlyph size={16} />
+                            </button>
+                          </GlassHint>
                         </li>
                       );
                     })}

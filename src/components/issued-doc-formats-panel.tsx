@@ -6,6 +6,7 @@ import { CompanyDocNumberRulesModal } from "@/components/company-doc-number-rule
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
+import { GlassHint } from "@/components/glass-hint";
 import { SectionHead, focusRing, GlassHintIconButton } from "@/components/ui";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { useIssuedDocPreviewBlob } from "@/hooks/use-issued-doc-preview-blob";
@@ -153,18 +154,22 @@ function IssuedDocLayoutThumb({
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="rounded-xl p-0.5">
         <div className={`${thumbClass} w-full overflow-hidden rounded-xl border border-line bg-white`}>
-          <button
-            type="button"
-            className={`group/thumb spring flex size-full min-h-full flex-col touch-manipulation ${focusRing}`}
-            onClick={() => {
-              if (failed) return;
-              setPreviewOpen(true);
-            }}
-            disabled={failed}
-            aria-label={
-              failed ? "โหลดตัวอย่างไม่สำเร็จ" : `เปิดตัวอย่าง ${issuedDocKindLabel(previewKind)}`
-            }
+          <GlassHint
+            hint={failed ? "โหลดตัวอย่างไม่สำเร็จ" : `เปิดตัวอย่าง ${issuedDocKindLabel(previewKind)}`}
+            wrapperClassName="size-full min-h-full"
           >
+            <button
+              type="button"
+              className={`group/thumb spring flex size-full min-h-full flex-col touch-manipulation ${focusRing}`}
+              onClick={() => {
+                if (failed) return;
+                setPreviewOpen(true);
+              }}
+              disabled={failed}
+              aria-label={
+                failed ? "โหลดตัวอย่างไม่สำเร็จ" : `เปิดตัวอย่าง ${issuedDocKindLabel(previewKind)}`
+              }
+            >
             {failed ? (
               <span className="flex size-full items-center justify-center text-muted" role="status">
                 <LucideGlyph icon={UiIcons.filePdf} size={22} />
@@ -181,6 +186,7 @@ function IssuedDocLayoutThumb({
               />
             )}
           </button>
+          </GlassHint>
         </div>
       </div>
       <DismissibleOverlay

@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { GlassHint } from "@/components/glass-hint";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { FixedPopoverMotion } from "@/components/popover-motion";
 import { focusRing } from "@/components/ui";
@@ -39,7 +40,7 @@ const keypadKeys = KEYS.filter((item) => item.key !== "C" && item.key !== "=");
 const footerKeys = KEYS.filter((item) => item.key === "C" || item.key === "=");
 
 function calcKeyClass(item: (typeof KEYS)[number]): string {
-  const base = `glass-btn num flex min-h-11 items-center justify-center rounded-xl text-base touch-manipulation ${focusRing}`;
+  const base = `glass-btn num flex min-h-11 w-full items-center justify-center rounded-xl text-base touch-manipulation ${focusRing}`;
   const span = item.span === 2 ? "col-span-2" : "";
   if (item.key === "C") {
     return `${base} ${span} tone-surface tone-surface--neutral text-ink`;
@@ -173,7 +174,7 @@ export function FieldCalculator({
       role="dialog"
       aria-label="เครื่องคิดเลข"
       tabIndex={-1}
-      className="w-[min(15.5rem,calc(100vw-1rem))] rounded-2xl border border-[var(--line)] bg-white p-2 shadow-lg outline-none"
+      className="w-[min(15.5rem,calc(100vw-1rem))] rounded-2xl border border-[var(--line)] bg-white px-3 py-2.5 shadow-lg outline-none"
       onKeyDown={(event) => {
         const key = keyFromEvent(event.nativeEvent);
         if (!key) return;
@@ -189,28 +190,39 @@ export function FieldCalculator({
         <div className="num truncate text-lg text-ink">{readout.value}</div>
       </div>
       <div className="grid grid-cols-4 gap-2">
-        {keypadKeys.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            aria-label={item.label}
-            className={calcKeyClass(item)}
-            onClick={() => press(item.key)}
-          >
-            {item.key === "⌫" ? (
-              <LucideGlyph icon={UiIcons.backspace} size={18} />
-            ) : (
-              item.label
-            )}
-          </button>
-        ))}
+        {keypadKeys.map((item) => {
+          const keyBtn = (
+            <button
+              type="button"
+              aria-label={item.label}
+              className={calcKeyClass(item)}
+              onClick={() => press(item.key)}
+            >
+              {item.key === "⌫" ? (
+                <LucideGlyph icon={UiIcons.backspace} size={18} />
+              ) : (
+                item.label
+              )}
+            </button>
+          );
+          return item.key === "⌫" ? (
+            <GlassHint key={item.key} hint="ลบตัวเลข" wrapperClassName="flex w-full min-h-11">
+              {keyBtn}
+            </GlassHint>
+          ) : (
+            <span key={item.key} className="flex min-h-11 w-full">
+              {keyBtn}
+            </span>
+          );
+        })}
         <button
           type="button"
           aria-label="ปิด"
-          className={`glass-btn flex min-h-11 items-center justify-center rounded-xl touch-manipulation ${focusRing} tone-surface tone-surface--danger glass-btn-danger`}
+          title="ปิด"
+          className={`glass-btn flex min-h-11 w-full min-w-11 items-center justify-center rounded-xl touch-manipulation ${focusRing} tone-surface tone-surface--danger glass-btn-danger`}
           onClick={dismiss}
         >
-          <LucideGlyph icon={UiIcons.close} size={18} />
+          <LucideGlyph icon={UiIcons.close} size={20} />
         </button>
         {footerKeys.map((item) => (
           <button

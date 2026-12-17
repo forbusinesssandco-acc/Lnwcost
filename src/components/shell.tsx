@@ -27,7 +27,11 @@ import { brand } from "@/config/brand";
 import { markLoginRevealPending } from "@/lib/login-reveal-pending";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { mobileBrowserChromeBottomPx } from "@/lib/browser-chrome-bottom";
-import { GOOGLE_DRIVE_HOME, preferredLnwcostDriveUrl } from "@/lib/google-external-links";
+import {
+  GOOGLE_DRIVE_HOME,
+  googleExternalAccountOpenUrl,
+  preferredLnwcostDriveBaseUrl,
+} from "@/lib/google-external-links";
 import { loadPoFont } from "@/lib/po/pdf";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { capturedDocIdentify } from "@/lib/notice-copy";
@@ -171,13 +175,18 @@ function ShellAccountAccess({
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const reduceMotion = useReducedMotion();
-  const [driveShortcut, setDriveShortcut] = useState(GOOGLE_DRIVE_HOME);
+  const sessionEmail =
+    app.email.trim() ||
+    app.accounts.find((choice) => choice.sub === app.accountId)?.email.trim() ||
+    "";
+  const [driveBase, setDriveBase] = useState(GOOGLE_DRIVE_HOME);
+  const driveShortcut = googleExternalAccountOpenUrl(driveBase, sessionEmail);
 
   useEffect(() => {
     if (!open || !signedIn) return;
     const cached = driveShortcutCache.get(app.accountId);
     if (cached) {
-      queueMicrotask(() => { setDriveShortcut(cached); });
+      queueMicrotask(() => { setDriveBase(cached); });
       return;
     }
     let cancelled = false;
@@ -185,12 +194,12 @@ function ShellAccountAccess({
       .then((response) => response.json())
       .then((data: { folders?: { id: string; name: string; url?: string }[] }) => {
         if (cancelled) return;
-        const url = preferredLnwcostDriveUrl(data.folders ?? []);
-        driveShortcutCache.set(app.accountId, url);
-        setDriveShortcut(url);
+        const base = preferredLnwcostDriveBaseUrl(data.folders ?? []);
+        driveShortcutCache.set(app.accountId, base);
+        setDriveBase(base);
       })
       .catch(() => {
-        if (!cancelled) setDriveShortcut(GOOGLE_DRIVE_HOME);
+        if (!cancelled) setDriveBase(GOOGLE_DRIVE_HOME);
       });
     return () => {
       cancelled = true;

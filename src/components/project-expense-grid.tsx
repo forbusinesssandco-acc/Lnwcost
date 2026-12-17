@@ -1008,28 +1008,32 @@ function ProjectExpenseQtyStepper({
         role="group"
         aria-label="ปรับจำนวนทีละหน่วย"
       >
-        <button
-          type="button"
-          className={`${qtyBtnClass} pointer-events-auto min-h-0`}
-          aria-label="เพิ่มจำนวนหนึ่งหน่วย"
-          disabled={disabled}
-          onClick={() => step(1)}
-        >
-          <span className="glass-btn-label inline-flex">
-            <LucideGlyph icon={UiIcons.chevronUp} size={13} className="text-muted" />
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`${qtyBtnClass} pointer-events-auto min-h-0`}
-          aria-label="ลดจำนวนหนึ่งหน่วย"
-          disabled={disabled || atMin}
-          onClick={() => step(-1)}
-        >
-          <span className="glass-btn-label inline-flex">
-            <LucideGlyph icon={UiIcons.chevronDown} size={13} className="text-muted" />
-          </span>
-        </button>
+        <GlassHint hint="เพิ่มจำนวน" wrapperClassName="pointer-events-auto">
+          <button
+            type="button"
+            className={`${qtyBtnClass} min-h-0`}
+            aria-label="เพิ่มจำนวนหนึ่งหน่วย"
+            disabled={disabled}
+            onClick={() => step(1)}
+          >
+            <span className="glass-btn-label inline-flex">
+              <LucideGlyph icon={UiIcons.chevronUp} size={13} className="text-muted" />
+            </span>
+          </button>
+        </GlassHint>
+        <GlassHint hint="ลดจำนวน" wrapperClassName="pointer-events-auto">
+          <button
+            type="button"
+            className={`${qtyBtnClass} min-h-0`}
+            aria-label="ลดจำนวนหนึ่งหน่วย"
+            disabled={disabled || atMin}
+            onClick={() => step(-1)}
+          >
+            <span className="glass-btn-label inline-flex">
+              <LucideGlyph icon={UiIcons.chevronDown} size={13} className="text-muted" />
+            </span>
+          </button>
+        </GlassHint>
       </div>
     </div>
   );
