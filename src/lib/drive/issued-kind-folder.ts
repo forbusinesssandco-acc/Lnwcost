@@ -1,4 +1,5 @@
 import type { IssuedDocKind } from "@/constants/sheets";
+import { invalidateMarkedDriveFolders } from "@/lib/drive/supplier-quote-folder";
 import { issuedKindDriveFolderTitle } from "@/lib/po/issued-doc-labels";
 
 function storageKey(accountId: string, kind: IssuedDocKind): string {
@@ -29,5 +30,6 @@ export async function ensureIssuedKindFolder(
     throw new Error(data.error ?? "สร้างโฟลเดอร์ไม่สำเร็จ");
   }
   if (key) localStorage.setItem(key, data.id);
+  invalidateMarkedDriveFolders();
   return { id: data.id, url: data.url ?? "", name: data.name ?? issuedKindDriveFolderTitle(kind) };
 }

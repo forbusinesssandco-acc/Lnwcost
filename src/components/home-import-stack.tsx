@@ -57,6 +57,7 @@ import {
 import {
   isRetiredBundleLinkedSheet,
   forgetSheet,
+  fetchSheetOwner,
   rememberSheet,
   sheetsForAccount,
   type LinkedSheet,
@@ -72,7 +73,8 @@ import type { CompanyIdentity } from "@/lib/companies/own-party";
 import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
 import { displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import type { DraftDocument } from "@/types/procurement";
-import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
+import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
+import { listMarkedDriveFolders } from "@/lib/drive/supplier-quote-folder";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
 import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
@@ -367,15 +369,6 @@ function ImportStackSheetUnsyncButton({
   );
 }
 
-function listHomeDriveFolders() {
-  return cachedClientFetch("drive:folders", async () => {
-    const response = await fetch("/api/drive/folder");
-    const data = (await response.json().catch(() => ({}))) as { folders?: { id: string; name: string }[] };
-    if (!response.ok) throw new Error("drive");
-    return data.folders ?? [];
-  });
-}
-
 export function HomeImportStack({
   queueIds,
   groupName,
@@ -476,16 +469,12 @@ export function HomeImportStack({
       return;
     }
     let cancelled = false;
-    void cachedClientFetch(`sheet:${targetId}:owner`, async () => {
-      const response = await fetch(
-        `/api/sheets/history?spreadsheetId=${encodeURIComponent(targetId)}&view=owner`,
-      );
-      const data = (await response.json().catch(() => ({}))) as { title?: string; error?: string };
-      if (!response.ok) throw new Error(data.error ?? "owner");
-      return data;
-    })
-      .then((data: { title?: string; error?: string }) => {
-        if (cancelled) return;
+    void fetchSheetOwner(targetId)
+      .then((data) => {
+        if (cancelled || data.status !== 200) {
+          if (!cancelled) setResolvedSheetTitle(defaultSheetBase());
+          return;
+        }
         const title = data.title?.trim() ?? "";
         if (title && !isRetiredBundleLinkedSheet(title)) {
           rememberSheet(app.accountId, { id: targetId, title });
@@ -541,7 +530,7 @@ export function HomeImportStack({
   useEffect(() => {
     if (!app.signedIn) return;
     let cancelled = false;
-    void listHomeDriveFolders()
+    void listMarkedDriveFolders()
       .then((rows) => {
         if (cancelled) return;
         setDriveFolders(rows);
@@ -562,7 +551,7 @@ export function HomeImportStack({
     const storageKey = `lnwcost:supplier-quote-folder:${app.accountId}`;
     const storedId = localStorage.getItem(storageKey);
     let cancelled = false;
-    void listHomeDriveFolders()
+    void listMarkedDriveFolders()
       .then((rows) => {
         if (cancelled || !storedId) return;
         const hit = rows.find((row) => row.id === storedId);
