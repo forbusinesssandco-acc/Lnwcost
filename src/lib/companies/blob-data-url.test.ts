@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SHEET_DATA_URL_MAX_CHARS, isUsableImageBlob, promptPayQrForSheet } from "@/lib/companies/blob-data-url";
+import {
+  SHEET_DATA_URL_MAX_CHARS,
+  isUsableImageBlob,
+  keptCompanyImageBlob,
+  promptPayQrForSheet,
+} from "@/lib/companies/blob-data-url";
 
 describe("isUsableImageBlob", () => {
   it("rejects empty blobs", () => {
@@ -15,5 +20,22 @@ describe("promptPayQrForSheet", () => {
 
   it("returns empty when blob is missing", async () => {
     expect(await promptPayQrForSheet(undefined)).toBe("");
+  });
+});
+
+describe("keptCompanyImageBlob", () => {
+  const stored = new Blob([new Uint8Array([1])], { type: "image/png" });
+
+  it("keeps stored logo when save payload omits blobs", () => {
+    expect(keptCompanyImageBlob(undefined, stored)?.size).toBe(1);
+  });
+
+  it("replaces stored when a new usable blob is saved", () => {
+    const incoming = new Blob([new Uint8Array([2, 2])], { type: "image/png" });
+    expect(keptCompanyImageBlob(incoming, stored)?.size).toBe(2);
+  });
+
+  it("clears stored only on explicit null", () => {
+    expect(keptCompanyImageBlob(null, stored)).toBeUndefined();
   });
 });

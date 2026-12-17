@@ -28,9 +28,22 @@ describe("parseThaiAddressString", () => {
     expect(parts.postalCode).toBe("10520");
   });
 
+  it("reads and composes หมู่ between house number and street", () => {
+    const text = "856/17 หมู่ 5 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10520";
+    const parts = parseThaiAddressString(text);
+    expect(parts.houseNo).toBe("856/17");
+    expect(parts.moo).toBe("5");
+    expect(parts.street).toBe("หลวงแพ่ง");
+    expect(composeThaiAddressString(parts)).toBe(
+      composeThaiAddressString(parseThaiAddressString(text)),
+    );
+    expect(composeThaiAddressString({ ...parts, moo: "5" })).toContain("หมู่ 5");
+  });
+
   it("round-trips composed provincial addresses with abbreviated labels", () => {
     const parts = {
       houseNo: "99",
+      moo: "",
       street: "สุขุมวิท",
       subdistrict: "กันตัง",
       district: "กันตัง",
@@ -136,6 +149,7 @@ describe("resolvePartsFromSubdistrictInput", () => {
   it("fills admin area when subdistrict is known", () => {
     const next = resolvePartsFromSubdistrictInput({
       houseNo: "1/2",
+      moo: "",
       street: "",
       subdistrict: "ทับยาว",
       district: "",
@@ -149,6 +163,7 @@ describe("resolvePartsFromSubdistrictInput", () => {
   it("stays incomplete when the subdistrict name is ambiguous", () => {
     const next = resolvePartsFromSubdistrictInput({
       houseNo: "",
+      moo: "",
       street: "",
       subdistrict: "บางมด",
       district: "",

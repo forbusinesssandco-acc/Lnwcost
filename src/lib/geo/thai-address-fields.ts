@@ -20,6 +20,7 @@ import {
 
 export type ThaiAddressParts = {
   houseNo: string;
+  moo: string;
   street: string;
   subdistrict: string;
   district: string;
@@ -36,6 +37,7 @@ export {
 
 export const emptyThaiAddressParts = (): ThaiAddressParts => ({
   houseNo: "",
+  moo: "",
   street: "",
   subdistrict: "",
   district: "",
@@ -47,18 +49,32 @@ export function stripStreetPrefix(value: string): string {
   return value.trim().replace(/^(ถนน|ถ\.)\s*/u, "");
 }
 
-export function joinStreetParts(houseNo: string, street: string): string {
-  const roadRaw = street.trim();
-  const road = roadRaw ? (/^(ถนน|ถ\.)/u.test(roadRaw) ? roadRaw : `ถนน${roadRaw}`) : "";
-  return [houseNo.trim(), road].filter(Boolean).join(" ");
+export function stripMooPrefix(value: string): string {
+  return value.trim().replace(/^หมู่(?:ที่)?\s*/u, "");
 }
 
-export function splitStreetLine(streetLine: string): Pick<ThaiAddressParts, "houseNo" | "street"> {
+function mooSegment(moo: string): string {
+  const bare = stripMooPrefix(moo);
+  return bare ? `หมู่ ${bare}` : "";
+}
+
+export function joinStreetParts(houseNo: string, moo: string, street: string): string {
+  const roadRaw = street.trim();
+  const road = roadRaw ? (/^(ถนน|ถ\.)/u.test(roadRaw) ? roadRaw : `ถนน${roadRaw}`) : "";
+  return [houseNo.trim(), mooSegment(moo), road].filter(Boolean).join(" ");
+}
+
+export function splitStreetLine(
+  streetLine: string,
+): Pick<ThaiAddressParts, "houseNo" | "moo" | "street"> {
   const trimmed = streetLine.trim();
-  if (!trimmed) return { houseNo: "", street: "" };
+  if (!trimmed) return { houseNo: "", moo: "", street: "" };
   const road = trimmed.match(/(?:ถนน|ถ\.)\s*\S+(?:\s+\S+)*/u)?.[0]?.trim() ?? "";
-  const houseNo = road ? trimmed.replace(road, " ").replace(/\s+/g, " ").trim() : trimmed;
-  return { houseNo, street: stripStreetPrefix(road) };
+  let rest = road ? trimmed.replace(road, " ").replace(/\s+/g, " ").trim() : trimmed;
+  const mooMatch = rest.match(/หมู่(?:ที่)?\s*(\S+)/u);
+  const moo = mooMatch ? stripMooPrefix(mooMatch[0]) : "";
+  if (mooMatch) rest = rest.replace(mooMatch[0], " ").replace(/\s+/g, " ").trim();
+  return { houseNo: rest, moo, street: stripStreetPrefix(road) };
 }
 
 function stripPostalSuffix(text: string): { body: string; postalCode: string } {
@@ -124,7 +140,9 @@ export function composeThaiAddressString(parts: ThaiAddressParts): string {
   const dist = parts.district.trim() ? districtLabel(parts.province, parts.district) : "";
   const province = provinceLabel(parts.province);
   const postal = parts.postalCode.replace(/\D/g, "").slice(0, 5);
-  return [joinStreetParts(parts.houseNo, parts.street), sub, dist, province, postal].filter(Boolean).join(" ");
+  return [joinStreetParts(parts.houseNo, parts.moo, parts.street), sub, dist, province, postal]
+    .filter(Boolean)
+    .join(" ");
 }
 
 const THAI_ADMIN_IN_ADDRESS =

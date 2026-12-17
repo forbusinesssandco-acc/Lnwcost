@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { composeThaiAddressString, parseThaiAddressString } from "@/lib/geo/thai-address-fields";
 import { companySheetRowPatch, parseCompanySheetNote } from "@/lib/companies/sheet-row";
+import { buildCompanySyncRow } from "@/lib/sheets/rows";
 
 describe("parseCompanySheetNote", () => {
   it("reads branch and contact", () => {
@@ -40,5 +42,46 @@ describe("companySheetRowPatch", () => {
     });
     expect(patch?.bankName).toBe("กสิกร");
     expect(patch?.quoteWorkScope).toBe("ติดตั้ง");
+  });
+
+  it("keeps หมู่ inside the address column on sheet round-trip", () => {
+    const address = composeThaiAddressString({
+      houseNo: "856/17",
+      moo: "5",
+      street: "หลวงแพ่ง",
+      subdistrict: "ทับยาว",
+      district: "ลาดกระบัง",
+      province: "กรุงเทพมหานคร",
+      postalCode: "10520",
+    });
+    const sheetRow = buildCompanySyncRow(
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        legalName: "บริษัท ทดสอบ",
+        branch: "",
+        address,
+        phone: "",
+        taxId: "",
+        email: "",
+        buyerName: "",
+        paymentTerms: "",
+        bankName: "",
+        bankAccountNumber: "",
+        bankAccountName: "",
+        promptPayId: "",
+        quoteValidityText: "",
+        quoteDepositTerms: "",
+        quoteWorkScope: "",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      "2026-01-01T00:00:00.000Z",
+    );
+    expect(sheetRow.address).toContain("หมู่ 5");
+    const patch = companySheetRowPatch({
+      company_id: "11111111-1111-4111-8111-111111111111",
+      company_name: "บริษัท ทดสอบ",
+      address: sheetRow.address,
+    });
+    expect(parseThaiAddressString(patch!.address).moo).toBe("5");
   });
 });

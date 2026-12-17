@@ -12,6 +12,7 @@ import {
   partsFromSubdistrictTyping,
   stripDistrictPrefix,
   stripProvincePrefix,
+  stripMooPrefix,
   stripStreetPrefix,
   type ThaiAddressParts,
 } from "@/lib/geo/thai-address-fields";
@@ -140,12 +141,20 @@ export function CompanyAddressFields({
           />
         </Field>
       </div>
-      <div className={addressRowClass}>
+      <div className="company-form-short-row company-address-street-row">
         <Field label="เลขที่">
           <TextInput
             className={shortInputClass}
             value={parts.houseNo}
             onChange={(event) => patch({ houseNo: event.target.value })}
+          />
+        </Field>
+        <Field label="หมู่">
+          <TextInput
+            className={shortInputClass}
+            value={parts.moo}
+            inputMode="numeric"
+            onChange={(event) => patch({ moo: stripMooPrefix(event.target.value) })}
           />
         </Field>
         <Field label="ถนน">

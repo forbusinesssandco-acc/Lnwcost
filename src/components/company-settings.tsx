@@ -198,7 +198,7 @@ function CompanyImageUpload({
       </span>
       {hint ? <p className="text-xs text-muted">{hint}</p> : null}
       {fileInput}
-      <div className="flex items-center gap-2">
+      <div className="company-form-asset-body flex items-center gap-2">
         {hasImage ? (
           <CompanyMark logo={image} preview previewClass={previewClass} />
         ) : (
@@ -206,7 +206,7 @@ function CompanyImageUpload({
             <LucideGlyph icon={UiIcons.image} size={24} className="text-muted" />
           </div>
         )}
-        <div className="flex min-w-0 flex-col items-stretch gap-2">
+        <div className="flex min-w-0 flex-col items-stretch gap-0">
           <Button
             type="button"
             variant="quiet"
@@ -673,18 +673,6 @@ export function CompanySettings({
                     />
                   </Field>
                 </div>
-                <CompanyImageUpload
-                  fieldLabel="QR พร้อมเพย์"
-                  clearTitle="ลบ QR พร้อมเพย์?"
-                  image={draft.promptPayQr}
-                  disabled={saving}
-                  onPick={(promptPayQr) => {
-                    setUploadError(null);
-                    patch({ promptPayQr });
-                  }}
-                  onClear={() => patch({ promptPayQr: null })}
-                  onError={setUploadError}
-                />
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead
@@ -711,7 +699,7 @@ export function CompanySettings({
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.image} title="รูปบนเอกสาร" hint={COMPANY_FORM_ASSETS_HINT} />
-                <div className="company-form-assets grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
+                <div className="company-form-assets grid grid-cols-3 items-start gap-2 sm:gap-3">
                   <CompanyImageUpload
                     fieldLabel="โลโก้"
                     clearTitle="ลบโลโก้?"
@@ -734,6 +722,18 @@ export function CompanySettings({
                       patch({ signature });
                     }}
                     onClear={() => patch({ signature: null })}
+                    onError={setUploadError}
+                  />
+                  <CompanyImageUpload
+                    fieldLabel="QR พร้อมเพย์"
+                    clearTitle="ลบ QR พร้อมเพย์?"
+                    image={draft.promptPayQr}
+                    disabled={saving}
+                    onPick={(promptPayQr) => {
+                      setUploadError(null);
+                      patch({ promptPayQr });
+                    }}
+                    onClear={() => patch({ promptPayQr: null })}
                     onError={setUploadError}
                   />
                 </div>

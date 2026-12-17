@@ -5,8 +5,21 @@ import {
   type CompanyProfileFormTextKey,
 } from "@/lib/companies/company-profile-contract";
 import type { CompanyRecord } from "@/lib/companies/store";
+import { parseThaiAddressString, type ThaiAddressParts } from "@/lib/geo/thai-address-fields";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { withDefaultDocNumberRules, type CompanyDocNumberRules } from "@/lib/po/doc-number-rules";
+
+const THAI_ADDRESS_PART_LABELS: Record<keyof ThaiAddressParts, string> = {
+  houseNo: "เลขที่",
+  moo: "หมู่",
+  street: "ถนน",
+  subdistrict: "ตำบล / แขวง",
+  district: "อำเภอ / เขต",
+  province: "จังหวัด",
+  postalCode: "รหัสไปรษณีย์",
+};
+
+const THAI_ADDRESS_PART_KEYS = Object.keys(THAI_ADDRESS_PART_LABELS) as (keyof ThaiAddressParts)[];
 
 export type CompanyDraftSnapshot = {
   legalName: string;
@@ -55,8 +68,29 @@ function displayText(value: string): string {
   return value.trim();
 }
 
+function displayDiffValue(value: string): string {
+  return displayText(value) || "ว่าง";
+}
+
+function diffThaiAddress(baseline: string, current: string): CompanyFieldChange[] {
+  const fromParts = parseThaiAddressString(baseline);
+  const toParts = parseThaiAddressString(current);
+  const changes: CompanyFieldChange[] = [];
+  for (const key of THAI_ADDRESS_PART_KEYS) {
+    const from = displayText(fromParts[key]);
+    const to = displayText(toParts[key]);
+    if (from === to) continue;
+    changes.push({
+      label: THAI_ADDRESS_PART_LABELS[key],
+      from: displayDiffValue(from),
+      to: displayDiffValue(to),
+    });
+  }
+  return changes;
+}
+
 function displayBlobDigest(digest: string): string {
-  if (!digest) return "";
+  if (!digest) return "ว่าง";
   const [sizeRaw, type] = digest.split(":");
   const size = Number(sizeRaw);
   if (!Number.isFinite(size) || size <= 0) return "มีไฟล์";
@@ -120,8 +154,18 @@ export function diffCompanyDraft(
 ): CompanyFieldChange[] {
   const changes: CompanyFieldChange[] = [];
   for (const { key, label } of TEXT_FIELDS) {
+    if (key === "address") {
+      if (baseline.address !== current.address) {
+        changes.push(...diffThaiAddress(baseline.address, current.address));
+      }
+      continue;
+    }
     if (baseline[key] !== current[key]) {
-      changes.push({ label, from: displayText(baseline[key]), to: displayText(current[key]) });
+      changes.push({
+        label,
+        from: displayDiffValue(baseline[key]),
+        to: displayDiffValue(current[key]),
+      });
     }
   }
   if (baseline.logoDigest !== current.logoDigest) {
