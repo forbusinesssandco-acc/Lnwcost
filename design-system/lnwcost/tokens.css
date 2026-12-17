@@ -16,6 +16,8 @@
   --color-border: rgba(255, 255, 255, 0.38);
   --color-destructive: #d48484;
   --color-on-destructive: #6b3333;
+  --lnw-field-inline-error-size: 0.75rem;
+  --lnw-field-inline-error-leading: 1.35;
   --color-ring: #0058a8;
   --font-heading: var(--font-sarabun), sans-serif;
   --font-body: var(--font-sarabun), sans-serif;

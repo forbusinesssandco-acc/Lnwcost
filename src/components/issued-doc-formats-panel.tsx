@@ -7,7 +7,7 @@ import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { GlassHint } from "@/components/glass-hint";
-import { SectionHead, focusRing, GlassHintIconButton } from "@/components/ui";
+import { FieldInlineError, SectionHead, focusRing, GlassHintIconButton } from "@/components/ui";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { useIssuedDocPreviewBlob } from "@/hooks/use-issued-doc-preview-blob";
 import { saveCompany, type CompanyRecord } from "@/lib/companies/store";
@@ -467,9 +467,7 @@ export function IssuedDocFormatsPanel({
           />
         ))}
       </div>
-      {rulesError ? (
-        <p className="mt-1 text-center text-[0.625rem] text-[var(--color-destructive)]">{rulesError}</p>
-      ) : null}
+      <FieldInlineError align="center">{rulesError}</FieldInlineError>
       {!rail && !company.isDefault ? (
         <p className="mt-2 text-xs text-muted">ใช้โปรไฟล์บริษัทค่าเริ่มต้น — {company.legalName}</p>
       ) : null}

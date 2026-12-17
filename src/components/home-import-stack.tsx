@@ -22,10 +22,13 @@ import {
   Button,
   EditableGroupNameInput,
   editableGroupNameFieldClass,
+  FieldInlineError,
   focusRing,
   GlassHintIconButton,
   LineItemDetail,
 } from "@/components/ui";
+import { useFieldInlineError } from "@/hooks/use-field-inline-error";
+import { validateHomeImportGroupName } from "@/lib/home-import/group-name-validation";
 import { IconActionButton } from "@/components/ui-surface";
 import { elementScrollsVertically, pageShouldScrollForWheel } from "@/lib/page-scroll";
 import { selectedFiles } from "@/lib/capture-file-picker";
@@ -549,6 +552,8 @@ export function HomeImportStack({
   const groupNameInputRef = useRef<HTMLInputElement>(null);
   const [groupNameDraft, setGroupNameDraft] = useState(groupName);
   const [groupNameEditing, setGroupNameEditing] = useState(false);
+  const [groupNameError, setGroupNameError] = useState<string | null>(null);
+  const groupNameA11y = useFieldInlineError();
   const [compareBaselineRank, setCompareBaselineRank] = useState(2);
 
   useEffect(() => {
@@ -609,6 +614,7 @@ export function HomeImportStack({
   function commitGroupName() {
     const trimmed = groupNameDraft.trim();
     setGroupNameDraft(trimmed);
+    setGroupNameError(validateHomeImportGroupName(trimmed));
     if (trimmed !== groupName) onGroupNameChange(trimmed);
   }
 
@@ -1430,7 +1436,11 @@ export function HomeImportStack({
               <EditableGroupNameInput
                 ref={groupNameInputRef}
                 value={groupNameDraft}
-                onChange={(event) => setGroupNameDraft(event.target.value)}
+                onChange={(event) => {
+                  setGroupNameDraft(event.target.value);
+                  if (groupNameError) setGroupNameError(null);
+                }}
+                {...groupNameA11y.ariaForError(groupNameError)}
                 onFocus={(event) => {
                   setGroupNameEditing(true);
                   event.currentTarget.select();
@@ -1461,6 +1471,11 @@ export function HomeImportStack({
                 <span className="num">{headerSellerCount}</span>
                 <span>ซัพพลายเออร์</span>
               </span>
+              {groupNameError ? (
+                <FieldInlineError id={groupNameA11y.errorId} className="col-span-3 col-start-1">
+                  {groupNameError}
+                </FieldInlineError>
+              ) : null}
             </div>
           </div>
           <div

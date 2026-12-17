@@ -22,7 +22,23 @@ import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { PageFeedback } from "@/components/page-feedback";
 import { COMPANY_SAVED_SHEET_PUSH_FAILED } from "@/lib/notice-copy";
 import { inferNoticeKind } from "@/lib/notice-kind";
-import { BentoTile, Button, Field, PageHeader, SectionHead, TextInput, focusRing } from "@/components/ui";
+import {
+  BentoTile,
+  Button,
+  Field,
+  FieldInlineError,
+  PageHeader,
+  SectionHead,
+  TextInput,
+  focusRing,
+} from "@/components/ui";
+import { useFieldInlineError } from "@/hooks/use-field-inline-error";
+import {
+  validateCompanyEmail,
+  validateCompanyLegalName,
+  validateCompanyPhone,
+  validateCompanyTaxId,
+} from "@/lib/companies/company-profile-field-validation";
 import { isUsableImageBlob } from "@/lib/companies/blob-data-url";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import { ThaiBankAccountNumberInput } from "@/components/thai-bank-account-field";
@@ -242,8 +258,16 @@ export function CompanySettings({
   );
   const [saving, setSaving] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
-  const [logoAlert, setLogoAlert] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [bankAccountError, setBankAccountError] = useState<string | null>(null);
+  const [legalNameError, setLegalNameError] = useState<string | null>(null);
+  const [taxIdError, setTaxIdError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const legalNameA11y = useFieldInlineError();
+  const taxIdA11y = useFieldInlineError();
+  const emailA11y = useFieldInlineError();
+  const phoneA11y = useFieldInlineError();
   const [unsavedOpen, setUnsavedOpen] = useState(false);
   const [unsavedChanges, setUnsavedChanges] = useState<CompanyFieldChange[]>([]);
   const draftBaselineRef = useRef<ReturnType<typeof snapshotFromCompany> | null>(null);
@@ -273,6 +297,11 @@ export function CompanySettings({
     setUnsavedOpen(false);
     setUnsavedChanges([]);
     setBankAccountError(null);
+    setLegalNameError(null);
+    setTaxIdError(null);
+    setEmailError(null);
+    setPhoneError(null);
+    setUploadError(null);
   }
 
   function closeCompanyDraft() {
@@ -283,6 +312,11 @@ export function CompanySettings({
     setUnsavedChanges([]);
     draftBaselineRef.current = null;
     setBankAccountError(null);
+    setLegalNameError(null);
+    setTaxIdError(null);
+    setEmailError(null);
+    setPhoneError(null);
+    setUploadError(null);
   }
 
   function patchBankName(bankName: string) {
@@ -318,10 +352,14 @@ export function CompanySettings({
   async function persist() {
     if (!draft || saving) return;
     const legalName = draft.legalName.trim();
-    if (!legalName) {
-      setNote("ใส่ชื่อบริษัท");
-      return;
-    }
+    const lnErr = validateCompanyLegalName(draft.legalName);
+    const taxErr = validateCompanyTaxId(draft.taxId);
+    const emErr = validateCompanyEmail(draft.email);
+    const phErr = validateCompanyPhone(draft.phone);
+    setLegalNameError(lnErr);
+    setTaxIdError(taxErr);
+    setEmailError(emErr);
+    setPhoneError(phErr);
     const docNumberRules = withDefaultDocNumberRules(draft.docNumberRules);
     const rulesErr = validateCompanyDocNumberRules(docNumberRules);
     if (rulesErr) {
@@ -331,14 +369,15 @@ export function CompanySettings({
     const matchedBank = matchThaiBank(draft.bankName);
     const accountKind = thaiBankAccountFormatKind(matchedBank?.code);
     const accountDigits = stripThaiBankAccountDigits(draft.bankAccountNumber);
+    let accountErr: string | null = null;
     if (accountDigits) {
-      const accountErr = validateThaiBankAccountDigits(accountDigits, accountKind);
-      if (accountErr) {
-        setBankAccountError(accountErr);
-        setNote(accountErr);
-        return;
-      }
+      accountErr = validateThaiBankAccountDigits(accountDigits, accountKind);
+      setBankAccountError(accountErr);
+    } else {
+      setBankAccountError(null);
     }
+    if (lnErr || taxErr || emErr || phErr || accountErr) return;
+    if (!legalName) return;
     setSaving(true);
     try {
       const next: CompanyRecord = {
@@ -487,11 +526,16 @@ export function CompanySettings({
                   title="ข้อมูลพื้นฐานบนเอกสาร"
                   hint="ใช้กับเอกสารทุกชนิด"
                 />
-                <Field label="ชื่อบริษัท">
+                <Field label="ชื่อบริษัท" error={legalNameError} errorId={legalNameA11y.errorId}>
                   <TextInput
                     className={companyTextInputClass}
                     value={draft.legalName}
-                    onChange={(event) => patch({ legalName: event.target.value })}
+                    {...legalNameA11y.ariaForError(legalNameError)}
+                    onChange={(event) => {
+                      patch({ legalName: event.target.value });
+                      if (legalNameError) setLegalNameError(null);
+                    }}
+                    onBlur={() => setLegalNameError(validateCompanyLegalName(draft.legalName))}
                     required
                   />
                 </Field>
@@ -503,11 +547,16 @@ export function CompanySettings({
                       onChange={(event) => patch({ branch: event.target.value })}
                     />
                   </Field>
-                  <Field label="เลขประจำตัวผู้เสียภาษี">
+                  <Field label="เลขประจำตัวผู้เสียภาษี" error={taxIdError} errorId={taxIdA11y.errorId}>
                     <TextInput
                       className={companyTextInputClass}
                       value={draft.taxId}
-                      onChange={(event) => patch({ taxId: event.target.value })}
+                      {...taxIdA11y.ariaForError(taxIdError)}
+                      onChange={(event) => {
+                        patch({ taxId: event.target.value });
+                        if (taxIdError) setTaxIdError(null);
+                      }}
+                      onBlur={() => setTaxIdError(validateCompanyTaxId(draft.taxId))}
                       inputMode="numeric"
                     />
                   </Field>
@@ -521,16 +570,21 @@ export function CompanySettings({
                   />
                 </Field>
                 <div className="company-form-short-row grid grid-cols-2 gap-2 sm:gap-3">
-                  <Field label="โทรศัพท์">
+                  <Field label="โทรศัพท์" error={phoneError} errorId={phoneA11y.errorId}>
                     <TextInput
                       className={companyTextInputClass}
                       value={draft.phone}
-                      onChange={(event) => patch({ phone: formatThaiPhone(event.target.value) })}
+                      {...phoneA11y.ariaForError(phoneError)}
+                      onChange={(event) => {
+                        patch({ phone: formatThaiPhone(event.target.value) });
+                        if (phoneError) setPhoneError(null);
+                      }}
+                      onBlur={() => setPhoneError(validateCompanyPhone(draft.phone))}
                       inputMode="tel"
                       autoComplete="tel"
                     />
                   </Field>
-                  <Field label="อีเมล" htmlFor="company-email">
+                  <Field label="อีเมล" htmlFor="company-email" error={emailError} errorId={emailA11y.errorId}>
                     <TextInput
                       className={companyTextInputClass}
                       id="company-email"
@@ -539,7 +593,12 @@ export function CompanySettings({
                       inputMode="email"
                       autoComplete="email"
                       value={draft.email}
-                      onChange={(event) => patch({ email: event.target.value.replace(/[\r\n]+/g, " ").trimStart() })}
+                      {...emailA11y.ariaForError(emailError)}
+                      onChange={(event) => {
+                        patch({ email: event.target.value.replace(/[\r\n]+/g, " ").trimStart() });
+                        if (emailError) setEmailError(null);
+                      }}
+                      onBlur={() => setEmailError(validateCompanyEmail(draft.email))}
                     />
                   </Field>
                 </div>
@@ -554,6 +613,7 @@ export function CompanySettings({
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
                 <SectionHead icon={UiIcons.docBilling} title="ช่องทางรับชำระ" hint={COMPANY_FORM_PAYMENT_HINT} />
+                <FieldInlineError>{uploadError}</FieldInlineError>
                 <Field label="ธนาคาร">
                   <div className="flex items-center gap-2">
                     <ThaiBankPicker
@@ -617,9 +677,12 @@ export function CompanySettings({
                   clearTitle="ลบ QR พร้อมเพย์?"
                   image={draft.promptPayQr}
                   disabled={saving}
-                  onPick={(promptPayQr) => patch({ promptPayQr })}
+                  onPick={(promptPayQr) => {
+                    setUploadError(null);
+                    patch({ promptPayQr });
+                  }}
                   onClear={() => patch({ promptPayQr: null })}
-                  onError={setLogoAlert}
+                  onError={setUploadError}
                 />
               </section>
               <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
@@ -653,18 +716,24 @@ export function CompanySettings({
                     clearTitle="ลบโลโก้?"
                     image={draft.logo}
                     disabled={saving}
-                    onPick={(logo) => patch({ logo })}
+                    onPick={(logo) => {
+                      setUploadError(null);
+                      patch({ logo });
+                    }}
                     onClear={() => patch({ logo: null })}
-                    onError={setLogoAlert}
+                    onError={setUploadError}
                   />
                   <CompanyImageUpload
                     fieldLabel="ลายเซ็น"
                     clearTitle="ลบลายเซ็น?"
                     image={draft.signature}
                     disabled={saving}
-                    onPick={(signature) => patch({ signature })}
+                    onPick={(signature) => {
+                      setUploadError(null);
+                      patch({ signature });
+                    }}
                     onClear={() => patch({ signature: null })}
-                    onError={setLogoAlert}
+                    onError={setUploadError}
                   />
                 </div>
               </section>
@@ -733,14 +802,6 @@ export function CompanySettings({
         <PageFeedback message={note} onDismiss={() => setNote("")} />
       ) : null}
 
-      <ConfirmDialog
-        open={logoAlert != null}
-        onDismiss={() => setLogoAlert(null)}
-        title={logoAlert ?? "อัปโหลดโลโก้ไม่ได้"}
-        confirmLabel="ตกลง"
-        tone="notice"
-        noticeKind="error"
-      />
       <DismissibleOverlay
         open={unsavedOpen}
         onDismiss={() => setUnsavedOpen(false)}

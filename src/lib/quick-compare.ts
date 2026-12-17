@@ -65,6 +65,14 @@ export function quickCompareRepairDoubleVatTotal(total: string): string {
   return total;
 }
 
+/** Inline validation for ราคารวม / จำนวน (blur); empty is allowed. */
+export function validateQuickCompareDecimalField(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (tryDec(trimmed.replace(/,/g, "")) === null) return "ใส่ตัวเลขเท่านั้น";
+  return null;
+}
+
 export function normalizeQuickCompareSessionVatRows(
   rows: QuickCompareRowInput[],
   addVatOnPromote: boolean,

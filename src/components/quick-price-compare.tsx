@@ -8,11 +8,14 @@ import {
   Button,
   EditableGroupNameInput,
   editableGroupNameFieldClass,
+  FieldInlineError,
   GlassHintIconButton,
   SectionHead,
   TextInput,
   focusRing,
 } from "@/components/ui";
+import { useFieldInlineError } from "@/hooks/use-field-inline-error";
+import { validateHomeImportGroupName } from "@/lib/home-import/group-name-validation";
 import { QuickCompareDialogShell } from "@/components/quick-compare-dialog-shell";
 import {
   QC_GRID,
@@ -29,6 +32,7 @@ import {
   normalizeQuickCompareSessionVatRows,
   formatQuickCompareAmount,
   formatQuickCompareFieldInput,
+  validateQuickCompareDecimalField,
   type QuickCompareRowInput,
 } from "@/lib/quick-compare";
 import { formatBaht } from "@/utils/format";
@@ -48,6 +52,12 @@ export {
 } from "@/components/quick-price-compare-session";
 
 const QC_FIELD_ORDER = ["name", "price", "qty"] as const;
+
+type QuickCompareRowFieldErrors = { totalPrice?: string | null; quantity?: string | null };
+
+function qcInlineErrorId(rowId: string, field: "totalPrice" | "quantity") {
+  return `qc-${rowId}-${field}-error`;
+}
 
 function subscribeQcMobile(onChange: () => void) {
   const mq = window.matchMedia("(max-width: 767px)");
@@ -206,6 +216,9 @@ export function QuickPriceCompare({
   const [groupName, setGroupName] = useState("");
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [groupNameEditing, setGroupNameEditing] = useState(false);
+  const [groupNameError, setGroupNameError] = useState<string | null>(null);
+  const groupNameA11y = useFieldInlineError();
+  const [rowFieldErrors, setRowFieldErrors] = useState<Record<string, QuickCompareRowFieldErrors>>({});
   const [addVatOnPromote, setAddVatOnPromote] = useState(false);
   const [rowTotalsIncludeVat, setRowTotalsIncludeVat] = useState(false);
   const [openInternal, setOpenInternal] = useState(false);
@@ -380,6 +393,18 @@ export function QuickPriceCompare({
     const trimmed = groupNameDraft.trim();
     setGroupNameDraft(trimmed);
     setGroupName(trimmed);
+    setGroupNameError(validateHomeImportGroupName(trimmed));
+  }
+
+  function patchRowFieldError(rowId: string, field: keyof QuickCompareRowFieldErrors, message: string | null) {
+    setRowFieldErrors((prev) => {
+      const nextRow = { ...prev[rowId], [field]: message };
+      if (!nextRow.totalPrice && !nextRow.quantity) {
+        const { [rowId]: _, ...rest } = prev;
+        return rest;
+      }
+      return { ...prev, [rowId]: nextRow };
+    });
   }
 
   const discardSession = useCallback(() => {
@@ -459,6 +484,11 @@ export function QuickPriceCompare({
       </li>
       {rows.map((row, index) => {
         const line = outcome.lines.find((item) => item.id === row.id);
+        const rowErrors = rowFieldErrors[row.id];
+        const priceError = rowErrors?.totalPrice;
+        const qtyError = rowErrors?.quantity;
+        const priceErrorId = qcInlineErrorId(row.id, "totalPrice");
+        const qtyErrorId = qcInlineErrorId(row.id, "quantity");
         return (
           <li key={row.id} className="w-full min-w-0 max-w-full px-0 sm:px-3">
             <div className={`quick-compare-row flex w-full min-w-0 max-w-full flex-col gap-3 ${QC_GRID}`}>
@@ -483,23 +513,31 @@ export function QuickPriceCompare({
                 <TextInput
                   id={`qc-${row.id}-price`}
                   aria-labelledby="qc-h-price"
+                  aria-invalid={priceError ? true : undefined}
+                  aria-describedby={priceError ? priceErrorId : undefined}
                   onKeyDown={(event) => {
                     if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
                     if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
                   }}
                   value={row.totalPrice}
-                  onChange={(event) =>
-                    updateRow(row.id, { totalPrice: formatQuickCompareFieldInput(event.target.value) })
-                  }
+                  onChange={(event) => {
+                    updateRow(row.id, { totalPrice: formatQuickCompareFieldInput(event.target.value) });
+                    if (priceError) patchRowFieldError(row.id, "totalPrice", null);
+                  }}
                   placeholder={pricePlaceholder}
                   inputMode="decimal"
                   autoComplete="off"
                   aria-label="ราคารวม"
                   className={`${qcNumField} qc-field-hint`}
-                  onBlur={(event) =>
-                    updateRow(row.id, { totalPrice: formatQuickCompareAmount(event.target.value) })
-                  }
+                  onBlur={(event) => {
+                    const raw = event.target.value;
+                    updateRow(row.id, { totalPrice: formatQuickCompareAmount(raw) });
+                    patchRowFieldError(row.id, "totalPrice", validateQuickCompareDecimalField(raw));
+                  }}
                 />
+                <FieldInlineError id={priceErrorId} className="absolute start-0 top-full z-10 max-w-full pe-1">
+                  {priceError}
+                </FieldInlineError>
                 <CalcTrigger
                   open={calc?.rowId === row.id && calc.field === "totalPrice"}
                   label="คำนวณราคารวม"
@@ -510,23 +548,31 @@ export function QuickPriceCompare({
                 <TextInput
                   id={`qc-${row.id}-qty`}
                   aria-labelledby="qc-h-qty"
+                  aria-invalid={qtyError ? true : undefined}
+                  aria-describedby={qtyError ? qtyErrorId : undefined}
                   onKeyDown={(event) => {
                     if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
                     if (focusQuickCompareNeighbor(event.currentTarget, event.key)) event.preventDefault();
                   }}
                   value={row.quantity}
-                  onChange={(event) =>
-                    updateRow(row.id, { quantity: formatQuickCompareFieldInput(event.target.value) })
-                  }
+                  onChange={(event) => {
+                    updateRow(row.id, { quantity: formatQuickCompareFieldInput(event.target.value) });
+                    if (qtyError) patchRowFieldError(row.id, "quantity", null);
+                  }}
                   placeholder={qtyPlaceholder}
                   inputMode="decimal"
                   autoComplete="off"
                   aria-label="จำนวน"
                   className={`${qcNumField} qc-field-hint`}
-                  onBlur={(event) =>
-                    updateRow(row.id, { quantity: formatQuickCompareAmount(event.target.value) })
-                  }
+                  onBlur={(event) => {
+                    const raw = event.target.value;
+                    updateRow(row.id, { quantity: formatQuickCompareAmount(raw) });
+                    patchRowFieldError(row.id, "quantity", validateQuickCompareDecimalField(raw));
+                  }}
                 />
+                <FieldInlineError id={qtyErrorId} className="absolute start-0 top-full z-10 max-w-full pe-1">
+                  {qtyError}
+                </FieldInlineError>
                 <CalcTrigger
                   open={calc?.rowId === row.id && calc.field === "quantity"}
                   label="คำนวณจำนวน"
@@ -608,7 +654,11 @@ export function QuickPriceCompare({
                 </span>
                 <EditableGroupNameInput
                   value={groupNameDraft}
-                  onChange={(event) => setGroupNameDraft(event.target.value)}
+                  onChange={(event) => {
+                    setGroupNameDraft(event.target.value);
+                    if (groupNameError) setGroupNameError(null);
+                  }}
+                  {...groupNameA11y.ariaForError(groupNameError)}
                   onFocus={(event) => {
                     setGroupNameEditing(true);
                     event.currentTarget.select();
@@ -632,6 +682,11 @@ export function QuickPriceCompare({
                   aria-label="ชื่อกลุ่มเทียบเร็ว"
                   className={editableGroupNameFieldClass(groupNameEditing)}
                 />
+                {groupNameError ? (
+                  <FieldInlineError id={groupNameA11y.errorId} className="w-full basis-full">
+                    {groupNameError}
+                  </FieldInlineError>
+                ) : null}
                 <button
                   type="button"
                   aria-pressed={addVatOnPromote}

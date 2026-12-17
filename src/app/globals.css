@@ -177,6 +177,26 @@ body {
   box-shadow: 0 4px 16px rgba(58, 82, 120, 0.06);
 }
 
+/* Inline validation — WCAG: aria-invalid + describedby; no layout shift (border stays 1px) */
+.lnw-field-inline-error {
+  margin-top: 0.25rem;
+  font-size: var(--lnw-field-inline-error-size);
+  line-height: var(--lnw-field-inline-error-leading);
+  color: var(--color-destructive);
+}
+
+input.glass-chip[aria-invalid="true"],
+textarea.glass-chip[aria-invalid="true"],
+select.glass-chip[aria-invalid="true"],
+button.glass-chip.glass-combobox-field[aria-invalid="true"],
+input.glass-chip.thai-date-field--compact[aria-invalid="true"],
+input.lnw-editable-group-name[aria-invalid="true"] {
+  border-color: color-mix(in srgb, var(--color-destructive) 48%, var(--glass-edge));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-destructive) 22%, transparent),
+    0 4px 16px rgba(58, 82, 120, 0.06);
+}
+
 /* ช่องกรอก/เลือก (glass-chip) — มุม rounded-xl ทั่วแอป */
 input.glass-chip:not(.thai-date-field--compact),
 textarea.glass-chip,

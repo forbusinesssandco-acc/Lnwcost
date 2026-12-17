@@ -1,10 +1,9 @@
 "use client";
 
-import { Field, TextInput } from "@/components/ui";
+import { Field, FieldInlineError, TextInput } from "@/components/ui";
 import { ThaiBankPicker } from "@/components/thai-bank-picker";
+import { useFieldInlineError } from "@/hooks/use-field-inline-error";
 import { useThaiBankAccountFormat } from "@/hooks/use-thai-bank-account-format";
-
-const accountErrorClass = "mt-1 text-xs text-[var(--color-destructive)]";
 
 /** Bank logo picker + bank name + masked account number (Thai formats). */
 export function ThaiBankAccountField({
@@ -29,40 +28,40 @@ export function ThaiBankAccountField({
   onAccountBlur?: () => void;
 }) {
   const accountFmt = useThaiBankAccountFormat(bankName);
+  const { errorId, ariaForError } = useFieldInlineError();
 
   return (
-  <>
-    <Field label="ธนาคาร">
-      <div className="flex items-center gap-2">
-        <ThaiBankPicker
-          value={bankName}
-          disabled={disabled}
-          onPick={(name) => {
-            onBankNameChange(name);
-          }}
-        />
+    <>
+      <Field label="ธนาคาร">
+        <div className="flex items-center gap-2">
+          <ThaiBankPicker
+            value={bankName}
+            disabled={disabled}
+            onPick={(name) => {
+              onBankNameChange(name);
+            }}
+          />
+          <TextInput
+            className={bankNameClassName}
+            value={bankName}
+            disabled={disabled}
+            onChange={(event) => onBankNameChange(event.target.value)}
+          />
+        </div>
+      </Field>
+      <Field label="เลขบัญชี" error={accountError} errorId={errorId}>
         <TextInput
-          className={bankNameClassName}
-          value={bankName}
+          className={accountClassName}
+          value={accountNumber}
           disabled={disabled}
-          onChange={(event) => onBankNameChange(event.target.value)}
+          inputMode="numeric"
+          autoComplete="off"
+          {...ariaForError(accountError)}
+          onChange={(event) => onAccountNumberChange(accountFmt.formatInput(event.target.value))}
+          onBlur={onAccountBlur}
         />
-      </div>
-    </Field>
-    <Field label="เลขบัญชี">
-      <TextInput
-        className={accountClassName}
-        value={accountNumber}
-        disabled={disabled}
-        inputMode="numeric"
-        autoComplete="off"
-        aria-invalid={accountError ? true : undefined}
-        onChange={(event) => onAccountNumberChange(accountFmt.formatInput(event.target.value))}
-        onBlur={onAccountBlur}
-      />
-      {accountError ? <p className={accountErrorClass} role="alert">{accountError}</p> : null}
-    </Field>
-  </>
+      </Field>
+    </>
   );
 }
 
@@ -85,6 +84,7 @@ export function ThaiBankAccountNumberInput({
   onBlur?: () => void;
 }) {
   const accountFmt = useThaiBankAccountFormat(bankName);
+  const { errorId, ariaForError } = useFieldInlineError();
   return (
     <>
       <TextInput
@@ -93,11 +93,11 @@ export function ThaiBankAccountNumberInput({
         disabled={disabled}
         inputMode="numeric"
         autoComplete="off"
-        aria-invalid={error ? true : undefined}
+        {...ariaForError(error)}
         onChange={(event) => onChange(accountFmt.formatInput(event.target.value))}
         onBlur={onBlur}
       />
-      {error ? <p className={accountErrorClass} role="alert">{error}</p> : null}
+      <FieldInlineError id={errorId}>{error}</FieldInlineError>
     </>
   );
 }

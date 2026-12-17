@@ -10,6 +10,7 @@ import {
   quickCompareTotalIsSingleVatGross,
   quickCompareTotalWithVat,
   sanitizeDecimalFieldInput,
+  validateQuickCompareDecimalField,
 } from "@/lib/quick-compare";
 
 describe("sanitizeDecimalFieldInput", () => {
@@ -101,6 +102,14 @@ describe("normalizeQuickCompareSessionVatRows", () => {
     const out = normalizeQuickCompareSessionVatRows(gross, true, true);
     expect(out.rows[0]?.totalPrice).toBe("74.9");
     expect(out.addVatOnPromote).toBe(true);
+  });
+});
+
+describe("validateQuickCompareDecimalField", () => {
+  it("accepts empty and rejects non-numeric", () => {
+    expect(validateQuickCompareDecimalField("")).toBeNull();
+    expect(validateQuickCompareDecimalField("12.5")).toBeNull();
+    expect(validateQuickCompareDecimalField("abc")).toMatch(/ตัวเลข/);
   });
 });
 

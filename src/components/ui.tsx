@@ -120,30 +120,65 @@ export function Button({
   );
 }
 
+/** Inline field validation copy — one size app-wide (`--lnw-field-inline-error-size`). */
+export function FieldInlineError({
+  id,
+  children,
+  className = "",
+  align = "start",
+}: {
+  id?: string;
+  children?: ReactNode;
+  className?: string;
+  align?: "start" | "center";
+}) {
+  if (children == null || children === "") return null;
+  return (
+    <p
+      id={id}
+      role="alert"
+      className={`lnw-field-inline-error ${align === "center" ? "text-center" : ""} ${className}`.trim()}
+    >
+      {children}
+    </p>
+  );
+}
+
 export function Field({
   label,
   children,
   htmlFor,
+  error,
+  errorId,
 }: {
   label: string;
   children: ReactNode;
   /** Pair label with control `id` (WCAG); avoids wrong focus/autofill when several fields look alike */
   htmlFor?: string;
+  /** Shown under the control; pass the same `errorId` to the control's `aria-describedby` */
+  error?: string | null;
+  errorId?: string;
 }) {
+  const body = (
+    <>
+      {children}
+      <FieldInlineError id={errorId}>{error}</FieldInlineError>
+    </>
+  );
   if (htmlFor) {
     return (
       <div className="block">
         <label htmlFor={htmlFor} className="mb-1.5 block text-sm text-ink">
           {label}
         </label>
-        {children}
+        {body}
       </div>
     );
   }
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm text-ink">{label}</span>
-      {children}
+      {body}
     </label>
   );
 }
