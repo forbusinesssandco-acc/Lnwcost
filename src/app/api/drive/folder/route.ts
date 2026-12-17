@@ -10,6 +10,7 @@ import {
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import {
+  LNWCOST_MARKED_DRIVE_FOLDER_KINDS,
   SUPPLIER_QUOTE_DRIVE_KIND,
   supplierQuoteFolderTitle,
 } from "@/constants/drive-folders";
@@ -58,15 +59,14 @@ export async function GET(request: Request) {
   }
 }
 
-const ISSUED_KINDS = ["po", "pqt", "inv", "dn", "ivi", "bn", "rcpt"] as const;
-const FOLDER_KINDS = [...ISSUED_KINDS, SUPPLIER_QUOTE_DRIVE_KIND] as const;
-
 const kindSchema = z.object({
-  kind: z.enum(FOLDER_KINDS),
+  kind: z.enum(LNWCOST_MARKED_DRIVE_FOLDER_KINDS),
   folderId: z.string().trim().regex(DRIVE_ID).optional(),
 });
 
-function folderTitleForKind(kind: (typeof FOLDER_KINDS)[number]): string {
+function folderTitleForKind(
+  kind: (typeof LNWCOST_MARKED_DRIVE_FOLDER_KINDS)[number],
+): string {
   if (kind === SUPPLIER_QUOTE_DRIVE_KIND) return supplierQuoteFolderTitle();
   return issuedKindDriveFolderTitle(kind);
 }

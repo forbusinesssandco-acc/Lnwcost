@@ -1,4 +1,7 @@
-import { DRIVE_ATTACHED_PO_MARK } from "@/constants/drive-folders";
+import {
+  DRIVE_ATTACHED_PO_MARK,
+  LNWCOST_MARKED_DRIVE_FOLDER_KINDS,
+} from "@/constants/drive-folders";
 import { issuedDocDrivePdfFileName, issuedDocDrivePdfNameMatches } from "@/lib/po/drive-pdf-name";
 import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
 import { tokenKey } from "@/lib/sheets/quota";
@@ -65,10 +68,17 @@ export async function listLnwcostFolders(token: string): Promise<{ id: string; n
   return run;
 }
 
+export function lnwcostKindFoldersDriveQuery(): string {
+  const byKind = LNWCOST_MARKED_DRIVE_FOLDER_KINDS.map(
+    (kind) => `appProperties has { key='lnwcostKind' and value='${kind}' }`,
+  );
+  return `mimeType='${FOLDER_MIME}' and trashed=false and (${byKind.join(" or ")})`;
+}
+
 /** โฟลเดอร์ชนิดเอกสารที่ออกเอง — ไม่รวมโฟลเดอร์แยกตามใบเก่า */
 async function listLnwcostFoldersOnce(token: string): Promise<{ id: string; name: string }[]> {
   const params = new URLSearchParams({
-    q: `mimeType='${FOLDER_MIME}' and trashed=false and appProperties has { key='lnwcostKind' }`,
+    q: lnwcostKindFoldersDriveQuery(),
     fields: "files(id,name)",
     pageSize: "50",
     spaces: "drive",
