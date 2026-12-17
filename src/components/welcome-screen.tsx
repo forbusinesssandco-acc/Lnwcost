@@ -25,7 +25,7 @@ export function WelcomeScreen() {
   const alert = welcomeAlert(params.get("error"));
   const name = brand.name.trim() || "Lnwcost";
   const line =
-    brand.description.trim() || "ถ่ายรูปบิลและใบเสนอราคา แล้วเทียบราคาต่อหน่วยในชีตของคุณ";
+    brand.description.trim() || "เทียบราคา สร้างเอกสาร และฐานข้อมูล";
 
   useEffect(() => {
     preloadLoginRevealVideo();
@@ -45,11 +45,15 @@ export function WelcomeScreen() {
         className="bento-home glass-card bento-tile w-full min-w-0 max-w-md rounded-[28px] px-6 py-8 sm:px-8"
         aria-labelledby="welcome-title"
       >
-        <h1
-          id="welcome-title"
-          className="min-w-0 text-balance text-[clamp(1.75rem,4vw,2.125rem)] leading-tight break-words text-emerald"
-        >
-          {name}
+        <h1 id="welcome-title" className="min-w-0">
+          <img
+            src="/brand/lnwcost-logo.png"
+            alt={name}
+            className="h-[clamp(2rem,5vw,2.375rem)] w-auto max-w-full object-contain object-left"
+            width={1016}
+            height={210}
+            decoding="async"
+          />
         </h1>
         <p className="mt-3 max-w-[40ch] text-base leading-relaxed text-[var(--emerald-ink)]">{line}</p>
         {alert ? (
