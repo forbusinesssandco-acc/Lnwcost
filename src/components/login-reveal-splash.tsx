@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  Suspense,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -90,6 +91,14 @@ function LoginRevealSplash({
 
 /** เต็มจอหลัง OAuth — เฉพาะครั้งที่ผู้ใช้กดเข้าสู่ระบบในแท็บนี้ */
 export function LoginRevealOverlay() {
+  return (
+    <Suspense fallback={null}>
+      <LoginRevealOverlayResolved />
+    </Suspense>
+  );
+}
+
+function LoginRevealOverlayResolved() {
   const pathname = usePathname();
   const app = useApp();
   const reduceMotion = useReducedMotion();

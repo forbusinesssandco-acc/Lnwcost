@@ -603,7 +603,19 @@ function ShellRailSupport() {
 }
 
 function Frame({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<FrameBody pathname={null}>{children}</FrameBody>}>
+      <FrameResolved>{children}</FrameResolved>
+    </Suspense>
+  );
+}
+
+function FrameResolved({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  return <FrameBody pathname={pathname}>{children}</FrameBody>;
+}
+
+function FrameBody({ pathname, children }: { pathname: string | null; children: ReactNode }) {
   const shrunk = useNavShrunk();
   const app = useApp();
   const [motionReady, setMotionReady] = useState(false);
