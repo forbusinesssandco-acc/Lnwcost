@@ -46,7 +46,7 @@ export const TEXT_FIELDS_FOR_DIFF = COMPANY_PROFILE_FORM_TEXT_KEYS.map((key) => 
 
 const TEXT_FIELDS = TEXT_FIELDS_FOR_DIFF;
 
-function blobDigest(blob?: Blob): string {
+function blobDigest(blob?: Blob | null): string {
   if (!blob) return "";
   return `${blob.size}:${blob.type || "application/octet-stream"}`;
 }

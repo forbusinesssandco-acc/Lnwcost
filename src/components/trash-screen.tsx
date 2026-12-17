@@ -268,7 +268,7 @@ export function TrashScreen() {
                 <>
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="quiet"
                     className="min-h-11 rounded-2xl px-4"
                     disabled={restoreOpen}
                     onClick={toggleSelectAll}
@@ -277,7 +277,7 @@ export function TrashScreen() {
                   </Button>
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="quiet"
                     className="min-h-11 rounded-2xl px-4"
                     disabled={restoreOpen}
                     onClick={exitSelectMode}
@@ -288,7 +288,7 @@ export function TrashScreen() {
               ) : (
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="quiet"
                   className="min-h-11 rounded-2xl px-4"
                   disabled={restoreOpen}
                   onClick={() => setSelectMode(true)}

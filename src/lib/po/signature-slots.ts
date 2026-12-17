@@ -52,7 +52,7 @@ export function defaultSignatureSlotDrafts(
   return signatureLabels.map((label, index) => ({
     label,
     name: index === companySignatureIndex ? issuerName : "",
-    signature: index === companySignatureIndex ? company.signature : undefined,
+    signature: index === companySignatureIndex ? (company.signature ?? undefined) : undefined,
     signedDate:
       index !== companySignatureIndex
         ? ""

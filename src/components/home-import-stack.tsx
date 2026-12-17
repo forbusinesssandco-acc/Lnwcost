@@ -46,7 +46,7 @@ import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
-import { SyncTargetSummary } from "@/components/sync-target-summary";
+import { SaveCapturedConfirmLayout, SyncTargetSummary } from "@/components/sync-target-summary";
 import {
   driveFolderTitle,
   isOpaqueSpreadsheetLabel,
@@ -94,6 +94,9 @@ import { refillMissingVendor } from "@/lib/home-import/refill-vendor";
 import { launchFromQuote, referenceDocsForGroup } from "@/lib/home-import/launch-from-quote";
 import { quotePurchaseState } from "@/lib/home-import/purchase-state";
 import { resolveImportSaveFlow, syncCapturedQueueToSheet } from "@/lib/home-import/save-to-sheet";
+import { uploadCapturedQueueToDrive } from "@/lib/home-import/upload-captured-drive";
+import { ensureSupplierQuoteFolder } from "@/lib/drive/supplier-quote-folder";
+import { supplierQuoteFolderTitle } from "@/constants/drive-folders";
 
 type SellerGroup = {
   seller: string;
@@ -390,6 +393,7 @@ export function HomeImportStack({
   const app = useApp();
   const router = useRouter();
   const stackAddFileInputId = useId();
+  const saveDriveCheckId = useId();
   const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
   const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
   const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
@@ -415,6 +419,8 @@ export function HomeImportStack({
   const [saveTarget, setSaveTarget] = useState<{ id: string; title: string } | null>(null);
   const [confirmUnsync, setConfirmUnsync] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
+  const [saveAlsoUploadDrive, setSaveAlsoUploadDrive] = useState(false);
+  const [supplierQuoteFolderName, setSupplierQuoteFolderName] = useState("");
   const [sameFileOpen, setSameFileOpen] = useState(false);
   const [duplicateNames, setDuplicateNames] = useState<string[]>([]);
   const [driveFolders, setDriveFolders] = useState<{ id: string; name: string }[]>([]);
@@ -533,6 +539,39 @@ export function HomeImportStack({
       cancelled = true;
     };
   }, [app.accountId, app.signedIn]);
+
+  useEffect(() => {
+    if (!confirmSave || source !== "upload" || !app.signedIn || !app.accountId) {
+      return;
+    }
+    const storageKey = `lnwcost:supplier-quote-folder:${app.accountId}`;
+    const storedId = localStorage.getItem(storageKey);
+    let cancelled = false;
+    void fetch("/api/drive/folder")
+      .then((response) => response.json())
+      .then((data: { folders?: { id: string; name: string }[] }) => {
+        if (cancelled || !storedId) return;
+        const hit = (data.folders ?? []).find((row) => row.id === storedId);
+        if (hit?.name) setSupplierQuoteFolderName(hit.name);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [confirmSave, source, app.signedIn, app.accountId]);
+
+  useEffect(() => {
+    if (!confirmSave || source !== "upload" || !saveAlsoUploadDrive || !app.signedIn || !app.accountId) return;
+    let cancelled = false;
+    void ensureSupplierQuoteFolder(app.accountId)
+      .then((folder) => {
+        if (!cancelled) setSupplierQuoteFolderName(folder.name);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [confirmSave, source, saveAlsoUploadDrive, app.signedIn, app.accountId]);
 
   function showSyncMessage(
     title: string,
@@ -1024,6 +1063,7 @@ export function HomeImportStack({
         return;
       }
       setSaveTarget({ id: result.spreadsheetId, title: result.sheetTitle });
+      setSaveAlsoUploadDrive(false);
       setConfirmSave(true);
     } finally {
       setSaveResolving(false);
@@ -1040,10 +1080,11 @@ export function HomeImportStack({
     const sheet = rows.find((row) => row.id === pickedSheetId) ?? rows[0]!;
     setPickSheets(null);
     setSaveTarget({ id: sheet.id, title: importSheetDisplayTitle(sheet) });
+    setSaveAlsoUploadDrive(false);
     setConfirmSave(true);
   }
 
-  async function confirmAndSaveFromDialog(scope: string[] | null) {
+  async function confirmAndSaveFromDialog(scope: string[] | null, alsoUploadDrive: boolean) {
     if (savingRef.current || sheetSaved) return;
     if (!app.online) {
       showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
@@ -1061,11 +1102,16 @@ export function HomeImportStack({
     setConfirmSave(false);
     setSaveConfirmQueueIds(null);
     setSaveTarget(null);
+    setSaveAlsoUploadDrive(false);
     app.setSpreadsheetId(spreadsheetId);
-    await saveToSheet(spreadsheetId, scope);
+    await saveToSheet(spreadsheetId, scope, alsoUploadDrive);
   }
 
-  async function saveToSheet(spreadsheetId: string, onlyQueueIds: string[] | null = null) {
+  async function saveToSheet(
+    spreadsheetId: string,
+    onlyQueueIds: string[] | null = null,
+    alsoUploadDrive = false,
+  ) {
     if (savingRef.current || sheetSaved || !spreadsheetId) return;
     if (!app.online) {
       showSyncMessage("ออฟไลน์ บันทึกเมื่อเชื่อมต่อได้");
@@ -1118,12 +1164,36 @@ export function HomeImportStack({
         outcome.failed === 0
           ? `บันทึกลงชีตแล้ว ${outcome.ok} ใบ`
           : `บันทึกได้ ${outcome.ok} ใบ · ไม่สำเร็จ ${outcome.failed} ใบ`;
-      if (outcome.ok > 0 || outcome.failed > 0) {
-        const headline = summary;
-        if (outcome.lastError && outcome.failed > 0) {
+      let driveNote = "";
+      if (alsoUploadDrive && outcome.syncedDocIds.length > 0) {
+        const syncedDocSet = new Set(outcome.syncedDocIds);
+        const uploadIds: string[] = [];
+        const idsToSave = onlyQueueIds ?? queueIds;
+        for (const id of idsToSave) {
+          const item = await getQueueItem(id);
+          if (item && syncedDocSet.has(item.draft.docId)) uploadIds.push(id);
+        }
+        const driveOutcome = await uploadCapturedQueueToDrive({
+          accountId: app.accountId,
+          queueIds: uploadIds,
+        });
+        if (driveOutcome.ok > 0 && driveOutcome.failed === 0) {
+          driveNote = `เก็บไฟล์ใน Drive แล้ว ${driveOutcome.ok} ใบ`;
+        } else if (driveOutcome.ok > 0) {
+          driveNote = `เก็บไฟล์ใน Drive แล้ว ${driveOutcome.ok} ใบ · ไม่สำเร็จ ${driveOutcome.failed} ใบ`;
+        } else if (driveOutcome.failed > 0) {
+          driveNote = driveOutcome.lastError || "อัปโหลด Drive ไม่สำเร็จ";
+        }
+      }
+
+      if (outcome.ok > 0 || outcome.failed > 0 || driveNote) {
+        const headline = driveNote ? `${summary} · ${driveNote}` : summary;
+        const driveFailed = driveNote.includes("ไม่สำเร็จ") || driveNote === "อัปโหลด Drive ไม่สำเร็จ";
+        if ((outcome.lastError && outcome.failed > 0) || driveFailed) {
+          const detail = [outcome.lastError, driveFailed ? driveNote : ""].filter(Boolean).join("\n");
           setSyncNotice({
             title: headline,
-            description: outcome.lastError,
+            description: detail,
             noticeKind: "error",
             wide: true,
           });
@@ -1835,19 +1905,24 @@ export function HomeImportStack({
         setConfirmSave(false);
         setSaveConfirmQueueIds(null);
         setSaveTarget(null);
+        setSaveAlsoUploadDrive(false);
+        setSupplierQuoteFolderName("");
       }}
       title={saveConfirmCopy.title}
       description={
-        <SyncTargetSummary
+        <SaveCapturedConfirmLayout
           sheetName={saveTarget?.title ?? DATABASE_SHEET_TITLE}
-          folderName={syncFolderLabel}
-        >
-          {saveConfirmCopy.details.map((line) => (
+          sheetDocLines={saveConfirmCopy.details.map((line) => (
             <p key={line} className="text-sm text-muted">
               {line}
             </p>
           ))}
-        </SyncTargetSummary>
+          showDriveSection={source === "upload"}
+          driveFolderName={supplierQuoteFolderName || supplierQuoteFolderTitle()}
+          driveAlsoUpload={saveAlsoUploadDrive}
+          onDriveAlsoUploadChange={setSaveAlsoUploadDrive}
+          driveCheckId={saveDriveCheckId}
+        />
       }
       descriptionClassName="w-full max-w-none"
       wide
@@ -1857,7 +1932,7 @@ export function HomeImportStack({
       confirmDisabled={syncing}
       pending={syncing}
       onConfirm={() => {
-        void confirmAndSaveFromDialog(saveConfirmQueueIds);
+        void confirmAndSaveFromDialog(saveConfirmQueueIds, saveAlsoUploadDrive);
       }}
     />
 

@@ -81,7 +81,6 @@ export function launchFromQuote(
     sellerTaxId: quote.sellerTaxId,
     sellerPhone: formatPartyPhoneDisplay(quote.sellerPhone),
     sellerMobile: formatThaiPhone(quote.sellerMobile ?? ""),
-    sellerMobile: quote.sellerMobile,
     sellerEmail: quote.sellerEmail,
     sellerContact: contactPersonOnly(quote.sellerContact),
     driveFileId: quote.driveFileId,

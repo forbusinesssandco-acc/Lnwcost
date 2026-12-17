@@ -476,7 +476,7 @@ export function CompanySettings({
               }}
             >
               <span className="flex w-full min-w-0 items-start gap-3">
-                <CompanyMark logo={company.logo} />
+                <CompanyMark logo={company.logo ?? undefined} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm text-balance text-ink break-words">{company.legalName}</span>
                   {company.branch ? (
