@@ -180,6 +180,23 @@ export async function readValues(token: string, spreadsheetId: string, tab: stri
   return gridCells(data.values);
 }
 
+/** One values.batchGet. Ranges are A1, already quoted when the title needs it. */
+export async function batchGetRanges(
+  token: string,
+  spreadsheetId: string,
+  ranges: string[],
+): Promise<string[][][]> {
+  if (ranges.length === 0) return [];
+  const params = new URLSearchParams();
+  for (const range of ranges) params.append("ranges", range);
+  params.set("majorDimension", "ROWS");
+  const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+    token,
+    `${SHEETS_V4}/${spreadsheetId}/values:batchGet?${params}`,
+  );
+  return ranges.map((_, index) => gridCells(data.valueRanges?.[index]?.values));
+}
+
 export async function batchRead(
   token: string,
   spreadsheetId: string,

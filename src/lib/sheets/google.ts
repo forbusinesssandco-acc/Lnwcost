@@ -49,6 +49,7 @@ import {
   HISTORY_CACHE_MS,
   SHEETS_V4,
   SheetsError,
+  batchGetRanges,
   batchRead,
   catalogEpoch,
   columnLetter,
@@ -120,16 +121,14 @@ export async function spreadsheetMatchesAppSchema(token: string, spreadsheetId: 
   const meta = await spreadsheetMeta(token, spreadsheetId);
   const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
   if (!REQUIRED_TABS.every((tab) => titles.includes(tab.title))) return false;
-  const params = new URLSearchParams();
-  for (const tab of REQUIRED_TABS) params.append("ranges", `${quotedSheet(tab.title)}!1:1`);
-  params.set("majorDimension", "ROWS");
-  const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+  const grids = await batchGetRanges(
     token,
-    `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
+    spreadsheetId,
+    REQUIRED_TABS.map((tab) => `${quotedSheet(tab.title)}!1:1`),
   );
   const tabs = REQUIRED_TABS.map((tab, index) => ({
     title: tab.title,
-    headers: gridCells(data.valueRanges?.[index]?.values)[0] ?? [],
+    headers: grids[index]?.[0] ?? [],
   }));
   return gridsMatchAppSchema(tabs);
 }
@@ -142,18 +141,16 @@ export async function readSpreadsheetHeaderRows(
   const meta = await spreadsheetMeta(token, spreadsheetId);
   const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
   if (titles.length === 0) return { title: meta.title, tabs: [] };
-  const params = new URLSearchParams();
-  for (const title of titles) params.append("ranges", `${quotedSheet(title)}!1:1`);
-  params.set("majorDimension", "ROWS");
-  const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+  const grids = await batchGetRanges(
     token,
-    `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
+    spreadsheetId,
+    titles.map((title) => `${quotedSheet(title)}!1:1`),
   );
   return {
     title: meta.title,
     tabs: titles.map((title, index) => ({
       title,
-      headers: gridCells(data.valueRanges?.[index]?.values)[0] ?? [],
+      headers: grids[index]?.[0] ?? [],
     })),
   };
 }
@@ -171,17 +168,15 @@ export async function readSpreadsheetColumnChunk(
   endRow: number,
 ): Promise<string[][]> {
   if (columnIndexes.length === 0 || endRow < startRow) return [];
-  const params = new URLSearchParams();
-  for (const index of columnIndexes) {
-    const letter = columnLetter(index);
-    params.append("ranges", `${quotedSheet(tab)}!${letter}${startRow}:${letter}${endRow}`);
-  }
-  params.set("majorDimension", "ROWS");
-  const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
+  const grids = await batchGetRanges(
     token,
-    `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
+    spreadsheetId,
+    columnIndexes.map((index) => {
+      const letter = columnLetter(index);
+      return `${quotedSheet(tab)}!${letter}${startRow}:${letter}${endRow}`;
+    }),
   );
-  const columns = columnIndexes.map((_, index) => gridCells(data.valueRanges?.[index]?.values).map((row) => row[0] ?? ""));
+  const columns = grids.map((grid) => grid.map((row) => row[0] ?? ""));
   const height = Math.max(0, ...columns.map((column) => column.length), endRow - startRow + 1);
   const rows: string[][] = [];
   for (let row = 0; row < height; row += 1) {
@@ -196,15 +191,9 @@ const QUOTE_DOC_ID = "doc_id";
 
 /** Home presence only needs document ids. Column A stays doc_id because heals append headers. */
 async function readQuoteDocIdColumn(token: string, spreadsheetId: string): Promise<string[][] | null> {
-  const params = new URLSearchParams();
-  params.append("ranges", `${quotedSheet(TAB_NAMES.quotes)}!A:A`);
-  params.set("majorDimension", "ROWS");
   try {
-    const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
-      token,
-      `${SHEETS}/${spreadsheetId}/values:batchGet?${params}`,
-    );
-    return gridCells(data.valueRanges?.[0]?.values);
+    const grids = await batchGetRanges(token, spreadsheetId, [`${quotedSheet(TAB_NAMES.quotes)}!A:A`]);
+    return grids[0] ?? [];
   } catch (error) {
     if (error instanceof SheetsError && (error.status === 400 || error.status === 404)) return null;
     throw error;

@@ -1,6 +1,6 @@
 "use client";
 
-import { SalesDocEditor } from "@/components/po-editor";
+import { SalesDocEditor } from "@/components/po-editor-entry";
 import type { HomeSalesDocEditorsProps } from "@/components/home-sales-doc-host";
 import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";

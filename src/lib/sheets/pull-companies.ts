@@ -126,6 +126,24 @@ export async function repairCompaniesOnSheet(spreadsheetId: string): Promise<num
 }
 
 /** ตัดแถวซ้ำบนชีต ดึงกลับเครื่อง แล้ว push บริษัทในแอปให้ตรงแถวเดียว */
+async function workbookReconcileMarked(spreadsheetId: string): Promise<boolean> {
+  const response = await fetch(
+    `/api/sheets/reconcile-mark?spreadsheetId=${encodeURIComponent(spreadsheetId)}`,
+  );
+  if (!response.ok) return false;
+  const data = (await response.json().catch(() => ({}))) as { done?: boolean };
+  return data.done === true;
+}
+
+async function markWorkbookReconciled(spreadsheetId: string): Promise<void> {
+  const response = await fetch("/api/sheets/reconcile-mark", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spreadsheetId }),
+  });
+  if (!response.ok) throw new Error("stamp_failed");
+}
+
 export async function reconcileCompaniesSheet(
   spreadsheetId: string,
   options?: { migrateIdentifierDigits?: boolean },
@@ -135,22 +153,35 @@ export async function reconcileCompaniesSheet(
   identifierCellsUpdated?: number;
   addressCellsUpdated?: number;
 }> {
+  const id = spreadsheetId.trim();
+  if (!id) return { removed: 0, pushed: false };
+  if (!options?.migrateIdentifierDigits && (await workbookReconcileMarked(id))) {
+    return { removed: 0, pushed: false };
+  }
   let identifierCellsUpdated: number | undefined;
   if (options?.migrateIdentifierDigits) {
-    const migrated = await migrateIdentifierDigitsOnSheet(spreadsheetId);
+    const migrated = await migrateIdentifierDigitsOnSheet(id);
     identifierCellsUpdated = migrated.updated;
   }
+  let addressOk = true;
   let addressCellsUpdated: number | undefined;
   try {
-    const migratedAddresses = await migrateThaiAddressesOnSheet(spreadsheetId);
+    const migratedAddresses = await migrateThaiAddressesOnSheet(id);
     addressCellsUpdated = migratedAddresses.updated;
   } catch (error) {
     if (error instanceof LinkedSheetNotFoundError) throw error;
-    /* offline / quota — ข้าม migrate ที่อยู่ */
+    addressOk = false;
   }
-  const removed = await repairCompaniesOnSheet(spreadsheetId);
-  await pullCompaniesFromSheet(spreadsheetId);
-  const pushed = await pushCompaniesToSheet(spreadsheetId);
+  const removed = await repairCompaniesOnSheet(id);
+  await pullCompaniesFromSheet(id);
+  const pushed = await pushCompaniesToSheet(id);
+  if (addressOk) {
+    try {
+      await markWorkbookReconciled(id);
+    } catch {
+      /* next session retries until the mark sticks */
+    }
+  }
   return { removed, pushed, identifierCellsUpdated, addressCellsUpdated };
 }
 

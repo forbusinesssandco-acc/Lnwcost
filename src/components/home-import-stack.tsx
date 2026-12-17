@@ -3,13 +3,13 @@
 import { useRouter } from "next/navigation";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { lnwSpringLayout } from "@/components/motion-provider";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
 import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
-import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
+import { ImportStackSheetSyncButton, ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-sync-button";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import {
   saveCapturedDocsConfirmDetail,
@@ -25,16 +25,16 @@ import {
   FieldInlineError,
   focusRing,
   GlassHintIconButton,
-  LineItemDetail,
 } from "@/components/ui";
 import { useFieldInlineError } from "@/hooks/use-field-inline-error";
 import { validateHomeImportGroupName } from "@/lib/home-import/group-name-validation";
 import { IconActionButton } from "@/components/ui-surface";
-import { elementScrollsVertically, pageShouldScrollForWheel } from "@/lib/page-scroll";
+import { pageShouldScrollForWheel } from "@/lib/page-scroll";
+import { scrollDetailsOnToggle, verticalScrollOwner } from "@/components/home-import-seller-scroll";
+import { QuoteLinesTable } from "@/components/home-import-quote-lines";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
 import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
-import { lineItemDisplayFromParts } from "@/lib/line-item-display";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import {
   deleteQueueItem,
@@ -107,266 +107,10 @@ type SellerGroup = {
   quotes: QuoteView[];
 };
 
-const SELLER_SCROLL_MARGIN = 96;
-
-function verticalScrollOwner(target: EventTarget | null, boundary: HTMLElement): boolean {
-  let node = target instanceof Element ? target : null;
-  while (node) {
-    if (
-      node instanceof HTMLElement &&
-      elementScrollsVertically(getComputedStyle(node).overflowY, node.scrollHeight, node.clientHeight)
-    ) {
-      return true;
-    }
-    if (node === boundary) break;
-    node = node.parentElement;
-  }
-  return false;
-}
-
-function runAfterLayout(fn: () => void) {
-  requestAnimationFrame(() => {
-    requestAnimationFrame(fn);
-  });
-}
-
-function docBounds(el: HTMLElement, scrollY: number) {
-  const r = el.getBoundingClientRect();
-  const top = r.top + scrollY;
-  return { top, height: r.height, bottom: top + r.height };
-}
-
-function visibleSpan(bounds: { top: number; bottom: number }, viewTop: number, viewBottom: number) {
-  const clipTop = Math.max(viewTop, bounds.top);
-  const clipBottom = Math.min(viewBottom, bounds.bottom);
-  return Math.max(0, clipBottom - clipTop);
-}
-
-/** After collapse, pick a scroll position that fits the most seller rows in the inset viewport. */
-function bestScrollAfterSellerCollapse(
-  list: HTMLElement,
-  siblings: HTMLDetailsElement[],
-  closed: HTMLDetailsElement,
-): number | null {
-  const scrollY = window.scrollY;
-  const vh = window.innerHeight;
-  const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
-  const closedIndex = siblings.indexOf(closed);
-  if (closedIndex < 0) return null;
-
-  const candidates = new Set<number>([scrollY]);
-  candidates.add(docBounds(list, scrollY).top - SELLER_SCROLL_MARGIN);
-
-  for (const row of siblings) {
-    const b = docBounds(row, scrollY);
-    candidates.add(b.top - SELLER_SCROLL_MARGIN);
-    candidates.add(b.bottom - (vh - SELLER_SCROLL_MARGIN));
-  }
-
-  const listBounds = docBounds(list, scrollY);
-  let best = scrollY;
-  let bestScore = -1;
-
-  for (const raw of candidates) {
-    const targetScroll = Math.max(0, Math.min(maxScroll, raw));
-    const winTop = targetScroll + SELLER_SCROLL_MARGIN;
-    const winBottom = targetScroll + vh - SELLER_SCROLL_MARGIN;
-
-    let fullRows = 0;
-    let visibleOther = 0;
-    for (let i = 0; i < siblings.length; i++) {
-      const b = docBounds(siblings[i]!, scrollY);
-      const vis = visibleSpan(b, winTop, winBottom);
-      if (i === closedIndex) continue;
-      visibleOther += vis;
-      if (b.height > 0 && vis >= b.height * 0.92) fullRows += 1;
-    }
-
-    const listVis = visibleSpan(listBounds, winTop, winBottom);
-    const score = fullRows * 1_000_000 + visibleOther + listVis * 0.01;
-    if (score > bestScore) {
-      bestScore = score;
-      best = targetScroll;
-    }
-  }
-
-  if (Math.abs(best - scrollY) < 4) return null;
-  return best;
-}
-
-function scrollDetailsOnToggle(event: SyntheticEvent<HTMLDetailsElement>) {
-  const node = event.currentTarget;
-
-  runAfterLayout(() => {
-    if (node.open) {
-      node.scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
-
-    const list = node.parentElement;
-    if (!list?.classList.contains("home-import-seller-list")) return;
-
-    const siblings = [...list.querySelectorAll<HTMLDetailsElement>("details.home-import-seller")];
-    const allCollapsed = siblings.length > 0 && siblings.every((row) => !row.open);
-
-    if (allCollapsed) {
-      const docs = list
-        .closest(".home-import-stack-body")
-        ?.querySelector<HTMLElement>(".home-import-documents");
-      if (docs) {
-        docs.scrollIntoView({ behavior: "smooth", block: "start" });
-        return;
-      }
-    }
-
-    const nextScroll = bestScrollAfterSellerCollapse(list, siblings, node);
-
-    if (nextScroll == null) {
-      node.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      return;
-    }
-
-    window.scrollTo({ top: nextScroll, behavior: "smooth" });
-  });
-}
-
 type CompareBaselineChoice = { rank: number; pct: string; amount: string };
-
-function QuoteLinesTable({ quote }: { quote: QuoteView }) {
-  if (quote.lines.length === 0) {
-    return <p className="px-4 py-3 text-sm text-muted">{quote.note || "ยังไม่มีรายการในใบนี้"}</p>;
-  }
-  return (
-    <>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-line/45 bg-[var(--glass-fill-subtle)] px-3 py-2.5 text-sm md:px-4">
-        <span className="text-muted">เลขที่ใบเสนอราคา</span>
-        <span className="num text-ink">{quote.docNumber || "—"}</span>
-      </div>
-      <div className="lnw-scrollbar-h px-2 py-2 md:px-3 md:py-2.5">
-      <table className="w-full min-w-[36rem] border-collapse text-sm [&_td]:align-top [&_th]:align-top">
-        <caption className="sr-only">
-          รายการ {quote.seller}
-          {quote.docNumber ? ` เลขที่ใบเสนอราคา ${quote.docNumber}` : ""}
-        </caption>
-        <thead>
-          <tr className="border-b border-line/60 text-muted">
-            <th scope="col" className="num w-11 px-2 py-2.5 text-left md:px-3">
-              <span className="sr-only">ลำดับ</span>
-            </th>
-            <th scope="col" className="min-w-[14rem] px-2 py-2.5 text-left md:px-3">
-              รายการ
-            </th>
-            <th scope="col" className="num w-[6.5rem] px-2 py-2.5 text-right md:px-3">
-              จำนวน
-            </th>
-            <th scope="col" className="num w-[7.5rem] px-2 py-2.5 text-right md:px-3">
-              ราคา/หน่วย
-            </th>
-            <th scope="col" className="num w-[7.5rem] px-2 py-2.5 text-right md:px-3">
-              รวม
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {quote.lines.map((line, index) => {
-            const display = lineItemDisplayFromParts(line.name, line.sku, line.spec);
-            return (
-            <tr key={`${quote.id}-line-${index}`} className="border-b border-line/35 last:border-b-0">
-              <td className="num px-2 py-2.5 text-muted md:px-3">{index + 1}</td>
-              <td className="max-w-[min(22rem,48vw)] px-2 py-2 md:px-3">
-                <LineItemDetail
-                  name={display.primary}
-                  spec={display.secondary}
-                  pricingMeta={{ unit: line.unit }}
-                  pricingChipsAfterSpec
-                  omitPricingKeys={["unitPrice", "discount", "total"]}
-                />
-              </td>
-              <td className="num px-2 py-2.5 text-right text-ink md:px-3">
-                {line.quantity}
-                <span className="text-muted"> {line.unit}</span>
-              </td>
-              <td className="num px-2 py-2.5 text-right md:px-3">{line.unitPrice}</td>
-              <td className="num px-2 py-2.5 text-right md:px-3">{line.lineAmount}</td>
-            </tr>
-            );
-          })}
-        </tbody>
-        <tfoot>
-          <tr className="border-t border-line/70 bg-[var(--glass-fill-subtle)]">
-            <td colSpan={3} className="px-2 py-2.5 text-muted md:px-3">
-              รวมภาษีมูลค่าเพิ่ม 7%
-            </td>
-            <td colSpan={2} className="num px-2 py-2.5 text-right text-ink md:px-3">
-              {quote.total > 0 ? withoutZeroFraction(quote.totalLabel) : "—"}
-            </td>
-          </tr>
-        </tfoot>
-      </table>
-      </div>
-    </>
-  );
-}
 
 function stackSourceIcon(source: HomeImportStackSource) {
   return source === "quick-compare" ? UiIcons.quickCompare : UiIcons.importFromFiles;
-}
-
-function ImportStackSheetUnsyncButton({
-  unsyncing,
-  unsyncPercent,
-  disabled,
-  onClick,
-}: {
-  unsyncing: boolean;
-  unsyncPercent: number | null;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  const reduceMotion = useReducedMotion();
-  const showWaves = unsyncing && !reduceMotion;
-  const hint =
-    unsyncing && unsyncPercent != null
-      ? `กำลังยกเลิก… ${Math.round(unsyncPercent)}%`
-      : unsyncing
-        ? "กำลังยกเลิก…"
-        : "ยกเลิกการบันทึกชุดนี้";
-  const ariaLabel = unsyncing && unsyncPercent != null ? `กำลังยกเลิก ${unsyncPercent} เปอร์เซ็นต์` : "ยกเลิกการบันทึกชุดนี้";
-
-  return (
-    <GlassHintIconButton
-      hint={hint}
-      ariaLabel={ariaLabel}
-      className={`import-stack-sheet-sync-btn glass-btn-danger${showWaves || unsyncing ? " overflow-visible" : ""}`}
-      disabled={disabled || unsyncing}
-      aria-busy={unsyncing}
-      aria-valuenow={unsyncing && unsyncPercent != null ? unsyncPercent : undefined}
-      aria-valuemin={unsyncing ? 0 : undefined}
-      aria-valuemax={unsyncing ? 100 : undefined}
-      onClick={onClick}
-    >
-      <span className="relative flex size-[1.125rem] items-center justify-center">
-        {showWaves ? (
-          <>
-            <span className="sheet-sync-wave" aria-hidden />
-            <span className="sheet-sync-wave sheet-sync-wave--delay" aria-hidden />
-          </>
-        ) : null}
-        <m.span
-          className={`relative z-[1] inline-flex${unsyncing && unsyncPercent != null ? " invisible" : ""}`}
-          animate={reduceMotion || (unsyncing && unsyncPercent != null) ? false : { scale: unsyncing ? 1.06 : 1 }}
-          transition={lnwSpringLayout}
-        >
-          <LucideGlyph icon={UiIcons.cloudOff} size={17} className="text-[var(--color-destructive)]" />
-        </m.span>
-        {unsyncing && unsyncPercent != null ? (
-          <span className="num op-progress-pct--destructive pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[11px] leading-none tracking-tight tabular-nums">
-            {Math.round(unsyncPercent)}%
-          </span>
-        ) : null}
-      </span>
-    </GlassHintIconButton>
-  );
 }
 
 export function HomeImportStack({
