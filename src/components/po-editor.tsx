@@ -471,11 +471,13 @@ export function PoForm({
   );
 
   useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- sync seller when catalog loads under locked reference */
     if (!referenceLockedSupplier) return;
     const party = catalogPartyByName(referenceLockedSupplier, partyOptions);
     const expected = (party?.name ?? referenceLockedSupplier).trim();
     if (sellerName.trim() === expected) return;
     applyReferenceSupplier(referenceLockedSupplier);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [applyReferenceSupplier, partyOptions, referenceLockedSupplier, sellerName]);
 
   useEffect(() => {

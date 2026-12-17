@@ -69,7 +69,7 @@ export function ThaiBankPicker({
     const cap = 256;
     const margin = 8;
     let spaceBelow = window.innerHeight - rect.bottom - margin;
-    let spaceAbove = rect.top - margin;
+    const spaceAbove = rect.top - margin;
     const formFooter = anchor
       .closest("form.company-form-shell")
       ?.querySelector("footer.company-form-footer");

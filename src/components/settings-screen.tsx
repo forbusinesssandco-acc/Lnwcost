@@ -20,7 +20,6 @@ import { PageFeedback } from "@/components/page-feedback";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { suggestedSheetTitle } from "@/lib/sheet-title";
-import { REQUIRED_TABS } from "@/constants/sheets";
 import {
   forgetSheet,
   isRetiredBundleLinkedSheet,

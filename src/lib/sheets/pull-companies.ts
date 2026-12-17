@@ -16,7 +16,7 @@ export class LinkedSheetNotFoundError extends Error {
   }
 }
 
-function assertSheetResponse(id: string, response: Response, data: { error?: string }) {
+function assertSheetResponse(id: string, response: Response) {
   if (response.status === 404) throw new LinkedSheetNotFoundError(id);
 }
 
@@ -44,7 +44,7 @@ export async function pullCompaniesFromSheet(spreadsheetId: string): Promise<num
     const response = await fetch(`/api/sheets/companies?spreadsheetId=${encodeURIComponent(id)}`);
     const data = (await response.json().catch(() => ({}))) as { error?: string; rows?: Record<string, string>[] };
     if (!response.ok) {
-      assertSheetResponse(id, response, data);
+      assertSheetResponse(id, response);
       return 0;
     }
     return mergeCompaniesFromSheetRows(data.rows ?? []);
@@ -81,7 +81,7 @@ export async function migrateThaiAddressesOnSheet(
     error?: string;
   };
   if (!response.ok) {
-    assertSheetResponse(id, response, data);
+    assertSheetResponse(id, response);
     throw new Error(data.error ?? "ปรับที่อยู่บนชีตไม่สำเร็จ");
   }
   invalidateSpreadsheetClientCache(id);
@@ -118,7 +118,7 @@ export async function repairCompaniesOnSheet(spreadsheetId: string): Promise<num
   });
   const data = (await response.json().catch(() => ({}))) as { removed?: number; error?: string };
   if (!response.ok) {
-    assertSheetResponse(id, response, data);
+    assertSheetResponse(id, response);
     throw new Error(data.error ?? "ตรวจชีตไม่สำเร็จ");
   }
   invalidateSpreadsheetClientCache(id);
