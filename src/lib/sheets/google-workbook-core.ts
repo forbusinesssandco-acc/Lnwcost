@@ -1,4 +1,4 @@
-import { headerRowsForSchema, sheetDataRowOffset, thaiLabelsForHeaders } from "@/lib/sheets/sheet-header-rows";
+import { headerRowsForSchema, sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import {
   ISSUED_DOC_KINDS,
@@ -202,14 +202,6 @@ async function prepareWorkbookUnlocked(
       values.set(append.tab, [header]);
     } else {
       rows[0] = header;
-      const offset = sheetDataRowOffset(rows);
-      if (offset === 2 && rows[1]) {
-        rows[1] = [...rows[1], ...thaiLabelsForHeaders(append.headers)];
-        writes.push({
-          range: `${quotedSheet(append.tab)}!${columnLetter(rows[1].length - append.headers.length)}2`,
-          values: [thaiLabelsForHeaders(append.headers)],
-        });
-      }
       values.set(append.tab, rows);
     }
   }

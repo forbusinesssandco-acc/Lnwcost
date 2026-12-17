@@ -121,7 +121,7 @@ describe("buildSyncRecords", () => {
     expect(records.lines[0]).toMatchObject({ sku: "P03221", spec: "900*1300", printed_unit_price: "100", match_key: "sku:p03221|ชิ้น" });
     expect(records.quote.seller_tax_id).toBe("0105562098511");
     expect(records.supplier).toMatchObject({ tax_id: "0105562098511", phone: "0989953993" });
-    expect(records.payments[0]).toMatchObject({ bank_name: "SCB", account_number: "430-0-38270-8" });
+    expect(records.payments[0]).toMatchObject({ bank_name: "SCB", account_number: "4300382708" });
     expect(records.history[0]?.sku).toBe("P03221");
   });
 });

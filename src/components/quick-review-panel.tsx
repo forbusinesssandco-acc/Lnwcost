@@ -10,7 +10,9 @@ import { inferNoticeKind } from "@/lib/notice-kind";
 import { SheetSuggest } from "@/components/sheet-suggest";
 import { Button, Field, IconActionButton, TextInput, ThaiDateInput } from "@/components/ui";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
+import { draftPartyFieldsForDisplay, draftPartyFieldsForStorage } from "@/lib/draft-party-identifiers";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
+import { formatThaiTaxId } from "@/lib/format/thai-tax-id";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { draftToPricing, newLine } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
@@ -46,7 +48,7 @@ export function QuickReviewPanel({
       return;
     }
     void getQueueItem(queueId).then((item) => {
-      setDraft(item?.draft ?? null);
+      setDraft(item?.draft ? draftPartyFieldsForDisplay(item.draft) : null);
       if (item?.error) setMessage(item.error);
     });
   }, [queueId, app.signedIn]);
@@ -121,7 +123,7 @@ export function QuickReviewPanel({
         fileName: existing?.fileName ?? "",
         mimeType: existing?.mimeType ?? "",
         blob: existing?.blob,
-        draft,
+        draft: draftPartyFieldsForStorage(draft),
         updatedAt: new Date().toISOString(),
       };
       if (!pricing.canSync || !draft.supplierName.trim()) {
@@ -139,7 +141,7 @@ export function QuickReviewPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           spreadsheetId: app.spreadsheetId,
-          draft,
+          draft: draftPartyFieldsForStorage(draft),
         }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -201,7 +203,7 @@ export function QuickReviewPanel({
               ...draft,
               supplierName: party.name,
               sellerAddress: party.address || draft.sellerAddress,
-              sellerTaxId: party.taxId || draft.sellerTaxId,
+              sellerTaxId: party.taxId ? formatThaiTaxId(party.taxId) : draft.sellerTaxId,
               sellerPhone: party.phone ? formatThaiPhone(party.phone) : draft.sellerPhone,
               salesperson: party.contact ? contactPersonOnly(party.contact) : draft.salesperson,
             });
@@ -256,13 +258,23 @@ export function QuickReviewPanel({
             <TextInput value={draft.sellerAddress ?? ""} onChange={(event) => setDraft({ ...draft, sellerAddress: event.target.value })} />
           </Field>
           <Field label={headerLabelTh("seller_tax_id")}>
-            <TextInput className="num" value={draft.sellerTaxId ?? ""} onChange={(event) => setDraft({ ...draft, sellerTaxId: event.target.value })} />
+            <TextInput
+              className="num"
+              value={draft.sellerTaxId ?? ""}
+              onChange={(event) => setDraft({ ...draft, sellerTaxId: formatThaiTaxId(event.target.value) })}
+            />
           </Field>
           <Field label={headerLabelTh("seller_phone")}>
-            <TextInput value={draft.sellerPhone ?? ""} onChange={(event) => setDraft({ ...draft, sellerPhone: event.target.value })} />
+            <TextInput
+              value={draft.sellerPhone ?? ""}
+              onChange={(event) => setDraft({ ...draft, sellerPhone: formatThaiPhone(event.target.value) })}
+            />
           </Field>
           <Field label={headerLabelTh("seller_mobile")}>
-            <TextInput value={draft.sellerMobile ?? ""} onChange={(event) => setDraft({ ...draft, sellerMobile: event.target.value })} />
+            <TextInput
+              value={draft.sellerMobile ?? ""}
+              onChange={(event) => setDraft({ ...draft, sellerMobile: formatThaiPhone(event.target.value) })}
+            />
           </Field>
           <Field label={headerLabelTh("seller_email")}>
             <TextInput value={draft.sellerEmail ?? ""} onChange={(event) => setDraft({ ...draft, sellerEmail: event.target.value })} />
@@ -280,10 +292,17 @@ export function QuickReviewPanel({
             <TextInput value={draft.customerAddress ?? ""} onChange={(event) => setDraft({ ...draft, customerAddress: event.target.value })} />
           </Field>
           <Field label={headerLabelTh("customer_tax_id")}>
-            <TextInput className="num" value={draft.customerTaxId ?? ""} onChange={(event) => setDraft({ ...draft, customerTaxId: event.target.value })} />
+            <TextInput
+              className="num"
+              value={draft.customerTaxId ?? ""}
+              onChange={(event) => setDraft({ ...draft, customerTaxId: formatThaiTaxId(event.target.value) })}
+            />
           </Field>
           <Field label={headerLabelTh("customer_phone")}>
-            <TextInput value={draft.customerPhone ?? ""} onChange={(event) => setDraft({ ...draft, customerPhone: event.target.value })} />
+            <TextInput
+              value={draft.customerPhone ?? ""}
+              onChange={(event) => setDraft({ ...draft, customerPhone: formatThaiPhone(event.target.value) })}
+            />
           </Field>
           <Field label={headerLabelTh("customer_email")}>
             <TextInput value={draft.customerEmail ?? ""} onChange={(event) => setDraft({ ...draft, customerEmail: event.target.value })} />

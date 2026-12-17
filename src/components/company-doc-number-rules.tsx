@@ -15,7 +15,7 @@ import {
 import { GlassSelect, type GlassSelectOption } from "@/components/glass-select";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
-import { Button, Field, PageHeader, TextInput, focusRing } from "@/components/ui";
+import { Button, Field, FieldInlineError, PageHeader, TextInput, focusRing } from "@/components/ui";
 import {
   FORMULA_TOKEN_CHUNK_RE,
   formulaTokenSpans,
@@ -628,15 +628,24 @@ export function CompanyDocNumberRulesModal({
   initialKind?: IssuedDocKind;
 }) {
   const [localRules, setLocalRules] = useState(() => withDefaultDocNumberRules(rules));
+  const [inlineError, setInlineError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    queueMicrotask(() => { setLocalRules(withDefaultDocNumberRules(rules)); });
+    queueMicrotask(() => {
+      setLocalRules(withDefaultDocNumberRules(rules));
+      setInlineError(null);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rules: snapshot when overlay opens only
   }, [open]);
 
+  function reportValidation(message: string | null) {
+    setInlineError(message);
+    onValidationError?.(message);
+  }
+
   function dismissWithoutSave() {
-    onValidationError?.(null);
+    reportValidation(null);
     onDismiss();
   }
 
@@ -655,10 +664,10 @@ export function CompanyDocNumberRulesModal({
         onSubmit={(event) => {
           event.preventDefault();
           const message = validateCompanyDocNumberRules(localRules);
-          onValidationError?.(message);
+          reportValidation(message);
           if (message) return;
           onConfirm(withDefaultDocNumberRules(localRules));
-          onValidationError?.(null);
+          reportValidation(null);
           onDismiss();
         }}
       >
@@ -670,11 +679,13 @@ export function CompanyDocNumberRulesModal({
             key={initialKind ?? ISSUED_DOC_KINDS[0]}
             rules={localRules}
             onChange={setLocalRules}
-            onValidationError={onValidationError}
+            onValidationError={reportValidation}
             initialKind={initialKind}
           />
         </div>
-        <footer className="company-form-footer flex shrink-0 justify-end gap-2 border-t border-[var(--line)] py-3">
+        <footer className="company-form-footer flex shrink-0 flex-col gap-2 border-t border-[var(--line)] py-3">
+          <FieldInlineError align="center">{inlineError}</FieldInlineError>
+          <div className="flex justify-end gap-2">
           <Button
             type="button"
             variant="danger"
@@ -686,6 +697,7 @@ export function CompanyDocNumberRulesModal({
           <Button type="submit" variant="confirm" className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm">
             บันทึก
           </Button>
+          </div>
         </footer>
       </form>
     </DismissibleOverlay>

@@ -8,6 +8,12 @@ import {
 } from "@/constants/sheets";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { formatDisplayDate } from "@/lib/dates";
+import {
+  storedBankAccountDigits,
+  storedPromptPayId,
+  storedThaiPhone,
+  storedThaiTaxId,
+} from "@/lib/format/stored-identifiers";
 import { serializeCompanyDocNumberRules, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 import type { PricingResult } from "@/lib/pricing-engine";
 import type { DraftDocument } from "@/types/procurement";
@@ -69,16 +75,16 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     created_at: meta.now,
     updated_at: meta.now,
     seller_address: text(doc.sellerAddress),
-    seller_tax_id: text(doc.sellerTaxId),
-    seller_phone: text(doc.sellerPhone),
-    seller_mobile: text(doc.sellerMobile),
+    seller_tax_id: storedThaiTaxId(text(doc.sellerTaxId)),
+    seller_phone: storedThaiPhone(text(doc.sellerPhone)),
+    seller_mobile: storedThaiPhone(text(doc.sellerMobile)),
     seller_email: text(doc.sellerEmail),
     seller_website: text(doc.sellerWebsite),
     salesperson: text(doc.salesperson),
     customer_name: text(doc.customerName),
     customer_address: text(doc.customerAddress),
-    customer_tax_id: text(doc.customerTaxId),
-    customer_phone: text(doc.customerPhone),
+    customer_tax_id: storedThaiTaxId(text(doc.customerTaxId)),
+    customer_phone: storedThaiPhone(text(doc.customerPhone)),
     customer_email: text(doc.customerEmail),
     reference_no: text(doc.referenceNo),
     validity_text: text(doc.validityText),
@@ -141,11 +147,13 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
   const supplier = filled(SUPPLIER_HEADERS, {
     supplier_id: meta.supplierId,
     supplier_name: doc.supplierName,
-    tax_id: text(doc.sellerTaxId),
+    tax_id: storedThaiTaxId(text(doc.sellerTaxId)),
     note: "",
     created_at: meta.now,
     address: text(doc.sellerAddress),
-    phone: [text(doc.sellerPhone), text(doc.sellerMobile)].filter(Boolean).join(" / "),
+    phone: [storedThaiPhone(text(doc.sellerPhone)), storedThaiPhone(text(doc.sellerMobile))]
+      .filter(Boolean)
+      .join(" / "),
     email: text(doc.sellerEmail),
     website: text(doc.sellerWebsite),
   });
@@ -158,7 +166,7 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
         account_row_id: payment.rowId || `pay-${index + 1}`,
         bank_name: text(payment.bankName),
         account_type: text(payment.accountType),
-        account_number: text(payment.accountNumber),
+        account_number: storedBankAccountDigits(text(payment.accountNumber)),
         account_name: text(payment.accountName) || doc.supplierName,
         created_at: meta.now,
       }),
@@ -198,19 +206,19 @@ export function buildCompanySyncRow(company: CompanySyncInput, now: string): Rec
   return filled(COMPANY_HEADERS, {
     company_id: company.id,
     company_name: company.legalName.trim(),
-    tax_id: company.taxId.trim(),
+    tax_id: storedThaiTaxId(company.taxId.trim()),
     note: noteParts.join(" · "),
     created_at: company.createdAt || now,
     address: company.address.trim(),
-    phone: company.phone.trim(),
+    phone: storedThaiPhone(company.phone.trim()),
     email: company.email.trim(),
     website: company.issuedDocLayout ?? "classic",
     doc_number_rules: serializeCompanyDocNumberRules(withDefaultDocNumberRules(company.docNumberRules)),
     payment_terms: company.paymentTerms.trim(),
     bank_name: company.bankName.trim(),
-    bank_account_number: company.bankAccountNumber.trim(),
+    bank_account_number: storedBankAccountDigits(company.bankAccountNumber.trim()),
     bank_account_name: company.bankAccountName.trim(),
-    prompt_pay_id: company.promptPayId.trim(),
+    prompt_pay_id: storedPromptPayId(company.promptPayId.trim()),
     quote_validity_text: company.quoteValidityText.trim(),
     quote_deposit_terms: company.quoteDepositTerms.trim(),
     quote_work_scope: company.quoteWorkScope.trim(),
@@ -241,11 +249,13 @@ export function buildSupplierSyncRow(
   return filled(SUPPLIER_HEADERS, {
     supplier_id: meta.supplierId,
     supplier_name: input.supplierName.trim(),
-    tax_id: text(input.sellerTaxId),
+    tax_id: storedThaiTaxId(text(input.sellerTaxId)),
     note: "",
     created_at: meta.now,
     address: text(input.sellerAddress),
-    phone: [text(input.sellerPhone), text(input.sellerMobile)].filter(Boolean).join(" / "),
+    phone: [storedThaiPhone(text(input.sellerPhone)), storedThaiPhone(text(input.sellerMobile))]
+      .filter(Boolean)
+      .join(" / "),
     email: text(input.sellerEmail),
     website: text(input.sellerWebsite),
   });

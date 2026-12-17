@@ -14,6 +14,7 @@ import { issuedDocLayoutTheme } from "@/lib/po/issued-doc-layouts";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import { issuedDocKindFromTitle } from "@/lib/po/issued-doc-labels";
 import { resolveSignatureSlots } from "@/lib/po/signature-slots";
+import { formatPartyTaxIdDisplay } from "@/lib/parties/format-identifiers";
 import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import type { PoDocumentInput } from "@/lib/po/types";
 import { formatBaht } from "@/utils/format";
@@ -300,6 +301,7 @@ export async function buildPurchaseOrderPdf(
 ): Promise<Uint8Array> {
   const input: PoDocumentInput = {
     ...rawInput,
+    sellerTaxId: formatPartyTaxIdDisplay(rawInput.sellerTaxId),
     sellerPhone: formatPartyPhoneDisplay(rawInput.sellerPhone),
     company: { ...rawInput.company, phone: formatPartyPhoneDisplay(rawInput.company.phone) },
   };

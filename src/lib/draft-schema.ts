@@ -1,12 +1,20 @@
 import { z } from "zod";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { normalizeFlexibleDate } from "@/lib/dates";
+import {
+  storedBankAccountDigits,
+  storedThaiPhone,
+  storedThaiTaxId,
+} from "@/lib/format/stored-identifiers";
 
 const cleaned = (max: number) =>
   z
     .string()
     .max(max)
     .transform((value) => value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim());
+
+const storedTaxId = (max: number) => cleaned(max).transform((value) => storedThaiTaxId(value));
+const storedPhone = (max: number) => cleaned(max).transform((value) => storedThaiPhone(value));
 
 const decimal = z
   .string()
@@ -39,16 +47,16 @@ export const draftSchema = z.object({
   contentHash: z.string().regex(/^[a-f0-9]{64}(?::[A-Za-z0-9-]{1,40})?$/),
   note: cleaned(1000),
   sellerAddress: cleaned(300).optional().default(""),
-  sellerTaxId: cleaned(20).optional().default(""),
-  sellerPhone: cleaned(40).optional().default(""),
-  sellerMobile: cleaned(40).optional().default(""),
+  sellerTaxId: storedTaxId(20).optional().default(""),
+  sellerPhone: storedPhone(40).optional().default(""),
+  sellerMobile: storedPhone(40).optional().default(""),
   sellerEmail: cleaned(120).optional().default(""),
   sellerWebsite: cleaned(200).optional().default(""),
   salesperson: cleaned(120).optional().default(""),
   customerName: cleaned(200).optional().default(""),
   customerAddress: cleaned(300).optional().default(""),
-  customerTaxId: cleaned(20).optional().default(""),
-  customerPhone: cleaned(40).optional().default(""),
+  customerTaxId: storedTaxId(20).optional().default(""),
+  customerPhone: storedPhone(40).optional().default(""),
   customerEmail: cleaned(120).optional().default(""),
   referenceNo: cleaned(80).optional().default(""),
   validityText: cleaned(80).optional().default(""),
@@ -67,7 +75,7 @@ export const draftSchema = z.object({
         rowId: z.string().regex(/^[a-zA-Z0-9:_-]{1,80}$/),
         bankName: cleaned(80),
         accountType: cleaned(40),
-        accountNumber: cleaned(40),
+        accountNumber: cleaned(40).transform((value) => storedBankAccountDigits(value)),
         accountName: cleaned(200),
       }),
     )

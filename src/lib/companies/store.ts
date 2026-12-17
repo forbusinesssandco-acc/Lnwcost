@@ -4,6 +4,7 @@ import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
 import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
 import type { CompanyDocNumberRules } from "@/lib/po/doc-number-rules";
 import { defaultCompanyDocNumberRules } from "@/lib/po/doc-number-rules";
+import { storedCompanyIdentifierScalars } from "@/lib/format/stored-identifiers";
 import { normalizeIssuedDocLayoutId, type IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import type { IssuedDocKind } from "@/lib/po/sales-doc-mode";
 
@@ -83,7 +84,7 @@ function byName(left: CompanyRecord, right: CompanyRecord): number {
 }
 
 function hydrateCompany(record: CompanyRecord): CompanyRecord {
-  return {
+  return storedCompanyIdentifierScalars({
     ...record,
     bankName: record.bankName ?? "",
     bankAccountNumber: record.bankAccountNumber ?? "",
@@ -94,7 +95,7 @@ function hydrateCompany(record: CompanyRecord): CompanyRecord {
     quoteWorkScope: record.quoteWorkScope ?? "",
     docNumberRules: record.docNumberRules ?? defaultCompanyDocNumberRules(),
     issuedDocLayout: normalizeIssuedDocLayoutId(record.issuedDocLayout),
-  };
+  });
 }
 
 export async function listCompanies(): Promise<CompanyRecord[]> {
@@ -111,21 +112,22 @@ function keptBlob(incoming: Blob | null | undefined, stored: Blob | null | undef
 }
 
 export async function saveCompany(record: CompanyRecord): Promise<void> {
+  const normalized = storedCompanyIdentifierScalars(record);
   const db = await openAppDb();
   const tx = db.transaction(COMPANY_STORE, "readwrite");
   const store = tx.objectStore(COMPANY_STORE);
-  const prior = (await requestToPromise(store.get(record.id))) as CompanyRecord | undefined;
+  const prior = (await requestToPromise(store.get(normalized.id))) as CompanyRecord | undefined;
   if (record.isDefault) {
     const all = (await requestToPromise(store.getAll())) as CompanyRecord[];
     for (const row of all) {
-      if (row.id !== record.id && row.isDefault) store.put({ ...row, isDefault: false });
+      if (row.id !== normalized.id && row.isDefault) store.put({ ...row, isDefault: false });
     }
   }
   store.put({
-    ...record,
-    logo: keptBlob(record.logo, prior?.logo),
-    signature: keptBlob(record.signature, prior?.signature),
-    promptPayQr: keptBlob(record.promptPayQr, prior?.promptPayQr),
+    ...normalized,
+    logo: keptBlob(normalized.logo, prior?.logo),
+    signature: keptBlob(normalized.signature, prior?.signature),
+    promptPayQr: keptBlob(normalized.promptPayQr, prior?.promptPayQr),
   });
   await txDone(tx);
   db.close();

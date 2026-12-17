@@ -30,7 +30,7 @@ export function sheetDataRowOffset(values: string[][]): number {
 }
 
 export function headerRowsForSchema(headers: readonly string[]): string[][] {
-  return [[...headers], headers.map((header) => headerLabelTh(header))];
+  return [[...headers]];
 }
 
 export function thaiLabelsForHeaders(headers: readonly string[]): string[] {

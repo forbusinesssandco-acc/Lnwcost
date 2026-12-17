@@ -13,6 +13,12 @@ import { sheetsFailure } from "@/lib/sheets/messages";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { ISSUED_DOC_LAYOUT_IDS } from "@/lib/po/issued-doc-layouts";
 import { SHEET_DATA_URL_MAX_CHARS } from "@/lib/companies/blob-data-url";
+import {
+  storedBankAccountDigits,
+  storedPromptPayId,
+  storedThaiPhone,
+  storedThaiTaxId,
+} from "@/lib/format/stored-identifiers";
 import { buildCompanySyncRows } from "@/lib/sheets/rows";
 const cleaned = (max: number) =>
   z
@@ -44,15 +50,15 @@ const companySchema = z.object({
   legalName: cleaned(200),
   branch: cleaned(80),
   address: cleaned(500),
-  phone: cleaned(40),
-  taxId: cleaned(20),
+  phone: cleaned(40).transform((value) => storedThaiPhone(value)),
+  taxId: cleaned(20).transform((value) => storedThaiTaxId(value)),
   email: cleaned(120),
   buyerName: cleaned(120),
   paymentTerms: cleaned(500).optional(),
   bankName: cleaned(120).optional(),
-  bankAccountNumber: cleaned(40).optional(),
+  bankAccountNumber: cleaned(40).optional().default("").transform(storedBankAccountDigits),
   bankAccountName: cleaned(120).optional(),
-  promptPayId: cleaned(40).optional(),
+  promptPayId: cleaned(40).optional().default("").transform(storedPromptPayId),
   quoteValidityText: cleaned(500).optional(),
   quoteDepositTerms: cleaned(500).optional(),
   quoteWorkScope: cleaned(2000).optional(),

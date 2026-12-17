@@ -13,6 +13,8 @@ import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { formatDisplayDate } from "@/lib/dates";
+import { formatThaiPhone } from "@/lib/format/thai-phone";
+import { formatPartyTaxIdDisplay } from "@/lib/parties/format-identifiers";
 import {
   markupIncrementHint,
   markupPctFromRowValues,
@@ -909,7 +911,11 @@ function EntryFieldCell({
           disabled={locked}
           autoComplete="organization"
           inputName="vendor_organization"
-          optionDetail={(party) => [party.taxId, party.phone].filter((part) => part.trim()).join(" · ")}
+          optionDetail={(party) =>
+            [formatPartyTaxIdDisplay(party.taxId), party.phone ? formatThaiPhone(party.phone) : ""]
+              .filter((part) => part.trim())
+              .join(" · ")
+          }
           onChange={(value) => setDraft?.((prev) => ({ ...prev, supplier: value }))}
           onPick={(party) => setDraft?.((prev) => ({ ...prev, supplier: party.name }))}
         />

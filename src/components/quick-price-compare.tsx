@@ -535,7 +535,7 @@ export function QuickPriceCompare({
                     patchRowFieldError(row.id, "totalPrice", validateQuickCompareDecimalField(raw));
                   }}
                 />
-                <FieldInlineError id={priceErrorId} className="absolute start-0 top-full z-10 max-w-full pe-1">
+                <FieldInlineError id={priceErrorId} className="max-w-full">
                   {priceError}
                 </FieldInlineError>
                 <CalcTrigger
@@ -570,7 +570,7 @@ export function QuickPriceCompare({
                     patchRowFieldError(row.id, "quantity", validateQuickCompareDecimalField(raw));
                   }}
                 />
-                <FieldInlineError id={qtyErrorId} className="absolute start-0 top-full z-10 max-w-full pe-1">
+                <FieldInlineError id={qtyErrorId} className="max-w-full">
                   {qtyError}
                 </FieldInlineError>
                 <CalcTrigger

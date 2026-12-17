@@ -64,6 +64,8 @@ import {
   companyDocNumberRules,
 } from "@/lib/companies/issued-numbers";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
+import { formatThaiTaxId } from "@/lib/format/thai-tax-id";
+import { formatPartyTaxIdDisplay } from "@/lib/parties/format-identifiers";
 import { joinPartyPhones } from "@/lib/parties/format-phones";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { normalizeFlexibleDate } from "@/lib/dates";
@@ -183,7 +185,7 @@ function PoForm({
   const [sheetBootstrapPending, setSheetBootstrapPending] = useState(false);
   const [sellerName, setSellerName] = useState(launch.sellerName);
   const [sellerAddress, setSellerAddress] = useState(launch.sellerAddress);
-  const [sellerTaxId, setSellerTaxId] = useState(launch.sellerTaxId);
+  const [sellerTaxId, setSellerTaxId] = useState(() => formatThaiTaxId(launch.sellerTaxId));
   const [sellerPhone, setSellerPhone] = useState(() => formatThaiPhone(launch.sellerPhone));
   const [sellerMobile, setSellerMobile] = useState(() => formatThaiPhone(launch.sellerMobile ?? ""));
   const [sellerEmail, setSellerEmail] = useState(() => launch.sellerEmail?.trim() ?? "");
@@ -263,7 +265,9 @@ function PoForm({
   const applyCatalogParty = useCallback((party: PoCatalogSupplier, fillAll: boolean) => {
     setSellerName(party.name);
     setSellerAddress((current) => (fillAll ? party.address : current.trim() || party.address));
-    setSellerTaxId((current) => (fillAll ? party.taxId : current.trim() || party.taxId));
+    setSellerTaxId((current) =>
+      fillAll ? formatThaiTaxId(party.taxId) : current.trim() || formatThaiTaxId(party.taxId),
+    );
     setSellerPhone((current) => {
       const next = formatThaiPhone(party.phone);
       return fillAll ? next : current.trim() || next;
@@ -1494,7 +1498,13 @@ function PoForm({
                 onPick={(party) => applyCatalogParty(party, true)}
                 onBlur={() => syncPartyFieldsFromSheet(true)}
                 optionDetail={(party) =>
-                  [party.taxId, party.phone, party.email].filter((part) => part?.trim()).join(" · ")
+                  [
+                    formatPartyTaxIdDisplay(party.taxId),
+                    party.phone ? formatThaiPhone(party.phone) : "",
+                    party.email,
+                  ]
+                    .filter((part) => part?.trim())
+                    .join(" · ")
                 }
               />
             </Field>
@@ -1511,7 +1521,10 @@ function PoForm({
             </Field>
             <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
               <Field label="เลขประจำตัวผู้เสียภาษี">
-                <TextInput value={sellerTaxId} onChange={(event) => setSellerTaxId(event.target.value)} />
+                <TextInput
+                  value={sellerTaxId}
+                  onChange={(event) => setSellerTaxId(formatThaiTaxId(event.target.value))}
+                />
               </Field>
               <Field label="โทรศัพท์">
                 <TextInput

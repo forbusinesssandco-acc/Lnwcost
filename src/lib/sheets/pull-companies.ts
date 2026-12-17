@@ -17,6 +17,40 @@ export async function pullCompaniesFromSheet(spreadsheetId: string): Promise<num
   });
 }
 
+export async function removeThaiLabelRowsOnSheet(spreadsheetId: string): Promise<{ removedTabs: string[] }> {
+  const id = spreadsheetId.trim();
+  if (!id) return { removedTabs: [] };
+  const response = await fetch("/api/sheets/remove-thai-label-rows", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spreadsheetId: id }),
+  });
+  const data = (await response.json().catch(() => ({}))) as { removedTabs?: string[]; error?: string };
+  if (!response.ok) throw new Error(data.error ?? "ลบแถวหัวภาษาไทยบนชีตไม่สำเร็จ");
+  invalidateSpreadsheetClientCache(id);
+  return { removedTabs: data.removedTabs ?? [] };
+}
+
+export async function migrateIdentifierDigitsOnSheet(
+  spreadsheetId: string,
+): Promise<{ updated: number; report: Record<string, number> }> {
+  const id = spreadsheetId.trim();
+  if (!id) return { updated: 0, report: {} };
+  const response = await fetch("/api/sheets/migrate-identifier-digits", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spreadsheetId: id }),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    updated?: number;
+    report?: Record<string, number>;
+    error?: string;
+  };
+  if (!response.ok) throw new Error(data.error ?? "ปรับรูปแบบตัวเลขบนชีตไม่สำเร็จ");
+  invalidateSpreadsheetClientCache(id);
+  return { updated: data.updated ?? 0, report: data.report ?? {} };
+}
+
 export async function repairCompaniesOnSheet(spreadsheetId: string): Promise<number> {
   const id = spreadsheetId.trim();
   if (!id) return 0;
@@ -32,11 +66,19 @@ export async function repairCompaniesOnSheet(spreadsheetId: string): Promise<num
 }
 
 /** ตัดแถวซ้ำบนชีต ดึงกลับเครื่อง แล้ว push บริษัทในแอปให้ตรงแถวเดียว */
-export async function reconcileCompaniesSheet(spreadsheetId: string): Promise<{ removed: number; pushed: boolean }> {
+export async function reconcileCompaniesSheet(
+  spreadsheetId: string,
+  options?: { migrateIdentifierDigits?: boolean },
+): Promise<{ removed: number; pushed: boolean; identifierCellsUpdated?: number }> {
+  let identifierCellsUpdated: number | undefined;
+  if (options?.migrateIdentifierDigits) {
+    const migrated = await migrateIdentifierDigitsOnSheet(spreadsheetId);
+    identifierCellsUpdated = migrated.updated;
+  }
   const removed = await repairCompaniesOnSheet(spreadsheetId);
   await pullCompaniesFromSheet(spreadsheetId);
   const pushed = await pushCompaniesToSheet(spreadsheetId);
-  return { removed, pushed };
+  return { removed, pushed, identifierCellsUpdated };
 }
 
 /** โหลดจาก IndexedDB แล้วดึง doc_number_rules จากชีตเมื่อเชื่อมอยู่ */

@@ -136,7 +136,7 @@ export function FieldInlineError({
   return (
     <p
       id={id}
-      role="alert"
+      aria-live="polite"
       className={`lnw-field-inline-error ${align === "center" ? "text-center" : ""} ${className}`.trim()}
     >
       {children}

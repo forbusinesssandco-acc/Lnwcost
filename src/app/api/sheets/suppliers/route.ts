@@ -5,6 +5,7 @@ import { requireSessionForApp } from "@/lib/security/require-legal";
 import { supplierIdFromName } from "@/lib/sheets/ids";
 import { SheetsError, syncSupplierRecords } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
+import { storedThaiPhone, storedThaiTaxId } from "@/lib/format/stored-identifiers";
 import { buildSupplierSyncRow } from "@/lib/sheets/rows";
 
 const cleaned = (max: number) =>
@@ -17,10 +18,19 @@ const cleaned = (max: number) =>
 
 const supplierSchema = z.object({
   supplierName: cleaned(200),
-  sellerTaxId: cleaned(20).optional().default(""),
+  sellerTaxId: cleaned(20)
+    .optional()
+    .default("")
+    .transform((value) => storedThaiTaxId(value)),
   sellerAddress: cleaned(300).optional().default(""),
-  sellerPhone: cleaned(40).optional().default(""),
-  sellerMobile: cleaned(40).optional().default(""),
+  sellerPhone: cleaned(40)
+    .optional()
+    .default("")
+    .transform((value) => storedThaiPhone(value)),
+  sellerMobile: cleaned(40)
+    .optional()
+    .default("")
+    .transform((value) => storedThaiPhone(value)),
   sellerEmail: cleaned(120).optional().default(""),
   sellerWebsite: cleaned(200).optional().default(""),
 });

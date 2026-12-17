@@ -94,6 +94,8 @@ export {
   healKindSpreadsheetMarks,
   stampKindSpreadsheet,
 } from "@/lib/sheets/google-workbook-core";
+export { migrateWorkbookIdentifierDigits } from "@/lib/sheets/migrate-identifier-digits";
+export { removeThaiLabelRowsFromSpreadsheet } from "@/lib/sheets/remove-thai-label-rows";
 
 const SHEETS = SHEETS_V4;
 const DRIVE = DRIVE_V3;

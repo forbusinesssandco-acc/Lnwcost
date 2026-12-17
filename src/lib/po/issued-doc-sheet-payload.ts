@@ -1,4 +1,9 @@
 import type { BillingIncludedInvoice } from "@/lib/po/billing-note";
+import {
+  storedPartyPhonesField,
+  storedThaiPhone,
+  storedThaiTaxId,
+} from "@/lib/format/stored-identifiers";
 import { gateIssuedDocDocumentFields } from "@/lib/po/issued-doc-document-fields";
 import type { IssuedDocFieldFlags } from "@/lib/po/issued-doc-fields";
 import { signatureDatesForSheet, type SignatureSlotEditorDraft } from "@/lib/po/signature-slots";
@@ -91,14 +96,14 @@ export function buildIssuedDocSheetPayload(options: {
     driveUrl: options.driveUrl,
     partyName: options.sellerName.trim(),
     partyAddress: options.sellerAddress.trim(),
-    partyTaxId: options.sellerTaxId.trim(),
-    partyPhone: options.sellerPhonesForDoc,
+    partyTaxId: storedThaiTaxId(options.sellerTaxId.trim()),
+    partyPhone: storedPartyPhonesField(options.sellerPhonesForDoc),
     partyEmail: options.sellerEmail.trim(),
     partyContact: options.sellerContact.trim(),
     companyName: options.companyForPdf.legalName.trim(),
     companyAddress: options.companyForPdf.address.trim(),
-    companyTaxId: options.companyForPdf.taxId.trim(),
-    companyPhone: options.companyForPdf.phone.trim(),
+    companyTaxId: storedThaiTaxId(options.companyForPdf.taxId.trim()),
+    companyPhone: storedThaiPhone(options.companyForPdf.phone.trim()),
     companyEmail: options.companyForPdf.email.trim(),
     buyerName: options.companyForPdf.buyerName.trim(),
     projectTitle: options.quoteDoc ? options.projectTitle.trim() : undefined,

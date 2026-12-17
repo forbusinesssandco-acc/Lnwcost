@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { headersMissingThaiLabel, requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
+import { headerLabelTh, headersMissingThaiLabel, requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import { headerRowsForSchema, isThaiLabelRow, sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 
@@ -18,9 +18,15 @@ describe("sheet-labels", () => {
 
 describe("sheet-header-rows", () => {
   it("detects Thai description row under snake_case headers", () => {
-    const block = headerRowsForSchema(["doc_id", "supplier_name"]);
-    expect(isThaiLabelRow(block[0] ?? [], block[1] ?? [])).toBe(true);
-    expect(sheetDataRowOffset(block)).toBe(2);
+    const headers = ["doc_id", "supplier_name"];
+    const labelRow = headers.map((key) => headerLabelTh(key));
+    expect(isThaiLabelRow(headers, labelRow)).toBe(true);
+    expect(sheetDataRowOffset([headers, labelRow])).toBe(2);
+  });
+
+  it("writes only English header row for new sheets", () => {
+    expect(headerRowsForSchema(["doc_id", "supplier_name"])).toEqual([["doc_id", "supplier_name"]]);
+    expect(sheetDataRowOffset(headerRowsForSchema(["doc_id"]))).toBe(1);
   });
 
   it("keeps legacy single-header sheets readable", () => {

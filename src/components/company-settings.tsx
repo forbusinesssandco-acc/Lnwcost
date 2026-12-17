@@ -41,6 +41,13 @@ import {
 } from "@/lib/companies/company-profile-field-validation";
 import { isUsableImageBlob } from "@/lib/companies/blob-data-url";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
+import { formatThaiTaxId } from "@/lib/format/thai-tax-id";
+import {
+  storedPromptPayId,
+  storedThaiPhone,
+  storedThaiTaxId,
+} from "@/lib/format/stored-identifiers";
+import { formatPromptPayDisplay } from "@/lib/parties/format-identifiers";
 import { ThaiBankAccountNumberInput } from "@/components/thai-bank-account-field";
 import { ThaiBankPicker } from "@/components/thai-bank-picker";
 import { matchThaiBank } from "@/constants/thai-banks";
@@ -285,6 +292,8 @@ export function CompanySettings({
     const hydrated = {
       ...next,
       phone: formatThaiPhone(next.phone),
+      taxId: formatThaiTaxId(next.taxId),
+      promptPayId: formatPromptPayDisplay(next.promptPayId),
       bankAccountNumber: accountDigits
         ? formatThaiBankAccountDigits(accountDigits, thaiBankAccountFormatKind(bank?.code))
         : "",
@@ -385,15 +394,15 @@ export function CompanySettings({
         legalName,
         branch: draft.branch.trim(),
         address: draft.address.trim(),
-        phone: formatThaiPhone(draft.phone).trim(),
-        taxId: draft.taxId.trim(),
+        phone: storedThaiPhone(draft.phone),
+        taxId: storedThaiTaxId(draft.taxId),
         email: draft.email.trim(),
         paymentTerms: draft.paymentTerms.trim(),
         buyerName: draft.buyerName.trim(),
         bankName: draft.bankName.trim(),
         bankAccountNumber: accountDigits,
         bankAccountName: draft.bankAccountName.trim(),
-        promptPayId: draft.promptPayId.trim(),
+        promptPayId: storedPromptPayId(draft.promptPayId),
         promptPayQr: draft.promptPayQr,
         logo: draft.logo,
         signature: draft.signature,
@@ -517,7 +526,7 @@ export function CompanySettings({
                   ค่าเริ่มต้น
                 </span>
               ) : null}
-              {note ? <p className="glass-chip rounded-2xl px-3 py-2 text-sm">{note}</p> : null}
+              {note ? <FieldInlineError>{note}</FieldInlineError> : null}
             </header>
             <div className="company-form-body po-editor-scroll min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain py-3">
               <section className="company-form-section space-y-2">
@@ -553,7 +562,7 @@ export function CompanySettings({
                       value={draft.taxId}
                       {...taxIdA11y.ariaForError(taxIdError)}
                       onChange={(event) => {
-                        patch({ taxId: event.target.value });
+                        patch({ taxId: formatThaiTaxId(event.target.value) });
                         if (taxIdError) setTaxIdError(null);
                       }}
                       onBlur={() => setTaxIdError(validateCompanyTaxId(draft.taxId))}
@@ -661,7 +670,7 @@ export function CompanySettings({
                     <TextInput
                       className={companyTextInputClass}
                       value={draft.promptPayId}
-                      onChange={(event) => patch({ promptPayId: event.target.value })}
+                      onChange={(event) => patch({ promptPayId: formatPromptPayDisplay(event.target.value) })}
                     />
                   </Field>
                   <Field label="เงื่อนไขชำระเริ่มต้น">

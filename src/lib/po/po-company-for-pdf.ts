@@ -1,4 +1,9 @@
 import type { CompanyRecord } from "@/lib/companies/store";
+import {
+  formatCompanyBankAccountDisplay,
+  formatPartyTaxIdDisplay,
+  formatPromptPayDisplay,
+} from "@/lib/parties/format-identifiers";
 import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import type { PoCompany } from "@/lib/po/types";
 
@@ -27,13 +32,16 @@ export function poCompanyForPdf(company: CompanyRecord, buyerName = company.buye
     branch: company.branch,
     address: company.address,
     phone: formatPartyPhoneDisplay(company.phone),
-    taxId: company.taxId,
+    taxId: formatPartyTaxIdDisplay(company.taxId),
     email: company.email,
     buyerName: buyerName.trim(),
     bankName: company.bankName ?? "",
-    bankAccountNumber: company.bankAccountNumber ?? "",
+    bankAccountNumber: formatCompanyBankAccountDisplay(
+      company.bankName ?? "",
+      company.bankAccountNumber ?? "",
+    ),
     bankAccountName: company.bankAccountName ?? "",
-    promptPayId: company.promptPayId ?? "",
+    promptPayId: formatPromptPayDisplay(company.promptPayId ?? ""),
     quoteValidityText: company.quoteValidityText ?? "",
     quoteDepositTerms: company.quoteDepositTerms ?? "",
     quoteWorkScope: company.quoteWorkScope ?? "",
