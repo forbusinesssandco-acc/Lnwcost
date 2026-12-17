@@ -1961,15 +1961,14 @@ export function HomeImportStack({
     <ConfirmDialog
       open={confirmDismiss}
       onDismiss={() => setConfirmDismiss(false)}
-      title={source === "upload" && sheetSaved ? "เอาการ์ดออก?" : "ลบรายการนี้?"}
+      title={source === "upload" && sheetSaved ? "เอากลุ่มออก?" : "ลบรายการนี้?"}
       description={
         source === "upload" && sheetSaved ? (
-          <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
-            <p className="text-sm text-muted">เอาการ์ดออกจากหน้านี้ ข้อมูลในชีตไม่เปลี่ยน</p>
-          </SyncTargetSummary>
+          <p className="text-sm text-muted">
+            เอากลุ่มออกจากหน้านี้เท่านั้น ข้อมูลในชีตและไฟล์ในโฟลเดอร์ Drive ไม่ถูกลบ
+          </p>
         ) : undefined
       }
-      descriptionClassName={source === "upload" && sheetSaved ? "w-full max-w-none" : undefined}
       confirmLabel={source === "upload" && sheetSaved ? "นำออก" : "ลบ"}
       onConfirm={() => {
         setConfirmDismiss(false);

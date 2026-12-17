@@ -1,7 +1,14 @@
 "use client";
 
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
 import type { ReactNode } from "react";
+
+function showNamedSyncSheet(sheetName: string | undefined): sheetName is string {
+  const title = sheetName?.trim();
+  if (!title || title === DATABASE_SHEET_TITLE) return false;
+  return true;
+}
 
 export function SyncTargetSummary({
   sheetName,
@@ -24,7 +31,7 @@ export function SyncTargetSummary({
 }) {
   return (
     <div className="sync-target-summary w-full space-y-2.5 text-start">
-      {showSheet && sheetName ? (
+      {showSheet && showNamedSyncSheet(sheetName) ? (
         <p className="text-sm leading-snug">
           <span className="text-muted">{sheetLead} </span>
           <span className="text-balance break-words text-ink">{sheetName}</span>
@@ -71,10 +78,12 @@ export function SaveCapturedConfirmLayout({
         aria-labelledby={`${driveCheckId}-sheet-heading`}
       >
         <SaveConfirmSectionHeading id={`${driveCheckId}-sheet-heading`} icon={UiIcons.fileSpreadsheet} label="บันทึกข้อมูลลงชีต" />
-        <p className="text-sm leading-snug">
-          <span className="text-muted">ชีต </span>
-          <span className="text-balance break-words text-ink">{sheetName}</span>
-        </p>
+        {showNamedSyncSheet(sheetName) ? (
+          <p className="text-sm leading-snug">
+            <span className="text-muted">ชีต </span>
+            <span className="text-balance break-words text-ink">{sheetName}</span>
+          </p>
+        ) : null}
         <SaveConfirmDocList>{sheetDocLines}</SaveConfirmDocList>
       </section>
 
