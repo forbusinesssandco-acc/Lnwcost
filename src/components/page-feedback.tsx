@@ -49,11 +49,11 @@ export function PageFeedback({
   onDismiss: () => void;
   className?: string;
 }) {
+  const router = useRouter();
   const trimmed = message.trim();
   if (!trimmed) return null;
 
   const kind = inferNoticeKind(trimmed);
-  const router = useRouter();
   const sheetSettingsAction = isCompanySavedSheetPushFailed(trimmed)
     ? () => router.push("/settings")
     : undefined;
