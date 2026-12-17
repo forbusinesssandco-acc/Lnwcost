@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { buildBlankIssuedDocPreviewPdf } from "@/lib/po/blank-preview-pdf";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
-import { PO_COMPANY_PAYMENT_DEFAULTS } from "@/lib/po/po-company-for-pdf";
 import { buildPurchaseOrderPdf } from "@/lib/po/pdf";
 import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLineInput, PoSignatureSlot } from "@/lib/po/types";

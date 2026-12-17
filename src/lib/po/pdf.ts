@@ -509,8 +509,6 @@ export async function buildPurchaseOrderPdf(
     const size = 9;
     const gap = 8;
     const paired = entries.filter((row): row is DocMetaEntry & { value: string } => row.value != null);
-    const maxLabelW =
-      paired.length > 0 ? Math.max(...paired.map((row) => font.widthOfTextAtSize(row.label, size))) : 0;
     const maxValueW =
       paired.length > 0 ? Math.max(...paired.map((row) => font.widthOfTextAtSize(row.value, size))) : 0;
     const valueStartX = PAGE_W - M - maxValueW;

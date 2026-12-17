@@ -67,6 +67,8 @@ function RouteMotionInner({ children }: { children: ReactNode }) {
   const postRevealHomeRef = useRef(false);
   const [skipInitial, setSkipInitial] = useState(true);
   useLayoutEffect(() => {
+    // skipInitial ตาม path ที่วาดไปแล้ว เก็บใน ref นอก render
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (revealHold) {
       postRevealHomeRef.current = pathname === "/";
       setSkipInitial(true);
@@ -80,6 +82,7 @@ function RouteMotionInner({ children }: { children: ReactNode }) {
     }
     setSkipInitial(!entered.current.has(pathname));
     entered.current.add(pathname);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [pathname, revealHold]);
   return (
     <m.div

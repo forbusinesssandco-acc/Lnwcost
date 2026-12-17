@@ -69,7 +69,7 @@ function IssuedDocLayoutThumb({
   previewKind: IssuedDocKind;
   previewCacheEpoch: number;
 }) {
-  const { blob, cacheKey, failed } = useIssuedDocPreviewBlob(
+  const { cacheKey, failed } = useIssuedDocPreviewBlob(
     company,
     previewKind,
     themeId,

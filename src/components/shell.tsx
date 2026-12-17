@@ -698,6 +698,7 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
         style={{ left: "var(--shell-rail-inset)" }}
       >
           <div className="px-1.5 pt-2 pb-0">
+            {/* eslint-disable-next-line @next/next/no-img-element -- static logo from /public */}
             <img
               src="/brand/lnwcost-logo.png"
               alt={brand.name.trim() || "Lnwcost"}

@@ -400,7 +400,8 @@ export function QuickPriceCompare({
     setRowFieldErrors((prev) => {
       const nextRow = { ...prev[rowId], [field]: message };
       if (!nextRow.totalPrice && !nextRow.quantity) {
-        const { [rowId]: _, ...rest } = prev;
+        const rest = { ...prev };
+        delete rest[rowId];
         return rest;
       }
       return { ...prev, [rowId]: nextRow };

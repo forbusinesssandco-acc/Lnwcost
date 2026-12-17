@@ -16,11 +16,14 @@ function BankMark({ bank, size = "md" }: { bank?: ThaiBank; size?: "md" | "sm" }
     );
   }
   return (
-    <img
-      src={bank.icon}
-      alt=""
-      className={`${box} rounded-md object-contain`}
-    />
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element -- bank mark svg */}
+      <img
+        src={bank.icon}
+        alt=""
+        className={`${box} rounded-md object-contain`}
+      />
+    </>
   );
 }
 

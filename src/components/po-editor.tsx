@@ -196,18 +196,18 @@ function PoForm({
     launch.lines.filter((line) => line.description.trim()).map(normalizePoLaunchLine),
   );
   const billDiscountFromQuoteImport = Boolean(launch.queueId);
-  const launchBillDiscount = useRef(launch.billDiscount?.trim() || "0");
+  const [importedBillDiscount] = useState(() => launch.billDiscount?.trim() || "0");
   const [billDiscountDraft, setBillDiscountDraft] = useState(() => launch.billDiscount?.trim() || "0");
   const billDiscount = useMemo(
     () =>
       billDiscountFromQuoteImport
         ? billDiscountForIssuedLines(
-            launchBillDiscount.current,
+            importedBillDiscount,
             launch.sourceLineIds,
             lines.map((line) => line.id),
           )
         : billDiscountDraft.trim() || "0",
-    [billDiscountDraft, billDiscountFromQuoteImport, launch.sourceLineIds, lines],
+    [billDiscountDraft, billDiscountFromQuoteImport, importedBillDiscount, launch.sourceLineIds, lines],
   );
   const [itemPickerQuery, setItemPickerQuery] = useState("");
   const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
@@ -482,7 +482,7 @@ function PoForm({
         ),
       );
     });
-  }, [company?.id, mode, launch.buyerName, launch.signatureDates, launch.docDate]);
+  }, [company, mode, launch.buyerName, launch.signatureDates, launch.docDate]);
 
   useEffect(() => {
     if (!company || !quoteDoc) return;

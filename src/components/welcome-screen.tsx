@@ -46,6 +46,7 @@ export function WelcomeScreen() {
         aria-labelledby="welcome-title"
       >
         <h1 id="welcome-title" className="min-w-0">
+          {/* eslint-disable-next-line @next/next/no-img-element -- static logo from /public */}
           <img
             src="/brand/lnwcost-logo.png"
             alt={name}
