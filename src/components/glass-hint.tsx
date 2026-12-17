@@ -80,7 +80,7 @@ export function GlassHint({
     <>
       <span
         ref={anchorRef}
-        className={`relative ${wrapperClassName || "inline-flex shrink-0"}`.trim()}
+        className={(wrapperClassName || "relative inline-flex shrink-0").trim()}
         onMouseEnter={show}
         onMouseLeave={hide}
         onFocusCapture={show}

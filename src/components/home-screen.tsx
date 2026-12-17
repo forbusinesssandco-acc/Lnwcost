@@ -21,7 +21,7 @@ import {
   saveQuickCompareSession,
   useQuickCompareOpenState,
 } from "@/components/quick-price-compare-session";
-import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
+import { DismissibleOverlay, lnwOverlayPanelDefault, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
 import { ensureCompanies } from "@/lib/companies/store";
 const HomeImportStack = dynamic(
@@ -326,7 +326,15 @@ export function HomeScreen() {
       />
 
       {importJobs.map((job) => (
-        <BentoTile key={job.id} span="bento-span-6">
+        <DismissibleOverlay
+          key={job.id}
+          open
+          onDismiss={() => undefined}
+          dismissOnEscape={false}
+          dismissOnScrim={false}
+          contentClassName={lnwOverlayPanelDefault}
+        >
+          <div role="dialog" aria-modal="true" aria-label="ความคืบหน้าการอัปโหลด">
           <HomeImportProgress
             progress={job.progress}
             onCancel={
@@ -334,12 +342,18 @@ export function HomeScreen() {
                 ? () => uploadCancelRef.current[job.id]?.()
                 : undefined
             }
+            playToEnd
+            onPlayComplete={() => {
+              delete uploadCancelRef.current[job.id];
+              setImportJobs((current) => current.filter((item) => item.id !== job.id));
+            }}
             onReverseComplete={() => {
               delete uploadCancelRef.current[job.id];
               setImportJobs((current) => current.filter((item) => item.id !== job.id));
             }}
           />
-        </BentoTile>
+          </div>
+        </DismissibleOverlay>
       ))}
 
       {uploadMessage ? (

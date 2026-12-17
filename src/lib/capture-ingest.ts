@@ -271,6 +271,19 @@ export type CaptureBatchResult = {
   cancelled?: boolean;
 };
 
+/** ส่วนของช่วงไฟล์นี้เมื่อถึงขั้นนั้น — ไฟล์จบคือ 1 */
+const CAPTURE_STEP_FRACTION: Record<string, number> = {
+  "เตรียมไฟล์": 0.12,
+  "ย่อขนาดรูป": 0.22,
+  "อ่านข้อความ (PaddleOCR)": 0.4,
+  "อ่านข้อความ (Vision)": 0.62,
+  "อ่านข้อความในเครื่อง": 0.62,
+  "อ่านตารางในไฟล์": 0.5,
+  "แปลงเอกสาร": 0.55,
+  "อ่านด้วย AI": 0.7,
+  "บันทึกลงคิว": 0.9,
+};
+
 function throwIfAborted(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException("ยกเลิก", "AbortError");
 }
@@ -300,12 +313,13 @@ export async function ingestCaptureFiles(
   for (let index = 0; index < files.length; index++) {
     if (signal?.aborted) return { ids, errors, duplicates, cancelled: true };
     const file = files[index]!;
-    const fileBasePercent = total > 0 ? (index / total) * 100 : 0;
     const reportStep = (step: string) => {
+      const fraction = CAPTURE_STEP_FRACTION[step] ?? 0.15;
+      const percent = total > 0 ? Math.round(((index + fraction) / total) * 100) : 0;
       onProgress?.({
         index,
         total,
-        percent: Math.round(fileBasePercent),
+        percent: Math.min(99, percent),
         fileName: file.name,
         status: "processing",
         step,
@@ -325,12 +339,13 @@ export async function ingestCaptureFiles(
       ids.push(...result.ids);
       if (result.duplicate) duplicates.push(file.name);
     } else errors.push({ fileName: file.name, message: result.message });
+    const lastFile = index === files.length - 1;
     onProgress?.({
       index,
       total,
       percent: total > 0 ? Math.round(((index + 1) / total) * 100) : 100,
       fileName: file.name,
-      status: result.ok ? "done" : "error",
+      status: lastFile ? (result.ok ? "done" : "error") : "processing",
       step: result.ok ? "เสร็จแล้ว" : "ไม่สำเร็จ",
     });
   }

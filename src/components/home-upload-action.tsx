@@ -96,8 +96,11 @@ export function HomeUploadAction({
       }
       throw error;
     } finally {
+      const last = jobProgressRef.current.get(jobId);
       jobProgressRef.current.delete(jobId);
-      if (!cancelled) onProgress?.(jobId, null);
+      if (cancelled) return;
+      if (last && (last.status === "done" || last.status === "error")) return;
+      onProgress?.(jobId, null);
     }
   }
 

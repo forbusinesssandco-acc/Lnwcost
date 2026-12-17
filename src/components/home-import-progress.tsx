@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import { Card, GlassHintIconButton } from "@/components/ui";
 import { LucideGlyph, UiIcons } from "@/components/icons";
@@ -13,6 +13,8 @@ export function HomeImportProgress({
   progressLabel = "ความคืบหน้าการอัปโหลด",
   onCancel,
   onReverseComplete,
+  playToEnd = false,
+  onPlayComplete,
 }: {
   progress: CaptureBatchProgress;
   lead?: string;
@@ -20,10 +22,22 @@ export function HomeImportProgress({
   progressLabel?: string;
   onCancel?: () => void;
   onReverseComplete?: () => void;
+  /** ไล่แถบถึง 100% ให้จบก่อนปิด แม้ไฟล์จะเสร็จเร็ว */
+  playToEnd?: boolean;
+  onPlayComplete?: () => void;
 }) {
   const smooth = useSmoothPercent();
   const reversing = progress.status === "cancelling";
   const retreatingRef = useRef(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const shownRef = useRef(0);
+  const marksRef = useRef<CaptureBatchProgress[]>([]);
+  const onPlayCompleteRef = useRef(onPlayComplete);
+  const [played, setPlayed] = useState<CaptureBatchProgress | null>(null);
+
+  useEffect(() => {
+    onPlayCompleteRef.current = onPlayComplete;
+  }, [onPlayComplete]);
 
   useEffect(() => {
     smooth.start();
@@ -31,25 +45,80 @@ export function HomeImportProgress({
   }, [smooth]);
 
   useEffect(() => {
-    if (reversing) return;
-    if (progress.status !== "processing") {
-      smooth.aim(progress.percent, null);
+    if (playToEnd || reversing) return;
+    smooth.aim(progress.percent, null);
+  }, [playToEnd, progress.percent, progress.status, reversing, smooth]);
+
+  useEffect(() => {
+    if (!playToEnd || reversing) return;
+    const marks = marksRef.current;
+    const prev = marks[marks.length - 1];
+    if (
+      prev &&
+      prev.percent === progress.percent &&
+      prev.step === progress.step &&
+      prev.status === progress.status &&
+      prev.fileName === progress.fileName
+    ) {
       return;
     }
-    const start = progress.total > 0 ? (progress.index / progress.total) * 100 : 0;
-    const end = progress.total > 0 ? ((progress.index + 1) / progress.total) * 100 : 100;
-    const defaultCeiling = Math.min(99, Math.max(start + 1, end - 1));
-    const creepCap = progress.creepCap ?? defaultCeiling;
-    smooth.aim(Math.max(progress.percent, start + 0.5), creepCap);
-  }, [
-    progress.creepCap,
-    progress.index,
-    progress.percent,
-    progress.status,
-    progress.total,
-    reversing,
-    smooth,
-  ]);
+    marks.push(progress);
+  }, [playToEnd, progress, reversing]);
+
+  useEffect(() => {
+    if (!playToEnd || reversing) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let frame = 0;
+    let lastStepAt = 0;
+    let paintedPercent = -1;
+    let paintedStep = "";
+    let playedFile = "";
+
+    const paint = (mark: CaptureBatchProgress, percent: number) => {
+      if (barRef.current) barRef.current.style.width = `${percent}%`;
+      if (percent === paintedPercent && mark.step === paintedStep && mark.fileName === playedFile) return;
+      paintedPercent = percent;
+      paintedStep = mark.step ?? "";
+      playedFile = mark.fileName;
+      setPlayed({ ...mark, percent });
+    };
+
+    const tick = (now: number) => {
+      const marks = marksRef.current;
+      const target = marks[marks.length - 1];
+      if (!target) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      if (reduce) {
+        const percent = target.status === "processing" ? target.percent : 100;
+        shownRef.current = percent;
+        paint(target, percent);
+        if (target.status !== "processing" && percent >= 100) onPlayCompleteRef.current?.();
+        return;
+      }
+      const gap = target.percent - shownRef.current;
+      if (gap > 0) {
+        const wait = gap >= 15 ? 16 : gap >= 6 ? 32 : gap >= 2 ? 80 : 140;
+        if (now - lastStepAt >= wait) {
+          lastStepAt = now;
+          shownRef.current += 1;
+        }
+      }
+      const shown = shownRef.current;
+      const reached = [...marks].reverse().find((mark) => mark.percent <= shown) ?? marks[0]!;
+      paint(reached, shown);
+      const batchDone = target.status !== "processing" && shown >= target.percent && target.percent >= 100;
+      if (batchDone) {
+        onPlayCompleteRef.current?.();
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playToEnd, reversing]);
 
   useEffect(() => {
     if (!reversing || retreatingRef.current) return;
@@ -60,16 +129,17 @@ export function HomeImportProgress({
     });
   }, [reversing, onReverseComplete, smooth]);
 
-  const percent = smooth.display ?? progress.percent;
+  const percent = playToEnd ? (played?.percent ?? 0) : (smooth.display ?? progress.percent);
   const percentShown = Math.round(percent);
+  const view = playToEnd && played ? played : progress;
   const cancelable = Boolean(onCancel) && progress.status === "processing";
-  const stepText = reversing ? "กำลังยกเลิก" : progress.step;
+  const stepText = reversing ? "กำลังยกเลิก" : view.step;
 
   const body = (
     <>
       <div className="flex items-center justify-between gap-2 text-sm">
         <p className="truncate text-muted">
-          {reversing ? "กำลังยกเลิก" : `${lead}: ${progress.fileName}`}
+          {reversing ? "กำลังยกเลิก" : `${lead}: ${view.fileName}`}
         </p>
         <div className="flex shrink-0 items-center gap-1">
           {cancelable ? (
@@ -99,8 +169,9 @@ export function HomeImportProgress({
         aria-label={stepText ? `${progressLabel}: ${stepText}` : progressLabel}
       >
         <div
+          ref={playToEnd ? barRef : undefined}
           className={`h-full rounded-full ${reversing ? "op-progress-bar-fill--destructive" : "op-progress-bar-fill"}`}
-          style={{ width: `${percent}%` }}
+          style={playToEnd ? undefined : { width: `${percent}%` }}
         />
       </div>
       {stepText ? (
@@ -108,7 +179,7 @@ export function HomeImportProgress({
       ) : null}
       {!reversing ? (
         <p className="text-xs text-muted">
-          ไฟล์ {Math.min(progress.index + (progress.status === "processing" ? 1 : 0), progress.total)} จาก {progress.total}
+          ไฟล์ {Math.min(view.index + (view.status === "processing" ? 1 : 0), view.total)} จาก {view.total}
         </p>
       ) : null}
     </>
