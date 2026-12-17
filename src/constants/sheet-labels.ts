@@ -165,6 +165,8 @@ const HEADER_LABEL_TH: Record<string, string> = {
   quote_work_scope: "ขอบเขตงาน (ต่อใบ)",
   issuer_contact: "ผู้ติดต่อผู้ออก",
   drive_url: "ลิงก์ Drive",
+  logo_data_url: "โลโก้บริษัท (data URL)",
+  signature_data_url: "ลายเซ็น (data URL)",
   bank_account_number: "เลขบัญชีบริษัท",
   bank_account_name: "ชื่อบัญชีบริษัท",
   prompt_pay_id: "พร้อมเพย์",

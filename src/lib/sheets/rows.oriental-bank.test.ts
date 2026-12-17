@@ -39,7 +39,7 @@ describe("oriental bank rows", () => {
     expect(records.payments[0]).toMatchObject({
       doc_id: "doc-omt",
       bank_name: "SCB",
-      account_number: "059-2-70424-1",
+      account_number: "0592704241",
       account_type: "ออมทรัพย์",
       account_name: parsed.meta.supplierName,
     });
