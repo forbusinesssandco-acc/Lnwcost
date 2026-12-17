@@ -476,14 +476,16 @@ export function CompanySettings({
               <span className="flex w-full min-w-0 items-start gap-3">
                 <CompanyMark logo={company.logo ?? undefined} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-balance text-ink break-words">{company.legalName}</span>
+                  <span className="block text-sm text-ink break-words">
+                    {company.legalName}
+                    {company.isDefault ? (
+                      <span className="company-default-badge ms-2 inline-block align-middle whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
+                        ค่าเริ่มต้น
+                      </span>
+                    ) : null}
+                  </span>
                   {company.branch ? (
                     <span className="mt-0.5 block truncate text-xs text-muted">{company.branch}</span>
-                  ) : null}
-                  {company.isDefault ? (
-                    <span className="company-default-badge mt-1 inline-block shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
-                      ค่าเริ่มต้น
-                    </span>
                   ) : null}
                 </span>
               </span>
