@@ -1,6 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type InputHTMLAttributes,
+  type RefObject,
+} from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassHint } from "@/components/glass-hint";
@@ -32,6 +42,13 @@ const poLineMetricValueInner = (numeric?: boolean, numericFull?: boolean) =>
   }`;
 const poLineDescriptionField = `po-line-description m-0 min-h-[1.375rem] w-full resize-none border-0 bg-transparent p-0 outline-none [field-sizing:content] ${focusRing} ${poLineTitleText} whitespace-pre-wrap break-words text-ink`;
 
+function isZeroMoneyField(value: string): boolean {
+  const stripped = value.replace(/,/g, "").trim();
+  if (!stripped) return true;
+  const n = Number.parseFloat(stripped);
+  return Number.isFinite(n) && n === 0;
+}
+
 function PoLineMetricInput({
   label,
   labelTitle,
@@ -52,7 +69,7 @@ function PoLineMetricInput({
   const [focused, setFocused] = useState(false);
   const hint = labelTitle ?? label;
   const stripped = value.replace(/,/g, "").trim();
-  const displayValue = numeric && !focused && stripped ? formatBaht(stripped) : value;
+  const displayValue = numeric && !focused ? formatBaht(stripped || "0") : value;
   return (
     <label className={`${poLineMetricShell} cursor-text`} title={hint}>
       <span className={poLineMetricCell}>
@@ -66,10 +83,18 @@ function PoLineMetricInput({
           value={displayValue}
           inputMode={inputMode === "decimal" ? "decimal" : undefined}
           className={`po-line-metric-input ${poLineFieldInputReset} ${poLineMetricValueInner(numeric, numericFull)} !leading-none`}
-          onFocus={() => setFocused(true)}
+          onFocus={(event) => {
+            setFocused(true);
+            if (numeric && isZeroMoneyField(value)) {
+              onChange("");
+            }
+            const input = event.currentTarget;
+            requestAnimationFrame(() => input.select());
+          }}
           onBlur={() => {
             setFocused(false);
-            if (numeric && stripped) onChange(formatBaht(stripped));
+            if (!numeric) return;
+            onChange(formatBaht(stripped || "0"));
           }}
           onChange={(event) =>
             onChange(numeric ? formatQuickCompareFieldInput(event.target.value) : event.target.value)
@@ -88,6 +113,25 @@ function PoLineTotalReadout({ total }: { total: string }) {
         {total}
       </span>
     </div>
+  );
+}
+
+export function PoBillDiscountChip({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <PoLineMetricInput
+      label="ส่วนลดท้ายบิล"
+      value={value}
+      inputMode="decimal"
+      numeric
+      numericFull
+      onChange={onChange}
+    />
   );
 }
 
@@ -141,6 +185,7 @@ export function PoLineEditorRow({
   onStepQty,
   taxLineMeta,
   deliveryNote,
+  showLineDiscount,
 }: {
   line: PoLaunchLine;
   index: number;
@@ -149,6 +194,7 @@ export function PoLineEditorRow({
   onStepQty: (delta: number) => void;
   taxLineMeta?: boolean;
   deliveryNote?: boolean;
+  showLineDiscount?: boolean;
 }) {
   const { primary, detail } = poLineNameAndDetail(line);
 
@@ -228,21 +274,77 @@ export function PoLineEditorRow({
         ) : null}
         <PoLineMetricInput label="หน่วย" value={line.unit} onChange={(unit) => onPatch({ unit })} />
         {deliveryNote ? null : (
-          <PoLineMetricInput
-            label="ราคา"
-            labelTitle="ราคา/หน่วย"
-            value={line.unitPrice}
-            inputMode="decimal"
-            numeric
-            numericFull
-            onChange={(unitPrice) => onPatch({ unitPrice })}
-          />
+          <>
+            <PoLineMetricInput
+              label="ราคา"
+              labelTitle="ราคา/หน่วย"
+              value={line.unitPrice}
+              inputMode="decimal"
+              numeric
+              numericFull
+              onChange={(unitPrice) => onPatch({ unitPrice })}
+            />
+            {showLineDiscount ? (
+              <PoLineMetricInput
+                label="ส่วนลด"
+                labelTitle="ส่วนลดรายการ"
+                value={line.discount}
+                inputMode="decimal"
+                numeric
+                numericFull
+                onChange={(discount) => onPatch({ discount })}
+              />
+            ) : null}
+          </>
         )}
       </div>
       <div className="col-start-3 row-start-2 flex shrink-0 justify-center self-center pt-0.5 pb-0.5">
         {deliveryNote ? null : <PoLineTotalReadout total={formatBaht(poLineAmount(line))} />}
       </div>
     </li>
+  );
+}
+
+function useInputOverflows(text: string, inputRef: RefObject<HTMLInputElement | null>) {
+  const [overflows, setOverflows] = useState(false);
+  const measure = useCallback(() => {
+    const el = inputRef.current;
+    const full = text.trim();
+    if (!el || !full) {
+      setOverflows(false);
+      return;
+    }
+    setOverflows(el.scrollWidth > el.clientWidth + 1);
+  }, [inputRef, text]);
+
+  useLayoutEffect(() => {
+    measure();
+  }, [measure]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [inputRef, measure]);
+
+  return overflows;
+}
+
+function OverflowGlassTextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const value = String(props.value ?? "");
+  const overflows = useInputOverflows(value, inputRef);
+  const hint = value.trim();
+  return (
+    <GlassHint hint={hint} showHint={overflows && Boolean(hint)} wrapperClassName="block w-full min-w-0">
+      <TextInput
+        {...props}
+        ref={inputRef}
+        className={`truncate ${props.className ?? ""}`}
+      />
+    </GlassHint>
   );
 }
 
@@ -312,7 +414,7 @@ export function PoDocSignatureSlot({
 
   return (
     <div className="po-signature-slot-col relative isolate flex min-w-0 flex-col gap-2">
-      <TextInput
+      <OverflowGlassTextInput
         value={slot.label}
         disabled={disabled}
         aria-label="บทบาทบนลายเซ็น"

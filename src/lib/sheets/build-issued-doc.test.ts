@@ -203,6 +203,34 @@ describe("buildIssuedSalesDocRecords", () => {
     expect(records.document.quote_work_scope).toBe("ติดตั้งครบชุด");
   });
 
+  it("persists bill discount on issued documents", () => {
+    const records = buildIssuedSalesDocRecords(
+      {
+        companyId,
+        kind: "po",
+        docNumber: "PO-202612-01",
+        docDate: "2026-12-08",
+        includeVat: true,
+        billDiscount: "100",
+        partyName: "ซัพ",
+        partyAddress: "",
+        partyTaxId: "",
+        partyPhone: "",
+        partyEmail: "",
+        companyName: "เรา",
+        companyAddress: "",
+        companyTaxId: "",
+        companyPhone: "",
+        companyEmail: "",
+        buyerName: "",
+        lines: [{ id: "l1", description: "งาน", quantity: "1", unit: "งาน", unitPrice: "1000", discount: "0" }],
+      },
+      meta,
+    );
+    expect(records.document.bill_discount).toBe("100.00");
+    expect(records.document.stated_total).toBe("963.00");
+  });
+
   it("stores tax invoice metadata on inv rows", () => {
     const records = buildIssuedSalesDocRecords(
       {

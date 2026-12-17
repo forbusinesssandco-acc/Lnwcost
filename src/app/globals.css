@@ -2829,6 +2829,13 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   scroll-margin-top: 0.5rem;
 }
 
+@media (min-width: 640px) {
+  .po-editor-shell .po-editor-footer {
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+  }
+}
+
 .po-editor-scroll {
   scrollbar-width: thin;
   scrollbar-color: rgba(146, 165, 190, 0.72) transparent;

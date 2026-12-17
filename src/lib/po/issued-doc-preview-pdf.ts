@@ -32,6 +32,7 @@ export type IssuedDocPreviewInput = {
   sellerEmail: string;
   sellerContact: string;
   lines: PoLaunchLine[];
+  billDiscount: string;
   includeVat: boolean;
   remarks: string;
   quoteDoc: boolean;
@@ -94,7 +95,7 @@ export async function buildIssuedDocPreviewPdf(input: IssuedDocPreviewInput): Pr
         ...row,
         description: poLineDescriptionForExport(row),
       })),
-      billDiscount: "0",
+      billDiscount: input.billDiscount.trim() || "0",
       includeVat: input.includeVat,
       remarks: input.remarks,
       projectTitle: input.quoteDoc ? input.projectTitle : undefined,

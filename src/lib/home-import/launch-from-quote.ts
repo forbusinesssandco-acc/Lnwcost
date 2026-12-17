@@ -1,10 +1,30 @@
 import { isUnknownSupplierName } from "@/constants/supplier-display";
 import { lineItemDisplayFromParts } from "@/lib/line-item-display";
 import { todayIsoDate } from "@/lib/dates";
+import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
+import { formatThaiPhone } from "@/lib/format/thai-phone";
 import type { PoLaunch } from "@/lib/po/types";
 import { parsePurchaseQty, type QuoteView } from "@/lib/home-import/quote-view";
 import { quotePurchaseState } from "@/lib/home-import/purchase-state";
+
+/** ส่วนลดท้ายบิลใช้ได้เมื่อครบทุกแถวจากใบต้นทาง — ตัดเมื่อเลือกบางรายการหรือลบแถวใน PO */
+export function billDiscountForIssuedLines(
+  billDiscount: string,
+  sourceLineIds: string[] | undefined,
+  activeLineIds: string[],
+): string {
+  const amount = billDiscount.trim() || "0";
+  if (!sourceLineIds?.length) return amount;
+  const source = new Set(sourceLineIds.filter(Boolean));
+  if (source.size === 0) return amount;
+  const active = new Set(activeLineIds.filter(Boolean));
+  if (active.size !== source.size) return "0";
+  for (const id of source) {
+    if (!active.has(id)) return "0";
+  }
+  return amount;
+}
 
 export function referenceDocsForGroup(quotes: QuoteView[]): PoLaunch["referenceDocs"] {
   return quotes.map((row) => ({
@@ -51,11 +71,16 @@ export function launchFromQuote(
     lockSeller: false,
     docDate: todayIsoDate(),
     includeVat: true,
-    billDiscount: lines.length === quote.lines.length ? quote.billDiscount || "0" : "0",
+    billDiscount: billDiscountForIssuedLines(
+      quote.billDiscount || "0",
+      quote.lines.map((row) => row.rowId).filter(Boolean),
+      lines.map((row) => row.id),
+    ),
     sellerName: isUnknownSupplierName(quote.seller) ? "" : quote.seller,
     sellerAddress: quote.sellerAddress,
     sellerTaxId: quote.sellerTaxId,
-    sellerPhone: quote.sellerPhone,
+    sellerPhone: formatPartyPhoneDisplay(quote.sellerPhone),
+    sellerMobile: formatThaiPhone(quote.sellerMobile ?? ""),
     sellerMobile: quote.sellerMobile,
     sellerEmail: quote.sellerEmail,
     sellerContact: contactPersonOnly(quote.sellerContact),

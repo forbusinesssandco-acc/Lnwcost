@@ -4,6 +4,7 @@ import { parseBillingIncludedInvoicesJson } from "@/lib/po/billing-note";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { splitPoLineDescription } from "@/lib/line-item-display";
+import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 
 export type IssuedDocDetailPayload = {
@@ -203,7 +204,7 @@ export function launchFromIssuedDoc(
     sellerName: source.counterpartyName,
     sellerAddress: source.counterpartyAddress,
     sellerTaxId: source.counterpartyTaxId,
-    sellerPhone: source.counterpartyPhone,
+    sellerPhone: formatPartyPhoneDisplay(source.counterpartyPhone),
     sellerEmail: source.counterpartyEmail,
     sellerContact: source.counterpartyContact,
     sourceDocId: source.salesDocId,

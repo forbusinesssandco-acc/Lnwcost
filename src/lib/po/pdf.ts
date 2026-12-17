@@ -14,6 +14,7 @@ import { issuedDocLayoutTheme } from "@/lib/po/issued-doc-layouts";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import { issuedDocKindFromTitle } from "@/lib/po/issued-doc-labels";
 import { resolveSignatureSlots } from "@/lib/po/signature-slots";
+import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import type { PoDocumentInput } from "@/lib/po/types";
 import { formatBaht } from "@/utils/format";
 
@@ -202,6 +203,16 @@ export function partyFooterBlockHeight(lineCount: number): number {
   return firstRow + Math.max(0, lineCount - 1) * 12;
 }
 
+/** ความสูงคอลัมน์ขวา party รวมแถวเงื่อนไขใต้ stack (PQT) */
+export function partyColumnExtentWithFooter(
+  rows: { height: number }[],
+  footerLineCount: number,
+): number {
+  const stackH = rows.reduce((sum, row) => sum + row.height, 0);
+  if (footerLineCount <= 0) return stackH;
+  return stackH + PARTY_LAYOUT_FOOTER_SLOT + partyFooterBlockHeight(footerLineCount);
+}
+
 export function partyFooterClearsStackInk(
   rows: { lines: string[]; height: number }[],
   top: number,
@@ -283,7 +294,15 @@ export function issuedDocPdfFileName(docNumber: string): string {
   return /\.pdf$/i.test(trimmed) ? trimmed : `${trimmed}.pdf`;
 }
 
-export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: Uint8Array): Promise<Uint8Array> {
+export async function buildPurchaseOrderPdf(
+  rawInput: PoDocumentInput,
+  fontBytes: Uint8Array,
+): Promise<Uint8Array> {
+  const input: PoDocumentInput = {
+    ...rawInput,
+    sellerPhone: formatPartyPhoneDisplay(rawInput.sellerPhone),
+    company: { ...rawInput.company, phone: formatPartyPhoneDisplay(rawInput.company.phone) },
+  };
   const layout = issuedDocLayoutTheme(input.issuedDocLayout);
   const M = layout.margin;
   const CONTENT_W = PAGE_W - M * 2;
@@ -716,10 +735,9 @@ export async function buildPurchaseOrderPdf(input: PoDocumentInput, fontBytes: U
     const footerLineCount = footerPairs.length
       ? inlinePairsFlowLineCount(footerPairs, footerInnerW, PARTY_FOOTER_PAIR_GAP)
       : 0;
-    const footerH = partyFooterBlockHeight(footerLineCount);
     const leftH = left.reduce((sum, row) => sum + row.height, 0);
     const contentTop = y - 4;
-    const rightExtent = rightStack.reduce((sum, row) => sum + row.height, 0) + footerH;
+    const rightExtent = partyColumnExtentWithFooter(rightStack, footerLineCount);
     const leftStackLow = partyStackLowestY(left, contentTop);
     const leftExtent = contentTop - leftStackLow;
     const boxH = Math.max(leftExtent, rightExtent, leftH) + 10;

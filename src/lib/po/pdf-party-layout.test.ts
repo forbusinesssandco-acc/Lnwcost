@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  partyColumnExtentWithFooter,
   partyFooterBaselineAfterStack,
   partyFooterClearsStackInk,
   partyStackLastValueBaseline,
@@ -18,5 +19,10 @@ describe("party footer spacing", () => {
 
   it("clears ink from the last stacked value", () => {
     expect(partyFooterClearsStackInk(singleEmailRow, 800)).toBe(true);
+  });
+
+  it("reserves the footer slot below the stack for party box height", () => {
+    const singlePhoneRow = [{ height: 13 }];
+    expect(partyColumnExtentWithFooter(singlePhoneRow, 1)).toBe(13 + 25 + 13);
   });
 });

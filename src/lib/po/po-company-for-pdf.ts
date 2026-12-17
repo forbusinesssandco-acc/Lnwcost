@@ -1,4 +1,5 @@
 import type { CompanyRecord } from "@/lib/companies/store";
+import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import type { PoCompany } from "@/lib/po/types";
 
 export const PO_COMPANY_PAYMENT_DEFAULTS: Pick<
@@ -25,7 +26,7 @@ export function poCompanyForPdf(company: CompanyRecord, buyerName = company.buye
     legalName: company.legalName,
     branch: company.branch,
     address: company.address,
-    phone: company.phone,
+    phone: formatPartyPhoneDisplay(company.phone),
     taxId: company.taxId,
     email: company.email,
     buyerName: buyerName.trim(),

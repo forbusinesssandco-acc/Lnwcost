@@ -44,6 +44,8 @@ export type IssuedDocSheetInput = {
   quoteValidityText?: string;
   quoteDepositTerms?: string;
   quoteWorkScope?: string;
+  /** ส่วนลดท้ายบิล — มาจากใบเสนอหรือเอกสารเดิม */
+  billDiscount?: string;
   includeVat: boolean;
   driveUrl?: string;
   partyName: string;
@@ -97,7 +99,7 @@ export function buildIssuedSalesDocRecords(
       unitPrice: line.unitPrice,
       discount: line.discount,
     })),
-    "0",
+    text(input.billDiscount) || "0",
     input.includeVat,
   );
   const vatMode = input.includeVat ? "exclusive" : "none";

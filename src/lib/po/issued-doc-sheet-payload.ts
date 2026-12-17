@@ -48,6 +48,7 @@ export function buildIssuedDocSheetPayload(options: {
   quoteDepositTerms: string;
   quoteWorkScope: string;
   serializeBillingIncludedInvoices: (rows: BillingIncludedInvoice[]) => string;
+  billDiscount: string;
   lines: PoLaunchLine[];
 }): IssuedDocSheetInput | null {
   if (!options.company || !options.companyForPdf) return null;
@@ -85,6 +86,7 @@ export function buildIssuedDocSheetPayload(options: {
       ? signatureDatesForSheet(options.signatureSlots, options.companySignatureIndex)
       : undefined,
     remarks: options.remarks,
+    billDiscount: options.docFields.linePricing ? options.billDiscount.trim() || "0" : "0",
     includeVat: options.includeVat,
     driveUrl: options.driveUrl,
     partyName: options.sellerName.trim(),

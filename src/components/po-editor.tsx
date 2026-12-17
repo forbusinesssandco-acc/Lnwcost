@@ -33,13 +33,19 @@ import {
   qtyLabel,
   qtyOf,
 } from "@/lib/po/po-launch-line";
-import { PoDocSignatureSlot, PoGrandTotalReadout, PoLineEditorRow } from "@/components/po-editor-lines";
+import {
+  PoBillDiscountChip,
+  PoDocSignatureSlot,
+  PoGrandTotalReadout,
+  PoLineEditorRow,
+} from "@/components/po-editor-lines";
 import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { matchesCompany } from "@/lib/companies/own-party";
 import { catalogPartyByName, unifiedSheetParties } from "@/lib/parties/catalog-party";
 import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
+import { billDiscountForIssuedLines } from "@/lib/home-import/launch-from-quote";
 import { poTotals } from "@/lib/po/money";
 import { formatBaht } from "@/utils/format";
 import { loadSettingsCompanies } from "@/lib/sheets/pull-companies";
@@ -186,6 +192,20 @@ function PoForm({
   const [signatureSlots, setSignatureSlots] = useState<SignatureSlotEditorDraft[] | null>(null);
   const [lines, setLines] = useState<PoLaunchLine[]>(() =>
     launch.lines.filter((line) => line.description.trim()).map(normalizePoLaunchLine),
+  );
+  const billDiscountFromQuoteImport = Boolean(launch.queueId);
+  const launchBillDiscount = useRef(launch.billDiscount?.trim() || "0");
+  const [billDiscountDraft, setBillDiscountDraft] = useState(() => launch.billDiscount?.trim() || "0");
+  const billDiscount = useMemo(
+    () =>
+      billDiscountFromQuoteImport
+        ? billDiscountForIssuedLines(
+            launchBillDiscount.current,
+            launch.sourceLineIds,
+            lines.map((line) => line.id),
+          )
+        : billDiscountDraft.trim() || "0",
+    [billDiscountDraft, billDiscountFromQuoteImport, launch.sourceLineIds, lines],
   );
   const [itemPickerQuery, setItemPickerQuery] = useState("");
   const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
@@ -487,10 +507,10 @@ function PoForm({
           unitPrice: line.unitPrice,
           discount: line.discount,
         })),
-        "0",
+        billDiscount,
         includeVat,
       ),
-    [lines, includeVat],
+    [lines, billDiscount, includeVat],
   );
 
   const itemGroups = useMemo(() => {
@@ -585,6 +605,7 @@ function PoForm({
             sellerEmail,
             sellerContact,
             lines,
+            billDiscount,
             includeVat,
             remarks,
             quoteDoc,
@@ -663,6 +684,7 @@ function PoForm({
     sellerEmail,
     sellerContact,
     lines,
+    billDiscount,
     includeVat,
     modeConfig,
     signatureSlots,
@@ -775,6 +797,7 @@ function PoForm({
       quoteDepositTerms,
       quoteWorkScope,
       serializeBillingIncludedInvoices,
+      billDiscount,
       lines,
     });
   }
@@ -1175,7 +1198,7 @@ function PoForm({
         role="dialog"
         aria-modal="true"
         aria-label={modeConfig.title}
-        className="po-editor-shell relative glass-card flex max-h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-bottom,0px)),44rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:max-h-[min(calc(100dvh-3rem),44rem)] sm:px-5 lg:px-6"
+        className="po-editor-shell relative glass-card flex max-h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-bottom,0px)),46rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:max-h-[min(calc(100dvh-3rem),46rem)] sm:px-5 lg:px-6"
       >
         <div className="absolute top-3 right-3 z-20 sm:top-4 sm:right-5">
           <GlassHintIconButton hint="ปิด" ariaLabel="ปิด" disabled={busy !== ""} onClick={onClose}>
@@ -1186,7 +1209,7 @@ function PoForm({
           <PageHeader title={modeConfig.title} />
           {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
-        <div className="po-editor-scroll po-editor-body mt-3 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+        <div className="po-editor-scroll po-editor-body mt-2 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
         <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:items-stretch [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm [&_button.glass-combobox-field>span]:text-sm [&_button.glass-combobox-field>span]:leading-normal">
           <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
@@ -1550,45 +1573,25 @@ function PoForm({
                 ) : null}
               </Field>
             ) : null}
-            <div className="flex min-h-0 flex-1 flex-col">
-              <ul className="po-editor-line-list min-h-0 flex-1 [&_input.po-line-metric-input]:!h-[1.125rem] [&_input.po-line-metric-input]:!min-h-0 [&_input.po-line-metric-input]:!text-[0.6875rem] [&_input.po-line-metric-input]:!leading-none">
-                {lines.map((line, index) => (
-                  <PoLineEditorRow
-                    key={line.id}
-                    line={line}
-                    index={index}
-                    taxLineMeta={taxInvoiceDoc}
-                    deliveryNote={deliveryDoc}
-                    onPatch={(partial) => patchLine(line.id, partial)}
-                    onRemove={() => setConfirmRemoveLineId(line.id)}
-                    onStepQty={(delta) => stepLineQty(line.id, delta)}
-                  />
-                ))}
-              </ul>
-              <div className="mt-auto flex w-full shrink-0 flex-wrap items-center justify-end gap-2 pt-2">
-                {lines.length > 0 && docFields.linePricing ? (
-                  <PoGrandTotalReadout total={formatBaht(orderTotals.net)} />
-                ) : null}
-                {docFields.includeVatToggle ? (
-                  <button
-                    type="button"
-                    aria-pressed={includeVat}
-                    className={`spring min-h-10 shrink-0 rounded-xl px-3 text-sm ${
-                      includeVat
-                        ? "glass-chip tone-surface tone-surface--positive text-emerald"
-                        : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
-                    }`}
-                    onClick={() => setIncludeVat((on) => !on)}
-                  >
-                    +vat
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            <ul className="po-editor-line-list max-h-[min(38dvh,17rem)] overflow-y-auto overscroll-contain lnw-scrollbar-v lg:max-h-[min(34dvh,20rem)] [&_input.po-line-metric-input]:!h-[1.125rem] [&_input.po-line-metric-input]:!min-h-0 [&_input.po-line-metric-input]:!text-[0.6875rem] [&_input.po-line-metric-input]:!leading-none">
+              {lines.map((line, index) => (
+                <PoLineEditorRow
+                  key={line.id}
+                  line={line}
+                  index={index}
+                  taxLineMeta={taxInvoiceDoc}
+                  deliveryNote={deliveryDoc}
+                  showLineDiscount={docFields.linePricing && !deliveryDoc}
+                  onPatch={(partial) => patchLine(line.id, partial)}
+                  onRemove={() => setConfirmRemoveLineId(line.id)}
+                  onStepQty={(delta) => stepLineQty(line.id, delta)}
+                />
+              ))}
+            </ul>
           </div>
         </div>
         </div>
-        <footer className="po-editor-footer mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3 pb-1">
+        <footer className="po-editor-footer mt-2 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1.5 border-t border-[var(--line)] pt-2 pb-1">
           {launch.referenceDocs && launch.referenceDocs.length > 0 ? (
             <PoReferenceDocumentsButton
               docs={launch.referenceDocs}
@@ -1614,6 +1617,32 @@ function PoForm({
           >
             {busy !== "" ? `กำลังสร้าง${modeConfig.title}…` : `สร้าง${modeConfig.title}`}
           </Button>
+          {docFields.linePricing || docFields.includeVatToggle ? (
+            <div className="po-editor-pricing-bar flex min-w-0 flex-wrap items-center justify-end gap-2 border-[var(--line)] max-sm:w-full max-sm:border-t max-sm:pt-1.5 sm:ml-1 sm:border-l sm:pl-2">
+              {lines.length > 0 && docFields.linePricing ? (
+                <>
+                  {!billDiscountFromQuoteImport ? (
+                    <PoBillDiscountChip value={billDiscountDraft} onChange={setBillDiscountDraft} />
+                  ) : null}
+                  <PoGrandTotalReadout total={formatBaht(orderTotals.net)} />
+                </>
+              ) : null}
+              {docFields.includeVatToggle ? (
+                <button
+                  type="button"
+                  aria-pressed={includeVat}
+                  className={`spring min-h-9 shrink-0 rounded-xl px-2.5 text-sm ${
+                    includeVat
+                      ? "glass-chip tone-surface tone-surface--positive text-emerald"
+                      : `glass-chip tone-surface tone-surface--neutral text-muted ${focusRing}`
+                  }`}
+                  onClick={() => setIncludeVat((on) => !on)}
+                >
+                  +vat
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </footer>
       </div>
   );
