@@ -10,7 +10,19 @@ export const TAB_NAMES = {
   banks: "bank_accounts",
   purchases: "purchases",
   purchaseLines: "purchase_lines",
+  goodsWatch: "goods_watch",
 } as const;
+
+export const GOODS_WATCH_HEADERS = [
+  "watch_id",
+  "created_by",
+  "source",
+  "po_record_id",
+  "title",
+  "supplier_name",
+  "follow_up_date",
+  "created_at",
+] as const;
 
 export const QUOTE_HEADERS = [
   "doc_id",
@@ -200,6 +212,8 @@ export const COMPANY_HEADERS = [
   "quote_deposit_terms",
   "quote_work_scope",
   "prompt_pay_qr",
+  "logo_data_url",
+  "signature_data_url",
   "created_at",
 ] as const;
 
@@ -295,4 +309,5 @@ export const REQUIRED_TABS = [
   { title: "rcpt_document_lines", headers: SALES_DOC_LINE_HEADERS },
   { title: TAB_NAMES.purchases, headers: PURCHASE_HEADERS },
   { title: TAB_NAMES.purchaseLines, headers: PURCHASE_LINE_HEADERS },
+  { title: TAB_NAMES.goodsWatch, headers: GOODS_WATCH_HEADERS },
 ] as const;

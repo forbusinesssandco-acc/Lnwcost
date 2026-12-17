@@ -22,14 +22,14 @@ export type CompanyRecord = {
   bankAccountNumber: string;
   bankAccountName: string;
   promptPayId: string;
-  /** รูป QR พร้อมเพย์บน PDF (ถ้ามี) */
-  promptPayQr?: Blob;
+  /** รูป QR พร้อมเพย์บน PDF (ถ้ามี) `null` = ลบรูปที่บันทึกไว้ */
+  promptPayQr?: Blob | null;
   quoteValidityText: string;
   quoteDepositTerms: string;
   quoteWorkScope: string;
-  logo?: Blob;
-  /** ลายเซ็นผู้ออกเอกสารหลัก (ค่าตั้งต้นช่องลายเซ็นบนเอกสารออก) */
-  signature?: Blob;
+  logo?: Blob | null;
+  /** ลายเซ็นผู้ออกเอกสารหลัก (ค่าตั้งต้นช่องลายเซ็นบนเอกสารออก) `null` = ลบรูปที่บันทึกไว้ */
+  signature?: Blob | null;
   docNumberRules?: CompanyDocNumberRules;
   /** รูปแบบหน้า PDF เอกสารออก — ซิงก์ชีตผ่านคอลัมน์ website */
   issuedDocLayout?: IssuedDocLayoutId;
@@ -104,17 +104,29 @@ export async function listCompanies(): Promise<CompanyRecord[]> {
   return (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
 }
 
+function keptBlob(incoming: Blob | null | undefined, stored: Blob | null | undefined): Blob | undefined {
+  if (incoming === null) return undefined;
+  if (isUsableImageBlob(incoming)) return incoming;
+  return isUsableImageBlob(stored) ? stored : undefined;
+}
+
 export async function saveCompany(record: CompanyRecord): Promise<void> {
   const db = await openAppDb();
   const tx = db.transaction(COMPANY_STORE, "readwrite");
   const store = tx.objectStore(COMPANY_STORE);
+  const prior = (await requestToPromise(store.get(record.id))) as CompanyRecord | undefined;
   if (record.isDefault) {
     const all = (await requestToPromise(store.getAll())) as CompanyRecord[];
     for (const row of all) {
       if (row.id !== record.id && row.isDefault) store.put({ ...row, isDefault: false });
     }
   }
-  store.put(record);
+  store.put({
+    ...record,
+    logo: keptBlob(record.logo, prior?.logo),
+    signature: keptBlob(record.signature, prior?.signature),
+    promptPayQr: keptBlob(record.promptPayQr, prior?.promptPayQr),
+  });
   await txDone(tx);
   db.close();
 }
@@ -234,20 +246,15 @@ function applyNonemptyScalars(local: CompanyRecord, patch: CompanySheetRowPatch)
   };
 }
 
-function preserveLocalCompanyBlobs(prior: CompanyRecord, next: CompanyRecord): CompanyRecord {
-  return {
-    ...next,
-    logo: prior.logo,
-    signature: prior.signature,
-    promptPayQr: isUsableImageBlob(next.promptPayQr) ? next.promptPayQr : prior.promptPayQr,
-  };
-}
-
-async function applyPromptPayQrFromPatch(local: CompanyRecord, patch: CompanySheetRowPatch): Promise<CompanyRecord> {
-  const dataUrl = patch.promptPayQrDataUrl?.trim() ?? "";
-  if (!dataUrl) return local;
-  const blob = await dataUrlToBlob(dataUrl);
-  return isUsableImageBlob(blob) ? { ...local, promptPayQr: blob } : local;
+async function applyImageFromDataUrl(
+  local: CompanyRecord,
+  dataUrl: string | undefined,
+  key: "logo" | "signature" | "promptPayQr",
+): Promise<CompanyRecord> {
+  const trimmed = dataUrl?.trim() ?? "";
+  if (!trimmed) return local;
+  const blob = await dataUrlToBlob(trimmed);
+  return isUsableImageBlob(blob) ? { ...local, [key]: blob } : local;
 }
 
 /** ผสานแถวชีต — เน้น docNumberRules ให้ตรงข้ามเครื่อง */
@@ -262,8 +269,15 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
     if (existing) {
       let next = applyNonemptyScalars(existing, patch);
       if (patch.docNumberRules) next.docNumberRules = patch.docNumberRules;
-      next = await applyPromptPayQrFromPatch(next, patch);
-      next = preserveLocalCompanyBlobs(existing, next);
+      next = await applyImageFromDataUrl(next, patch.promptPayQrDataUrl, "promptPayQr");
+      next = await applyImageFromDataUrl(next, patch.logoDataUrl, "logo");
+      next = await applyImageFromDataUrl(next, patch.signatureDataUrl, "signature");
+      next = {
+        ...next,
+        logo: keptBlob(next.logo, existing.logo),
+        signature: keptBlob(next.signature, existing.signature),
+        promptPayQr: keptBlob(next.promptPayQr, existing.promptPayQr),
+      };
       next.updatedAt = now;
       await saveCompany(next);
       merged += 1;
@@ -294,7 +308,9 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
       createdAt: patch.createdAt ?? now,
       updatedAt: now,
     };
-    imported = await applyPromptPayQrFromPatch(imported, patch);
+    imported = await applyImageFromDataUrl(imported, patch.promptPayQrDataUrl, "promptPayQr");
+    imported = await applyImageFromDataUrl(imported, patch.logoDataUrl, "logo");
+    imported = await applyImageFromDataUrl(imported, patch.signatureDataUrl, "signature");
     await saveCompany(imported);
     local.push(imported);
     merged += 1;

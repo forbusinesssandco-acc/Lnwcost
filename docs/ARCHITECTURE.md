@@ -19,6 +19,7 @@
 | `/projects` | รายการแท็บงานในชีต — `ProjectsScreen` | ใช่ |
 | `/projects/[title]` | กริดค่าใช้จ่ายงาน (กรอกมือเท่านั้น) — `ProjectExpenseGrid` | ไม่ |
 | `/documents` | รายการเอกสารที่ออกเอง (ชีต + Drive) — `IssuedDocumentsScreen` | ใช่ |
+| `/calendar` | ตามของถึงจากใบสั่งซื้อหรือรายการที่พิมพ์เอง — `GoodsWatchScreen` | ใช่ |
 | `/suppliers` | เอกสารที่จับจากซัพพลายเออร์ — `CapturedScreen` | ใช่ |
 | `/trash` | กู้คืนรายการที่ยกเลิกภายใน 30 วัน — `TrashScreen` | ใช่ |
 | `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท | ใช่ |
@@ -40,6 +41,7 @@
 | `/projects` | `src/app/projects/page.tsx` | `projects-screen.tsx` | สร้าง/ลบแท็บงานในชีต |
 | `/projects/[title]` | `src/app/projects/[title]/page.tsx` | `project-detail-route.tsx` → `project-detail-screen.tsx` | `project-expense-grid.tsx`, `project-expense-summary.tsx` |
 | `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog` |
+| `/calendar` | `src/app/calendar/page.tsx` | `goods-watch-screen.tsx` | วันตามของบนแท็บ `goods_watch` |
 | `/suppliers` | `src/app/suppliers/page.tsx` | `captured-screen.tsx` | รายการ quote/bill จากชีต |
 | `/trash` | `src/app/trash/page.tsx` | `trash-screen.tsx` | กู้คืนแถวชีต |
 | `/settings` | `src/app/settings/page.tsx` | `settings-screen.tsx` | `company-settings.tsx`, `column-import-dialog.tsx`, dialogs ชีต/โฟลเดอร์ |
@@ -122,6 +124,7 @@ flowchart BT
 | `/api/sheets/sync` | ซิงก์ captured quote/bill + lines |
 | `/api/sheets/companies` | บริษัทของเรา ↔ ชีต |
 | `/api/sheets/purchase` | บันทึกการซื้อจากเอกสารที่จับ (`purchases` / `purchase_lines`) |
+| `/api/sheets/goods-watch` | รายการตามของถึงบนแท็บ `goods_watch` |
 | `/api/sheets/issued-doc` | push เอกสารออกทีละฉบับ (`push-issued-doc.ts` → `google-issued-sales`) |
 | `/api/sheets/issued-docs` | `GET` รายการเอกสารออก; `DELETE` ยกเลิก (ลบ Drive + แถว) |
 | `/api/sheets/stamp-kind-marks` | `POST` ติด/ heal `lnwcostSheetKind` บน Drive (สคริปต์/MCP ที่ PATCH ไม่ได้) |

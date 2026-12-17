@@ -96,16 +96,14 @@ function ImportStepRail({ step, sheetFlow }: { step: Step; sheetFlow: boolean })
   );
 }
 
-/** Selected = green tint; idle = white; disabled = faded. */
+/** Same edge as glass-chip inputs. Selected keeps a green tint. */
 function choiceBtnClass(selected: boolean, disabled = false): string {
-  const base = `min-h-11 rounded-2xl border px-3 text-sm transition touch-manipulation ${focusRing}`;
-  if (disabled) {
-    return `${base} cursor-not-allowed border-[var(--line)] bg-[color-mix(in_srgb,var(--line)_40%,white)] text-muted/80 opacity-70`;
-  }
+  const base = `glass-chip min-h-11 rounded-xl px-3 text-sm text-ink touch-manipulation ${focusRing}`;
+  if (disabled) return `${base} cursor-not-allowed opacity-70`;
   if (selected) {
-    return `${base} border-[var(--emerald)] bg-[var(--tone-positive-bg)] text-ink shadow-[0_1px_2px_rgba(58,82,120,0.08)]`;
+    return `${base} !border-[var(--emerald)] !bg-[var(--tone-positive-bg)] shadow-[0_1px_2px_rgba(58,82,120,0.08)]`;
   }
-  return `${base} border-[var(--line)] bg-white text-muted hover:border-[var(--emerald)] hover:text-ink`;
+  return base;
 }
 
 export function ColumnImportDialog({

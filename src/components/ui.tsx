@@ -57,6 +57,46 @@ export function GlassHintIconButton({
   );
 }
 
+export function GlassSwitch({
+  checked,
+  onChange,
+  className = "",
+  disabled,
+  "aria-labelledby": ariaLabelledby,
+  "aria-label": ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  className?: string;
+  disabled?: boolean;
+  "aria-labelledby"?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-labelledby={ariaLabelledby}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      className={`relative inline-flex h-[1.875rem] w-[3.25rem] shrink-0 cursor-pointer items-center rounded-full border p-0.5 touch-manipulation transition-[background-color,border-color] disabled:cursor-not-allowed disabled:opacity-45 spring ${focusRing} ${
+        checked
+          ? "border-[var(--ok)] bg-[var(--tone-positive-bg)]"
+          : "border-[var(--line)] bg-[var(--glass-fill-subtle)]"
+      } ${className}`}
+      onClick={() => onChange(!checked)}
+    >
+      <span
+        aria-hidden
+        className={`block size-6 rounded-full bg-white shadow-[0_2px_8px_rgba(58,82,120,0.16)] transition-transform motion-reduce:transition-none ${
+          checked ? "translate-x-[1.375rem]" : "translate-x-0"
+        }`}
+      />
+    </button>
+  );
+}
+
 export function Button({
   variant = "primary",
   className = "",

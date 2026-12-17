@@ -188,7 +188,7 @@ export type CompanySyncInput = Pick<
   | "createdAt"
   | "docNumberRules"
   | "issuedDocLayout"
-> & { promptPayQrDataUrl?: string };
+> & { promptPayQrDataUrl?: string; logoDataUrl?: string; signatureDataUrl?: string };
 
 export function buildCompanySyncRow(company: CompanySyncInput, now: string): Record<string, string> {
   const noteParts = [
@@ -215,6 +215,8 @@ export function buildCompanySyncRow(company: CompanySyncInput, now: string): Rec
     quote_deposit_terms: company.quoteDepositTerms.trim(),
     quote_work_scope: company.quoteWorkScope.trim(),
     prompt_pay_qr: company.promptPayQrDataUrl?.trim() ?? "",
+    logo_data_url: company.logoDataUrl?.trim() ?? "",
+    signature_data_url: company.signatureDataUrl?.trim() ?? "",
   });
 }
 

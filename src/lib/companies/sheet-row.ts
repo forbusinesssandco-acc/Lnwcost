@@ -43,7 +43,7 @@ export type CompanySheetRowPatch = Pick<
   | "quoteWorkScope"
   | "docNumberRules"
   | "issuedDocLayout"
-> & { createdAt?: string; promptPayQrDataUrl?: string };
+> & { createdAt?: string; promptPayQrDataUrl?: string; logoDataUrl?: string; signatureDataUrl?: string };
 
 /** แปลงแถวชีต companies เป็นค่าบริษัท — คืน null ถ้าไม่มีชื่อ */
 export function companySheetRowPatch(row: Record<string, string>): CompanySheetRowPatch | null {
@@ -79,5 +79,9 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
   if (parsedRules) patch.docNumberRules = withDefaultDocNumberRules(parsedRules);
   const qr = textField(row.prompt_pay_qr);
   if (qr.startsWith("data:")) patch.promptPayQrDataUrl = qr;
+  const logo = textField(row.logo_data_url);
+  if (logo.startsWith("data:")) patch.logoDataUrl = logo;
+  const signature = textField(row.signature_data_url);
+  if (signature.startsWith("data:")) patch.signatureDataUrl = signature;
   return patch;
 }

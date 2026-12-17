@@ -27,6 +27,7 @@ describe("sheet schema", () => {
       banks: "bank_accounts",
       purchases: "purchases",
       purchaseLines: "purchase_lines",
+      goodsWatch: "goods_watch",
     });
     expect(QUOTE_HEADERS.slice(0, 12)).toEqual([
       "doc_id",

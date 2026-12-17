@@ -11,6 +11,7 @@ import { ColumnImportDialog } from "@/components/column-import-dialog";
 import { SettingsFolderListDialog } from "@/components/settings-folder-list-dialog";
 import { SettingsSheetListDialog } from "@/components/settings-sheet-list-dialog";
 import { SheetCreateDialog } from "@/components/sheet-create-dialog";
+import { ConsentSwitches } from "@/components/consent-switches";
 import { CompanySettings } from "@/components/company-settings";
 import { IssuedDocFormatsPanel } from "@/components/issued-doc-formats-panel";
 import { DeveloperSupportPanel } from "@/components/developer-support-panel";
@@ -38,7 +39,6 @@ import {
   BentoTile,
   IconActionButton,
   PageHeader,
-  SectionHead,
 } from "@/components/ui";
 
 function sheetListKey(accountId: string) {
@@ -481,6 +481,10 @@ export function SettingsScreen() {
             onCompanyUpdate={onCompanyUpdate}
             refreshCompanies={refreshCompanies}
           />
+        </BentoTile>
+
+        <BentoTile span="bento-span-6" className="settings-ai-consent home-workspace-panel">
+          <ConsentSwitches consent={app.consent} onChange={app.setConsent} />
         </BentoTile>
 
         {message && inferNoticeKind(message) !== "success" ? (

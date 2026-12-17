@@ -128,7 +128,7 @@ function CompanyImageUpload({
   clearTitle: string;
   hint?: string;
   previewClass?: string;
-  image?: Blob;
+  image?: Blob | null;
   disabled?: boolean;
   onPick: (blob: Blob) => void;
   onClear: () => void;
@@ -618,7 +618,7 @@ export function CompanySettings({
                   image={draft.promptPayQr}
                   disabled={saving}
                   onPick={(promptPayQr) => patch({ promptPayQr })}
-                  onClear={() => patch({ promptPayQr: undefined })}
+                  onClear={() => patch({ promptPayQr: null })}
                   onError={setLogoAlert}
                 />
               </section>
@@ -654,7 +654,7 @@ export function CompanySettings({
                     image={draft.logo}
                     disabled={saving}
                     onPick={(logo) => patch({ logo })}
-                    onClear={() => patch({ logo: undefined })}
+                    onClear={() => patch({ logo: null })}
                     onError={setLogoAlert}
                   />
                   <CompanyImageUpload
@@ -663,7 +663,7 @@ export function CompanySettings({
                     image={draft.signature}
                     disabled={saving}
                     onPick={(signature) => patch({ signature })}
-                    onClear={() => patch({ signature: undefined })}
+                    onClear={() => patch({ signature: null })}
                     onError={setLogoAlert}
                   />
                 </div>

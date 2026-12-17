@@ -57,6 +57,8 @@ const companySchema = z.object({
   quoteDepositTerms: cleaned(500).optional(),
   quoteWorkScope: cleaned(2000).optional(),
   promptPayQrDataUrl: z.string().max(SHEET_DATA_URL_MAX_CHARS).optional(),
+  logoDataUrl: z.string().max(SHEET_DATA_URL_MAX_CHARS).optional(),
+  signatureDataUrl: z.string().max(SHEET_DATA_URL_MAX_CHARS).optional(),
   docNumberRules: docNumberRulesSchema,
   issuedDocLayout: z.enum(ISSUED_DOC_LAYOUT_IDS).optional(),
   createdAt: z.string(),
@@ -133,6 +135,8 @@ export async function POST(request: Request) {
       quoteDepositTerms: company.quoteDepositTerms ?? "",
       quoteWorkScope: company.quoteWorkScope ?? "",
       promptPayQrDataUrl: company.promptPayQrDataUrl,
+      logoDataUrl: company.logoDataUrl,
+      signatureDataUrl: company.signatureDataUrl,
     })),
   );
   try {

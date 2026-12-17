@@ -53,6 +53,7 @@ const links = [
   { href: "/", label: "หน้าหลัก" },
   { href: "/projects", label: "Project" },
   { href: "/documents", label: "เอกสาร" },
+  { href: "/calendar", label: "ปฏิทิน" },
   { href: "/suppliers", label: SUPPLIER_LABEL },
   { href: "/trash", label: "ถังขยะ" },
   { href: "/settings", label: "ตั้งค่า" },

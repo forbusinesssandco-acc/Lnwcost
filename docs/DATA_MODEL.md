@@ -33,6 +33,7 @@
 | `bn_documents` / `bn_document_lines` | — | ใบวางบิล |
 | `rcpt_documents` / `rcpt_document_lines` | — | ใบเสร็จรับเงิน |
 | `purchases` / `purchase_lines` | purchases | บันทึกการซื้อผูกเอกสารจับ (ไม่ใช่ PO ที่ออก) |
+| `goods_watch` | goodsWatch | รายการตามของถึง (วันตามของแยกจาก `due_date` ของใบสั่งซื้อ) ลบแถวเมื่อของถึงหรือยกเลิกการตาม |
 
 `IssuedDocKind`: `po` \| `pqt` \| `inv` \| `bn` \| `rcpt` — แท็บคู่ `{kind}_documents` / `{kind}_document_lines`.
 

@@ -3,12 +3,16 @@ import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
 import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 async function companySyncPayload(company: CompanyRecord) {
-  const promptPayQrDataUrl = await promptPayQrForSheet(company.promptPayQr);
+  const [promptPayQrDataUrl, logoDataUrl, signatureDataUrl] = await Promise.all([
+    promptPayQrForSheet(company.promptPayQr ?? undefined),
+    promptPayQrForSheet(company.logo ?? undefined),
+    promptPayQrForSheet(company.signature ?? undefined),
+  ]);
   const rest = { ...company };
   delete rest.logo;
   delete rest.signature;
   delete rest.promptPayQr;
-  return { ...rest, promptPayQrDataUrl };
+  return { ...rest, promptPayQrDataUrl, logoDataUrl, signatureDataUrl };
 }
 
 export async function pushCompaniesToSheet(spreadsheetId: string, companies?: CompanyRecord[]): Promise<boolean> {

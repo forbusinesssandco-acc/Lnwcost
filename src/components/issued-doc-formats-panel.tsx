@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
 import { CompanyDocNumberRulesModal } from "@/components/company-doc-number-rules";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { GlassHint } from "@/components/glass-hint";
@@ -42,7 +42,7 @@ function pickDefaultCompany(rows: CompanyRecord[]): CompanyRecord | null {
   return rows.find((row) => row.isDefault) ?? rows[0] ?? null;
 }
 
-const DEFAULT_PREVIEW_KIND: IssuedDocKind = "pqt";
+const DEFAULT_PREVIEW_KIND: IssuedDocKind = "po";
 
 const PREVIEW_ZOOM_MIN = 0.5;
 const PREVIEW_ZOOM_MAX = 4;
@@ -318,6 +318,8 @@ export function IssuedDocFormatsPanel({
 
   const layoutIds = useMemo(() => issuedDocLayoutList().map((theme) => theme.id), []);
   const previewRevision = company ? issuedDocFormatPreviewRevision(company) : "";
+  const [settingsPreviewsOpen, setSettingsPreviewsOpen] = useState(false);
+  const previewsActive = layout === "rail" || settingsPreviewsOpen;
   const [previewKind, setPreviewKind] = useState<IssuedDocKind>(DEFAULT_PREVIEW_KIND);
   const [previewCacheEpoch, setPreviewCacheEpoch] = useState(0);
   const previewCompanyRef = useRef(company);
@@ -327,7 +329,7 @@ export function IssuedDocFormatsPanel({
     previewCompanyRef.current = company;
     previewKindRef.current = previewKind;
     const active = previewCompanyRef.current;
-    if (!active?.id) {
+    if (!previewsActive || !active?.id) {
       setPreviewCacheEpoch(0);
       return;
     }
@@ -360,7 +362,7 @@ export function IssuedDocFormatsPanel({
       timerCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [company, company?.id, layoutIds, previewRevision, previewKind]);
+  }, [company, company?.id, layoutIds, previewRevision, previewKind, previewsActive]);
 
   useLayoutEffect(() => {
     const active = previewCompanyRef.current;
@@ -409,74 +411,93 @@ export function IssuedDocFormatsPanel({
     return <EmptyIssuedDocFormats layout={layout} />;
   }
 
+  const formatsBody = previewsActive ? (
+    <>
+      <button
+        type="button"
+        className={`glass-chip flex items-center justify-center rounded-xl text-ink touch-manipulation ${focusRing} ${
+          rail
+            ? "mt-2 min-h-9 w-full px-2 text-[0.6875rem]"
+            : "home-bento-action-btn mt-3 inline-flex w-fit min-h-11 px-4 text-sm"
+        }`}
+        onClick={() => openRules(previewKind)}
+      >
+        รูปแบบเลขที่เอกสาร
+      </button>
+      <div className="mt-2 w-full min-w-0">
+        <div
+          className="lnw-scrollbar-h flex flex-nowrap gap-1.5 pb-0.5"
+          role="radiogroup"
+          aria-label="ชนิดเอกสารตัวอย่าง"
+        >
+          {ISSUED_DOC_KINDS.map((kind) => {
+            const active = previewKind === kind;
+            return (
+              <button
+                key={kind}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-ink touch-manipulation ${focusRing} ${
+                  rail ? "text-[0.6875rem]" : "text-xs"
+                } ${active ? "bg-[var(--tone-positive-bg)]" : "glass-chip"}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (previewKind === kind) return;
+                  setPreviewKind(kind);
+                }}
+              >
+                {issuedDocKindLabel(kind)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className={rail ? "mt-2 flex w-full flex-col gap-2" : "mt-2 w-full max-w-[11rem]"} dir="ltr">
+        {issuedDocLayoutList().map((theme) => (
+          <IssuedDocLayoutThumb
+            key={theme.id}
+            company={company}
+            themeId={theme.id}
+            label={theme.label}
+            thumbClass={thumbClass}
+            compact={rail}
+            previewKind={previewKind}
+            previewCacheEpoch={previewCacheEpoch}
+          />
+        ))}
+      </div>
+      {rulesError ? (
+        <p className="mt-1 text-center text-[0.625rem] text-[var(--color-destructive)]">{rulesError}</p>
+      ) : null}
+      {!rail && !company.isDefault ? (
+        <p className="mt-2 text-xs text-muted">ใช้โปรไฟล์บริษัทค่าเริ่มต้น — {company.legalName}</p>
+      ) : null}
+    </>
+  ) : null;
+
   return (
     <>
       <div className={rootClass}>
         {rail ? (
-          <p className="text-center text-xs text-muted">รูปแบบเอกสาร</p>
+          <>
+            <p className="text-center text-xs text-muted">รูปแบบเอกสาร</p>
+            {formatsBody}
+          </>
         ) : (
-          <SectionHead icon={UiIcons.docNumber} title="รูปแบบเอกสาร" />
-        )}
-        <button
-          type="button"
-          className={`glass-chip flex items-center justify-center rounded-xl text-ink touch-manipulation ${focusRing} ${
-            rail
-              ? "mt-2 min-h-9 w-full px-2 text-[0.6875rem]"
-              : "home-bento-action-btn mt-3 inline-flex w-fit min-h-11 px-4 text-sm"
-          }`}
-          onClick={() => openRules(previewKind)}
-        >
-          รูปแบบเลขที่เอกสาร
-        </button>
-        <div className="mt-2 w-full min-w-0">
-          <div
-            className="lnw-scrollbar-h flex flex-nowrap gap-1.5 pb-0.5"
-            role="radiogroup"
-            aria-label="ชนิดเอกสารตัวอย่าง"
+          <details
+            className="group/fold w-full rounded-2xl"
+            onToggle={(event) => setSettingsPreviewsOpen(event.currentTarget.open)}
           >
-            {ISSUED_DOC_KINDS.map((kind) => {
-              const active = previewKind === kind;
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-ink touch-manipulation ${focusRing} ${
-                    rail ? "text-[0.6875rem]" : "text-xs"
-                  } ${active ? "bg-[var(--tone-positive-bg)]" : "glass-chip"}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    if (previewKind === kind) return;
-                    setPreviewKind(kind);
-                  }}
-                >
-                  {issuedDocKindLabel(kind)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className={rail ? "mt-2 flex w-full flex-col gap-2" : "mt-2 w-full max-w-[11rem]"} dir="ltr">
-          {issuedDocLayoutList().map((theme) => (
-            <IssuedDocLayoutThumb
-              key={theme.id}
-              company={company}
-              themeId={theme.id}
-              label={theme.label}
-              thumbClass={thumbClass}
-              compact={rail}
-              previewKind={previewKind}
-              previewCacheEpoch={previewCacheEpoch}
-            />
-          ))}
-        </div>
-        {rulesError ? (
-          <p className="mt-1 text-center text-[0.625rem] text-[var(--color-destructive)]">{rulesError}</p>
-        ) : null}
-        {!rail && !company.isDefault ? (
-          <p className="mt-2 text-xs text-muted">ใช้โปรไฟล์บริษัทค่าเริ่มต้น — {company.legalName}</p>
-        ) : null}
+            <summary
+              className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 touch-manipulation ${focusRing} [&::-webkit-details-marker]:hidden`}
+            >
+              <SectionHead icon={UiIcons.docNumber} title="รูปแบบเอกสาร" />
+              <ChevronEnd className="shrink-0 transition-transform group-open/fold:rotate-90" />
+            </summary>
+            <div className="pt-1">{formatsBody}</div>
+          </details>
+        )}
       </div>
       <CompanyDocNumberRulesModal
         open={modalOpen}
