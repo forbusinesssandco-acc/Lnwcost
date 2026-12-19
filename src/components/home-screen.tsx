@@ -49,7 +49,9 @@ import type { PoLaunch } from "@/lib/po/types";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
   createImportStack,
+  dedupeImportStacks,
   pruneImportStacks,
+  unassignedImportQueueIds,
   readHomeImportSession,
   reconcileImportStacks,
   writeHomeImportSession,
@@ -115,7 +117,7 @@ export function HomeScreen() {
     const itemIds = new Set(app.items.map((item) => item.id));
     const hidden = (session.hiddenQueueIds ?? []).filter((id) => itemIds.has(id));
     const pruned = pruneImportStacks(session.stacks, itemIds);
-    const stacks = reconcileImportStacks(pruned, [...itemIds], hidden);
+    const stacks = dedupeImportStacks(reconcileImportStacks(pruned, [...itemIds], hidden));
     if (gen !== importHydrateGenRef.current) return;
     queueMicrotask(() => {
       setImportStacks(stacks);
@@ -219,7 +221,11 @@ export function HomeScreen() {
         setQuickCompareEditStackId(null);
         quickCompareEditQueueIdsRef.current = [];
       } else {
-        setImportStacks((current) => [createImportStack(ids, groupName, "quick-compare"), ...current]);
+        setImportStacks((current) => {
+          const fresh = unassignedImportQueueIds(current, ids);
+          if (fresh.length === 0) return current;
+          return [createImportStack(fresh, groupName, "quick-compare"), ...current];
+        });
       }
       await app.refreshQueue();
     },
@@ -252,7 +258,11 @@ export function HomeScreen() {
               }}
               onComplete={(ids) => {
                 if (ids.length === 0) return;
-                setImportStacks((current) => [createImportStack(ids), ...current]);
+                setImportStacks((current) => {
+                  const fresh = unassignedImportQueueIds(current, ids);
+                  if (fresh.length === 0) return current;
+                  return [createImportStack(fresh), ...current];
+                });
               }}
             />
             <QuickCompareOpenIcon

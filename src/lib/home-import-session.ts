@@ -35,6 +35,31 @@ export function createImportStack(
   return { id: newStackId(), queueIds, groupName, source, expandOnMount: true };
 }
 
+/** คิวที่ยังไม่อยู่ในกลุ่มใด — กันสร้างกลุ่มซ้ำหลัง hydrate กู้จากคิว */
+export function unassignedImportQueueIds(
+  stacks: readonly HomeImportStackRecord[],
+  queueIds: readonly string[],
+): string[] {
+  const taken = new Set(stacks.flatMap((stack) => stack.queueIds));
+  return queueIds.filter((id) => id && !taken.has(id));
+}
+
+/** คิวหนึ่งรายการอยู่ได้กลุ่มเดียว — ตัดกลุ่มที่ซ้ำจาก session เก่า */
+export function dedupeImportStacks(stacks: HomeImportStackRecord[]): HomeImportStackRecord[] {
+  const seen = new Set<string>();
+  const out: HomeImportStackRecord[] = [];
+  for (const stack of stacks) {
+    const queueIds = stack.queueIds.filter((id) => {
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    if (queueIds.length === 0) continue;
+    out.push(queueIds.length === stack.queueIds.length ? stack : { ...stack, queueIds });
+  }
+  return out;
+}
+
 function parseStackSource(value: unknown): HomeImportStackSource {
   return value === "quick-compare" ? "quick-compare" : "upload";
 }
@@ -121,10 +146,8 @@ export function homePendingQueueCountFromSession(
   const existing = new Set(queueItemIds);
   if (existing.size === 0) return 0;
   const hidden = (session.hiddenQueueIds ?? []).filter((id) => existing.has(id));
-  const stacks = reconcileImportStacks(
-    pruneImportStacks(session.stacks, existing),
-    [...existing],
-    hidden,
+  const stacks = dedupeImportStacks(
+    reconcileImportStacks(pruneImportStacks(session.stacks, existing), [...existing], hidden),
   );
   return stacks.reduce((sum, stack) => sum + stack.queueIds.length, 0);
 }

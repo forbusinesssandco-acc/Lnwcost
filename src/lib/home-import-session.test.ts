@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   createImportStack,
+  dedupeImportStacks,
   homePendingQueueCountFromSession,
   pruneImportStacks,
   reconcileImportStacks,
+  unassignedImportQueueIds,
 } from "@/lib/home-import-session";
 
 describe("pruneImportStacks", () => {
@@ -14,6 +16,21 @@ describe("pruneImportStacks", () => {
 
   it("removes empty stacks after prune", () => {
     expect(pruneImportStacks([createImportStack(["gone"])], [])).toEqual([]);
+  });
+});
+
+describe("unassignedImportQueueIds", () => {
+  it("drops ids already held by a stack", () => {
+    const stacks = [createImportStack(["a", "b"])];
+    expect(unassignedImportQueueIds(stacks, ["b", "c"])).toEqual(["c"]);
+  });
+});
+
+describe("dedupeImportStacks", () => {
+  it("keeps the first stack when two stacks share the same queue ids", () => {
+    const first = createImportStack(["a"]);
+    const second = createImportStack(["a"]);
+    expect(dedupeImportStacks([first, second])).toEqual([first]);
   });
 });
 

@@ -300,10 +300,6 @@ export async function applyTabColumnNumberFormat(
   });
 }
 
-function escapeDriveQueryLiteral(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-}
-
 /** Drive file search for spreadsheets — paginated */
 export async function listDriveSpreadsheetsByQuery(
   token: string,
