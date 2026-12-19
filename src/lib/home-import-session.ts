@@ -113,6 +113,29 @@ export function reconcileImportStacks(
   return [createImportStack(orphans)];
 }
 
+/** จำนวนคิวที่หน้าหลักถือว่ารอบันทึก — ไม่นับรายการที่นำออกจากหน้าหลักแล้ว */
+export function homePendingQueueCountFromSession(
+  session: HomeImportSession,
+  queueItemIds: Iterable<string>,
+): number {
+  const existing = new Set(queueItemIds);
+  if (existing.size === 0) return 0;
+  const hidden = (session.hiddenQueueIds ?? []).filter((id) => existing.has(id));
+  const stacks = reconcileImportStacks(
+    pruneImportStacks(session.stacks, existing),
+    [...existing],
+    hidden,
+  );
+  return stacks.reduce((sum, stack) => sum + stack.queueIds.length, 0);
+}
+
+export function countHomePendingQueueItems(
+  accountId: string,
+  queueItemIds: Iterable<string>,
+): number {
+  return homePendingQueueCountFromSession(readHomeImportSession(accountId), queueItemIds);
+}
+
 export function readHomeImportSession(accountId: string): HomeImportSession {
   const keyed = parseHomeImportSession(
     typeof sessionStorage === "undefined"

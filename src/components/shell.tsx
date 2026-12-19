@@ -35,6 +35,7 @@ import {
 import { loadPoFont } from "@/lib/po/pdf";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { capturedDocIdentify } from "@/lib/notice-copy";
+import { countHomePendingQueueItems } from "@/lib/home-import-session";
 import { logoutConfirmDescription } from "@/lib/notice-copy-logout";
 import type { QueueRecord } from "@/lib/offline/db";
 
@@ -367,7 +368,10 @@ function ShellAccountAccess({
           logoutError ||
           logoutConfirmDescription({
             localCount: app.localCount,
-            accountQueueCount: app.items.length,
+            accountQueueCount: countHomePendingQueueItems(
+              app.accountId,
+              app.items.map((item) => item.id),
+            ),
           })
         }
         confirmLabel={logoutPending ? "กำลังออกจากระบบ…" : "ออกจากระบบ"}

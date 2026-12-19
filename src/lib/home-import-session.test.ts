@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createImportStack,
+  homePendingQueueCountFromSession,
   pruneImportStacks,
   reconcileImportStacks,
 } from "@/lib/home-import-session";
@@ -30,5 +31,26 @@ describe("reconcileImportStacks", () => {
 
   it("skips orphans the user hid from the home stack", () => {
     expect(reconcileImportStacks([], ["c"], ["c"])).toEqual([]);
+  });
+});
+
+describe("homePendingQueueCountFromSession", () => {
+  it("returns zero when every queue id is hidden from home", () => {
+    expect(
+      homePendingQueueCountFromSession({ stacks: [], hiddenQueueIds: ["a", "b", "c"] }, [
+        "a",
+        "b",
+        "c",
+      ]),
+    ).toBe(0);
+  });
+
+  it("counts ids in saved stacks but not hidden orphans", () => {
+    expect(
+      homePendingQueueCountFromSession(
+        { stacks: [createImportStack(["a", "b"])], hiddenQueueIds: ["c"] },
+        ["a", "b", "c"],
+      ),
+    ).toBe(2);
   });
 });
