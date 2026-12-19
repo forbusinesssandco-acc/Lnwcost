@@ -1,0 +1,25 @@
+# Push branch `work` → เปิด/อัปเดต PR ไป master + คิว auto-merge เมื่อ CI ผ่าน
+name: Ship work
+
+on:
+  push:
+    branches: [work]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  queue-merge:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pr="$(gh pr list --head work --base master --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$pr" ]; then
+            gh pr create --base master --head work --title "ship: work → master" --body "อัตโนมัติเมื่อ push branch \`work\`"
+            pr="$(gh pr list --head work --base master --state open --json number --jq '.[0].number')"
+          fi
+          gh pr merge "$pr" --auto --squash
