@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { FixedPopoverMotion } from "@/components/popover-motion";
-import { glassHintPosition } from "@/lib/glass-hint-position";
+import { glassHintPosition, pointerInsideBox } from "@/lib/glass-hint-position";
 
 export const glassHintTooltipClass = "glass-hint-tooltip";
 /** Wider card tooltip for formulas and multi-line hints (project expense calc). */
@@ -79,7 +79,11 @@ export function GlassHintTruncated({
   );
 }
 
-/** Hover/focus hint label — portaled so overflow:hidden ancestors do not clip text. */
+function anchorMenuOpen(anchor: HTMLElement | null): boolean {
+  return Boolean(anchor?.querySelector('[aria-expanded="true"]'));
+}
+
+/** Hover-only hint label (fine pointer) — portaled; ปิดเมื่อตัวชี้ออกจากไอคอน เปิดเมนู คลิก หรือเลื่อนหน้าจอ */
 export function GlassHint({
   hint,
   hintContent,
@@ -122,22 +126,41 @@ export function GlassHint({
     align();
   }, [align, hint, showHint, visible]);
 
+  const hide = useCallback(() => setVisible(false), []);
+  const show = useCallback(() => {
+    if (!hoverCapable.current || !showHint || !hint.trim()) return;
+    if (anchorMenuOpen(anchorRef.current)) return;
+    setVisible(true);
+  }, [hint, showHint]);
+
   useEffect(() => {
     if (!visible) return;
-    const onRelayout = () => align();
-    window.addEventListener("resize", onRelayout);
-    window.addEventListener("scroll", onRelayout, true);
-    return () => {
-      window.removeEventListener("resize", onRelayout);
-      window.removeEventListener("scroll", onRelayout, true);
+    const anchor = anchorRef.current;
+    const onPointerMove = (event: PointerEvent) => {
+      if (!anchor) return;
+      if (!pointerInsideBox(anchor.getBoundingClientRect(), event.clientX, event.clientY)) hide();
+      else if (anchorMenuOpen(anchor)) hide();
     };
-  }, [align, visible]);
-
-  const show = () => {
-    if (!hoverCapable.current || !showHint || !hint.trim()) return;
-    setVisible(true);
-  };
-  const hide = () => setVisible(false);
+    const dismiss = () => hide();
+    window.addEventListener("pointermove", onPointerMove);
+    document.addEventListener("pointerdown", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("scroll", dismiss, true);
+    const menuWatch = anchor
+      ? new MutationObserver(() => {
+          if (anchorMenuOpen(anchor)) hide();
+        })
+      : null;
+    menuWatch?.observe(anchor!, { attributes: true, subtree: true, attributeFilter: ["aria-expanded"] });
+    if (anchorMenuOpen(anchor)) hide();
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("pointerdown", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("scroll", dismiss, true);
+      menuWatch?.disconnect();
+    };
+  }, [hide, visible]);
 
   return (
     <>
@@ -146,10 +169,6 @@ export function GlassHint({
         className={(wrapperClassName || "relative inline-flex shrink-0").trim()}
         onMouseEnter={show}
         onMouseLeave={hide}
-        onFocusCapture={show}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node)) hide();
-        }}
       >
         {children}
       </span>

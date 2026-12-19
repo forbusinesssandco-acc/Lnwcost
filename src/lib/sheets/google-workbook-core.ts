@@ -313,6 +313,27 @@ async function findMarkedKindSpreadsheet(token: string, kind: string): Promise<s
   return found.files?.[0]?.id ?? null;
 }
 
+/** ชีตชนิดที่ประทับ lnwcostSheetKind — ค้นครั้งเดียว */
+export async function listMarkedKindSpreadsheets(token: string): Promise<Map<string, string>> {
+  const params = new URLSearchParams({
+    q: `mimeType='${SHEET_MIME}' and trashed=false and (${ISSUED_DOC_KINDS.map((kind) => `appProperties has { key='${KIND_SHEET_MARK}' and value='${kind}' }`).join(" or ")})`,
+    fields: "files(id,appProperties)",
+    pageSize: "50",
+    spaces: "drive",
+  });
+  const found = await googleFetch<{ files?: { id?: string; appProperties?: Record<string, string> }[] }>(
+    token,
+    `${DRIVE}?${params.toString()}`,
+  );
+  const byKind = new Map<string, string>();
+  for (const file of found.files ?? []) {
+    const id = file.id?.trim() ?? "";
+    const kind = file.appProperties?.[KIND_SHEET_MARK]?.trim() ?? "";
+    if (id && kind && !byKind.has(kind)) byKind.set(kind, id);
+  }
+  return byKind;
+}
+
 export async function findKindSpreadsheet(token: string, kind: string): Promise<string | null> {
   const marked = await findMarkedKindSpreadsheet(token, kind);
   if (marked) return marked;

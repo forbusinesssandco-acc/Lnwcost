@@ -4,6 +4,7 @@ import {
   filterLinkedSheetsOnDrive,
   importSheetDisplayTitle,
   resolveDefaultImportSheetId,
+  uniqueLinkedSheetsById,
 } from "@/lib/import-save-target";
 
 describe("import-save-target", () => {
@@ -26,6 +27,19 @@ describe("import-save-target", () => {
   it("display title falls back to database sheet label", () => {
     expect(importSheetDisplayTitle({ id: "only-id", title: "only-id" })).toBe(DATABASE_SHEET_TITLE);
     expect(importSheetDisplayTitle({ id: "a", title: "ชีตทดสอบ" })).toBe("ชีตทดสอบ");
+  });
+
+  it("dedupes linked sheets by spreadsheet id", () => {
+    expect(
+      uniqueLinkedSheetsById([
+        { id: "a", title: DATABASE_SHEET_TITLE },
+        { id: "a", title: "ซ้ำ" },
+        { id: "b", title: DATABASE_SHEET_TITLE },
+      ]),
+    ).toEqual([
+      { id: "a", title: DATABASE_SHEET_TITLE },
+      { id: "b", title: DATABASE_SHEET_TITLE },
+    ]);
   });
 
   it("filters compatible picks to spreadsheets still on Drive", () => {

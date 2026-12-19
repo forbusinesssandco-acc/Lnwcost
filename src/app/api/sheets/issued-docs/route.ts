@@ -7,15 +7,15 @@ import {
   driveFileIdFromUrl,
   driveFolderIdFromUrl,
   findIssuedDocPdfInFolder,
-  findIssuedKindDriveFolderId,
+  listLnwcostFolderIdsByKind,
   listPdfFilesInFolder,
   listPdfFilesInFolderDetailed,
 } from "@/lib/drive/files";
 import {
-  attachmentFileMatchesQuoteRef,
   isIssuedKindAttachmentPdf,
   issuedDocNumberFromDrivePdfFileName,
 } from "@/lib/po/drive-pdf-name";
+import { attachPoQuotePdfs } from "@/lib/po/po-quote-attachments";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import {
@@ -65,61 +65,6 @@ type IssuedDocPayload = {
   attachments?: { driveFileId: string; name: string; driveUrl: string }[];
 };
 
-type DrivePdfFile = { id: string; name: string; url: string; attachedPo?: string };
-
-function attachPoQuotePdfs(documents: IssuedDocPayload[], folderPdfs: DrivePdfFile[]): IssuedDocPayload[] {
-  const issuedIds = new Set(documents.map((row) => row.driveFileId));
-  const attachmentFiles = folderPdfs.filter(
-    (file) => !issuedIds.has(file.id) && isIssuedKindAttachmentPdf(file.name),
-  );
-  if (attachmentFiles.length === 0) return documents;
-
-  const poRows = documents.filter((row) => row.kind === "po");
-  const byPoNumber = new Map<string, DrivePdfFile[]>();
-  const unlinked: DrivePdfFile[] = [];
-
-  for (const file of attachmentFiles) {
-    let poNumber = file.attachedPo?.trim() ?? "";
-    if (!poNumber) {
-      for (const po of poRows) {
-        const ref = po.customerReferenceNo.trim();
-        if (ref && attachmentFileMatchesQuoteRef(file.name, ref)) {
-          poNumber = po.number;
-          break;
-        }
-      }
-    }
-    if (poNumber) {
-      const bucket = byPoNumber.get(poNumber) ?? [];
-      bucket.push(file);
-      byPoNumber.set(poNumber, bucket);
-    } else {
-      unlinked.push(file);
-    }
-  }
-
-  if (poRows.length === 1 && unlinked.length > 0) {
-    const only = poRows[0].number;
-    const bucket = byPoNumber.get(only) ?? [];
-    byPoNumber.set(only, [...bucket, ...unlinked]);
-    unlinked.length = 0;
-  }
-
-  return documents.map((row) => {
-    if (row.kind !== "po") return row;
-    const files = byPoNumber.get(row.number);
-    if (!files?.length) return row;
-    return {
-      ...row,
-      attachments: files.map((file) => ({
-        driveFileId: file.id,
-        name: file.name,
-        driveUrl: file.url,
-      })),
-    };
-  });
-}
-
 function rowToDocument(
   row: Record<string, string>,
   lineCount: number,
@@ -165,10 +110,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
-    const [issuedRows, purchaseRows, lineCounts] = await Promise.all([
+    const [issuedRows, purchaseRows, lineCounts, folderByKind] = await Promise.all([
       readIssuedSalesDocumentsCatalog(session.accessToken, spreadsheetId),
       readPurchasePoRows(session.accessToken, spreadsheetId),
       readIssuedLineCountsByDocId(session.accessToken, spreadsheetId),
+      listLnwcostFolderIdsByKind(session.accessToken),
     ]);
     const documents: IssuedDocPayload[] = issuedRows
       .map((row) => {
@@ -181,10 +127,14 @@ export async function GET(request: Request) {
       documents.map((row) => row.number.trim()).filter(Boolean),
     );
 
-    for (const kind of ISSUED_DOC_KINDS) {
-      const folderId = await findIssuedKindDriveFolderId(session.accessToken, kind);
-      if (!folderId) continue;
-      const pdfs = await listPdfFilesInFolder(session.accessToken, folderId);
+    const driveKindLists = await Promise.all(
+      ISSUED_DOC_KINDS.map(async (kind) => {
+        const folderId = folderByKind.get(kind);
+        if (!folderId) return { kind, pdfs: [] as Awaited<ReturnType<typeof listPdfFilesInFolder>> };
+        return { kind, pdfs: await listPdfFilesInFolder(session.accessToken, folderId) };
+      }),
+    );
+    for (const { kind, pdfs } of driveKindLists) {
       for (const file of pdfs) {
         if (knownDriveIds.has(file.id)) continue;
         const number = issuedDocNumberFromDrivePdfFileName(file.name);
@@ -255,10 +205,8 @@ export async function GET(request: Request) {
       (b.createdAt || b.number).localeCompare(a.createdAt || a.number, "th"),
     );
 
-    const [supplierFolderId, poFolderId] = await Promise.all([
-      findIssuedKindDriveFolderId(session.accessToken, SUPPLIER_QUOTE_DRIVE_KIND),
-      findIssuedKindDriveFolderId(session.accessToken, "po"),
-    ]);
+    const supplierFolderId = folderByKind.get(SUPPLIER_QUOTE_DRIVE_KIND);
+    const poFolderId = folderByKind.get("po");
     const attachmentPdfLists = await Promise.all(
       [supplierFolderId, poFolderId]
         .filter((id): id is string => Boolean(id))
@@ -266,7 +214,14 @@ export async function GET(request: Request) {
     );
     const attachmentPdfs = attachmentPdfLists.flat();
     const payload =
-      attachmentPdfs.length > 0 ? attachPoQuotePdfs(documents, attachmentPdfs) : documents;
+      attachmentPdfs.length > 0
+        ? attachPoQuotePdfs(
+            documents,
+            attachmentPdfs,
+            new Set(documents.map((row) => row.driveFileId)),
+            isIssuedKindAttachmentPdf,
+          )
+        : documents;
 
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ documents: payload });

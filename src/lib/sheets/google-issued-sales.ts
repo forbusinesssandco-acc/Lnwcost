@@ -15,8 +15,8 @@ import {
   SheetsError,
   batchRead,
   createIssuedKindSpreadsheet,
-  ensureKindTabs,
   findKindSpreadsheet,
+  listMarkedKindSpreadsheets,
   flushGrids,
   prepareKindWorkbookUnlocked,
   prepareWorkbook,
@@ -43,19 +43,25 @@ export async function readIssuedSalesDocumentsCatalog(
   token: string,
   mainSpreadsheetId: string,
 ): Promise<Record<string, string>[]> {
-  const batches: Record<string, string>[] = [];
-  batches.push(...(await readIssuedSalesDocuments(token, mainSpreadsheetId)));
-  for (const kind of ISSUED_DOC_KINDS) {
-    const kindSheetId = await findKindSpreadsheet(token, kind);
-    if (!kindSheetId || kindSheetId === mainSpreadsheetId) continue;
-    const docTitle = issuedDocTabTitle(kind);
-    const lineTitle = issuedDocLineTabTitle(kind);
-    if (docTitle && lineTitle) {
-      await ensureKindTabs(token, kindSheetId, docTitle, lineTitle);
-    }
-    batches.push(...(await readIssuedSalesDocuments(token, kindSheetId)));
+  const mainRows = await readIssuedSalesDocuments(token, mainSpreadsheetId);
+  let marked = new Map<string, string>();
+  try {
+    marked = await listMarkedKindSpreadsheets(token);
+  } catch {
+    marked = new Map();
   }
-  return dedupeIssuedCatalogRows(batches, driveFileIdFromUrl);
+  const kindRows = await Promise.all(
+    ISSUED_DOC_KINDS.map(async (kind) => {
+      try {
+        const kindSheetId = marked.get(kind) || (await findKindSpreadsheet(token, kind));
+        if (!kindSheetId || kindSheetId === mainSpreadsheetId) return [];
+        return await readIssuedSalesDocuments(token, kindSheetId);
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return dedupeIssuedCatalogRows([mainRows, ...kindRows].flat(), driveFileIdFromUrl);
 }
 
 /** นับแถวรายการต่อ doc_id จากแท็บ *_document_lines */

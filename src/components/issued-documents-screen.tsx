@@ -1,12 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { IssuedDocKind } from "@/constants/sheets";
 import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
+import { DocumentLightbox } from "@/components/import-quote-document-preview";
+import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { GlassHint } from "@/components/glass-hint";
 import { GlassSelect } from "@/components/glass-select";
-import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
+import { PdfCanvasThumbnail } from "@/components/pdf-canvas-document";
+import { DeleteTrashGlyph, DownloadToDeviceGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
@@ -18,7 +22,6 @@ import {
   PrimaryCtaLink,
   focusRing,
   operateRecordListClass,
-  operateRecordRowClass,
 } from "@/components/ui";
 import { BentoTile, SectionHead } from "@/components/ui-surface";
 import { inferNoticeKind } from "@/lib/notice-kind";
@@ -30,6 +33,7 @@ import {
 } from "@/lib/po/launch-from-issued-doc";
 import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";
+import { formatDisplayDate } from "@/lib/dates";
 import { formatBaht } from "@/utils/format";
 
 type IssuedDocRow = {
@@ -58,45 +62,195 @@ type AttachmentDeleteTarget = {
   driveFileId: string;
 };
 
-function vatAmountPositive(value: string): boolean {
-  const n = Number.parseFloat(value.replace(/,/g, ""));
-  return Number.isFinite(n) && n > 0;
+function issuedDocCreatedDisplay(createdAt: string): string {
+  const raw = createdAt.trim();
+  if (!raw) return "";
+  const datePart = raw.includes("T") ? raw.slice(0, 10) : raw;
+  return formatDisplayDate(datePart, "/") || datePart;
 }
 
-function issuedDocAmountLine(row: IssuedDocRow): string {
-  const parts: string[] = [];
-  const lineCount = row.lineCount ?? 0;
-  if (lineCount > 0) parts.push(`${lineCount} รายการ`);
+function issuedDocSecondaryMetaLine(row: IssuedDocRow): string {
   const total = row.statedTotal?.trim() ?? "";
-  if (total) parts.push(`รวม ${formatBaht(total)} บาท`);
-  const vat = row.vatAmount?.trim() ?? "";
-  if (vat && vatAmountPositive(vat)) parts.push(`VAT ${formatBaht(vat)}`);
-  return parts.join(" · ");
+  const totalDisplay = total ? `${formatBaht(total)} บาท` : "";
+  return [
+    issuedDocCreatedDisplay(row.createdAt),
+    row.companyName.trim(),
+    row.counterpartyName.trim(),
+    totalDisplay,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-function issuedDocScheduleLine(row: IssuedDocRow): string {
-  const parts: string[] = [];
-  const due = row.dueDate?.trim() ?? "";
-  if (due) {
-    parts.push(row.kind === "po" ? `กำหนดส่ง ${due}` : `กำหนดชำระ ${due}`);
-  }
-  const terms = row.paymentTerms?.trim() ?? "";
-  if (terms && row.kind !== "po") parts.push(terms);
-  const ref = row.customerReferenceNo?.trim() ?? "";
-  if (ref) parts.push(`อ้างอิง ${ref}`);
-  return parts.join(" · ");
-}
-
-function issuedDocRemarks(row: IssuedDocRow): string {
-  const text = row.remarks?.trim() ?? "";
-  if (!text) return "";
-  return text.length > 96 ? `${text.slice(0, 93)}…` : text;
-}
+const issuedDocRowClass = "flex items-start gap-2 py-3.5 sm:gap-3";
+const issuedDocPreviewThumbClass = "h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-line bg-white";
+const issuedDocRowBodyClass = "flex min-w-0 flex-1 flex-col gap-1";
+const issuedDocRowActionsClass =
+  "flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pt-0.5";
+const issuedDocActionIconClass = `glass-btn glass-btn-quiet spring flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation disabled:opacity-45 ${focusRing}`;
 
 const issuedDocsCache = new Map<string, { rows: IssuedDocRow[]; message: string }>();
+const issuedDocsInflight = new Map<string, Promise<{ documents?: IssuedDocRow[]; error?: string }>>();
+
+function fetchIssuedDocsPayload(spreadsheetId: string, force: boolean) {
+  if (!force) {
+    const pending = issuedDocsInflight.get(spreadsheetId);
+    if (pending) return pending;
+  }
+  const run = fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(spreadsheetId)}`)
+    .then(async (response) => (await response.json()) as { documents?: IssuedDocRow[]; error?: string })
+    .finally(() => {
+      if (issuedDocsInflight.get(spreadsheetId) === run) issuedDocsInflight.delete(spreadsheetId);
+    });
+  issuedDocsInflight.set(spreadsheetId, run);
+  return run;
+}
 
 function rememberIssuedDocs(spreadsheetId: string, rows: IssuedDocRow[], message: string) {
   issuedDocsCache.set(spreadsheetId, { rows, message });
+}
+
+const drivePdfBytesInflight = new Map<string, Promise<ArrayBuffer>>();
+
+function fetchDrivePdfBytes(fileId: string): Promise<ArrayBuffer> {
+  const cached = drivePdfBytesInflight.get(fileId);
+  if (cached) return cached;
+  const run = fetch(`/api/drive/download?fileId=${encodeURIComponent(fileId)}`)
+    .then(async (response) => {
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? "ดาวน์โหลดไม่ได้");
+      }
+      return response.arrayBuffer();
+    })
+    .catch((error) => {
+      drivePdfBytesInflight.delete(fileId);
+      throw error;
+    });
+  drivePdfBytesInflight.set(fileId, run);
+  return run;
+}
+
+function issuedDocPdfFileName(number: string): string {
+  const base = number.trim();
+  return base ? `${base}.pdf` : "document.pdf";
+}
+
+function IssuedDocPreviewButton({ row, disabled }: { row: IssuedDocRow; disabled?: boolean }) {
+  const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const kindLabel = issuedDocKindLabel(row.kind);
+  const fileName = issuedDocPdfFileName(row.number);
+  const cacheKey = `issued-doc-list:${row.driveFileId}`;
+  const previewLabel = `ดูตัวอย่าง${kindLabel} ${row.number}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      setBytes(null);
+      setFailed(false);
+    });
+    void fetchDrivePdfBytes(row.driveFileId)
+      .then((pdf) => {
+        if (!cancelled) setBytes(pdf);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [row.driveFileId]);
+
+  useEffect(() => {
+    if (!bytes) {
+      queueMicrotask(() => setObjectUrl(null));
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    queueMicrotask(() => setObjectUrl(url));
+    return () => URL.revokeObjectURL(url);
+  }, [bytes]);
+
+  return (
+    <>
+      <div className={issuedDocPreviewThumbClass}>
+        <GlassHint hint={failed ? "โหลดตัวอย่างไม่ได้" : previewLabel} wrapperClassName="size-full">
+          <button
+            type="button"
+            className={`group/thumb spring relative flex size-full flex-col touch-manipulation disabled:opacity-45 ${focusRing}`}
+            disabled={disabled || failed || !bytes}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-label={failed ? "โหลดตัวอย่างไม่ได้" : previewLabel}
+            onClick={() => setOpen(true)}
+          >
+            {failed ? (
+              <span className="flex size-full items-center justify-center text-muted">
+                <LucideGlyph icon={UiIcons.filePdf} size={20} />
+              </span>
+            ) : bytes ? (
+              <>
+                <PdfCanvasThumbnail
+                  bytes={bytes}
+                  cacheKey={cacheKey}
+                  maxCssWidth={72}
+                  className="pointer-events-none size-full bg-white object-cover object-top"
+                />
+                <span
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 group-hover/thumb:bg-ink/10 group-focus-visible/thumb:bg-ink/10 group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100"
+                  aria-hidden
+                >
+                  <LucideGlyph
+                    icon={UiIcons.zoomIn}
+                    size={20}
+                    className="text-ink/35 opacity-0 transition-opacity duration-200 group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100"
+                  />
+                </span>
+              </>
+            ) : (
+              <span className="flex size-full items-center justify-center text-emerald">
+                <LucideGlyph icon={UiIcons.loader} size={18} className="animate-spin" />
+              </span>
+            )}
+          </button>
+        </GlassHint>
+      </div>
+      {open && bytes && objectUrl ? (
+        <DocumentLightbox
+          url={objectUrl}
+          fileName={fileName}
+          image={false}
+          pdf
+          pdfBytes={bytes}
+          startPage={1}
+          ariaLabel={`ตัวอย่าง${kindLabel} ${row.number}`}
+          onClose={() => setOpen(false)}
+        />
+      ) : open ? (
+        <DismissibleOverlay
+          open
+          onDismiss={() => setOpen(false)}
+          zIndexClass="z-[120]"
+          contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={previewLabel}
+            className="glass-card space-y-3 rounded-3xl p-4 sm:p-5"
+          >
+            <p className="text-sm text-muted">กำลังโหลดตัวอย่าง…</p>
+            <Button type="button" variant="cancel" className="min-h-11 w-full" onClick={() => setOpen(false)}>
+              ปิด
+            </Button>
+          </div>
+        </DismissibleOverlay>
+      ) : null}
+    </>
+  );
 }
 
 type ConvertPrompt = {
@@ -154,32 +308,42 @@ export function IssuedDocumentsScreen() {
     prefetchSalesDocEditors();
   }, []);
 
+  const loadGen = useRef(0);
+
   const load = useCallback(
     async (force = false) => {
       const spreadsheetId = sheets.spreadsheetId;
       if (!sheets.signedIn || !spreadsheetId) return;
-      if (!force) {
-        const cached = issuedDocsCache.get(spreadsheetId);
-        if (cached) {
-          setRows(cached.rows);
-          setMessage(cached.message);
+      const cached = issuedDocsCache.get(spreadsheetId);
+      if (!force && cached) {
+        setRows(cached.rows);
+        setMessage(cached.message);
+      }
+      const gen = ++loadGen.current;
+      if (force || !cached) setRefreshing(true);
+      try {
+        const data = await fetchIssuedDocsPayload(spreadsheetId, force);
+        if (gen !== loadGen.current) return;
+        if (data.error) {
+          if (!cached || force) {
+            setMessage(data.error);
+            setRows([]);
+            rememberIssuedDocs(spreadsheetId, [], data.error);
+          }
           return;
         }
+        const next = data.documents ?? [];
+        setMessage("");
+        setRows(next);
+        rememberIssuedDocs(spreadsheetId, next, "");
+      } catch (error) {
+        if (gen !== loadGen.current) return;
+        if (!cached || force) {
+          setMessage(error instanceof Error ? error.message : "อ่านรายการเอกสารไม่ได้");
+        }
+      } finally {
+        if (gen === loadGen.current) setRefreshing(false);
       }
-      const response = await fetch(
-        `/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(spreadsheetId)}`,
-      );
-      const data = (await response.json()) as { documents?: IssuedDocRow[]; error?: string };
-      if (data.error) {
-        setMessage(data.error);
-        setRows([]);
-        rememberIssuedDocs(spreadsheetId, [], data.error);
-        return;
-      }
-      const next = data.documents ?? [];
-      setMessage("");
-      setRows(next);
-      rememberIssuedDocs(spreadsheetId, next, "");
     },
     [sheets.signedIn, sheets.spreadsheetId],
   );
@@ -190,26 +354,22 @@ export function IssuedDocumentsScreen() {
   }, [closeSalesDocEditors, load]);
 
   useEffect(() => {
-    queueMicrotask(() => { void load(); });
+    void load();
   }, [load]);
 
   async function download(row: IssuedDocRow) {
     setDownloadingId(row.driveFileId);
     setMessage("");
     try {
-      const response = await fetch(`/api/drive/download?fileId=${encodeURIComponent(row.driveFileId)}`);
-      if (!response.ok) {
-        const data = (await response.json().catch(() => ({}))) as { error?: string };
-        setMessage(data.error ?? "ดาวน์โหลดไม่ได้");
-        return;
-      }
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
+      const pdf = await fetchDrivePdfBytes(row.driveFileId);
+      const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = row.number.trim() ? `${row.number.trim()}.pdf` : "document.pdf";
+      link.download = issuedDocPdfFileName(row.number);
       link.click();
       URL.revokeObjectURL(url);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "ดาวน์โหลดไม่ได้");
     } finally {
       setDownloadingId("");
     }
@@ -352,8 +512,7 @@ export function IssuedDocumentsScreen() {
             disabled={refreshing || cancelProgressOpen}
             onClick={() => {
               if (refreshing) return;
-              setRefreshing(true);
-              void load(true).finally(() => setRefreshing(false));
+              void load(true);
             }}
           >
             <LucideGlyph icon={UiIcons.refresh} size={18} className={refreshing ? "animate-spin" : undefined} />
@@ -366,10 +525,7 @@ export function IssuedDocumentsScreen() {
         </BentoTile>
       ) : null}
       <BentoTile span="bento-span-6" className="operate-list-panel">
-        <SectionHead
-          title="รายการเอกสาร"
-          hint="แปลงเป็นขั้นถัดไป ดาวน์โหลด PDF หรือเปิดใน Drive"
-        />
+        <SectionHead title="รายการเอกสาร" />
         {rows.length === 0 ? (
           <EmptyState
             unframed
@@ -380,9 +536,7 @@ export function IssuedDocumentsScreen() {
         ) : (
           <ul className={operateRecordListClass} aria-label="เอกสารที่สร้าง">
             {rows.map((row) => {
-              const amountLine = issuedDocAmountLine(row);
-              const scheduleLine = issuedDocScheduleLine(row);
-              const remarksLine = issuedDocRemarks(row);
+              const secondaryMeta = issuedDocSecondaryMetaLine(row);
               const convertTargets = issuedDocConvertTargets(row.kind);
               const rowBusy =
                 downloadingId !== "" ||
@@ -391,41 +545,35 @@ export function IssuedDocumentsScreen() {
                 convertPrompt !== null ||
                 attachmentDeleting;
               return (
-              <li key={row.salesDocId || row.driveFileId} className={operateRecordRowClass}>
-                <span className="inline-flex shrink-0 text-emerald" aria-hidden>
-                  <LucideGlyph icon={UiIcons.filePdf} size={22} />
-                </span>
-                <div className="min-w-0 flex-1 basis-[12rem]">
+              <li key={row.salesDocId || row.driveFileId} className={issuedDocRowClass}>
+                <IssuedDocPreviewButton row={row} disabled={rowBusy} />
+                <div className={issuedDocRowBodyClass}>
                   <p className="text-sm text-ink">
                     <span className="text-muted">{issuedDocKindLabel(row.kind)} · </span>
                     {row.number}
                   </p>
-                  <p className="text-xs text-muted">
-                    {[row.docDate, row.counterpartyName, row.companyName].filter(Boolean).join(" · ")}
-                  </p>
-                  {amountLine ? (
-                    <p className="num mt-0.5 text-xs tabular-nums text-ink">{amountLine}</p>
+                  {secondaryMeta ? (
+                    <p className="num text-xs tabular-nums text-muted">{secondaryMeta}</p>
                   ) : null}
-                  {scheduleLine ? <p className="mt-0.5 text-xs text-muted">{scheduleLine}</p> : null}
-                  {remarksLine ? <p className="mt-0.5 text-xs text-muted">{remarksLine}</p> : null}
+                  <div className={issuedDocRowActionsClass}>
                   {row.attachments?.map((file) => {
                     const shortName =
-                      file.name.length > 72 ? `${file.name.slice(0, 69)}…` : file.name;
+                      file.name.length > 48 ? `${file.name.slice(0, 45)}…` : file.name;
                     return (
-                      <div
+                      <span
                         key={file.driveFileId}
-                        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/60 pt-2"
+                        className="inline-flex max-w-full flex-wrap items-center gap-1.5"
                       >
-                        <p className="min-w-0 flex-1 text-xs text-muted">
-                          แนบ · ใบเสนอราคาซัพพลายเออร์ · {shortName}
-                        </p>
+                        <span className="min-w-0 truncate text-xs text-muted">
+                          แนบ · {shortName}
+                        </span>
                         <a
                           href={file.driveUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className={`glass-btn glass-btn-quiet spring inline-flex min-h-9 items-center rounded-[1rem] px-3 text-xs touch-manipulation ${focusRing}`}
                         >
-                          <span className="glass-btn-label">เปิดใน Drive</span>
+                          <span className="glass-btn-label">เปิด</span>
                         </a>
                         <Button
                           type="button"
@@ -441,62 +589,69 @@ export function IssuedDocumentsScreen() {
                           }
                         >
                           <DeleteTrashGlyph size={14} />
-                          ลบไฟล์แนบ
+                          ลบแนบ
                         </Button>
-                      </div>
+                      </span>
                     );
                   })}
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {convertTargets.length > 0 ? (
-                    <GlassSelect
-                      value=""
-                      placeholder="แปลงเป็น…"
-                      aria-label={`แปลง${issuedDocKindLabel(row.kind)} ${row.number}`}
-                      className="min-h-11 w-[11.5rem] shrink-0"
-                      menuMinWidth={220}
-                      disabled={rowBusy || !row.salesDocId}
-                      options={convertTargets.map((target) => ({
-                        value: target.targetKind,
-                        label: issuedDocKindLabel(target.targetKind),
-                      }))}
-                      onChange={(kind) => {
-                        const target = convertTargets.find((item) => item.targetKind === kind);
-                        if (!target) return;
-                        setConvertPrompt({
-                          row,
-                          targetKind: target.targetKind,
-                          mode: target.mode,
-                        });
-                      }}
-                    />
+                    <GlassHint hint="แปลงเป็นเอกสารถัดไป">
+                      <GlassSelect
+                        value=""
+                        icon={UiIcons.convertIssuedDoc}
+                        aria-label={`แปลง${issuedDocKindLabel(row.kind)} ${row.number}`}
+                        menuMinWidth={220}
+                        disabled={rowBusy || !row.salesDocId}
+                        options={convertTargets.map((target) => ({
+                          value: target.targetKind,
+                          label: issuedDocKindLabel(target.targetKind),
+                        }))}
+                        onChange={(kind) => {
+                          const target = convertTargets.find((item) => item.targetKind === kind);
+                          if (!target) return;
+                          setConvertPrompt({
+                            row,
+                            targetKind: target.targetKind,
+                            mode: target.mode,
+                          });
+                        }}
+                      />
+                    </GlassHint>
                   ) : null}
-                  <a
-                    href={row.driveUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`glass-btn glass-btn-quiet spring inline-flex min-h-11 items-center justify-center rounded-[1.25rem] px-4 text-sm touch-manipulation ${focusRing}`}
-                  >
-                    <span className="glass-btn-label inline-flex items-center justify-center gap-2">เปิดใน Drive</span>
-                  </a>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
+                  <GlassHint hint="เปิดใน Drive">
+                    <a
+                      href={row.driveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="เปิดใน Drive"
+                      className={issuedDocActionIconClass}
+                    >
+                      <LucideGlyph icon={UiIcons.driveFolder} size={18} />
+                    </a>
+                  </GlassHint>
+                  <GlassHintIconButton
+                    hint="ดาวน์โหลด PDF"
+                    ariaLabel="ดาวน์โหลด PDF"
+                    className="glass-btn-emphasis !size-9 rounded-xl"
                     disabled={rowBusy}
                     onClick={() => void download(row)}
                   >
-                    {downloadingId === row.driveFileId ? "กำลังดาวน์โหลด…" : "ดาวน์โหลด PDF"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    className="min-h-11 shrink-0 rounded-[1.25rem] px-4 text-sm"
+                    {downloadingId === row.driveFileId ? (
+                      <LucideGlyph icon={UiIcons.loader} size={18} className="animate-spin" />
+                    ) : (
+                      <DownloadToDeviceGlyph size={18} />
+                    )}
+                  </GlassHintIconButton>
+                  <GlassHintIconButton
+                    hint="ยกเลิกเอกสาร"
+                    ariaLabel="ยกเลิกเอกสาร"
+                    className="glass-btn-danger !size-9 rounded-xl"
                     disabled={rowBusy}
                     onClick={() => setCancelTarget(row)}
                   >
-                    ยกเลิกเอกสาร
-                  </Button>
+                    <LucideGlyph icon={UiIcons.close} size={18} className="text-[var(--color-destructive)]" />
+                  </GlassHintIconButton>
+                  </div>
                 </div>
               </li>
             );

@@ -21,6 +21,7 @@ import {
   CloudCheck,
   CloudOff,
   CloudUpload,
+  ArrowDownToLine,
   Copy,
   Delete,
   Eraser,
@@ -93,6 +94,16 @@ export function DeleteTrashGlyph({ size = 18, className = "" }: { size?: number;
       className={className ? `text-[var(--color-destructive)] ${className}` : "text-[var(--color-destructive)]"}
     />
   );
+}
+
+/** ดาวน์โหลด / บันทึกไฟล์ลงเครื่อง — Lucide ArrowDownToLine (นิ่ง ไม่แอนิเมต) */
+export function DownloadToDeviceGlyph({ size = 18, className = "" }: { size?: number; className?: string }) {
+  return <LucideGlyph icon={ArrowDownToLine} size={size} className={className} />;
+}
+
+/** แปลงเอกสารออกเป็นขั้นถัดไป — IssuedDocConvertIcon (นิ่ง ไม่แอนิเมต) */
+export function IssuedDocConvertGlyph({ size = 18, className = "" }: { size?: number; className?: string }) {
+  return <LucideGlyph icon={IssuedDocConvertIcon} size={size} className={className} />;
 }
 
 /** กู้คืนจากถังขยะ — ลูกศรย้อน (สีเน้น) */
@@ -185,6 +196,12 @@ export function SimpleGlyph({
   );
 }
 
+/** แปลงเอกสารออก — ลูกศรคู่เฉียง (ไม่ใช่ ChevronsRightLeft แบบเส้นเดียวกันใน Lucide) */
+export const IssuedDocConvertIcon = createLucideIcon("issued-doc-convert", [
+  ["path", { d: "m17 13-5-5 5-5", key: "issued-doc-convert-a" }],
+  ["path", { d: "m7 21 5-5-5-5", key: "issued-doc-convert-b" }],
+]);
+
 /** โลโก้ Drive แบบเส้น สีตามข้อความ ไม่เติมสีแบรนด์ */
 export const DriveLineIcon = createLucideIcon("drive-line", [
   ["path", { d: "M12 10 6 20 3 15l6-10z", key: "drive-left" }],
@@ -265,6 +282,8 @@ export const UiIcons = {
   importFromFiles: Paperclip,
   /** ออกเอกสารจากใบที่จับในกลุ่มนำเข้า */
   issueDoc: ScrollText,
+  /** แปลงเอกสารออกเป็นขั้นถัดไป (เมนูเอกสาร) */
+  convertIssuedDoc: IssuedDocConvertIcon,
   pendingStacks: Layers,
   quickCompare: Scale,
   /** เลือก/แนบไฟล์จากเครื่อง — คลิปหนีบกระดาษ */
@@ -278,6 +297,7 @@ export const UiIcons = {
   close: X,
   cloudOff: CloudOff,
   copy: Copy,
+  download: ArrowDownToLine,
   emptyList: ListTree,
   eraser: Eraser,
   filePdf: FileText,

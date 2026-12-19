@@ -12,7 +12,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import { PageFeedback } from "@/components/page-feedback";
-import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, DownloadToDeviceGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { SheetSuggest, sheetSuggestAreaClass } from "@/components/sheet-suggest";
 import {
@@ -93,11 +93,7 @@ import {
 import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
 import { companyDefaultsForIssuedDoc } from "@/lib/po/company-defaults-for-issued-doc";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
-import {
-  issuedDocKindLabel,
-  issuedKindDriveFolderTitle,
-  issuedKindSpreadsheetTitle,
-} from "@/lib/po/issued-doc-labels";
+import { issuedDocAutoSaveTargetLines, issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
@@ -109,8 +105,13 @@ import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { ensureIssuedKindFolder } from "@/lib/drive/issued-kind-folder";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
-import { forgetSheet, readLinkedSheets, rememberSheet } from "@/lib/linked-sheets";
-import { importSheetDisplayTitle, resolveIssuedDocSpreadsheetId } from "@/lib/import-save-target";
+import { forgetSheet, readLinkedSheets, rememberSheet, type LinkedSheet } from "@/lib/linked-sheets";
+import {
+  importSheetDisplayTitle,
+  listCompatibleImportSheets,
+  resolveDefaultImportSheetId,
+  resolveIssuedDocSpreadsheetId,
+} from "@/lib/import-save-target";
 import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { createLinkedSpreadsheet } from "@/lib/sheets/bootstrap-spreadsheet";
@@ -188,6 +189,7 @@ export function PoForm({
   const [createSaveMode, setCreateSaveMode] = useState<"auto" | "manual">("auto");
   const [manualFolderId, setManualFolderId] = useState("");
   const [manualSheetId, setManualSheetId] = useState("");
+  const [createManualSheets, setCreateManualSheets] = useState<LinkedSheet[] | null>(null);
   const [sheetBootstrapOpen, setSheetBootstrapOpen] = useState(false);
   const [sheetBootstrapAction, setSheetBootstrapAction] = useState<"order" | "create" | null>(null);
   const [sheetBootstrapPending, setSheetBootstrapPending] = useState(false);
@@ -1096,9 +1098,37 @@ export function PoForm({
 
   const createConfirmLineCount = useMemo(() => usablePoLaunchLineCount(lines), [lines]);
 
+  useEffect(() => {
+    if (!confirmCreateOpen) {
+      setCreateManualSheets(null);
+      return;
+    }
+    if (!app.signedIn || !app.accountId) {
+      setCreateManualSheets([]);
+      return;
+    }
+    let cancelled = false;
+    void listCompatibleImportSheets(app.accountId, app.spreadsheetId).then((compatible) => {
+      if (cancelled) return;
+      setCreateManualSheets(compatible);
+      setManualSheetId((prev) =>
+        prev && compatible.some((row) => row.id === prev)
+          ? prev
+          : resolveDefaultImportSheetId(compatible, app.spreadsheetId),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [confirmCreateOpen, app.accountId, app.spreadsheetId, app.signedIn]);
+
   const linkedSheetOptions = useMemo(
-    () => readLinkedSheets(app.accountId).map((row) => ({ value: row.id, label: importSheetDisplayTitle(row) })),
-    [app.accountId],
+    () =>
+      (createManualSheets ?? []).map((row) => ({
+        value: row.id,
+        label: importSheetDisplayTitle(row),
+      })),
+    [createManualSheets],
   );
 
   const createConfirmSheetLabel = useMemo(() => {
@@ -1776,7 +1806,10 @@ export function PoForm({
                 link.click();
               }}
             >
-              ดาวน์โหลด PDF
+              <span className="glass-btn-label inline-flex items-center gap-2">
+                <DownloadToDeviceGlyph size={18} />
+                ดาวน์โหลด PDF
+              </span>
             </Button>
             <Button type="button" variant="cancel" className="min-h-11" onClick={() => setPreviewOpen(false)}>
               ปิด
@@ -1822,14 +1855,16 @@ export function PoForm({
       title={`สร้าง${modeConfig.title}?`}
       description={
         <div className="w-full space-y-2 text-start text-sm">
-          <p className="text-ink">
-            {modeConfig.title} {number.trim()}
+          <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 leading-snug text-ink">
+            <span className="shrink-0">{modeConfig.title}</span>
+            <span className="min-w-0 break-words">{number.trim()}</span>
+            {sellerName.trim() ? (
+              <>
+                <span className="shrink-0">{modeConfig.partySectionTitle}</span>
+                <span className="min-w-0 break-words">{sellerName.trim()}</span>
+              </>
+            ) : null}
           </p>
-          {sellerName.trim() ? (
-            <p className="text-muted">
-              {modeConfig.partySectionTitle} {sellerName.trim()}
-            </p>
-          ) : null}
           <SyncTargetSummary sheetName={createConfirmSheetLabel} showFolder={false}>
             <p className="text-muted">{createConfirmLineCount} รายการ · บันทึกใน {DATABASE_SHEET_TITLE} ด้วย</p>
           </SyncTargetSummary>
@@ -1854,10 +1889,11 @@ export function PoForm({
               ))}
             </div>
             {createSaveMode === "auto" ? (
-              <p className="text-muted">
-                โฟลเดอร์{issuedKindDriveFolderTitle(modeConfig.issuedDocKind)} และชีต
-                {issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
-              </p>
+              <div className="space-y-1 text-pretty text-muted">
+                {issuedDocAutoSaveTargetLines(modeConfig.issuedDocKind).map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
             ) : (
               <div className="space-y-2">
                 <p className="text-muted">ใช้กับ{issuedDocKindLabel(modeConfig.issuedDocKind)}นี้ครั้งเดียว</p>
@@ -1872,7 +1908,9 @@ export function PoForm({
                     onChange={setManualFolderId}
                   />
                 )}
-                {linkedSheetOptions.length === 0 ? (
+                {createManualSheets === null ? (
+                  <p className="text-muted">กำลังอ่านชีต</p>
+                ) : linkedSheetOptions.length === 0 ? (
                   <p className="text-muted">ยังไม่มีชีตที่เชื่อม</p>
                 ) : (
                   <GlassSelect

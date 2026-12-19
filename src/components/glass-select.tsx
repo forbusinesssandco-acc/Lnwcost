@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FixedPopoverMotion } from "@/components/popover-motion";
+import { LucideGlyph, type LucideIcon } from "@/components/icons";
 import { sheetSuggestAreaClass } from "@/components/sheet-suggest";
 import { focusRing } from "@/components/ui";
 
@@ -33,6 +34,7 @@ export function GlassSelect({
   "aria-label": ariaLabel,
   className = "",
   menuMinWidth,
+  icon,
 }: {
   value: string;
   options: GlassSelectOption[];
@@ -44,6 +46,8 @@ export function GlassSelect({
   className?: string;
   /** ความกว้างขั้นต่ำของเมนู (px) — ไม่บีบข้อความตามความกว้างปุ่ม */
   menuMinWidth?: number;
+  /** ปุ่มไอคอนอย่างเดียว (ไม่ใช้ชิป combobox) */
+  icon?: LucideIcon;
 }) {
   const autoId = useId();
   const listboxId = `${id ?? autoId}-listbox`;
@@ -54,6 +58,10 @@ export function GlassSelect({
   const menuRef = useRef<HTMLUListElement>(null);
   const selected = options.find((option) => option.value === value);
   const compactChip = className.includes("doc-rule-compact");
+  const iconTrigger = Boolean(icon);
+  const triggerClass = iconTrigger
+    ? `glass-btn glass-btn-quiet spring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl touch-manipulation disabled:opacity-45 ${focusRing} ${className}`
+    : `${sheetSuggestAreaClass} glass-combobox-field flex w-full cursor-pointer items-center text-left ${focusRing} ${className}`;
 
   const alignMenu = useCallback(() => {
     const anchor = rootRef.current;
@@ -154,16 +162,20 @@ export function GlassSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        className={`${sheetSuggestAreaClass} glass-combobox-field flex w-full cursor-pointer items-center text-left ${focusRing} ${className}`}
+        className={triggerClass}
         onClick={() => (open ? setOpen(false) : reveal())}
       >
-        <span
-          className={`min-w-0 flex-1 ${
-            compactChip ? "whitespace-nowrap text-xs leading-[1.25rem]" : "truncate text-base leading-normal"
-          }`}
-        >
-          {selected?.label ?? placeholder}
-        </span>
+        {iconTrigger && icon ? (
+          <LucideGlyph icon={icon} size={18} />
+        ) : (
+          <span
+            className={`min-w-0 flex-1 ${
+              compactChip ? "whitespace-nowrap text-xs leading-[1.25rem]" : "truncate text-base leading-normal"
+            }`}
+          >
+            {selected?.label ?? placeholder}
+          </span>
+        )}
       </button>
       {portalReady && menuAt
         ? createPortal(

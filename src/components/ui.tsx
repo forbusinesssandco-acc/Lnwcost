@@ -269,7 +269,7 @@ export function QtyStepper({
           disabled={disabled}
           className={`num min-w-0 w-full px-1 text-center text-ink outline-none ${focusRing} ${
             isPo
-              ? "h-[1.25rem] w-7 min-w-0 max-w-[2.5rem] shrink border-0 bg-transparent px-0.5 text-sm leading-snug focus:ring-0"
+              ? "h-[1.25rem] w-7 min-w-0 max-w-[2.5rem] shrink self-center border-0 bg-transparent px-0.5 text-[0.6875rem] leading-none tabular-nums focus:ring-0"
               : "h-6 min-w-[3.5rem] rounded-md bg-white text-[0.6875rem] leading-snug focus:ring-2 focus:ring-emerald/15"
           }`}
           size={isPo ? Math.max(1, value.replace(/,/g, "").length) : Math.max(4, value.replace(/,/g, "").length)}

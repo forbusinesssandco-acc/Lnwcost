@@ -1,4 +1,5 @@
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
+import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
 
 export const ISSUED_DOC_KIND_LABEL: Record<string, string> = {
   po: "ใบสั่งซื้อ",
@@ -24,6 +25,15 @@ export function issuedKindSpreadsheetTitle(kind: string): string {
 /** โฟลเดอร์ Drive เอกสารออกเอง — คำว่า «ผู้ใช้» แยกจากโฟลเดอร์ฝั่งซัพพลายเออร์ */
 export function issuedKindDriveFolderTitle(kind: string): string {
   return `${issuedDocKindLabel(kind)}${ISSUED_KIND_USER_SUFFIX}`;
+}
+
+/** โหมดอัตโนมัติ — ปลายทางไฟล์ PDF และชีต (สองบรรทัด) */
+export function issuedDocAutoSaveTargetLines(kind: string): readonly [pdfLine: string, sheetLine: string] {
+  const sheet = issuedKindSpreadsheetTitle(kind);
+  return [
+    `ไฟล์ PDF บันทึกในโฟลเดอร์ ${issuedKindDriveFolderTitle(kind)}`,
+    `ข้อมูลบันทึกในชีต ${sheet}และ${DATABASE_SHEET_TITLE}`,
+  ];
 }
 
 function legacyIssuedKindSpreadsheetTitle(kind: string): string {

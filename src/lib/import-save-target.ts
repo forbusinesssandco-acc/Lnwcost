@@ -1,4 +1,5 @@
 import {
+  forgetSheet,
   isRetiredBundleLinkedSheet,
   readLinkedSheets,
   rememberSheet,
@@ -44,6 +45,31 @@ export function filterLinkedSheetsOnDrive(
   return sheets.filter((row) => live.has(row.id.trim()));
 }
 
+export function uniqueLinkedSheetsById(sheets: LinkedSheet[]): LinkedSheet[] {
+  const seen = new Set<string>();
+  const out: LinkedSheet[] = [];
+  for (const row of sheets) {
+    const id = row.id.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, title: row.title });
+  }
+  return out;
+}
+
+function pruneLinkedSheetsAbsentFromDrive(
+  accountId: string,
+  files: { id: string }[],
+  trashedIds: string[],
+): void {
+  const trashed = new Set(trashedIds.map((id) => id.trim()).filter(Boolean));
+  const live = new Set(files.map((file) => file.id.trim()).filter(Boolean));
+  for (const row of readLinkedSheets(accountId)) {
+    const id = row.id.trim();
+    if (!id || trashed.has(id) || !live.has(id)) forgetSheet(accountId, id);
+  }
+}
+
 async function fetchDriveSpreadsheetListing(): Promise<{
   files: { id: string; title: string }[];
   trashedIds: string[];
@@ -70,8 +96,11 @@ export async function listCompatibleImportSheets(
   const idSet = new Set(matchingIds);
   let compatible = candidates.filter((row) => idSet.has(row.id));
   const drive = await fetchDriveSpreadsheetListing();
-  if (drive) compatible = filterLinkedSheetsOnDrive(compatible, drive.files, drive.trashedIds);
-  return compatible;
+  if (drive) {
+    pruneLinkedSheetsAbsentFromDrive(accountId, drive.files, drive.trashedIds);
+    compatible = filterLinkedSheetsOnDrive(compatible, drive.files, drive.trashedIds);
+  }
+  return uniqueLinkedSheetsById(compatible);
 }
 
 export function resolveDefaultImportSheetId(compatible: LinkedSheet[], activeSpreadsheetId: string): string {

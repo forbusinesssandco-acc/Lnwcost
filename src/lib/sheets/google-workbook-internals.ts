@@ -7,6 +7,7 @@ export {
   createIssuedKindSpreadsheet,
   ensureKindTabs,
   findKindSpreadsheet,
+  listMarkedKindSpreadsheets,
   flushGrids,
   prepareKindWorkbookUnlocked,
   prepareWorkbook,

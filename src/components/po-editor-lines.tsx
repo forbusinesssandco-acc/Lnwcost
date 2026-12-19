@@ -71,7 +71,7 @@ function PoLineMetricInput({
         <GlassHint
           hint={displayValue.trim()}
           showHint={valueOverflows && Boolean(displayValue.trim())}
-          wrapperClassName="block w-full min-w-0"
+          wrapperClassName="grid h-[1.125rem] w-full min-w-0 place-items-center"
         >
         <input
           ref={inputRef}

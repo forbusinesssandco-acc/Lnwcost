@@ -3,6 +3,14 @@ const TOOLTIP_GAP = 6;
 
 type BoxRect = Pick<DOMRect, "top" | "bottom" | "left" | "width">;
 
+export function pointerInsideBox(
+  box: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
+  clientX: number,
+  clientY: number,
+): boolean {
+  return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+}
+
 /** Viewport placement for portaled glass hints — keeps the full label inside the screen. */
 export function glassHintPosition(
   anchor: BoxRect,
