@@ -62,8 +62,6 @@ export async function purgeIssuedFormatPreviewStore(
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  db.close();
-
   if (retainRecordIds && retainRecordIds.size > 0) {
     pruneIssuedDocFormatPreviewMemoryCache(retainRecordIds);
     const thumbRetain = new Set<string>();
@@ -86,7 +84,6 @@ async function readRecord(id: string): Promise<IssuedFormatPreviewRecord | null>
   const row = await requestToPromise(
     db.transaction(ISSUED_FORMAT_PREVIEW_STORE, "readonly").objectStore(ISSUED_FORMAT_PREVIEW_STORE).get(id),
   );
-  db.close();
   return row ?? null;
 }
 
@@ -100,7 +97,6 @@ async function mergeRecord(patch: IssuedFormatPreviewRecord): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  db.close();
 }
 
 export function issuedFormatPreviewRecordId(thumbOrPdfCacheKey: string): string {

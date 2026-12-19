@@ -517,12 +517,16 @@ export function CompanySettings({
             }}
           >
             <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3">
-              <PageHeader title={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"} />
-              {draft.isDefault ? (
-                <span className="inline-flex min-h-8 items-center rounded-full border border-[var(--line)] bg-[var(--tone-positive-bg)] px-3 text-sm text-ink">
-                  ค่าเริ่มต้น
-                </span>
-              ) : null}
+              <PageHeader
+                title={fresh ? "บริษัทใหม่" : "แก้ไขบริษัท"}
+                titleAddon={
+                  draft.isDefault ? (
+                    <span className="company-default-badge inline-flex shrink-0 translate-y-1 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
+                      ค่าเริ่มต้น
+                    </span>
+                  ) : null
+                }
+              />
               {note ? <FieldInlineError>{note}</FieldInlineError> : null}
             </header>
             <div className="company-form-body po-editor-scroll min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain py-3">
@@ -747,7 +751,7 @@ export function CompanySettings({
                     <Button
                       type="button"
                       variant="quiet"
-                      className="min-h-10 rounded-2xl px-3 text-sm"
+                      className="company-default-badge"
                       disabled={saving}
                       onClick={() => {
                         const next = { ...draft, isDefault: true, updatedAt: new Date().toISOString() };

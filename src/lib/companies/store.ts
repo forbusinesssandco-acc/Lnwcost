@@ -108,7 +108,6 @@ export async function listCompanies(): Promise<CompanyRecord[]> {
   if (companiesListCache) return companiesListCache;
   const db = await openAppDb();
   const rows = await requestToPromise(db.transaction(COMPANY_STORE).objectStore(COMPANY_STORE).getAll());
-  db.close();
   companiesListCache = (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
   return companiesListCache;
 }
@@ -132,7 +131,6 @@ export async function saveCompany(record: CompanyRecord): Promise<void> {
     promptPayQr: keptCompanyImageBlob(normalized.promptPayQr, prior?.promptPayQr),
   });
   await txDone(tx);
-  db.close();
   bustCompaniesListCache();
 }
 
@@ -148,7 +146,6 @@ export async function deleteCompany(id: string): Promise<void> {
     if (next) store.put({ ...next, isDefault: true });
   }
   await txDone(tx);
-  db.close();
   bustCompaniesListCache();
 }
 
@@ -355,7 +352,6 @@ export async function listIssuedPos(companyId: string): Promise<IssuedPoRecord[]
   const rows = await requestToPromise(
     db.transaction(ISSUED_PO_STORE).objectStore(ISSUED_PO_STORE).index("companyId").getAll(companyId),
   );
-  db.close();
   return rows as IssuedPoRecord[];
 }
 
@@ -364,7 +360,6 @@ export async function rememberIssuedPo(record: IssuedPoRecord): Promise<void> {
   const tx = db.transaction(ISSUED_PO_STORE, "readwrite");
   tx.objectStore(ISSUED_PO_STORE).put(record);
   await txDone(tx);
-  db.close();
 }
 
 export async function forgetIssuedPo(id: string): Promise<void> {
@@ -372,7 +367,6 @@ export async function forgetIssuedPo(id: string): Promise<void> {
   const tx = db.transaction(ISSUED_PO_STORE, "readwrite");
   tx.objectStore(ISSUED_PO_STORE).delete(id);
   await txDone(tx);
-  db.close();
 }
 
 export async function listIssuedQuotes(companyId: string): Promise<IssuedQuoteRecord[]> {
@@ -380,7 +374,6 @@ export async function listIssuedQuotes(companyId: string): Promise<IssuedQuoteRe
   const rows = await requestToPromise(
     db.transaction(ISSUED_QUOTE_STORE).objectStore(ISSUED_QUOTE_STORE).index("companyId").getAll(companyId),
   );
-  db.close();
   return rows as IssuedQuoteRecord[];
 }
 
@@ -389,7 +382,6 @@ export async function rememberIssuedQuote(record: IssuedQuoteRecord): Promise<vo
   const tx = db.transaction(ISSUED_QUOTE_STORE, "readwrite");
   tx.objectStore(ISSUED_QUOTE_STORE).put(record);
   await txDone(tx);
-  db.close();
 }
 
 export async function forgetIssuedQuote(id: string): Promise<void> {
@@ -397,7 +389,6 @@ export async function forgetIssuedQuote(id: string): Promise<void> {
   const tx = db.transaction(ISSUED_QUOTE_STORE, "readwrite");
   tx.objectStore(ISSUED_QUOTE_STORE).delete(id);
   await txDone(tx);
-  db.close();
 }
 
 /** ดาวน์โหลดอย่างเดียวไม่นับเลข — ล้างคิวเลขที่ร่างในเครื่อง */

@@ -2698,6 +2698,23 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   color: var(--ink);
 }
 
+.glass-btn.company-default-badge {
+  min-height: auto;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  border: 1px solid color-mix(in srgb, var(--ok) 30%, var(--line));
+  background-color: var(--tone-positive-bg);
+  box-shadow: none;
+}
+
+.glass-btn.company-default-badge > .glass-btn-label {
+  color: var(--ink);
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .settings-add-company.glass-btn:hover:not(:disabled) > * {
   transform: none;
 }

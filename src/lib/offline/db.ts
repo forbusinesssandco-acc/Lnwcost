@@ -30,8 +30,18 @@ export interface QueueRecord {
 let sharedAppDb: IDBDatabase | null = null;
 let openAppDbInflight: Promise<IDBDatabase> | null = null;
 
+function dbConnectionUsable(db: IDBDatabase): boolean {
+  try {
+    db.transaction(STORE, "readonly");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function openAppDb(): Promise<IDBDatabase> {
-  if (sharedAppDb) return Promise.resolve(sharedAppDb);
+  if (sharedAppDb && dbConnectionUsable(sharedAppDb)) return Promise.resolve(sharedAppDb);
+  if (sharedAppDb) sharedAppDb = null;
   if (openAppDbInflight) return openAppDbInflight;
   openAppDbInflight = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);

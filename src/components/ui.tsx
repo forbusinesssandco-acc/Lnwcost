@@ -785,7 +785,15 @@ export const EditableGroupNameInput = forwardRef<
   );
 });
 
-export function PageHeader({ title, icon }: { title: string; icon?: LucideIcon }) {
+export function PageHeader({
+  title,
+  icon,
+  titleAddon,
+}: {
+  title: string;
+  icon?: LucideIcon;
+  titleAddon?: ReactNode;
+}) {
   return (
     <header className="flex items-center gap-3">
       {icon ? (
@@ -793,8 +801,9 @@ export function PageHeader({ title, icon }: { title: string; icon?: LucideIcon }
           <LucideGlyph icon={icon} size={28} />
         </span>
       ) : null}
-      <div className="min-w-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <h1 className="text-[1.75rem] leading-tight text-balance md:text-[2rem]">{title}</h1>
+        {titleAddon}
       </div>
     </header>
   );

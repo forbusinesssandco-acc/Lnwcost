@@ -159,7 +159,6 @@ export async function putSheetTrash(record: SheetTrashRecord): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  db.close();
 }
 
 export async function deleteSheetTrash(id: string): Promise<void> {
@@ -170,7 +169,6 @@ export async function deleteSheetTrash(id: string): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  db.close();
 }
 
 export async function listSheetTrashLocal(accountId: string): Promise<SheetTrashRecord[]> {
@@ -178,7 +176,6 @@ export async function listSheetTrashLocal(accountId: string): Promise<SheetTrash
   const all = (await requestToPromise(
     db.transaction(TRASH_STORE).objectStore(TRASH_STORE).index("accountId").getAll(accountId),
   )) as SheetTrashRecord[];
-  db.close();
   const cutoff = Date.now() - SHEET_TRASH_RETENTION_MS;
   const kept: SheetTrashRecord[] = [];
   for (const row of all) {
