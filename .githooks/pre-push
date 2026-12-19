@@ -1,9 +1,0 @@
-#!/bin/sh
-branch=$(git symbolic-ref --short HEAD 2>/dev/null) || exit 0
-if [ "$branch" = "master" ] || [ "$branch" = "main" ]; then
-  echo "Lnwcost: ห้าม push ตรงไป master (branch ถูกป้องกัน)"
-  echo "ใช้ branch work แล้วกด Sync Changes:"
-  echo "  git checkout work"
-  exit 1
-fi
-exit 0
