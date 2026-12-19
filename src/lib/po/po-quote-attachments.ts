@@ -18,7 +18,7 @@ export function attachPoQuotePdfs<T extends PoWithQuoteAttachments>(
   folderPdfs: PoQuoteAttachmentPdf[],
   issuedDriveFileIds: ReadonlySet<string>,
   isAttachmentPdf: (fileName: string) => boolean,
-): T[] {
+): Array<T & Pick<PoWithQuoteAttachments, "attachments">> {
   const byPoNumber = new Map<string, PoQuoteAttachmentPdf[]>();
   for (const file of folderPdfs) {
     if (issuedDriveFileIds.has(file.id) || !isAttachmentPdf(file.name)) continue;
