@@ -2,6 +2,6 @@
   "git.confirmSync": false,
   "git.enableSmartCommit": true,
   "git.autofetch": true,
-  "git.postCommitCommand": "sync",
+  "git.postCommitCommand": "none",
   "git.branchProtection": []
 }
