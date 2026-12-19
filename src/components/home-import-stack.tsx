@@ -75,7 +75,7 @@ import { displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from
 import type { DraftDocument } from "@/types/procurement";
 import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { listMarkedDriveFolders } from "@/lib/drive/supplier-quote-folder";
-import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
+import { ensureCompaniesWithSheet, loadEditorCompanies } from "@/lib/sheets/pull-companies";
 import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
 import { SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";
@@ -272,23 +272,6 @@ export function HomeImportStack({
   }, [saveConfirmQueueIds, queueIds, quotes]);
 
   useEffect(() => {
-    if (!app.signedIn) return;
-    let cancelled = false;
-    void listMarkedDriveFolders()
-      .then((rows) => {
-        if (cancelled) return;
-        setDriveFolders(rows);
-        setPickedFolderId((current) => current || rows[0]?.id || "");
-      })
-      .catch(() => {
-        if (!cancelled) setDriveFolders([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [app.accountId, app.signedIn]);
-
-  useEffect(() => {
     if (!confirmSave || source !== "upload" || !app.signedIn || !app.accountId) {
       return;
     }
@@ -436,9 +419,10 @@ export function HomeImportStack({
       }
       if (cancelled) return;
       if (painted.length > 0) setQuotes(painted);
-      // shortcut: refill PDF/sheet only when membership, sheet, or online changes — status ticks stay local
+      // shortcut: refill PDF/sheet only when expanded; collapsed header uses local queue only
       if (
         cancelled ||
+        !expanded ||
         sheetFillDoneRef.current === fillKey ||
         sheetFillFlightRef.current === fillKey
       ) {
@@ -447,7 +431,7 @@ export function HomeImportStack({
       sheetFillFlightRef.current = fillKey;
 
       try {
-        const rows = await ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn);
+        const rows = await loadEditorCompanies(app.spreadsheetId, app.signedIn);
         if (cancelled) return;
         const companies = rows.map((row) => ({ legalName: row.legalName, taxId: row.taxId }));
         const next: QuoteView[] = [];
@@ -468,7 +452,25 @@ export function HomeImportStack({
     return () => {
       cancelled = true;
     };
-  }, [queueIds, app.items, app.online, app.signedIn, app.spreadsheetId]);
+  }, [expanded, queueIds, app.items, app.online, app.signedIn, app.spreadsheetId]);
+
+  useEffect(() => {
+    if (!confirmSave && !pickSheets) return;
+    if (!app.signedIn) return;
+    let cancelled = false;
+    void listMarkedDriveFolders()
+      .then((rows) => {
+        if (cancelled) return;
+        setDriveFolders(rows);
+        setPickedFolderId((current) => current || rows[0]?.id || "");
+      })
+      .catch(() => {
+        if (!cancelled) setDriveFolders([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [app.accountId, app.signedIn, confirmSave, pickSheets]);
 
   const byUnit = useMemo(() => ranksByUnitPrice(quotes), [quotes]);
 
@@ -594,12 +596,12 @@ export function HomeImportStack({
   }, [app.signedIn, app.spreadsheetId]);
 
   useEffect(() => {
-    if (source !== "upload" || syncing) return;
+    if (source !== "upload" || syncing || !expanded) return;
     queueMicrotask(() => { void refreshSheetPresence(); });
-  }, [refreshSheetPresence, syncing, queueIds.length, source]);
+  }, [expanded, refreshSheetPresence, syncing, queueIds.length, source]);
 
   useEffect(() => {
-    if (source !== "upload" || sheetDocIds === null || syncing || !app.signedIn) return;
+    if (source !== "upload" || sheetDocIds === null || syncing || !app.signedIn || !expanded) return;
     let cancelled = false;
     void (async () => {
       let changed = false;
@@ -660,7 +662,7 @@ export function HomeImportStack({
     return () => {
       cancelled = true;
     };
-  }, [app, queueIds, sheetDocIds, syncing, source]);
+  }, [app, expanded, queueIds, sheetDocIds, syncing, source]);
 
   const onSheetByQueueId = useMemo(() => {
     const map = new Map<string, boolean>();
@@ -684,9 +686,9 @@ export function HomeImportStack({
   }, [onSheetByQueueId, quotes]);
 
   useEffect(() => {
-    if (source !== "upload" || syncing) return;
+    if (source !== "upload" || syncing || !expanded) return;
     queueMicrotask(() => { void refreshPurchasedPresence(true); });
-  }, [refreshPurchasedPresence, queueIds.length, source, sheetSaved, syncing]);
+  }, [expanded, refreshPurchasedPresence, queueIds.length, source, sheetSaved, syncing]);
 
   async function draftWithVendorFromSource(
     item: QueueRecord,

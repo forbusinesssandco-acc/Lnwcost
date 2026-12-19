@@ -46,6 +46,8 @@ interface AppValue {
   configured: boolean;
   visionConfigured: boolean;
   signedIn: boolean;
+  /** คิวใน memory ตรงกับ accountId ปัจจุบันแล้ว (หลัง refreshQueue) */
+  queueHydrated: boolean;
   accountId: string;
   email: string;
   name: string;
@@ -323,11 +325,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     scheduleAfterPaint(() => void refreshQueue(accountId, signedIn));
   }, [accountId, signedIn]);
 
+  const queueHydrated = visibleQueue.key === accountId;
+
   useEffect(() => {
-    if (!online) return;
+    if (!online || !queueHydrated) return;
     let cancelled = false;
     const run = () => void (async () => {
-      const queued = await listQueue(accountId);
+      const queued = visibleQueue.items;
       let changed = false;
       const { isAnydocFileName } = await import("@/lib/anydoc/formats-client");
       const { fillDraftFromAnydoc } = await import("@/lib/anydoc/ingest-document");
@@ -346,14 +350,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accountId, online, signedIn]);
+  }, [accountId, online, queueHydrated, signedIn, visibleQueue.items]);
 
   useEffect(() => {
-    if (!signedIn || !online || !prefs.consent.ocr) return;
+    if (!signedIn || !online || !prefs.consent.ocr || !queueHydrated) return;
     let cancelled = false;
     const run = () => void (async () => {
       const { assignDocumentFacts, readLine } = await import("@/lib/draft");
-      const queued = await listQueue(accountId);
+      const queued = visibleQueue.items;
       let changed = false;
       for (const item of queued) {
         if (cancelled || item.status !== "queued") continue;
@@ -405,7 +409,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accountId, online, prefs.consent.ocr, signedIn]);
+  }, [accountId, online, prefs.consent.ocr, queueHydrated, signedIn, visibleQueue.items]);
 
   const value = useMemo<AppValue>(
     () => ({
@@ -413,6 +417,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       configured: session.configured,
       visionConfigured: session.visionConfigured,
       signedIn,
+      queueHydrated,
       accountId,
       email: session.email,
       name: session.name,
@@ -478,6 +483,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       prefs.consent,
       session,
       signedIn,
+      queueHydrated,
       visibleQueue.items,
       visibleQueue.localCount,
       visibleQueue.localItems,

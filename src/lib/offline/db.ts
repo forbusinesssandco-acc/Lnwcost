@@ -27,8 +27,13 @@ export interface QueueRecord {
   updatedAt: string;
 }
 
+let sharedAppDb: IDBDatabase | null = null;
+let openAppDbInflight: Promise<IDBDatabase> | null = null;
+
 export function openAppDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (sharedAppDb) return Promise.resolve(sharedAppDb);
+  if (openAppDbInflight) return openAppDbInflight;
+  openAppDbInflight = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -55,9 +60,24 @@ export function openAppDb(): Promise<IDBDatabase> {
         db.createObjectStore(ISSUED_FORMAT_PREVIEW_STORE, { keyPath: "id" });
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      sharedAppDb = db;
+      db.onclose = () => {
+        if (sharedAppDb === db) sharedAppDb = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+      };
+      openAppDbInflight = null;
+      resolve(db);
+    };
+    request.onerror = () => {
+      openAppDbInflight = null;
+      reject(request.error);
+    };
   });
+  return openAppDbInflight;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -73,9 +93,7 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 
 export async function listQueue(accountId: string): Promise<QueueRecord[]> {
   const db = await openDb();
-  const items = await requestToPromise(db.transaction(STORE).objectStore(STORE).index("accountId").getAll(accountId));
-  db.close();
-  return items;
+  return requestToPromise(db.transaction(STORE).objectStore(STORE).index("accountId").getAll(accountId));
 }
 
 export async function getQueueItem(id: string): Promise<QueueRecord | null> {
@@ -93,7 +111,6 @@ export async function getQueueItems(ids: string[]): Promise<Map<string, QueueRec
   const rows = await Promise.all(
     unique.map((id) => requestToPromise<QueueRecord | undefined>(store.get(id))),
   );
-  db.close();
   unique.forEach((id, index) => {
     const row = rows[index];
     if (row) map.set(id, row);
@@ -116,7 +133,6 @@ export async function putQueueItems(records: QueueRecord[]): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  db.close();
 }
 
 export async function deleteQueueItem(id: string): Promise<void> {
@@ -127,7 +143,6 @@ export async function deleteQueueItem(id: string): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  db.close();
 }
 
 export function queueId(accountId: string, hash: string): string {
@@ -158,4 +173,6 @@ export async function wipeAppIndexedDb(): Promise<void> {
     tx.onerror = () => reject(tx.error);
   });
   db.close();
+  sharedAppDb = null;
+  openAppDbInflight = null;
 }

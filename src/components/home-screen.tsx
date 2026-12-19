@@ -57,7 +57,6 @@ import {
 } from "@/lib/home-import-session";
 import { HOME_REVEAL_READY_EVENT } from "@/lib/login-reveal-pending";
 import { scheduleAfterPaint } from "@/lib/idle";
-import { listQueue } from "@/lib/offline/db";
 import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
 import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
@@ -107,23 +106,23 @@ export function HomeScreen() {
   }, []);
 
   useEffect(() => {
+    if (!app.queueHydrated) {
+      queueMicrotask(() => setImportQueueReady(false));
+      return;
+    }
     const gen = ++importHydrateGenRef.current;
-    queueMicrotask(() => setImportQueueReady(false));
-    void (async () => {
-      const session = readHomeImportSession(app.accountId);
-      const items = app.signedIn ? await listQueue(app.accountId) : [];
-      const itemIds = new Set(items.map((item) => item.id));
-      const hidden = (session.hiddenQueueIds ?? []).filter((id) => itemIds.has(id));
-      const pruned = pruneImportStacks(session.stacks, itemIds);
-      const stacks = reconcileImportStacks(pruned, [...itemIds], hidden);
-      if (gen !== importHydrateGenRef.current) return;
-      queueMicrotask(() => {
-        setImportStacks(stacks);
-        setHiddenQueueIds(hidden);
-        setImportQueueReady(true);
-      });
-    })();
-  }, [app.accountId, app.signedIn]);
+    const session = readHomeImportSession(app.accountId);
+    const itemIds = new Set(app.items.map((item) => item.id));
+    const hidden = (session.hiddenQueueIds ?? []).filter((id) => itemIds.has(id));
+    const pruned = pruneImportStacks(session.stacks, itemIds);
+    const stacks = reconcileImportStacks(pruned, [...itemIds], hidden);
+    if (gen !== importHydrateGenRef.current) return;
+    queueMicrotask(() => {
+      setImportStacks(stacks);
+      setHiddenQueueIds(hidden);
+      setImportQueueReady(true);
+    });
+  }, [app.accountId, app.items, app.queueHydrated]);
 
   useEffect(() => {
     if (!importQueueReady) return;
