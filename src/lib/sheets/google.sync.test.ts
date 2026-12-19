@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PURCHASE_HEADERS, PURCHASE_LINE_HEADERS, PURCHASE_SCOPE_WHOLE, QUOTE_HEADERS, REQUIRED_TABS, SUPPLIER_HEADERS } from "@/constants/sheets";
-import { listPurchasePresence, quotedSheet, readHistoryTables, syncRecords } from "@/lib/sheets/google";
+import { COMPANY_HEADERS, PURCHASE_HEADERS, PURCHASE_LINE_HEADERS, PURCHASE_SCOPE_WHOLE, QUOTE_HEADERS, REQUIRED_TABS, SUPPLIER_HEADERS } from "@/constants/sheets";
+import { listPurchasePresence, quotedSheet, readHistoryTables, syncCompanyRecords, syncRecords } from "@/lib/sheets/google";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 const spreadsheetId = "sheet-id-1234567890abcd";
@@ -47,6 +47,39 @@ describe("quotedSheet", () => {
     expect(quotedSheet("quotes_and_bills")).toBe("'quotes_and_bills'");
     expect(quotedSheet("งบ ราคา")).toBe("'งบ ราคา'");
     expect(quotedSheet("ร้าน'เอ")).toBe("'ร้าน''เอ'");
+  });
+});
+
+describe("syncCompanyRecords", () => {
+  it("reads only the companies tab when its headers are already complete", async () => {
+    const calls: string[] = [];
+    const logo = "data:image/jpeg;base64,abc";
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const target = String(url);
+      calls.push(`${init?.method ?? "GET"} ${target}`);
+      if (target.includes("fields=")) return Response.json(metaBody());
+      if (target.includes("/values/") && decodeURIComponent(target).includes("companies")) {
+        return Response.json({
+          values: [[...COMPANY_HEADERS], COMPANY_HEADERS.map((header) => (header === "company_id" ? "co-1" : header === "company_name" ? "เดิม" : ""))],
+        });
+      }
+      if (target.includes("values:batchUpdate")) {
+        const body = JSON.parse(String(init?.body)) as { data: { range: string; values: string[][] }[] };
+        const written = body.data.flatMap((entry) => entry.values).flat();
+        expect(written).toContain("บริษัทใหม่");
+        expect(written).toContain(logo);
+        return Response.json({});
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+
+    const result = await syncCompanyRecords("company-token", "company-sheet-fast", [
+      { company_id: "co-1", company_name: "บริษัทใหม่", logo_data_url: logo },
+    ]);
+    expect(result.ok).toBe(true);
+    expect(calls.some((call) => call.includes("values:batchGet"))).toBe(false);
+    expect(calls.some((call) => decodeURIComponent(call).includes("quotes"))).toBe(false);
+    expect(calls.filter((call) => call.includes("values:batchUpdate"))).toHaveLength(1);
   });
 });
 

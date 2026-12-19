@@ -4,7 +4,6 @@ import {
   issuedDocLineTabTitle,
   issuedDocTabTitle,
   allIssuedDocumentTabTitles,
-  allIssuedLineTabTitles,
 } from "@/lib/sheets/issued-doc-tabs";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import { chooseIssuedKindSpreadsheetId } from "@/lib/sheets/issued-kind-spreadsheet";
@@ -44,16 +43,16 @@ export async function readIssuedSalesDocumentsCatalog(
   mainSpreadsheetId: string,
 ): Promise<Record<string, string>[]> {
   const mainRows = await readIssuedSalesDocuments(token, mainSpreadsheetId);
-  let marked = new Map<string, string>();
+  let kindSheets = new Map<string, string>();
   try {
-    marked = await listMarkedKindSpreadsheets(token);
+    kindSheets = await listMarkedKindSpreadsheets(token);
   } catch {
-    marked = new Map();
+    kindSheets = new Map();
   }
   const kindRows = await Promise.all(
     ISSUED_DOC_KINDS.map(async (kind) => {
       try {
-        const kindSheetId = marked.get(kind) || (await findKindSpreadsheet(token, kind));
+        const kindSheetId = kindSheets.get(kind);
         if (!kindSheetId || kindSheetId === mainSpreadsheetId) return [];
         return await readIssuedSalesDocuments(token, kindSheetId);
       } catch {
@@ -62,23 +61,6 @@ export async function readIssuedSalesDocumentsCatalog(
     }),
   );
   return dedupeIssuedCatalogRows([mainRows, ...kindRows].flat(), driveFileIdFromUrl);
-}
-
-/** นับแถวรายการต่อ doc_id จากแท็บ *_document_lines */
-export async function readIssuedLineCountsByDocId(
-  token: string,
-  spreadsheetId: string,
-): Promise<Map<string, number>> {
-  const values = await batchRead(token, spreadsheetId, [...allIssuedLineTabTitles()]);
-  const counts = new Map<string, number>();
-  for (const title of allIssuedLineTabTitles()) {
-    for (const row of tableRows(values.get(title) ?? [])) {
-      const docId = (row.doc_id ?? row.sales_doc_id ?? "").trim();
-      if (!docId) continue;
-      counts.set(docId, (counts.get(docId) ?? 0) + 1);
-    }
-  }
-  return counts;
 }
 
 /** หัวใบ + รายการจากแท็บตามชนิด — สำหรับแปลงเป็นขั้นถัดไป */

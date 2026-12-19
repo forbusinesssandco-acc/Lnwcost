@@ -1,6 +1,7 @@
 import { headerRowsForSchema, sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import {
+  COMPANY_HEADERS,
   ISSUED_DOC_KINDS,
   REQUIRED_TABS,
   SALES_DOC_HEADERS,
@@ -22,6 +23,7 @@ import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsA
 import { applyIssuedSalesDoc, cloneGrids, planTabFlush, sameRows, type TabGrid } from "@/lib/sheets/mutate";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import {
+  issuedDocKindLabel,
   issuedKindFromFolderWorkbookTitle,
   issuedKindSpreadsheetTitle,
   issuedKindWorkbookTitleCandidates,
@@ -31,12 +33,14 @@ import {
   DRIVE_V3 as DRIVE,
   KIND_SHEET_MARK,
   SHEET_MIME,
+  listDriveSpreadsheetsByQuery,
   SHEETS_V4 as SHEETS,
   SheetsError,
   batchRead,
   columnLetter,
   googleFetch,
   quotedSheet,
+  readValues,
   renameSpreadsheet,
   spreadsheetMeta,
   writeRanges,
@@ -76,6 +80,31 @@ export async function prepareWorkbook(
   adoptBlank = false,
 ): Promise<PreparedWorkbook> {
   return withPrepareLock(spreadsheetId, () => prepareWorkbookUnlocked(token, spreadsheetId, adoptBlank));
+}
+
+/** บันทึกบริษัทอ่านเฉพาะแท็บ companies เมื่อหัวคอลัมน์ครบ — ไม่ดึงแท็บเอกสารทั้งเล่ม */
+export async function prepareCompaniesTab(
+  token: string,
+  spreadsheetId: string,
+): Promise<PreparedWorkbook> {
+  return withPrepareLock(spreadsheetId, async () => {
+    const meta = await spreadsheetMeta(token, spreadsheetId);
+    const sheet = meta.sheets.find((entry) => entry.title === TAB_NAMES.companies);
+    if (sheet) {
+      const values = await readValues(token, spreadsheetId, TAB_NAMES.companies);
+      const grid = toGrid(values, COMPANY_HEADERS);
+      if (COMPANY_HEADERS.every((header) => grid.headers.includes(header))) {
+        return {
+          title: meta.title,
+          createdTabs: [],
+          addedHeaders: 0,
+          sheetIds: new Map(meta.sheets.map((entry) => [entry.title, entry.sheetId])),
+          grids: { [TAB_NAMES.companies]: grid },
+        };
+      }
+    }
+    return prepareWorkbookUnlocked(token, spreadsheetId, true);
+  });
 }
 
 async function adoptBlankWorkbook(
@@ -303,14 +332,109 @@ export async function flushGrids(
 }
 
 async function findMarkedKindSpreadsheet(token: string, kind: string): Promise<string | null> {
+  const rows = await listKindMarkedSpreadsheetFiles(token, kind);
+  return rows[0]?.id ?? null;
+}
+
+/** ชีตที่ประทับ lnwcostSheetKind ตรงชนิด — สำหรับเลือกปลายทาง mirror ครั้งเดียว */
+export async function listKindMarkedSpreadsheetFiles(
+  token: string,
+  kind: string,
+): Promise<{ id: string; title: string }[]> {
+  const mark = kind.trim();
+  if (!mark) return [];
   const params = new URLSearchParams({
-    q: `appProperties has { key='${KIND_SHEET_MARK}' and value='${kind}' } and mimeType='${SHEET_MIME}' and trashed=false`,
-    fields: "files(id)",
-    pageSize: "1",
+    q: `appProperties has { key='${KIND_SHEET_MARK}' and value='${mark}' } and mimeType='${SHEET_MIME}' and trashed=false`,
+    fields: "files(id,name)",
+    pageSize: "20",
     spaces: "drive",
   });
-  const found = await googleFetch<{ files?: { id?: string }[] }>(token, `${DRIVE}?${params.toString()}`);
-  return found.files?.[0]?.id ?? null;
+  const found = await googleFetch<{ files?: { id?: string; name?: string }[] }>(
+    token,
+    `${DRIVE}?${params.toString()}`,
+  );
+  const seen = new Set<string>();
+  const out: { id: string; title: string }[] = [];
+  for (const file of found.files ?? []) {
+    const id = file.id?.trim() ?? "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const title = file.name?.trim() || id;
+    out.push({ id, title });
+  }
+  return out;
+}
+
+export type KindSpreadsheetPickCandidate = { id: string; title: string; trusted: boolean };
+
+/** ผู้สมัครปลายทาง mirror — ไม่สแกนชีตทั้ง Drive */
+export async function listKindSpreadsheetPickCandidates(
+  token: string,
+  kind: string,
+  hintIds: string[] = [],
+): Promise<KindSpreadsheetPickCandidate[]> {
+  const mark = kind.trim();
+  if (!mark) return [];
+  const label = issuedDocKindLabel(mark);
+  const [marked, byLabel, ...byExactTitles] = await Promise.all([
+    listKindMarkedSpreadsheetFiles(token, mark),
+    listDriveSpreadsheetsByQuery(
+      token,
+      `mimeType='${SHEET_MIME}' and trashed=false and name contains '${escapeDriveQueryLiteral(label)}'`,
+    ),
+    ...issuedKindWorkbookTitleCandidates(mark).map((title) =>
+      listDriveSpreadsheetsByQuery(
+        token,
+        `mimeType='${SHEET_MIME}' and trashed=false and name='${escapeDriveQueryLiteral(title)}'`,
+      ),
+    ),
+  ]);
+  const exactIds = new Set(byExactTitles.flat().map((row) => row.id));
+  const markedIds = new Set(marked.map((row) => row.id));
+  const byId = new Map<string, KindSpreadsheetPickCandidate>();
+
+  const add = (row: { id: string; title: string }, trusted: boolean) => {
+    const id = row.id.trim();
+    if (!id) return;
+    const nextTrusted = trusted || markedIds.has(id) || exactIds.has(id);
+    const prev = byId.get(id);
+    if (prev && (prev.trusted || !nextTrusted)) return;
+    byId.set(id, { id, title: row.title.trim() || id, trusted: nextTrusted });
+  };
+
+  for (const row of marked) add(row, true);
+  for (const rows of byExactTitles) for (const row of rows) add(row, true);
+  for (const row of byLabel) add(row, false);
+  for (const id of hintIds) {
+    const trimmed = id.trim();
+    if (trimmed && !byId.has(trimmed)) {
+      byId.set(trimmed, { id: trimmed, title: trimmed, trusted: false });
+    }
+  }
+
+  const needTitle = [...byId.values()].filter((row) => row.title === row.id);
+  if (needTitle.length > 0) {
+    await Promise.all(
+      needTitle.map(async (row) => {
+        try {
+          const meta = await googleFetch<{ name?: string }>(
+            token,
+            `${DRIVE}/${encodeURIComponent(row.id)}?fields=name`,
+          );
+          const title = meta.name?.trim();
+          if (title) row.title = title;
+        } catch {
+          byId.delete(row.id);
+        }
+      }),
+    );
+  }
+
+  return [...byId.values()];
+}
+
+function escapeDriveQueryLiteral(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
 /** ชีตชนิดที่ประทับ lnwcostSheetKind — ค้นครั้งเดียว */

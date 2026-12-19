@@ -259,7 +259,13 @@ export function QtyStepper({
           <LucideGlyph icon={UiIcons.minus} size={isPo ? 12 : 14} className="text-ink" />
         </button>
       </GlassHint>
-      <GlassHint hint={qtyHint} showHint={qtyOverflows && Boolean(qtyHint)} wrapperClassName="min-w-0 flex-1">
+      <GlassHint
+        hint={qtyHint}
+        showHint={qtyOverflows && Boolean(qtyHint)}
+        wrapperClassName={
+          isPo ? "flex min-w-0 flex-1 items-center justify-center" : "relative inline-flex min-w-0 flex-1 items-center justify-center"
+        }
+      >
         <input
           ref={qtyRef}
           type="text"
@@ -269,7 +275,7 @@ export function QtyStepper({
           disabled={disabled}
           className={`num min-w-0 w-full px-1 text-center text-ink outline-none ${focusRing} ${
             isPo
-              ? "h-[1.25rem] w-7 min-w-0 max-w-[2.5rem] shrink self-center border-0 bg-transparent px-0.5 text-[0.6875rem] leading-none tabular-nums focus:ring-0"
+              ? "box-border h-[1.25rem] w-7 min-w-0 max-w-[2.5rem] shrink border-0 bg-transparent px-0.5 py-0 text-[0.6875rem] leading-[1.25rem] tabular-nums focus:ring-0"
               : "h-6 min-w-[3.5rem] rounded-md bg-white text-[0.6875rem] leading-snug focus:ring-2 focus:ring-emerald/15"
           }`}
           size={isPo ? Math.max(1, value.replace(/,/g, "").length) : Math.max(4, value.replace(/,/g, "").length)}

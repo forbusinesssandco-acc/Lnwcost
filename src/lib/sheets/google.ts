@@ -4,9 +4,11 @@ import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import {
   allIssuedDocumentTabTitles,
+  gridsMatchIssuedKindSchema,
   issuedDocLineTabTitle,
   issuedDocTabTitle,
 } from "@/lib/sheets/issued-doc-tabs";
+import type { IssuedDocKind } from "@/constants/sheets";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { gridsMatchAppSchema } from "@/lib/sheets/heal";
@@ -84,6 +86,7 @@ export {
 import {
   PURCHASE_TABS,
   flushGrids,
+  prepareCompaniesTab,
   prepareWorkbook,
   tableRows,
   toGrid,
@@ -93,6 +96,8 @@ export {
   ISSUED_SALES_SYNC_TABS,
   PURCHASE_TABS,
   healKindSpreadsheetMarks,
+  listKindMarkedSpreadsheetFiles,
+  listKindSpreadsheetPickCandidates,
   stampKindSpreadsheet,
 } from "@/lib/sheets/google-workbook-core";
 export { migrateWorkbookIdentifierDigits } from "@/lib/sheets/migrate-identifier-digits";
@@ -131,6 +136,31 @@ export async function spreadsheetMatchesAppSchema(token: string, spreadsheetId: 
     headers: grids[index]?.[0] ?? [],
   }));
   return gridsMatchAppSchema(tabs);
+}
+
+/** แท็บหัวใบ+รายการของชนิดนั้นมีคอลัมน์ครบ — ไม่ heal */
+export async function spreadsheetMatchesIssuedKindSchema(
+  token: string,
+  spreadsheetId: string,
+  kind: IssuedDocKind,
+): Promise<boolean> {
+  const docTitle = issuedDocTabTitle(kind);
+  const lineTitle = issuedDocLineTabTitle(kind);
+  if (!docTitle || !lineTitle) return false;
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const titles = new Set(meta.sheets.map((sheet) => sheet.title));
+  if (!titles.has(docTitle) || !titles.has(lineTitle)) return false;
+  const grids = await batchGetRanges(token, spreadsheetId, [
+    `${quotedSheet(docTitle)}!1:1`,
+    `${quotedSheet(lineTitle)}!1:1`,
+  ]);
+  return gridsMatchIssuedKindSchema(
+    [
+      { title: docTitle, headers: grids[0]?.[0] ?? [] },
+      { title: lineTitle, headers: grids[1]?.[0] ?? [] },
+    ],
+    kind,
+  );
 }
 
 /** First row only of every tab — for import column mapping, never heals the workbook. */
@@ -292,7 +322,7 @@ export async function syncCompanyRecords(
   companyRows: Record<string, string>[],
 ): Promise<{ ok: boolean; status?: number }> {
   if (companyRows.length === 0) return { ok: true };
-  const prepared = await prepareWorkbook(token, spreadsheetId, true);
+  const prepared = await prepareCompaniesTab(token, spreadsheetId);
   const before = cloneGrids(prepared.grids);
   applyCompanies(prepared.grids, companyRows);
   if (sameSupplierOrCompanyGrids(before, prepared.grids, COMPANY_SYNC_TABS)) return { ok: true };

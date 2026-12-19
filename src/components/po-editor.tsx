@@ -93,7 +93,11 @@ import {
 import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
 import { companyDefaultsForIssuedDoc } from "@/lib/po/company-defaults-for-issued-doc";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
-import { issuedDocAutoSaveTargetLines, issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
+import {
+  issuedDocAutoSaveTargetLines,
+  issuedDocKindLabel,
+  issuedKindSpreadsheetTitle,
+} from "@/lib/po/issued-doc-labels";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
@@ -105,13 +109,13 @@ import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { ensureIssuedKindFolder } from "@/lib/drive/issued-kind-folder";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
-import { forgetSheet, readLinkedSheets, rememberSheet, type LinkedSheet } from "@/lib/linked-sheets";
+import { forgetSheet, readLinkedSheets, rememberSheet } from "@/lib/linked-sheets";
+import { importSheetDisplayTitle, resolveIssuedDocSpreadsheetId } from "@/lib/import-save-target";
 import {
-  importSheetDisplayTitle,
-  listCompatibleImportSheets,
-  resolveDefaultImportSheetId,
-  resolveIssuedDocSpreadsheetId,
-} from "@/lib/import-save-target";
+  fetchKindSpreadsheetPicks,
+  resolveDefaultKindSpreadsheetPick,
+  type KindSpreadsheetPick,
+} from "@/lib/sheets/kind-spreadsheet-picks";
 import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { createLinkedSpreadsheet } from "@/lib/sheets/bootstrap-spreadsheet";
@@ -189,7 +193,7 @@ export function PoForm({
   const [createSaveMode, setCreateSaveMode] = useState<"auto" | "manual">("auto");
   const [manualFolderId, setManualFolderId] = useState("");
   const [manualSheetId, setManualSheetId] = useState("");
-  const [createManualSheets, setCreateManualSheets] = useState<LinkedSheet[] | null>(null);
+  const [createManualKindSheets, setCreateManualKindSheets] = useState<KindSpreadsheetPick[] | null>(null);
   const [sheetBootstrapOpen, setSheetBootstrapOpen] = useState(false);
   const [sheetBootstrapAction, setSheetBootstrapAction] = useState<"order" | "create" | null>(null);
   const [sheetBootstrapPending, setSheetBootstrapPending] = useState(false);
@@ -392,12 +396,18 @@ export function PoForm({
       setCompanies(rows);
       setCompanyId((prev) => {
         if (prev && rows.some((row) => row.id === prev)) return prev;
+        const fromLaunch = launch.companyId?.trim();
+        if (fromLaunch && rows.some((row) => row.id === fromLaunch)) return fromLaunch;
         const preferred = rows.find((row) => row.isDefault) ?? rows[0];
         return preferred?.id ?? "";
       });
       if (!seededPaymentTerms && docFields.paymentTerms) {
         seededPaymentTerms = true;
-        const preferred = rows.find((row) => row.isDefault) ?? rows[0];
+        const fromLaunch = launch.companyId?.trim();
+        const preferred =
+          (fromLaunch ? rows.find((row) => row.id === fromLaunch) : undefined) ??
+          rows.find((row) => row.isDefault) ??
+          rows[0];
         if (preferred) {
           const defaults = companyDefaultsForIssuedDoc(preferred, modeConfig.issuedDocKind);
           setPaymentTerms((current) => current.trim() || defaults.paymentTerms);
@@ -414,7 +424,7 @@ export function PoForm({
     return () => {
       cancelled = true;
     };
-  }, [app.spreadsheetId, app.signedIn, docFields.paymentTerms, modeConfig.issuedDocKind]);
+  }, [app.spreadsheetId, app.signedIn, docFields.paymentTerms, launch.companyId, modeConfig.issuedDocKind]);
 
   useEffect(() => {
     if (mode !== "po" || !docFields.customerReferenceNo || !app.signedIn || !app.spreadsheetId?.trim()) {
@@ -1100,36 +1110,55 @@ export function PoForm({
 
   useEffect(() => {
     if (!confirmCreateOpen) {
-      setCreateManualSheets(null);
+      setCreateManualKindSheets(null);
       return;
     }
     if (!app.signedIn || !app.accountId) {
-      setCreateManualSheets([]);
+      setCreateManualKindSheets([]);
       return;
     }
+    if (createSaveMode !== "manual") return;
+    if (createManualKindSheets !== null) return;
     let cancelled = false;
-    void listCompatibleImportSheets(app.accountId, app.spreadsheetId).then((compatible) => {
+    const kind = modeConfig.issuedDocKind;
+    void fetchKindSpreadsheetPicks(app.accountId, kind, app.spreadsheetId).then((picks) => {
       if (cancelled) return;
-      setCreateManualSheets(compatible);
+      setCreateManualKindSheets(picks);
       setManualSheetId((prev) =>
-        prev && compatible.some((row) => row.id === prev)
+        prev && picks.some((row) => row.id === prev)
           ? prev
-          : resolveDefaultImportSheetId(compatible, app.spreadsheetId),
+          : resolveDefaultKindSpreadsheetPick(picks, app.accountId, kind),
       );
+      if (picks.length === 0) {
+        setCreateSaveMode((mode) => (mode === "manual" ? "auto" : mode));
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [confirmCreateOpen, app.accountId, app.spreadsheetId, app.signedIn]);
+  }, [
+    app.accountId,
+    app.spreadsheetId,
+    app.signedIn,
+    confirmCreateOpen,
+    createManualKindSheets,
+    createSaveMode,
+    modeConfig.issuedDocKind,
+  ]);
 
-  const linkedSheetOptions = useMemo(
+  const manualKindSheetOptions = useMemo(
     () =>
-      (createManualSheets ?? []).map((row) => ({
+      (createManualKindSheets ?? []).map((row) => ({
         value: row.id,
-        label: importSheetDisplayTitle(row),
+        label: row.title,
       })),
-    [createManualSheets],
+    [createManualKindSheets],
   );
+
+  const manualKindPickReady =
+    createManualKindSheets !== null && createManualKindSheets.length > 0;
+  const manualKindPickUnavailable =
+    createManualKindSheets !== null && createManualKindSheets.length === 0;
 
   const createConfirmSheetLabel = useMemo(() => {
     const id = app.spreadsheetId.trim();
@@ -1866,7 +1895,9 @@ export function PoForm({
             ) : null}
           </p>
           <SyncTargetSummary sheetName={createConfirmSheetLabel} showFolder={false}>
-            <p className="text-muted">{createConfirmLineCount} รายการ · บันทึกใน {DATABASE_SHEET_TITLE} ด้วย</p>
+            <p className="text-muted">
+              {createConfirmLineCount} รายการ · บันทึกในชีต {createConfirmSheetLabel}
+            </p>
           </SyncTargetSummary>
           <fieldset className="space-y-2">
             <legend className="text-ink">ที่เก็บ{issuedDocKindLabel(modeConfig.issuedDocKind)}</legend>
@@ -1877,11 +1908,15 @@ export function PoForm({
                   ["manual", "เลือกเอง"],
                 ] as const
               ).map(([value, label]) => (
-                <label key={value} className="glass-chip flex min-h-11 items-center gap-2 rounded-xl px-3 text-ink">
+                <label
+                  key={value}
+                  className={`glass-chip flex min-h-11 items-center gap-2 rounded-xl px-3 text-ink ${value === "manual" && manualKindPickUnavailable ? "opacity-50" : ""}`}
+                >
                   <input
                     type="radio"
                     name="issued-save-target"
                     checked={createSaveMode === value}
+                    disabled={value === "manual" && manualKindPickUnavailable}
                     onChange={() => setCreateSaveMode(value)}
                   />
                   {label}
@@ -1896,31 +1931,40 @@ export function PoForm({
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-muted">ใช้กับ{issuedDocKindLabel(modeConfig.issuedDocKind)}นี้ครั้งเดียว</p>
-                {folders.length === 0 ? (
-                  <p className="text-muted">ยังไม่มีโฟลเดอร์ใน Drive</p>
-                ) : (
-                  <GlassSelect
-                    aria-label="โฟลเดอร์"
-                    value={manualFolderId}
-                    placeholder="โฟลเดอร์"
-                    options={folders.map((folder) => ({ value: folder.id, label: folder.name }))}
-                    onChange={setManualFolderId}
-                  />
-                )}
-                {createManualSheets === null ? (
-                  <p className="text-muted">กำลังอ่านชีต</p>
-                ) : linkedSheetOptions.length === 0 ? (
-                  <p className="text-muted">ยังไม่มีชีตที่เชื่อม</p>
-                ) : (
-                  <GlassSelect
-                    aria-label="ชีต"
-                    value={manualSheetId}
-                    placeholder="ชีต"
-                    options={linkedSheetOptions}
-                    onChange={setManualSheetId}
-                  />
-                )}
+                <p className="text-muted">
+                  ครั้งเดียว: โฟลเดอร์ PDF และชีต {issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {folders.length === 0 ? (
+                    <p className="col-span-2 text-muted">ยังไม่มีโฟลเดอร์ใน Drive</p>
+                  ) : (
+                    <GlassSelect
+                      aria-label="โฟลเดอร์"
+                      className="glass-select-sm !h-11 !min-h-11 min-w-0 !py-0 rounded-xl text-sm"
+                      value={manualFolderId}
+                      placeholder="โฟลเดอร์"
+                      options={folders.map((folder) => ({ value: folder.id, label: folder.name }))}
+                      onChange={setManualFolderId}
+                    />
+                  )}
+                  {createManualKindSheets === null ? (
+                    <p className="text-muted">กำลังอ่านชีต</p>
+                  ) : !manualKindPickReady ? (
+                    <p className="text-muted">
+                      ยังไม่มีชีตใน Drive ที่มีแท็บและคอลัมน์ตรงกับ{" "}
+                      {issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
+                    </p>
+                  ) : (
+                    <GlassSelect
+                      aria-label="ชีตตามชนิดเอกสาร"
+                      className="glass-select-sm !h-11 !min-h-11 min-w-0 !py-0 rounded-xl text-sm"
+                      value={manualSheetId}
+                      placeholder={issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
+                      options={manualKindSheetOptions}
+                      onChange={setManualSheetId}
+                    />
+                  )}
+                </div>
               </div>
             )}
           </fieldset>
@@ -1935,7 +1979,11 @@ export function PoForm({
       confirmDisabled={
         busy !== "" ||
         (createSaveMode === "manual" &&
-          (!manualFolderId || !manualSheetId || folders.length === 0 || linkedSheetOptions.length === 0))
+          (!manualFolderId ||
+            !manualSheetId ||
+            folders.length === 0 ||
+            createManualKindSheets === null ||
+            !manualKindPickReady))
       }
       onConfirm={() =>
         void createDocument(app.spreadsheetId, {

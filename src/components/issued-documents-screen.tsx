@@ -526,7 +526,9 @@ export function IssuedDocumentsScreen() {
       ) : null}
       <BentoTile span="bento-span-6" className="operate-list-panel">
         <SectionHead title="รายการเอกสาร" />
-        {rows.length === 0 ? (
+        {refreshing && rows.length === 0 ? (
+          <p className="text-sm text-muted">กำลังโหลด…</p>
+        ) : rows.length === 0 ? (
           <EmptyState
             unframed
             title="ยังไม่มีเอกสารที่ออกเอง"

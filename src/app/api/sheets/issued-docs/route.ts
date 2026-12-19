@@ -8,7 +8,6 @@ import {
   driveFolderIdFromUrl,
   findIssuedDocPdfInFolder,
   listLnwcostFolderIdsByKind,
-  listPdfFilesInFolder,
   listPdfFilesInFolderDetailed,
 } from "@/lib/drive/files";
 import {
@@ -18,11 +17,7 @@ import {
 import { attachPoQuotePdfs } from "@/lib/po/po-quote-attachments";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
-import {
-  cancelIssuedDocument,
-  readIssuedLineCountsByDocId,
-  readIssuedSalesDocumentsCatalog,
-} from "@/lib/issued-doc";
+import { cancelIssuedDocument, readIssuedSalesDocumentsCatalog } from "@/lib/issued-doc";
 import { readPurchasePoRows } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
@@ -110,30 +105,38 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
-    const [issuedRows, purchaseRows, lineCounts, folderByKind] = await Promise.all([
+    const driveListsPromise = listLnwcostFolderIdsByKind(session.accessToken).then(async (folderByKind) => {
+      const supplierFolderId = folderByKind.get(SUPPLIER_QUOTE_DRIVE_KIND);
+      const [driveKindLists, supplierPdfs] = await Promise.all([
+        Promise.all(
+          ISSUED_DOC_KINDS.map(async (kind) => {
+            const folderId = folderByKind.get(kind);
+            if (!folderId) {
+              return { kind, pdfs: [] as Awaited<ReturnType<typeof listPdfFilesInFolderDetailed>> };
+            }
+            return { kind, pdfs: await listPdfFilesInFolderDetailed(session.accessToken, folderId) };
+          }),
+        ),
+        supplierFolderId
+          ? listPdfFilesInFolderDetailed(session.accessToken, supplierFolderId)
+          : Promise.resolve([]),
+      ]);
+      return { driveKindLists, supplierPdfs };
+    });
+    const [issuedRows, purchaseRows, driveLists] = await Promise.all([
       readIssuedSalesDocumentsCatalog(session.accessToken, spreadsheetId),
       readPurchasePoRows(session.accessToken, spreadsheetId),
-      readIssuedLineCountsByDocId(session.accessToken, spreadsheetId),
-      listLnwcostFolderIdsByKind(session.accessToken),
+      driveListsPromise,
     ]);
+    const { driveKindLists, supplierPdfs } = driveLists;
     const documents: IssuedDocPayload[] = issuedRows
-      .map((row) => {
-        const docId = (row.doc_id ?? row.sales_doc_id ?? "").trim();
-        return rowToDocument(row, lineCounts.get(docId) ?? 0);
-      })
+      .map((row) => rowToDocument(row, 0))
       .filter((row): row is IssuedDocPayload => row != null);
     const knownDriveIds = new Set(documents.map((row) => row.driveFileId));
     const knownNumbers = new Set(
       documents.map((row) => row.number.trim()).filter(Boolean),
     );
 
-    const driveKindLists = await Promise.all(
-      ISSUED_DOC_KINDS.map(async (kind) => {
-        const folderId = folderByKind.get(kind);
-        if (!folderId) return { kind, pdfs: [] as Awaited<ReturnType<typeof listPdfFilesInFolder>> };
-        return { kind, pdfs: await listPdfFilesInFolder(session.accessToken, folderId) };
-      }),
-    );
     for (const { kind, pdfs } of driveKindLists) {
       for (const file of pdfs) {
         if (knownDriveIds.has(file.id)) continue;
@@ -205,14 +208,8 @@ export async function GET(request: Request) {
       (b.createdAt || b.number).localeCompare(a.createdAt || a.number, "th"),
     );
 
-    const supplierFolderId = folderByKind.get(SUPPLIER_QUOTE_DRIVE_KIND);
-    const poFolderId = folderByKind.get("po");
-    const attachmentPdfLists = await Promise.all(
-      [supplierFolderId, poFolderId]
-        .filter((id): id is string => Boolean(id))
-        .map((folderId) => listPdfFilesInFolderDetailed(session.accessToken, folderId)),
-    );
-    const attachmentPdfs = attachmentPdfLists.flat();
+    const poPdfs = driveKindLists.find((entry) => entry.kind === "po")?.pdfs ?? [];
+    const attachmentPdfs = [...supplierPdfs, ...poPdfs];
     const payload =
       attachmentPdfs.length > 0
         ? attachPoQuotePdfs(

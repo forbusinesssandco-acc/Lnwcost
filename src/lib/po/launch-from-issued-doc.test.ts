@@ -39,6 +39,7 @@ describe("launchFromIssuedDoc", () => {
     expect(launch.lines).toHaveLength(1);
     expect(launch.lines[0]?.description).toBe("เครื่องจักร");
     expect(launch.sourceDocId).toBe("co:pqt-01");
+    expect(launch.companyId).toBe("co");
     expect(launch.quoteNumber).toBe("PQT-690101-01");
     expect(launch.remarks).toContain("PQT-690101-01");
     expect(launch.remarks).toContain("หมายเหตุเดิม");
@@ -78,5 +79,50 @@ describe("launchFromIssuedDoc", () => {
     expect(launch.lines[0]?.unitPrice).toBe("");
     expect(launch.lines[0]?.itemKind).toBeUndefined();
     expect(launch.billingIncludedInvoices).toEqual([]);
+  });
+
+  it("opens a converted PO as a new issued doc, not a place-order from the source id", () => {
+    const detail = issuedDocDetailFromSheetRows(
+      "pqt",
+      {
+        doc_id: "co:pqt-01",
+        doc_number: "PQT-1",
+        counterparty_name: "ลูกค้า A",
+        signature_date_1: "2026-12-01",
+      },
+      [{ item_name: "เครื่องจักร", original_qty: "1", printed_unit_price: "1000" }],
+    );
+    const launch = launchFromIssuedDoc(detail, { convertTo: "po" });
+    expect(launch.sourceDocId).toBeUndefined();
+    expect(launch.quoteNumber).toBeUndefined();
+    expect(launch.signatureDates).toBeUndefined();
+    expect(launch.sellerName).toBe("ลูกค้า A");
+    expect(launch.lines[0]?.unitPrice).toBe("1000");
+    expect(launch.remarks).toBe("");
+  });
+
+  it("keeps prices and payment fields when converting a PO into a quote", () => {
+    const detail = issuedDocDetailFromSheetRows(
+      "po",
+      {
+        doc_id: "co:PO1",
+        doc_number: "PO1",
+        vat_mode: "exclusive",
+        payment_terms: "เงินสด",
+        due_date: "2026-12-21",
+        counterparty_name: "Swift",
+        stated_total: "1765.50",
+      },
+      [{ item_name: "งานบริการ", original_qty: "2", original_unit: "งาน", printed_unit_price: "800" }],
+    );
+    const launch = launchFromIssuedDoc(detail, { convertTo: "pqt" });
+    expect(launch.includeVat).toBe(true);
+    expect(launch.paymentTerms).toBe("เงินสด");
+    expect(launch.dueDate).toBe("2026-12-21");
+    expect(launch.lines[0]?.unitPrice).toBe("800");
+    expect(launch.lines[0]?.quantity).toBe("2");
+    expect(launch.sourceDocId).toBeUndefined();
+    expect(launch.companyId).toBe("co");
+    expect(launch.remarks).toBe("");
   });
 });

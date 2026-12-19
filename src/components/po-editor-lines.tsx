@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassHint, useTextOverflow } from "@/components/glass-hint";
@@ -343,16 +343,16 @@ export function PoDocSignatureSlot({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
-  const previewUrl = useMemo(
-    () => (slot.signature ? URL.createObjectURL(slot.signature) : ""),
-    [slot.signature],
-  );
-  useEffect(
-    () => () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    },
-    [previewUrl],
-  );
+  const [previewUrl, setPreviewUrl] = useState("");
+  useEffect(() => {
+    if (!slot.signature) {
+      queueMicrotask(() => setPreviewUrl(""));
+      return;
+    }
+    const next = URL.createObjectURL(slot.signature);
+    queueMicrotask(() => setPreviewUrl(next));
+    return () => URL.revokeObjectURL(next);
+  }, [slot.signature]);
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];

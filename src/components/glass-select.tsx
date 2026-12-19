@@ -58,6 +58,7 @@ export function GlassSelect({
   const menuRef = useRef<HTMLUListElement>(null);
   const selected = options.find((option) => option.value === value);
   const compactChip = className.includes("doc-rule-compact");
+  const smChip = className.includes("glass-select-sm");
   const iconTrigger = Boolean(icon);
   const triggerClass = iconTrigger
     ? `glass-btn glass-btn-quiet spring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl touch-manipulation disabled:opacity-45 ${focusRing} ${className}`
@@ -170,7 +171,11 @@ export function GlassSelect({
         ) : (
           <span
             className={`min-w-0 flex-1 ${
-              compactChip ? "whitespace-nowrap text-xs leading-[1.25rem]" : "truncate text-base leading-normal"
+              compactChip
+                ? "whitespace-nowrap text-xs leading-[1.25rem]"
+                : smChip
+                  ? "truncate text-sm leading-normal"
+                  : "truncate text-base leading-normal"
             }`}
           >
             {selected?.label ?? placeholder}

@@ -86,6 +86,25 @@ export function issuedDocRequiredTabEntries(): { title: string; headers: readonl
   ]);
 }
 
+type IssuedKindSheetSnapshot = { title: string; headers: string[] };
+
+/** แท็บหัวใบ+รายการของชนิดนั้นมีคอลัมน์ครบตามแอป */
+export function gridsMatchIssuedKindSchema(
+  found: IssuedKindSheetSnapshot[],
+  kind: IssuedDocKind,
+): boolean {
+  const docTitle = DOC_TAB[kind];
+  const lineTitle = LINE_TAB[kind];
+  const byTitle = new Map(found.map((sheet) => [sheet.title, new Set(sheet.headers)]));
+  const docHeaders = byTitle.get(docTitle);
+  const lineHeaders = byTitle.get(lineTitle);
+  if (!docHeaders || !lineHeaders) return false;
+  return (
+    SALES_DOC_HEADERS.every((header) => docHeaders.has(header)) &&
+    SALES_DOC_LINE_HEADERS.every((header) => lineHeaders.has(header))
+  );
+}
+
 export function allIssuedDocumentTabTitles(): string[] {
   return ISSUED_DOC_KINDS.map((kind) => DOC_TAB[kind]);
 }

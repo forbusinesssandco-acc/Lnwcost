@@ -300,20 +300,66 @@ export async function applyTabColumnNumberFormat(
   });
 }
 
+function escapeDriveQueryLiteral(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
+/** Drive file search for spreadsheets — paginated */
+export async function listDriveSpreadsheetsByQuery(
+  token: string,
+  q: string,
+): Promise<{ id: string; title: string }[]> {
+  const out: { id: string; title: string }[] = [];
+  const seen = new Set<string>();
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({
+      q,
+      fields: "nextPageToken,files(id,name)",
+      pageSize: "100",
+      spaces: "drive",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const data = await googleFetch<{
+      files?: { id?: string; name?: string }[];
+      nextPageToken?: string;
+    }>(token, `${DRIVE_V3}?${params.toString()}`);
+    for (const file of data.files ?? []) {
+      const id = file.id?.trim() ?? "";
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, title: file.name?.trim() || "ชีต" });
+    }
+    pageToken = data.nextPageToken ?? "";
+  } while (pageToken);
+  return out;
+}
+
 export async function listAppSpreadsheets(
   token: string,
   trashed = false,
 ): Promise<{ id: string; title: string }[]> {
-  const params = new URLSearchParams({
-    q: `mimeType='application/vnd.google-apps.spreadsheet' and trashed=${trashed ? "true" : "false"}`,
-    fields: "files(id,name)",
-    pageSize: "50",
-    spaces: "drive",
-  });
-  const data = await googleFetch<{ files?: { id?: string; name?: string }[] }>(token, `${DRIVE_V3}?${params.toString()}`);
-  return (data.files ?? [])
-    .filter((file): file is { id: string; name?: string } => Boolean(file.id))
-    .map((file) => ({ id: file.id, title: file.name?.trim() || "ชีต" }));
+  const out: { id: string; title: string }[] = [];
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({
+      q: `mimeType='application/vnd.google-apps.spreadsheet' and trashed=${trashed ? "true" : "false"}`,
+      fields: "nextPageToken,files(id,name)",
+      pageSize: "100",
+      spaces: "drive",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const data = await googleFetch<{
+      files?: { id?: string; name?: string }[];
+      nextPageToken?: string;
+    }>(token, `${DRIVE_V3}?${params.toString()}`);
+    for (const file of data.files ?? []) {
+      if (!file.id) continue;
+      out.push({ id: file.id, title: file.name?.trim() || "ชีต" });
+    }
+    pageToken = data.nextPageToken ?? "";
+  } while (pageToken);
+  return out;
 }
 
 export async function trashSpreadsheet(token: string, spreadsheetId: string): Promise<void> {

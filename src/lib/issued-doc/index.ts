@@ -7,7 +7,6 @@ export { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
 export {
   cancelIssuedDocument,
   mirrorIssuedKindSpreadsheet,
-  readIssuedLineCountsByDocId,
   readIssuedSalesDocumentDetail,
   readIssuedSalesDocumentsCatalog,
   syncIssuedSalesDocument,

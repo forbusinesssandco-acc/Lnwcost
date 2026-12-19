@@ -9,6 +9,7 @@ import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 
 export type IssuedDocDetailPayload = {
   salesDocId: string;
+  companyId: string;
   kind: string;
   docNumber: string;
   docDate: string;
@@ -79,6 +80,8 @@ export function issuedDocDetailFromSheetRows(
   lineRows: Record<string, string>[],
 ): IssuedDocDetailPayload {
   const salesDocId = text(document.doc_id) || text(document.sales_doc_id);
+  const companyId =
+    text(document.company_id) || (salesDocId.includes(":") ? salesDocId.slice(0, salesDocId.indexOf(":")) : "");
   const sorted = [...lineRows].sort((a, b) => {
     const na = Number.parseInt(text(a.line_no), 10);
     const nb = Number.parseInt(text(b.line_no), 10);
@@ -87,6 +90,7 @@ export function issuedDocDetailFromSheetRows(
   });
   return {
     salesDocId,
+    companyId,
     kind,
     docNumber: text(document.doc_number),
     docDate: text(document.doc_date),
@@ -195,8 +199,8 @@ export function launchFromIssuedDoc(
     issuerBranchCode: target && !taxTarget ? "" : source.issuerBranchCode,
     counterpartyBranchCode: target && !taxTarget ? "" : source.counterpartyBranchCode,
     documentCopyLabel: !flags || flags.documentCopyLabel ? source.documentCopyLabel : "",
-    signatureDates: source.signatureDates,
-    remarks: mergeRemarks(source.kind, source.docNumber, source.remarks),
+    signatureDates: target ? undefined : source.signatureDates,
+    remarks: target ? "" : mergeRemarks(source.kind, source.docNumber, source.remarks),
     projectTitle: target && !quoteTarget ? "" : source.projectTitle,
     quoteValidityText: target && !quoteTarget ? "" : source.quoteValidityText,
     quoteDepositTerms: target && !quoteTarget ? "" : source.quoteDepositTerms,
@@ -207,8 +211,9 @@ export function launchFromIssuedDoc(
     sellerPhone: formatPartyPhoneDisplay(source.counterpartyPhone),
     sellerEmail: source.counterpartyEmail,
     sellerContact: source.counterpartyContact,
-    sourceDocId: source.salesDocId,
-    quoteNumber: source.docNumber,
+    sourceDocId: target ? undefined : source.salesDocId,
+    quoteNumber: target ? undefined : source.docNumber,
+    companyId: source.companyId || undefined,
     sourceLineIds: lines.map((line) => line.id),
     lines,
   };

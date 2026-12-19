@@ -164,6 +164,8 @@ export type PoLaunch = {
   /** ชื่อผู้ออกเอกสารหลักเมื่อเปิดเอกสาร (ค่าตั้งต้นจากตั้งค่าบริษัท) */
   buyerName?: string;
   driveFileId?: string;
+  /** บริษัทผู้ออกใบต้นทาง — ใช้ตอนแปลงเอกสาร */
+  companyId?: string;
   /** เปิดจากใบเสนอราคาในกลุ่มนำเข้า */
   sourceDocId?: string;
   quoteNumber?: string;
