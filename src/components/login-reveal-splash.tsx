@@ -84,6 +84,7 @@ function LoginRevealSplash({
         playsInline
         preload="auto"
         onEnded={onEnded}
+        onError={onEnded}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-const CACHE = "lnwcost-shell-v7";
+const CACHE = "lnwcost-shell-v8";
 const SHELL = ["/", "/review", "/history", "/settings", "/privacy", "/terms"];
 const PRECACHE = [
   ...SHELL,
@@ -34,6 +34,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
+  // Video uses Range; Cache.put rejects 206 and respondWith fails — pass through.
+  if (request.headers.has("Range")) return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
@@ -54,9 +56,13 @@ async function cacheFirst(request) {
   const cached = await caches.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) {
-    const cache = await caches.open(CACHE);
-    await cache.put(request, response.clone());
+  if (response.status === 200) {
+    try {
+      const cache = await caches.open(CACHE);
+      await cache.put(request, response.clone());
+    } catch {
+      /* quota / uncacheable */
+    }
   }
   return response;
 }
@@ -64,7 +70,7 @@ async function cacheFirst(request) {
 async function networkFirst(request) {
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    if (response.status === 200) {
       const cache = await caches.open(CACHE);
       await cache.put(request, response.clone());
     }
