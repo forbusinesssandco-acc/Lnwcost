@@ -123,9 +123,15 @@ export function buildProjectCostRows(
     row[11] = opts.purchaseDate;
     row[12] = opts.supplier;
     row[13] = note;
+    row[14] = String(opts.markupPct);
     rows.push(row);
   }
   return rows;
+}
+
+/** ค่าที่ยังพิมพ์ไม่จบ (".", "1.") ต้องไม่ทำให้หน้าล้ม — อ่านไม่ได้นับเป็น 0 */
+function draftAmount(value: string | undefined): Decimal {
+  return tryDec((value ?? "").trim().replace(/\.$/, "")) ?? new Decimal(0);
 }
 
 export function buildManualProjectCostRow(input: {
@@ -140,9 +146,9 @@ export function buildManualProjectCostRow(input: {
   markupPct: number;
   includeVat?: boolean;
 }): string[] {
-  const qty = new Decimal(input.quantity.replace(/,/g, "").trim() || "0");
-  const unitEx = new Decimal(input.unitExVat.replace(/,/g, "").trim() || "0");
-  const discount = new Decimal(input.discount?.replace(/,/g, "").trim() || "0");
+  const qty = draftAmount(input.quantity);
+  const unitEx = draftAmount(input.unitExVat);
+  const discount = draftAmount(input.discount);
   const vatOn = input.includeVat !== false;
   const amounts = computeProjectLineAmounts({
     qty,
@@ -167,6 +173,7 @@ export function buildManualProjectCostRow(input: {
   row[11] = input.purchaseDate;
   row[12] = input.supplier.trim();
   row[13] = input.note.trim();
+  row[14] = String(input.markupPct);
   return row;
 }
 
@@ -178,6 +185,7 @@ export function previewManualProjectCostRow(
   return buildManualProjectCostRow({ ...input, lineNo: lineNo || 1 });
 }
 
+const COL_LINE_VAT = 5;
 const COL_SUBTOTAL = 6;
 const COL_WITH_MARKUP = 9;
 const COL_PAID = 8;
@@ -186,11 +194,12 @@ export type ProjectExpenseTotals = {
   subtotal: string;
   paid: string;
   vat7: string;
-  /** ผลรวมยอดหลังบวก % + Vat ที่บวกเพิ่ม (ตรง «รวม» ในชีตนำร่อง) */
+  /** ยอดรวมหลังบวก % รวม Vat 7% ครั้งเดียว */
   afterMarkup: string;
+  /** ผลรวมส่วนที่บวกเพิ่ม (ยอดหลังบวก % − ยอดจ่ายจริง) */
+  markupOnly: string;
 };
 
-/** Vat 7% (แถบสรุป) = Σ ยอดจ่ายจริง × ตัวคูณ % บวกเพิ่ม × 7%; ตัวคูณจากคอลัมน์ยอดหลังมาร์กอัป ÷ ยอดจ่ายจริง */
 /** ยอดจ่ายจริง × (1 + %/100) — แสดงในช่องคำนวณขณะกรอก */
 export function paidWithMarkupTotal(paid: string, markupPct: number): string {
   const paidDec = tryDec(paid);
@@ -210,7 +219,9 @@ export function summarizeProjectExpenseRows(
   const fallbackMarkupPct = opts?.fallbackMarkupPct ?? 0;
   let sumSubtotal = new Decimal(0);
   let sumPaid = new Decimal(0);
-  let sumAfterMarkup = new Decimal(0);
+  let sumVat7 = new Decimal(0);
+  let sumMarkupOnly = new Decimal(0);
+  let grandAfterMarkup = new Decimal(0);
   for (const row of rows) {
     if (!(row[1] ?? "").trim()) continue;
     const subtotal = tryDec(row[COL_SUBTOTAL]);
@@ -219,17 +230,20 @@ export function summarizeProjectExpenseRows(
     if (subtotal) sumSubtotal = sumSubtotal.plus(subtotal);
     if (!paid || paid.lte(0)) continue;
     sumPaid = sumPaid.plus(paid);
-    sumAfterMarkup = sumAfterMarkup.plus(rowAfterMarkup(paid, withMarkup, fallbackMarkupPct));
+    const after = rowAfterMarkup(paid, withMarkup, fallbackMarkupPct);
+    // คิด Vat ครั้งเดียว: แถวที่มี Vat ซื้อ ยอดรวม Vat อยู่แล้ว จึงแยก Vat ออกจากยอด; แถวไม่มี Vat บวก 7% เพิ่ม
+    const vatIncluded = tryDec(row[COL_LINE_VAT])?.gt(0) ?? false;
+    const vat = vatIncluded ? after.mul(VAT_RATE).div(VAT_RATE.plus(1)) : after.mul(VAT_RATE);
+    sumVat7 = sumVat7.plus(vat);
+    sumMarkupOnly = sumMarkupOnly.plus(after.minus(paid));
+    grandAfterMarkup = grandAfterMarkup.plus(vatIncluded ? after : after.plus(vat));
   }
-
-  /** ชีตนำร่อง: Vat 7% = ผลรวมคอลัมน์ยอดหลังบวก % × 7% (=L5×7%) */
-  const sumVat7 = sumAfterMarkup.mul(VAT_RATE);
-  const grandAfterMarkup = sumAfterMarkup.plus(sumVat7);
 
   return {
     subtotal: displayProjectMoney(money(sumSubtotal)),
     paid: displayProjectMoney(money(sumPaid)),
     vat7: displayProjectMoney(money(sumVat7)),
     afterMarkup: displayProjectMoney(money(grandAfterMarkup)),
+    markupOnly: displayProjectMoney(money(sumMarkupOnly)),
   };
 }

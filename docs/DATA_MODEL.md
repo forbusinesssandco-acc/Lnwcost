@@ -58,10 +58,12 @@
 
 ## แท็บงาน Project (ไม่ใช่ `REQUIRED_TABS`)
 
-ผู้ใช้สร้างแท็บชื่อโปรเจ็คในเวิร์กบุ๊กเดียวกัน:
+แท็บโครงการอยู่ในชีตแยกชื่อ `โครงการ` (Drive `appProperties.lnwcostSheetKind = project`) ในโฟลเดอร์ `โครงการ` (`lnwcostKind = project`) ไม่อยู่ในฐานข้อมูลรวม. API `/api/sheets/projects/**` ยังรับ `spreadsheetId` ของฐานข้อมูลรวม แล้ว `resolveProjectSpreadsheet` (`src/lib/sheets/project-workbook.ts`) หาหรือสร้างชีตโครงการ และย้ายแท็บโครงการเดิมที่มีคู่ `__meta` ออกจากฐานข้อมูลรวม (คัดลอกแท็บค่าใช้จ่าย ตั้งชื่อ แล้วจึงลบต้นทางทั้งคู่). ชุดที่บันทึกล่าสุดจำใน `localStorage` (`lnwcost:project-expense-batch:`) เพื่อยกเลิกการบันทึกได้หลังโหลดหน้าใหม่.
 
-- แท็บค่าใช้จ่าย: หัวคอลัมน์ภาษาไทยใน `PROJECT_COST_HEADERS` (`src/constants/projects.ts`)
-- แท็บคู่ `{ชื่อโปรเจ็ค}__meta`: `PROJECT_META_HEADERS` (มาร์กอัป %, milestone ฯลฯ)
+ในชีตโครงการ:
+
+- แท็บค่าใช้จ่าย: หัวคอลัมน์ภาษาไทยใน `PROJECT_COST_HEADERS` (`src/constants/projects.ts`) — J `ยอดบวกเพิ่ม` (ยอดหลังบวก %), K `ส่วนที่บวกเพิ่ม`, O `% บวกเพิ่ม` ต่อแถว (แถวเก่าว่างได้ แอปคำนวณย้อนจากยอด); ชีตรุ่นเก่าที่หัว J เป็น `% บวกเพิ่ม` ถูกเขียนหัวแถวใหม่ตอนเปิดโครงการ; แถบสรุปคิด Vat 7% ครั้งเดียว (ยอด J รวม Vat แล้ว)
+- ไม่มีแท็บ `__meta` แล้ว: โครงการ = แท็บที่ A1 เป็นหัวคอลัมน์แรกของ `PROJECT_COST_HEADERS`; % ตั้งต้นของรายการใหม่ = % ของแถวล่าสุด; แท็บ `__meta` รุ่นเก่าถูกลบตอน resolve
 
 กฎ: แถวค่าใช้จ่ายมาจาก `ProjectExpenseGrid` / `POST /api/sheets/projects/expense` เท่านั้น — **ไม่** ดึงจากซิงก์เอกสารจับ (ดู `CONTEXT.md` § Manual entry only, rule `project-expense-manual-only.mdc`).
 

@@ -1,10 +1,11 @@
 import {
   DEFAULT_PROJECT_MARKUP_PCT,
+  LEGACY_PROJECT_COST_HEADER_J,
   PROJECT_COST_HEADERS,
-  PROJECT_META_HEADERS,
   isProjectCostTab,
   projectMetaTabTitle,
 } from "@/constants/projects";
+import { batchGetRanges, quotedSheet } from "@/lib/sheets/google-sheets-client";
 import {
   appendTabValues,
   applyTabColumnNumberFormat,
@@ -38,16 +39,10 @@ export interface ProjectExpenseRow {
 
 export interface ProjectDetail {
   title: string;
+  /** % บวกเพิ่มตั้งต้นของรายการใหม่ = % ของแถวล่าสุดในแท็บ */
   markupPct: number;
-  note: string;
   expenseRowCount: number;
   expenses: ProjectExpenseRow[];
-  milestones: {
-    milestone: string;
-    milestoneDate: string;
-    calendarEventId: string;
-    note: string;
-  }[];
 }
 
 function parseMarkupCell(value: string): number | null {
@@ -55,36 +50,6 @@ function parseMarkupCell(value: string): number | null {
   if (!raw) return null;
   const num = Number(raw);
   return Number.isFinite(num) ? num : null;
-}
-
-function metaColumns(headers: string[]) {
-  return {
-    projectTab: headers.indexOf("project_tab"),
-    markupPct: headers.indexOf("markup_pct"),
-    milestone: headers.indexOf("milestone"),
-    milestoneDate: headers.indexOf("milestone_date"),
-    calendarEventId: headers.indexOf("calendar_event_id"),
-    note: headers.indexOf("note"),
-  };
-}
-
-function cellAt(row: string[], index: number): string {
-  return index >= 0 ? (row[index] ?? "").trim() : "";
-}
-
-async function readMetaGrid(token: string, spreadsheetId: string, costTab: string): Promise<string[][]> {
-  const metaTab = projectMetaTabTitle(costTab);
-  return readTabValues(token, spreadsheetId, metaTab).catch(() => [] as string[][]);
-}
-
-async function readMarkupPct(token: string, spreadsheetId: string, costTab: string): Promise<number> {
-  const values = await readMetaGrid(token, spreadsheetId, costTab);
-  if (values.length < 2) return DEFAULT_PROJECT_MARKUP_PCT;
-  const headers = values[0] ?? [];
-  const row = values[1] ?? [];
-  const { markupPct } = metaColumns(headers);
-  if (markupPct < 0) return DEFAULT_PROJECT_MARKUP_PCT;
-  return parseMarkupCell(cellAt(row, markupPct)) ?? DEFAULT_PROJECT_MARKUP_PCT;
 }
 
 async function ensureProjectCostTabNumberFormat(
@@ -134,37 +99,14 @@ export async function readProjectDetail(
   if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
   const tabs = await listWorkbookTabTitles(token, spreadsheetId);
   if (!tabs.includes(trimmed)) throw new Error("ไม่พบโครงการในชีต");
-  const [metaValues, costValues] = await Promise.all([
-    readMetaGrid(token, spreadsheetId, trimmed),
-    readTabValues(token, spreadsheetId, trimmed),
-  ]);
-  const headers = metaValues[0] ?? [...PROJECT_META_HEADERS];
-  const columns = metaColumns(headers.length ? headers : [...PROJECT_META_HEADERS]);
-  const settingsRow = metaValues[1] ?? [];
-  const markupPct =
-    columns.markupPct >= 0
-      ? (parseMarkupCell(cellAt(settingsRow, columns.markupPct)) ?? DEFAULT_PROJECT_MARKUP_PCT)
-      : DEFAULT_PROJECT_MARKUP_PCT;
-  const note = cellAt(settingsRow, columns.note);
-  const milestones: ProjectDetail["milestones"] = [];
-  for (let index = 2; index < metaValues.length; index += 1) {
-    const row = metaValues[index] ?? [];
-    const milestone = cellAt(row, columns.milestone);
-    const milestoneDate = cellAt(row, columns.milestoneDate);
-    const milestoneNote = cellAt(row, columns.note);
-    const calendarEventId = cellAt(row, columns.calendarEventId);
-    if (!milestone && !milestoneDate && !milestoneNote) continue;
-    milestones.push({ milestone, milestoneDate, calendarEventId, note: milestoneNote });
+  const costValues = await readTabValues(token, spreadsheetId, trimmed);
+  // ชีตรุ่นเก่า: หัวคอลัมน์ J/K ไม่ตรงค่า — แก้เฉพาะหัวแถว ข้อมูลไม่แตะ; เขียนไม่ได้ก็ยังอ่านต่อได้
+  if ((costValues[0]?.[9] ?? "").trim() === LEGACY_PROJECT_COST_HEADER_J) {
+    await writeTabHeaderRow(token, spreadsheetId, trimmed, PROJECT_COST_HEADERS, true).catch(() => undefined);
   }
   const expenses = listExpenseRowsFromGrid(costValues);
-  return {
-    title: trimmed,
-    markupPct,
-    note,
-    expenseRowCount: expenses.length,
-    expenses,
-    milestones,
-  };
+  const markupPct = parseMarkupCell(expenses.at(-1)?.values[14] ?? "") ?? DEFAULT_PROJECT_MARKUP_PCT;
+  return { title: trimmed, markupPct, expenseRowCount: expenses.length, expenses };
 }
 
 export interface ManualProjectExpenseInput {
@@ -175,7 +117,7 @@ export interface ManualProjectExpenseInput {
   purchaseDate: string;
   supplier: string;
   note: string;
-  /** ถ้ามี — ใช้แทนค่า meta ของ Project สำหรับแถวนี้ */
+  /** ไม่ส่ง = ใช้ค่าตั้งต้นของแอป */
   markupPct?: number;
 }
 
@@ -192,7 +134,7 @@ export async function appendManualProjectExpense(
   const markupPct =
     input.markupPct !== undefined
       ? Math.min(999, Math.max(0, input.markupPct))
-      : await readMarkupPct(token, spreadsheetId, trimmed);
+      : DEFAULT_PROJECT_MARKUP_PCT;
   const sheetValues = await readTabValues(token, spreadsheetId, trimmed);
   const lineNo = nextProjectLineNo(sheetValues);
   const purchaseDate =
@@ -234,40 +176,6 @@ export async function deleteProjectExpenseRow(
   return readProjectDetail(token, spreadsheetId, trimmed);
 }
 
-export async function saveProjectSettings(
-  token: string,
-  spreadsheetId: string,
-  title: string,
-  patch: { markupPct: number; note?: string },
-): Promise<ProjectDetail> {
-  const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
-  const metaTab = projectMetaTabTitle(trimmed);
-  await ensureWorkbookTabs(token, spreadsheetId, [metaTab]);
-  await writeTabHeaderRow(token, spreadsheetId, metaTab, PROJECT_META_HEADERS);
-  const existing = await readMetaGrid(token, spreadsheetId, trimmed);
-  const headers = [...PROJECT_META_HEADERS];
-  const columns = metaColumns(headers);
-  const pct = Math.min(1000, Math.max(0, Math.round(patch.markupPct)));
-  const settings = new Array(headers.length).fill("");
-  settings[columns.projectTab] = trimmed;
-  settings[columns.markupPct] = String(pct);
-  if (columns.note >= 0) settings[columns.note] = patch.note?.trim() ?? "";
-  const milestoneRows: string[][] = [];
-  for (let index = 2; index < existing.length; index += 1) {
-    const row = existing[index] ?? [];
-    const milestone = cellAt(row, columns.milestone);
-    const milestoneDate = cellAt(row, columns.milestoneDate);
-    const milestoneNote = cellAt(row, columns.note);
-    if (!milestone && !milestoneDate && !milestoneNote) continue;
-    milestoneRows.push(row);
-  }
-  const nextGrid = [headers, settings, ...milestoneRows];
-  await ensureWorkbookTabs(token, spreadsheetId, [metaTab]);
-  await replaceTabGrid(token, spreadsheetId, metaTab, nextGrid);
-  return readProjectDetail(token, spreadsheetId, trimmed);
-}
-
 export async function deleteProject(
   token: string,
   spreadsheetId: string,
@@ -278,15 +186,18 @@ export async function deleteProject(
   await deleteWorkbookTabs(token, spreadsheetId, [trimmed, projectMetaTabTitle(trimmed)]);
 }
 
+/** โครงการ = แท็บที่หัวแถวขึ้นต้นด้วยหัวคอลัมน์ค่าใช้จ่าย (แท็บเปล่าเริ่มต้นของชีตไม่นับ) */
 export async function listProjectTabs(token: string, spreadsheetId: string): Promise<ProjectTabSummary[]> {
-  const titles = await listWorkbookTabTitles(token, spreadsheetId);
-  const costTabs = titles.filter(isProjectCostTab).sort((left, right) => left.localeCompare(right, "th"));
-  const summaries: ProjectTabSummary[] = [];
-  for (const title of costTabs) {
-    const markupPct = await readMarkupPct(token, spreadsheetId, title);
-    summaries.push({ title, markupPct });
-  }
-  return summaries;
+  const titles = (await listWorkbookTabTitles(token, spreadsheetId)).filter(isProjectCostTab);
+  const heads = await batchGetRanges(
+    token,
+    spreadsheetId,
+    titles.map((tab) => `${quotedSheet(tab)}!A1`),
+  );
+  return titles
+    .filter((_, index) => (heads[index]?.[0]?.[0] ?? "").trim() === PROJECT_COST_HEADERS[0])
+    .sort((left, right) => left.localeCompare(right, "th"))
+    .map((title) => ({ title, markupPct: DEFAULT_PROJECT_MARKUP_PCT }));
 }
 
 export async function createProjectTab(
@@ -300,16 +211,9 @@ export async function createProjectTab(
   if (!isProjectCostTab(trimmed)) throw new Error("ชื่อแท็บนี้ใช้ไม่ได้");
   const tabs = await listWorkbookTabTitles(token, spreadsheetId);
   if (tabs.includes(trimmed)) throw new Error("มีโครงการนี้ในชีตแล้ว");
-  const metaTab = projectMetaTabTitle(trimmed);
-  if (tabs.includes(metaTab)) throw new Error("มีแท็บการตั้งค่า ของโครงการนี้แล้ว");
   const pct = Math.min(1000, Math.max(0, Math.round(markupPct)));
-  await ensureWorkbookTabs(token, spreadsheetId, [trimmed, metaTab]);
+  await ensureWorkbookTabs(token, spreadsheetId, [trimmed]);
   await writeTabHeaderRow(token, spreadsheetId, trimmed, PROJECT_COST_HEADERS);
   await ensureProjectCostTabNumberFormat(token, spreadsheetId, trimmed);
-  await writeTabHeaderRow(token, spreadsheetId, metaTab, PROJECT_META_HEADERS);
-  const metaRow = new Array(PROJECT_META_HEADERS.length).fill("");
-  metaRow[0] = trimmed;
-  metaRow[1] = String(pct);
-  await appendTabValues(token, spreadsheetId, metaTab, [metaRow]);
   return { title: trimmed, markupPct: pct };
 }

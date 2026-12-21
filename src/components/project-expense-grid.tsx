@@ -30,8 +30,15 @@ import {
 } from "@/lib/projects/expense-rows";
 import { formatQuickCompareFieldInput, sanitizeDecimalFieldInput } from "@/lib/quick-compare";
 import {
+  applyCatalogItemPick,
+  applyItemNameInput,
   buildDraftSnapshot,
   clearProjectExpenseDraft,
+  expenseRowSignature,
+  readSavedExpenseBatch,
+  savedBatchMatches,
+  writeSavedExpenseBatch,
+  type ProjectExpenseSavedBatchRow,
   isProjectExpenseDraftComplete,
   isProjectExpenseDraftStarted,
   readProjectExpenseDraft,
@@ -55,10 +62,11 @@ const COL = {
   purchaseDate: 11,
   supplier: 12,
   note: 13,
+  markupPct: 14,
 } as const;
 
 const CALC_INDICES_BEFORE_MARKUP = [COL.vatUnit, COL.vatLine, COL.subtotal, COL.paid] as const;
-const MARKUP_INCREMENT_LABEL = "ส่วนที่บวกเพิ่ม";
+const MARKUP_INCREMENT_LABEL = PROJECT_COST_HEADERS[COL.markupOnly];
 
 const entryInput =
   "project-expense-entry !m-0 !w-full !rounded-xl !border !border-[var(--line)] !bg-[var(--glass-fill-subtle)] shadow-none hover:!border-[var(--line)] focus:!border-[var(--line)] focus-visible:!border-[var(--line)] focus:!ring-1 focus:!ring-emerald/25";
@@ -73,7 +81,7 @@ const ITEM_FIELD_BOX =
   "w-full min-w-0 max-w-full md:min-w-[16rem] md:w-[24rem] md:max-w-[32rem] md:shrink-0";
 
 /** ความสูงหัวช่องร่วมกัน — แถวค่าอยู่แนวเดียวกับช่องกรอก */
-const FIELD_LABEL_SLOT = "mb-0.5 flex min-h-8 items-end";
+const FIELD_LABEL_SLOT = "mb-0.5 flex min-h-5 items-end";
 
 type EntryFieldSpec = {
   col: number;
@@ -134,6 +142,8 @@ export type ProjectExpenseSheetSyncState = {
   pendingComplete: number;
   hasIncompleteStarted: boolean;
   sheetSaved: boolean;
+  /** มีชุดที่บันทึกล่าสุดให้ยกเลิก (จำข้ามการโหลดหน้า) */
+  canUnsync: boolean;
 };
 
 export type ProjectExpenseSyncResult = {
@@ -254,8 +264,17 @@ export const ProjectExpenseGrid = forwardRef<
     [suppliers],
   );
 
-  const [draftSlots, setDraftSlots] = useState<DraftSlot[]>(() => [newDraftSlot(markupPct)]);
-  const [syncedBatchSheetRows, setSyncedBatchSheetRows] = useState<number[]>([]);
+  // แถวว่างตั้งต้นเฉพาะโครงการที่ยังไม่มีรายการ — มีรายการแล้วให้ผู้ใช้กด «เพิ่มรายการ» เอง
+  const [draftSlots, setDraftSlots] = useState<DraftSlot[]>(() =>
+    expenses.length > 0 ? [] : [newDraftSlot(markupPct)],
+  );
+  const [savedBatch, setSavedBatchState] = useState<ProjectExpenseSavedBatchRow[]>(() =>
+    readSavedExpenseBatch(accountId, spreadsheetId, title, expenses),
+  );
+  function setSavedBatch(batch: ProjectExpenseSavedBatchRow[]) {
+    setSavedBatchState(batch);
+    writeSavedExpenseBatch(accountId, spreadsheetId, title, batch);
+  }
   const autosaveReadyRef = useRef(false);
   const lastPersistedDraftRef = useRef<string | null>(null);
   const expensesRef = useRef(expenses);
@@ -278,7 +297,7 @@ export const ProjectExpenseGrid = forwardRef<
         );
       } else {
         lastPersistedDraftRef.current = null;
-        setDraftSlots([newDraftSlot(markupPct)]);
+        setDraftSlots(expensesRef.current.length > 0 ? [] : [newDraftSlot(markupPct)]);
       }
     });
     const readyTimer = window.setTimeout(() => {
@@ -315,10 +334,7 @@ export const ProjectExpenseGrid = forwardRef<
       const error = writeProjectExpenseDraft(accountId, spreadsheetId, title, snapshot);
       const at = Date.now();
       if (error) onAutosaveStatus({ kind: "error", message: error, at });
-      else {
-        lastPersistedDraftRef.current = serialized;
-        onAutosaveStatus({ kind: "saved", at });
-      }
+      else lastPersistedDraftRef.current = serialized;
     }, 450);
     return () => window.clearTimeout(handle);
   }, [accountId, draftSlots, onAutosaveStatus, spreadsheetId, title]);
@@ -355,11 +371,12 @@ export const ProjectExpenseGrid = forwardRef<
     [draftSlots],
   );
   const sheetSaved =
-    pendingComplete === 0 && !hasIncompleteStarted && syncedBatchSheetRows.length > 0;
+    pendingComplete === 0 && !hasIncompleteStarted && savedBatch.length > 0;
+  const canUnsync = savedBatch.length > 0;
 
   useEffect(() => {
-    onSheetSyncState?.({ pendingComplete, hasIncompleteStarted, sheetSaved });
-  }, [hasIncompleteStarted, onSheetSyncState, pendingComplete, sheetSaved]);
+    onSheetSyncState?.({ pendingComplete, hasIncompleteStarted, sheetSaved, canUnsync });
+  }, [canUnsync, hasIncompleteStarted, onSheetSyncState, pendingComplete, sheetSaved]);
 
   function setDraftSlotMarkup(id: string, markupPctValue: number) {
     setDraftSlots((slots) =>
@@ -448,23 +465,24 @@ export const ProjectExpenseGrid = forwardRef<
             lastError = result.error ?? lastError;
           }
         }
-        const newSheetRows = latestExpenses
+        const newRows = latestExpenses
           .filter((row) => !beforeRows.has(row.sheetRow))
-          .map((row) => row.sheetRow);
-        if (newSheetRows.length > 0) setSyncedBatchSheetRows(newSheetRows);
+          .map((row) => ({ sheetRow: row.sheetRow, signature: expenseRowSignature(row.values) }));
+        if (newRows.length > 0) setSavedBatch(newRows);
         if (syncedIds.length > 0) {
-          setDraftSlots((slots) => {
-            const next = slots.filter((entry) => !syncedIds.includes(entry.id));
-            return next.length > 0 ? next : [newDraftSlot(markupPct)];
-          });
+          setDraftSlots((slots) => slots.filter((entry) => !syncedIds.includes(entry.id)));
           clearProjectExpenseDraft(accountId, spreadsheetId, title);
           lastPersistedDraftRef.current = null;
         }
         return { ok, failed, error: lastError || undefined };
       },
       async unsyncLastBatch(onProgress) {
-        const rows = [...syncedBatchSheetRows].sort((left, right) => right - left);
-        if (rows.length === 0) return { removed: 0, error: "ยังไม่มีแถวที่บันทึกในชุดล่าสุด" };
+        if (savedBatch.length === 0) return { removed: 0, error: "ยังไม่มีแถวที่บันทึกในชุดล่าสุด" };
+        if (!savedBatchMatches(savedBatch, expensesRef.current)) {
+          setSavedBatch([]);
+          return { removed: 0, error: "รายการในชีตเปลี่ยนไปแล้ว ยกเลิกชุดนี้ไม่ได้ ลบทีละรายการแทน" };
+        }
+        const rows = savedBatch.map((row) => row.sheetRow).sort((left, right) => right - left);
         let removed = 0;
         let lastError = "";
         for (let index = 0; index < rows.length; index += 1) {
@@ -489,12 +507,12 @@ export const ProjectExpenseGrid = forwardRef<
             expenseRowCount: data.project.expenseRowCount,
           });
         }
-        if (removed > 0) setSyncedBatchSheetRows([]);
+        if (removed > 0) setSavedBatch([]);
         return { removed, error: lastError || undefined };
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ensureProjectOnSheet/postDraftSlot close over latest grid state
-    [accountId, draftSlots, hasIncompleteStarted, markupPct, onChange, spreadsheetId, syncedBatchSheetRows, title],
+    [accountId, draftSlots, hasIncompleteStarted, markupPct, onChange, spreadsheetId, savedBatch, title],
   );
 
   function requestRemoveDraft(slotId: string) {
@@ -504,20 +522,14 @@ export const ProjectExpenseGrid = forwardRef<
       setDiscardDraftId(slotId);
       return;
     }
-    setDraftSlots((slots) => {
-      if (slots.length === 1) return [newDraftSlot(markupPct)];
-      return slots.filter((entry) => entry.id !== slotId);
-    });
+    setDraftSlots((slots) => slots.filter((entry) => entry.id !== slotId));
   }
 
   function confirmDiscardDraft() {
     if (!discardDraftId) return;
     const id = discardDraftId;
     setDiscardDraftId(null);
-    setDraftSlots((slots) => {
-      const next = slots.filter((entry) => entry.id !== id);
-      return next.length > 0 ? next : [newDraftSlot(markupPct)];
-    });
+    setDraftSlots((slots) => slots.filter((entry) => entry.id !== id));
   }
 
   async function removeRow() {
@@ -539,6 +551,7 @@ export const ProjectExpenseGrid = forwardRef<
         return;
       }
       onChange(data.project);
+      setSavedBatch([]); // เลขแถวเลื่อนแล้ว ชุดที่จำไว้ใช้ไม่ได้
       setDeleteRow(null);
     } finally {
       setDeleting(false);
@@ -783,7 +796,7 @@ function EntryTier({
         <div className="flex shrink-0 items-start gap-0.5">
           <ProjectMarkupPctSlot
             mode={mode}
-            label={headers[COL.withMarkup] ?? PROJECT_COST_HEADERS[COL.withMarkup]!}
+            label={headers[COL.markupPct] ?? PROJECT_COST_HEADERS[COL.markupPct]}
             markupPct={markupPct}
             calcValues={calcValues}
             disabled={locked}
@@ -872,7 +885,7 @@ function EntryFieldCell({
           wrapperClassName="block min-w-0 w-full overflow-visible"
         >
           <p
-            className={`project-expense-readout min-h-[2.875rem] min-w-0 w-full rounded-xl bg-[var(--glass-fill-subtle)] px-2 py-1.5 text-[0.8125rem] leading-[1.7] text-ink ${
+            className={`project-expense-readout min-h-[2.375rem] min-w-0 w-full rounded-xl bg-[var(--glass-fill-subtle)] px-2 py-1.5 text-[0.8125rem] leading-[1.7] text-ink ${
               field.date ? "num text-center tabular-nums" : field.decimal ? "num text-center tabular-nums" : "text-left"
             }`}
           >
@@ -920,15 +933,11 @@ function EntryFieldCell({
               .filter((part) => part.trim())
               .join(" · ")
           }
-          onChange={(value) => setDraft?.((prev) => ({ ...prev, name: value }))}
+          onChange={(value) => setDraft?.((prev) => applyItemNameInput(prev, value))}
           onPick={(item) =>
-            setDraft?.((prev) => ({
-              ...prev,
-              name: item.name,
-              unitExVat:
-                prev.unitExVat.trim() || displayProjectMoney(item.unitPrice) || prev.unitExVat,
-              supplier: prev.supplier.trim() || item.supplierName.trim() || prev.supplier,
-            }))
+            setDraft?.((prev) =>
+              applyCatalogItemPick(prev, { ...item, unitPrice: displayProjectMoney(item.unitPrice) }),
+            )
           }
         />
       ) : field.col === COL.quantity ? (
@@ -1086,7 +1095,7 @@ function EntryRow({
 }
 
 const readOnlyValueClass =
-  "num flex min-h-[2.875rem] w-full max-w-full items-center justify-center px-0.5 text-center text-[0.8125rem] leading-[1.7] tabular-nums";
+  "num flex min-h-[2.375rem] w-full max-w-full items-center justify-center px-0.5 text-center text-[0.8125rem] leading-[1.7] tabular-nums";
 
 const MARKUP_PCT_BOX = "w-[4.75rem] shrink-0";
 
@@ -1116,7 +1125,7 @@ function CalcRow({
   const markupIncrement = formatCalcMoney(values[COL.markupOnly] ?? "");
   const hintPct =
     markupPct ??
-    markupPctFromRowValues(values[COL.paid] ?? "", values[COL.withMarkup] ?? "") ??
+    markupPctFromRowValues(values[COL.paid] ?? "", values[COL.withMarkup] ?? "", values[COL.markupPct]) ??
     0;
 
   return (
@@ -1137,7 +1146,7 @@ function CalcRow({
       })}
       <CalcField
         key="markup-total"
-        label={headers[COL.markupOnly] ?? "ยอดบวกเพิ่ม"}
+        label={headers[COL.withMarkup] ?? PROJECT_COST_HEADERS[COL.withMarkup]}
         value={withMarkup}
         positive
         boxClass={CALC_BOX_WIDE}
@@ -1162,7 +1171,7 @@ function ExpenseRowRemoveButton({ onClick, disabled }: { onClick: () => void; di
       <GlassHintIconButton
         hint="ลบรายการ"
         ariaLabel="ลบรายการ"
-        className="glass-btn-danger min-h-[2.875rem] min-w-11 shrink-0"
+        className="glass-btn-danger min-h-[2.375rem] min-w-11 shrink-0"
         disabled={disabled}
         onClick={onClick}
       >
@@ -1189,7 +1198,7 @@ function ProjectMarkupPctSlot({
 }) {
   const derived =
     markupPct ??
-    markupPctFromRowValues(calcValues[COL.paid] ?? "", calcValues[COL.withMarkup] ?? "") ??
+    markupPctFromRowValues(calcValues[COL.paid] ?? "", calcValues[COL.withMarkup] ?? "", calcValues[COL.markupPct]) ??
     0;
 
   if (mode === "edit" && onMarkupPctChange != null && markupPct != null) {
@@ -1212,7 +1221,7 @@ function ProjectMarkupPctSlot({
         className={`${FIELD_LABEL_SLOT} w-full justify-center px-0.5 text-center text-xs leading-snug text-muted line-clamp-2`}
         wrapperClassName="w-full"
       />
-      <p className="project-expense-readout num flex min-h-[2.875rem] w-full items-center justify-center rounded-xl bg-[var(--glass-fill-subtle)] px-1 text-center text-[0.8125rem] leading-[1.7] tabular-nums text-ink">
+      <p className="project-expense-readout num flex min-h-[2.375rem] w-full items-center justify-center rounded-xl bg-[var(--glass-fill-subtle)] px-1 text-center text-[0.8125rem] leading-[1.7] tabular-nums text-ink">
         {display}
       </p>
     </div>
@@ -1353,7 +1362,7 @@ function LineNoCell({ n }: { n: string }) {
   return (
     <div className={`min-w-0 max-w-full ${LINE_NO_BOX}`}>
       <span className={`${FIELD_LABEL_SLOT} w-full`} aria-hidden />
-      <p className="num flex min-h-[2.875rem] items-center justify-center text-center text-[0.8125rem] leading-[1.7] tabular-nums text-muted">
+      <p className="num flex min-h-[2.375rem] items-center justify-center text-center text-[0.8125rem] leading-[1.7] tabular-nums text-muted">
         {n}
       </p>
     </div>
@@ -1362,7 +1371,7 @@ function LineNoCell({ n }: { n: string }) {
 
 function LineBadge({ n }: { n: string }) {
   return (
-    <span className="num flex min-h-[2.875rem] w-[1.75rem] shrink-0 items-center justify-center text-[0.8125rem] leading-[1.7] tabular-nums text-muted">
+    <span className="num flex min-h-[2.375rem] w-[1.75rem] shrink-0 items-center justify-center text-[0.8125rem] leading-[1.7] tabular-nums text-muted">
       {n}
     </span>
   );

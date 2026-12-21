@@ -15,7 +15,7 @@ export function ProjectExpenseSummary({ totals }: { totals: ProjectExpenseTotals
     >
       <SummaryField label={PROJECT_COST_HEADERS[6]!} value={totals.subtotal} hint={SUMMARY_HINTS.subtotal} />
       <SummaryField label={PROJECT_COST_HEADERS[8]!} value={totals.paid} hint={SUMMARY_HINTS.paid} />
-      <SummaryField label="Vat ที่บวกเพิ่ม" value={totals.vat7} hint={SUMMARY_HINTS.vat7} />
+      <SummaryField label="Vat 7%" value={totals.vat7} hint={SUMMARY_HINTS.vat7} />
       <SummaryField
         label="ยอดรวมหลังบวกเพิ่ม"
         value={totals.afterMarkup}
@@ -23,6 +23,7 @@ export function ProjectExpenseSummary({ totals }: { totals: ProjectExpenseTotals
         emphasis
         wide
       />
+      <SummaryField label={PROJECT_COST_HEADERS[10]} value={totals.markupOnly} hint={SUMMARY_HINTS.markupOnly} />
     </div>
   );
 }

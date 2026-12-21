@@ -8,7 +8,37 @@ export type ProjectExpenseDraftEntry = {
   purchaseDate: string;
   supplier: string;
   note: string;
+  /** ค่าที่แอปเติมให้ตอนเลือกรายการ — ใช้ตัดสินว่าล้างได้เมื่อผู้ใช้ลบชื่อรายการ */
+  autoFilled?: { unitExVat?: string; supplier?: string };
 };
+
+/** เลือกรายการจากแค็ตตาล็อก: ใช้ราคาของรายการ และเติมซัพพลายเออร์เมื่อช่องว่าง */
+export function applyCatalogItemPick(
+  draft: ProjectExpenseDraftEntry,
+  item: { name: string; unitPrice: string; supplierName: string },
+): ProjectExpenseDraftEntry {
+  const supplier = draft.supplier.trim() ? undefined : item.supplierName.trim() || undefined;
+  return {
+    ...draft,
+    name: item.name,
+    unitExVat: item.unitPrice || draft.unitExVat,
+    supplier: supplier ?? draft.supplier,
+    autoFilled: { unitExVat: item.unitPrice || undefined, supplier },
+  };
+}
+
+/** พิมพ์ช่องรายการ: ลบจนว่าง = ล้างเฉพาะช่องที่ยังเป็นค่าที่แอปเติม; ช่องที่ผู้ใช้กรอกหรือแก้เองคงไว้ */
+export function applyItemNameInput(draft: ProjectExpenseDraftEntry, name: string): ProjectExpenseDraftEntry {
+  const auto = draft.autoFilled;
+  if (name.trim() || !auto) return { ...draft, name };
+  return {
+    ...draft,
+    name,
+    unitExVat: auto.unitExVat !== undefined && draft.unitExVat === auto.unitExVat ? "" : draft.unitExVat,
+    supplier: auto.supplier !== undefined && draft.supplier === auto.supplier ? "" : draft.supplier,
+    autoFilled: undefined,
+  };
+}
 
 export type ProjectExpenseDraftSlot = {
   draft: ProjectExpenseDraftEntry;
@@ -22,7 +52,6 @@ export type ProjectExpenseDraftSnapshot = {
 
 export type ProjectExpenseAutosaveStatus =
   | { kind: "idle" }
-  | { kind: "saved"; at: number }
   | { kind: "error"; message: string; at: number };
 
 const STORAGE_PREFIX = "lnwcost:project-expense-draft:";
@@ -142,4 +171,65 @@ export function isProjectExpenseDraftStarted(draft: ProjectExpenseDraftEntry): b
       draft.purchaseDate.trim() ||
       parseDraftQty(draft.quantity) !== 1,
   );
+}
+/** แถวของชุดที่บันทึกล่าสุด — จำไว้ในเบราว์เซอร์เพื่อยกเลิกการบันทึกได้หลังโหลดหน้าใหม่ */
+export type ProjectExpenseSavedBatchRow = { sheetRow: number; signature: string };
+
+const BATCH_PREFIX = "lnwcost:project-expense-batch:";
+
+/** เนื้อหาแถว ไม่รวมลำดับ (ลำดับถูกรันใหม่เมื่อลบแถวอื่น) */
+export function expenseRowSignature(values: string[]): string {
+  return values.slice(1).join("\u001f");
+}
+
+/** ทุกแถวของชุดยังอยู่ที่เดิมและเนื้อหาเดิม — ไม่ตรงห้ามลบ เพราะเลขแถวอาจชี้รายการอื่นแล้ว */
+export function savedBatchMatches(
+  batch: ProjectExpenseSavedBatchRow[],
+  expenses: { sheetRow: number; values: string[] }[],
+): boolean {
+  return (
+    batch.length > 0 &&
+    batch.every((row) => {
+      const current = expenses.find((expense) => expense.sheetRow === row.sheetRow);
+      return current !== undefined && expenseRowSignature(current.values) === row.signature;
+    })
+  );
+}
+
+export function readSavedExpenseBatch(
+  accountId: string,
+  spreadsheetId: string,
+  title: string,
+  expenses: { sheetRow: number; values: string[] }[],
+): ProjectExpenseSavedBatchRow[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const key = projectExpenseDraftStorageKey(accountId, spreadsheetId, title).replace(STORAGE_PREFIX, BATCH_PREFIX);
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    const batch = parsed.filter(
+      (row): row is ProjectExpenseSavedBatchRow =>
+        !!row && typeof row.sheetRow === "number" && typeof row.signature === "string",
+    );
+    return batch.length === parsed.length && savedBatchMatches(batch, expenses) ? batch : [];
+  } catch {
+    return [];
+  }
+}
+
+/** ชุดว่าง = ลบที่จำไว้ */
+export function writeSavedExpenseBatch(
+  accountId: string,
+  spreadsheetId: string,
+  title: string,
+  batch: ProjectExpenseSavedBatchRow[],
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const key = projectExpenseDraftStorageKey(accountId, spreadsheetId, title).replace(STORAGE_PREFIX, BATCH_PREFIX);
+    if (batch.length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(batch));
+  } catch {
+    /* จำไม่ได้ = ยกเลิกได้เฉพาะรอบนี้ */
+  }
 }

@@ -36,15 +36,8 @@ import { inferNoticeKind } from "@/lib/notice-kind";
 interface ProjectDetail {
   title: string;
   markupPct: number;
-  note: string;
   expenseRowCount: number;
   expenses: ProjectExpenseRow[];
-  milestones: {
-    milestone: string;
-    milestoneDate: string;
-    calendarEventId: string;
-    note: string;
-  }[];
 }
 
 export function ProjectDetailScreen({ title }: { title: string }) {
@@ -68,6 +61,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
     pendingComplete: 0,
     hasIncompleteStarted: false,
     sheetSaved: false,
+    canUnsync: false,
   });
   const [syncing, setSyncing] = useState(false);
   const [unsyncing, setUnsyncing] = useState(false);
@@ -95,10 +89,8 @@ export function ProjectDetailScreen({ title }: { title: string }) {
           setDetail({
             title,
             markupPct: pending?.markupPct ?? DEFAULT_PROJECT_MARKUP_PCT,
-            note: "",
             expenseRowCount: 0,
             expenses: [],
-            milestones: [],
           });
           setProjectOnSheet(false);
           setMessage("");
@@ -260,14 +252,12 @@ export function ProjectDetailScreen({ title }: { title: string }) {
             }
             onClick={() => void saveExpensesToSheet()}
           />
-          {sheetSync.sheetSaved || unsyncing ? (
-            <ImportStackSheetUnsyncButton
-              unsyncing={unsyncing}
-              unsyncPercent={unsyncing ? unsyncSmooth.display : null}
-              disabled={syncing || unsyncing || loading}
-              onClick={() => setConfirmUnsync(true)}
-            />
-          ) : null}
+          <ImportStackSheetUnsyncButton
+            unsyncing={unsyncing}
+            unsyncPercent={unsyncing ? unsyncSmooth.display : null}
+            disabled={syncing || unsyncing || loading || !sheetSync.canUnsync}
+            onClick={() => setConfirmUnsync(true)}
+          />
           <GlassHintIconButton
             hint="ลบโครงการ"
             ariaLabel="ลบโครงการ"
@@ -406,9 +396,6 @@ function FadingAutosaveStatusNotice({
 
   if (status.kind === "idle") return null;
 
-  const kind = status.kind === "saved" ? "success" : "error";
-  const copy = status.kind === "saved" ? "บันทึกอัติโนมัติแล้ว" : status.message;
-
   return (
     <div
       className={`grid overflow-hidden transition-[grid-template-rows] duration-[3000ms] ease-in-out motion-reduce:duration-0 ${
@@ -417,12 +404,12 @@ function FadingAutosaveStatusNotice({
     >
       <div className="min-h-0 overflow-hidden">
         <StatusNoticeBanner
-          kind={kind}
+          kind="error"
           className={`transition-opacity duration-[3000ms] ease-out motion-reduce:transition-none ${
             collapse ? "opacity-0" : "opacity-100"
           }`}
         >
-          {copy}
+          {status.message}
         </StatusNoticeBanner>
       </div>
     </div>

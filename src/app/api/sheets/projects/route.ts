@@ -10,6 +10,7 @@ import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { createProjectTab, listProjectTabs } from "@/lib/sheets/projects";
 import { readSpreadsheetTitle, SheetsError } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
+import { resolveProjectSpreadsheet } from "@/lib/sheets/project-workbook";
 
 const postBodySchema = z.object({
   spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
   try {
     const [title, projects] = await Promise.all([
       readSpreadsheetTitle(session.accessToken, spreadsheetId),
-      listProjectTabs(session.accessToken, spreadsheetId),
+      listProjectTabs(session.accessToken, await resolveProjectSpreadsheet(session.accessToken, spreadsheetId)),
     ]);
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ title, projects });
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
   try {
     const project = await createProjectTab(
       session.accessToken,
-      spreadsheetId,
+      await resolveProjectSpreadsheet(session.accessToken, spreadsheetId),
       title,
       markupPct ?? DEFAULT_PROJECT_MARKUP_PCT,
     );

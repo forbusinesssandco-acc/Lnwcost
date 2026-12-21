@@ -295,7 +295,6 @@ export function ProjectsScreen() {
           <AppDialogShell
             titleId="create-project-title"
             title="สร้างโครงการ"
-            description="ตั้งชื่อแท็บงาน — บันทึกลงชีตเมื่อกดปุ่มเมฆในหน้ารายละเอียด"
             icon={<LucideGlyph icon={UiIcons.projects} size={22} className="text-emerald" />}
             iconToneClass="app-dialog-icon--info"
             actions={

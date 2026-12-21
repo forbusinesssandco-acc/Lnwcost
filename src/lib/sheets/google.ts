@@ -1143,8 +1143,9 @@ export async function writeTabHeaderRow(
   spreadsheetId: string,
   tab: string,
   headers: readonly string[],
+  overwrite = false,
 ): Promise<void> {
-  const existing = await readValues(token, spreadsheetId, tab);
+  const existing = overwrite ? [] : await readValues(token, spreadsheetId, tab);
   const hasHeader = (existing[0] ?? []).some((cell) => cell.trim() !== "");
   if (hasHeader) return;
   await writeRanges(token, spreadsheetId, [

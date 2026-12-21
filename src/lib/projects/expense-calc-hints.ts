@@ -8,7 +8,8 @@ const vatLine = PROJECT_COST_HEADERS[5]!;
 const subtotal = PROJECT_COST_HEADERS[6]!;
 const discount = PROJECT_COST_HEADERS[7]!;
 const paid = PROJECT_COST_HEADERS[8]!;
-const markupTotal = PROJECT_COST_HEADERS[10]!;
+const markupTotal = PROJECT_COST_HEADERS[9]!;
+const markupIncrement = PROJECT_COST_HEADERS[10]!;
 
 /** % ที่แสดงในช่อง % บวกเพิ่ม — ใช้ในสูตรโฮเวอร์ */
 export function formatMarkupPctForHint(markupPct: number): string {
@@ -17,7 +18,14 @@ export function formatMarkupPctForHint(markupPct: number): string {
   return `${fixed}%`;
 }
 
-export function markupPctFromRowValues(paidRaw: string, withMarkupRaw: string): number | null {
+/** ใช้ % ที่เก็บในชีตก่อน; แถวเก่าที่ไม่มีคอลัมน์ % คำนวณย้อนจากยอด (ยอดเล็กอาจเพี้ยนจากการปัดเศษ) */
+export function markupPctFromRowValues(
+  paidRaw: string,
+  withMarkupRaw: string,
+  storedPctRaw = "",
+): number | null {
+  const stored = tryDec(storedPctRaw.trim().replace(/%$/, ""));
+  if (stored && stored.gte(0) && stored.lte(1000)) return stored.toNumber();
   const paidDec = tryDec(paidRaw);
   const withMarkup = tryDec(withMarkupRaw);
   if (!paidDec || !withMarkup || paidDec.lte(0)) return null;
@@ -51,12 +59,13 @@ export function markupTotalHint(markupPct: number): string {
 /** ชีต M — เช่น ยอดจ่ายจริง × 20% */
 export function markupIncrementHint(markupPct: number): string {
   const p = formatMarkupPctForHint(markupPct);
-  return `ส่วนที่บวกเพิ่ม = ${paid} × ${p}`;
+  return `${markupIncrement} = ${paid} × ${p}`;
 }
 
 export const SUMMARY_HINTS = {
   subtotal: `ผลรวม ${subtotal}`,
   paid: `ผลรวม ${paid}`,
-  vat7: `Vat ที่บวกเพิ่ม = (ผลรวม ${markupTotal}) × 7%`,
-  afterMarkup: `ยอดรวมหลังบวกเพิ่ม = (ผลรวม ${markupTotal}) + (Vat ที่บวกเพิ่ม)`,
+  vat7: `Vat 7% = Vat ที่รวมอยู่ในผลรวม ${markupTotal}`,
+  afterMarkup: `ยอดรวมหลังบวกเพิ่ม = ผลรวม ${markupTotal} (รวม Vat 7% แล้ว)`,
+  markupOnly: `ผลรวม ${markupIncrement}`,
 } as const;

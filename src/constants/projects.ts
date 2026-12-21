@@ -1,9 +1,9 @@
 import { REQUIRED_TABS } from "@/constants/sheets";
 
-/** Meta tab suffix — cost tab `Foo` pairs with `Foo__meta`. */
+/** แท็บการตั้งค่ารุ่นเก่า `Foo__meta` — เลิกใช้แล้ว เหลือไว้เพื่อย้ายและลบของเดิม */
 export const PROJECT_META_SUFFIX = "__meta";
 
-/** ตั้งมาร์กอัปในแท็บ meta ทีหลัง — สร้าง Project ใช้ค่านี้ก่อน */
+/** % บวกเพิ่มตั้งต้นของโครงการใหม่ — หลังจากนั้นใช้ % ของแถวล่าสุด */
 export const DEFAULT_PROJECT_MARKUP_PCT = 20;
 
 export const PROJECT_COST_HEADERS = [
@@ -16,22 +16,16 @@ export const PROJECT_COST_HEADERS = [
   "จำนวน x ราคา",
   "ส่วนลด",
   "ยอดจ่ายจริง",
-  "% บวกเพิ่ม",
   "ยอดบวกเพิ่ม",
+  "ส่วนที่บวกเพิ่ม",
   "วันที่ซื้อ",
   "บริษัทที่ซื้อสินค้า",
   "หมายเหตุ",
+  "% บวกเพิ่ม",
 ] as const;
 
-/** Project settings + milestones (phase 1: markup + placeholder milestones). */
-export const PROJECT_META_HEADERS = [
-  "project_tab",
-  "markup_pct",
-  "milestone",
-  "milestone_date",
-  "calendar_event_id",
-  "note",
-] as const;
+/** หัวคอลัมน์ J ของชีตรุ่นเก่า (ชื่อไม่ตรงค่า) — เจอแล้วเขียนหัวแถวใหม่ */
+export const LEGACY_PROJECT_COST_HEADER_J = "% บวกเพิ่ม";
 
 const SYSTEM_TAB_TITLES = new Set<string>(REQUIRED_TABS.map((tab) => tab.title));
 

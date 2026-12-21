@@ -10,6 +10,7 @@ import {
   deleteProjectExpenseRow,
 } from "@/lib/sheets/projects";
 import { sheetsFailure } from "@/lib/sheets/messages";
+import { resolveProjectSpreadsheet } from "@/lib/sheets/project-workbook";
 
 const cleaned = (max: number) =>
   z
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
   try {
     const project = await appendManualProjectExpense(
       session.accessToken,
-      spreadsheetId,
+      await resolveProjectSpreadsheet(session.accessToken, spreadsheetId),
       title,
       expense,
     );
@@ -116,7 +117,7 @@ export async function DELETE(request: Request) {
   try {
     const project = await deleteProjectExpenseRow(
       session.accessToken,
-      spreadsheetId,
+      await resolveProjectSpreadsheet(session.accessToken, spreadsheetId),
       title,
       sheetRow,
     );
