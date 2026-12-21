@@ -148,4 +148,4 @@ flowchart LR
 
 ## ถังขยะ
 
-ยกเลิกแถวชีต: เก็บใน Postgres เมื่อมี `DATABASE_URL` มิฉะนั้น IndexedDB `sheet_trash` — กู้คืนภายใน 30 วัน (`/trash`, `/api/sheets/trash`, `/api/sheets/restore`).
+ยกเลิกแถวชีตและยกเลิกเอกสารที่ออกเอง: เก็บใน Postgres เมื่อมี `DATABASE_URL` มิฉะนั้น IndexedDB `sheet_trash` — กู้คืนภายใน 30 วัน (`/trash`, `/api/sheets/trash`, `/api/sheets/restore`). กู้คืนเอกสารออกเขียนกลับชีตหลักและชีตชนิดเอกสาร แล้วคืนไฟล์ PDF ใน Drive

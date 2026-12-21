@@ -16,7 +16,7 @@ Operate
 
 ## Visitor job
 
-Find PDFs the team issued (PO, PQT, tax invoice, billing note, receipt), open Drive, cancel a mistaken issue.
+Find PDFs the team issued (PO, PQT, tax invoice, billing note, receipt), open Drive, cancel a mistaken issue into trash so it can be restored.
 
 ## Success
 

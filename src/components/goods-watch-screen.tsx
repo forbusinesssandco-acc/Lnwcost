@@ -274,7 +274,7 @@ export function GoodsWatchScreen() {
       ) : null}
 
       {overdue.length > 0 ? (
-        <section>
+        <section className="glass-card rounded-3xl p-4 shadow-[0_10px_28px_rgba(0,48,112,0.08)]">
           <h2 className="flex items-center gap-2 text-[var(--amber-ink)]">
             <LucideGlyph icon={ClockAlert} size={18} />
             เกินกำหนด {overdue.length} รายการ
@@ -287,14 +287,15 @@ export function GoodsWatchScreen() {
         </section>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-6">
-      <section className="flex min-w-0 flex-col gap-1">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-5">
+      <section className="glass-card flex min-w-0 flex-col gap-3 rounded-3xl p-4 shadow-[0_14px_36px_rgba(0,48,112,0.12)]">
         <div className="flex items-center gap-1">
           <h2 className="mr-auto text-lg text-ink">{calendarReady ? `${MONTHS[cursor.month - 1]} ${cursor.year + 543}` : "กำลังโหลด"}</h2>
           <GlassHintIconButton hint="เดือนก่อน" ariaLabel="เดือนก่อน" disabled={!calendarReady} onClick={() => shiftMonth(-1)}><LucideGlyph icon={UiIcons.chevronLeft} /></GlassHintIconButton>
           <GlassHintIconButton hint="เดือนถัดไป" ariaLabel="เดือนถัดไป" disabled={!calendarReady} onClick={() => shiftMonth(1)}><LucideGlyph icon={UiIcons.chevron} /></GlassHintIconButton>
         </div>
-        <div className="grid grid-cols-7 text-center text-sm text-ink/70">
+        <div className="rounded-[20px] bg-[var(--glass-fill-subtle)] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_8px_18px_rgba(0,48,112,0.05)]">
+        <div className="grid grid-cols-7 pb-1 text-center text-sm text-muted">
           {WEEKDAYS.map((label) => <div key={label}>{label}</div>)}
         </div>
         <div className="grid grid-cols-7 tabular-nums">
@@ -313,8 +314,8 @@ export function GoodsWatchScreen() {
                 className={`glass-btn min-h-11 min-w-0 rounded-full text-ink ${focusRing}`}
                 onClick={() => setSelected(iso)}
               >
-                {/* วันที่เลือก = พื้นทึบอ่อน, วันนี้ = วงเส้น, จุด = มีรายการ (ส้มเมื่อเกินกำหนด) */}
-                <span className={`glass-btn-label relative inline-flex size-10 items-center justify-center rounded-full ${active ? "bg-emerald/10 text-[var(--emerald-ink)]" : ""} ${iso === today ? "ring-1 ring-inset ring-emerald" : ""}`}>
+                {/* วันที่เลือกยกจากพื้น, วันนี้มีวงเส้น, จุดคือมีรายการ */}
+                <span className={`glass-btn-label relative inline-flex size-10 items-center justify-center rounded-full ${active ? "glass-chip text-[var(--emerald-ink)] shadow-[0_6px_14px_rgba(0,48,112,0.14)]" : ""} ${!active && iso === today ? "ring-1 ring-inset ring-emerald" : ""}`}>
                   {day}
                   {count > 0 ? (
                     <span aria-hidden className="absolute bottom-1 flex gap-0.5">
@@ -328,8 +329,9 @@ export function GoodsWatchScreen() {
             );
           })}
         </div>
+        </div>
       </section>
-      <section className="min-w-0 border-t border-line pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+      <section className="glass-card min-w-0 rounded-3xl p-4 shadow-[0_10px_28px_rgba(0,48,112,0.1)]">
         <h2 aria-live="polite" className="flex min-h-11 flex-wrap items-center gap-2 text-lg text-ink">
           <LucideGlyph icon={CalendarCheck} size={20} />
           {selected && selected === today ? "วันนี้ " : ""}{formatDisplayDate(selected)}

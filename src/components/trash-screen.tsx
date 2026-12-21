@@ -329,7 +329,7 @@ export function TrashScreen() {
           <EmptyState
             unframed
             title="ถังขยะว่าง"
-            description="เมื่อยกเลิกบันทึกจากหน้าซัพพลายเออร์ รายการจะมาที่นี่"
+            description="รายการที่ยกเลิกจากหน้าเอกสารและหน้าซัพพลายเออร์จะมาที่นี่"
             icon={UiIcons.trash}
           />
         ) : (

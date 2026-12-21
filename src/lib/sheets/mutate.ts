@@ -314,6 +314,113 @@ export function removeIssuedSalesDoc(
   return { ok: false, status: 404, error: "ไม่พบเอกสารในชีต" };
 }
 
+/** สำเนาหัวใบ รายการ และการซื้อที่ผูก PO ก่อนยกเลิก — ไม่แก้ grids */
+export function snapshotIssuedCancel(
+  grids: Record<string, TabGrid>,
+  options: {
+    docId?: string;
+    docNumber?: string;
+    kind?: string;
+    purchaseId?: string;
+    createdBy: string;
+    fallbackDocId?: string;
+  },
+): SheetDeleteSnapshot {
+  const tabs: SheetDeleteSnapshot["tabs"] = {};
+  const docIds: string[] = [];
+  const docId = options.docId?.trim() ?? "";
+  const docNumber = options.docNumber?.trim() ?? "";
+  const kinds = options.kind?.trim()
+    ? ([options.kind.trim()] as IssuedDocKind[])
+    : ISSUED_DOC_KINDS;
+
+  if (docId || docNumber) {
+    for (const kind of kinds) {
+      if (!ISSUED_DOC_KINDS.includes(kind)) continue;
+      const docTab = issuedDocTabTitle(kind);
+      const lineTab = issuedDocLineTabTitle(kind);
+      if (!docTab || !lineTab) continue;
+      const salesDocs = grids[docTab];
+      if (!salesDocs?.headers.length) continue;
+      const hit = salesDocs.rows.find((row) => {
+        const record = normalizeBlankDocRecord(rowObject(salesDocs.headers, row));
+        if (docId && blankDocId(record) === docId) return true;
+        return Boolean(docNumber && (record.doc_number ?? "").trim() === docNumber);
+      });
+      if (!hit) continue;
+      const record = normalizeBlankDocRecord(rowObject(salesDocs.headers, hit));
+      const owner = (record.created_by ?? "").trim();
+      if (owner && owner !== options.createdBy) break;
+      const resolvedId = blankDocId(record);
+      tabs[docTab] = [record];
+      const salesLines = grids[lineTab];
+      if (salesLines?.headers.length) {
+        const lines = salesLines.rows
+          .map((row) => normalizeBlankDocLineRecord(rowObject(salesLines.headers, row)))
+          .filter((row) => blankDocId(row) === resolvedId);
+        if (lines.length > 0) tabs[lineTab] = lines;
+      }
+      if (resolvedId) docIds.push(resolvedId);
+      break;
+    }
+  }
+
+  const purchaseIds = new Set<string>();
+  const purchaseId = options.purchaseId?.trim() ?? "";
+  if (purchaseId) purchaseIds.add(purchaseId);
+  const poNumber = options.kind === "po" ? docNumber : "";
+  const purchases = grids[TAB_NAMES.purchases];
+  if (purchases?.headers.length) {
+    for (const row of purchases.rows) {
+      const record = rowObject(purchases.headers, row);
+      if ((record.created_by ?? "").trim() !== options.createdBy) continue;
+      const id = (record.purchase_id ?? "").trim();
+      if (!id) continue;
+      const rowPo = (record.po_number ?? "").trim();
+      if (purchaseIds.has(id) || (purchaseId && rowPo === purchaseId) || (poNumber && rowPo === poNumber)) {
+        purchaseIds.add(id);
+      }
+    }
+  }
+  if (purchaseIds.size > 0 && purchases?.headers.length) {
+    const headers = purchases.rows
+      .map((row) => rowObject(purchases.headers, row))
+      .filter((row) => purchaseIds.has((row.purchase_id ?? "").trim()));
+    if (headers.length > 0) tabs[TAB_NAMES.purchases] = headers;
+    const lines = grids[TAB_NAMES.purchaseLines];
+    if (lines?.headers.length) {
+      const lineRows = lines.rows
+        .map((row) => rowObject(lines.headers, row))
+        .filter((row) => purchaseIds.has((row.purchase_id ?? "").trim()));
+      if (lineRows.length > 0) tabs[TAB_NAMES.purchaseLines] = lineRows;
+    }
+    for (const id of purchaseIds) {
+      if (!docIds.includes(id)) docIds.push(id);
+    }
+  }
+
+  if (docIds.length === 0) {
+    const fallback = (options.fallbackDocId ?? "").trim();
+    if (fallback) docIds.push(fallback);
+  }
+  return { docIds, tabs, purchaseFolderIds: [] };
+}
+
+export function mergeIssuedCancelSnapshot(
+  base: SheetDeleteSnapshot,
+  extra: SheetDeleteSnapshot,
+): SheetDeleteSnapshot {
+  const tabs = { ...base.tabs };
+  for (const [tab, rows] of Object.entries(extra.tabs)) {
+    if ((tabs[tab]?.length ?? 0) === 0 && rows.length > 0) tabs[tab] = rows;
+  }
+  return {
+    docIds: [...new Set([...base.docIds, ...extra.docIds].filter(Boolean))],
+    tabs,
+    purchaseFolderIds: [],
+  };
+}
+
 const SUPPLIER_MERGE_FIELDS = ["tax_id", "address", "phone", "email", "website", "note", "supplier_name"] as const;
 
 export function applySupplierRecords(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {

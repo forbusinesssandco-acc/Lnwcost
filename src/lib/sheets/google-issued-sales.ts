@@ -24,7 +24,15 @@ import {
   tableRows,
   writeIssuedKindRows,
 } from "@/lib/sheets/google-workbook-internals";
-import { applyIssuedSalesDoc, cloneGrids, removeIssuedSalesDoc, sameRows } from "@/lib/sheets/mutate";
+import {
+  applyIssuedSalesDoc,
+  cloneGrids,
+  mergeIssuedCancelSnapshot,
+  removeIssuedSalesDoc,
+  sameRows,
+  snapshotIssuedCancel,
+  type SheetDeleteSnapshot,
+} from "@/lib/sheets/mutate";
 import { revertPurchase, revertPurchasesByPoNumber } from "@/lib/sheets/purchase";
 
 /** ใบที่ออกจากแอป (issued_*) และมีลิงก์ Drive */
@@ -96,13 +104,32 @@ export async function cancelIssuedDocument(
     salesDocId?: string;
     purchaseId?: string;
   },
-): Promise<{ ok: true }> {
+): Promise<{ ok: true; snapshot: SheetDeleteSnapshot }> {
   const prepared = await prepareWorkbook(token, spreadsheetId, true);
   const before = cloneGrids(prepared.grids);
   let touched = false;
   const tabs = new Set<string>(ISSUED_SALES_SYNC_TABS);
 
   const purchaseId = options.purchaseId?.trim() ?? "";
+  const salesDocIdRaw = options.salesDocId?.trim() ?? "";
+  const docId =
+    salesDocIdRaw &&
+    !salesDocIdRaw.startsWith("purchase:") &&
+    !salesDocIdRaw.startsWith("drive:")
+      ? salesDocIdRaw
+      : "";
+  const removeOpts = {
+    docId: docId || undefined,
+    docNumber: options.docNumber,
+    kind: options.kind,
+    createdBy: options.createdBy,
+  };
+  let snapshot = snapshotIssuedCancel(prepared.grids, {
+    ...removeOpts,
+    purchaseId: purchaseId || undefined,
+    fallbackDocId: docId || options.driveFileId,
+  });
+
   if (purchaseId) {
     const reverted = revertPurchase(prepared.grids, { purchaseId, createdBy: options.createdBy });
     if (!reverted.ok) {
@@ -133,19 +160,6 @@ export async function cancelIssuedDocument(
     }
   }
 
-  const salesDocIdRaw = options.salesDocId?.trim() ?? "";
-  const docId =
-    salesDocIdRaw &&
-    !salesDocIdRaw.startsWith("purchase:") &&
-    !salesDocIdRaw.startsWith("drive:")
-      ? salesDocIdRaw
-      : "";
-  const removeOpts = {
-    docId: docId || undefined,
-    docNumber: options.docNumber,
-    kind: options.kind,
-    createdBy: options.createdBy,
-  };
   const removed = removeIssuedSalesDoc(prepared.grids, removeOpts);
   if (removed.ok) touched = true;
   else if (removed.status === 403) {
@@ -165,6 +179,13 @@ export async function cancelIssuedDocument(
     const kindLineTab = issuedDocLineTabTitle(options.kind);
     const kindTabs = [kindDocTab, kindLineTab].filter((title): title is string => Boolean(title));
     const kindBefore = cloneGrids(kindPrepared.grids);
+    snapshot = mergeIssuedCancelSnapshot(
+      snapshot,
+      snapshotIssuedCancel(kindPrepared.grids, {
+        ...removeOpts,
+        fallbackDocId: docId || options.driveFileId,
+      }),
+    );
     const kindRemoved = removeIssuedSalesDoc(kindPrepared.grids, removeOpts);
     if (!kindRemoved.ok && kindRemoved.status === 403) {
       const error = new Error(kindRemoved.error) as Error & { status: number };
@@ -184,7 +205,7 @@ export async function cancelIssuedDocument(
   }
 
   await trashDriveFile(token, options.driveFileId);
-  return { ok: true };
+  return { ok: true, snapshot };
 }
 
 /** สำเนาหัวใบ+รายการลงชีตตามชนิด once=ใช้รหัสครั้งนี้โดยไม่สร้างและไม่ประทับเครื่องหมาย */

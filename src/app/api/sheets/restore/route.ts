@@ -9,7 +9,7 @@ import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
 const snapshotSchema = z.object({
-  docIds: z.array(z.string().min(1).max(80)),
+  docIds: z.array(z.string().min(1).max(300)),
   tabs: z.record(z.string(), z.array(z.record(z.string(), z.string()))),
   purchaseFolderIds: z.array(z.string()).default([]),
 });

@@ -34,6 +34,8 @@ import {
 import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";
 import { formatDisplayDate } from "@/lib/dates";
+import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
+import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { formatBaht } from "@/utils/format";
 
 type IssuedDocRow = {
@@ -450,7 +452,7 @@ export function IssuedDocumentsScreen() {
     setCancelTarget(null);
     setCancelProgressOpen(true);
     cancelSmooth.start();
-    setCancelProgressStep("ลบแถวในชีต");
+    setCancelProgressStep("ย้ายไปถังขยะ");
     cancelSmooth.aim(12);
     setMessage("");
     let succeeded = false;
@@ -467,12 +469,24 @@ export function IssuedDocumentsScreen() {
           driveFileId: row.driveFileId,
         }),
       });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        snapshot?: SheetDeleteSnapshot | null;
+        trashId?: string | null;
+      };
       if (!response.ok) {
         setMessage(data.error ?? "ยกเลิกเอกสารไม่สำเร็จ");
         return;
       }
-      setCancelProgressStep("ลบโฟลเดอร์และไฟล์ใน Drive");
+      if (data.snapshot && !data.trashId) {
+        await saveTrashFromDelete({
+          accountId: sheets.accountId,
+          spreadsheetId: sheets.spreadsheetId,
+          snapshot: data.snapshot,
+          driveFileIds: [row.driveFileId],
+        });
+      }
+      setCancelProgressStep("ย้ายไฟล์ PDF ไปถังขยะ Drive");
       cancelSmooth.aim(72);
       setRows((current) => {
         const next = current.filter((item) => item.driveFileId !== row.driveFileId);
@@ -705,7 +719,7 @@ export function IssuedDocumentsScreen() {
             ? `ยกเลิก${issuedDocKindLabel(cancelTarget.kind)} ${cancelTarget.number}?`
             : ""
         }
-        description="ลบแถวในชีต โฟลเดอร์และไฟล์ PDF ใน Drive — ทำแล้วย้อนไม่ได้"
+        description="ย้ายไปถังขยะ กู้คืนได้ภายใน 30 วัน"
         confirmLabel="ยกเลิกเอกสาร"
         onConfirm={() => void confirmCancel()}
       />

@@ -17,6 +17,7 @@ import {
 import { attachPoQuotePdfs } from "@/lib/po/po-quote-attachments";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
+import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
 import { cancelIssuedDocument, readIssuedSalesDocumentsCatalog } from "@/lib/issued-doc";
 import { readPurchasePoRows } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
@@ -262,7 +263,7 @@ export async function DELETE(request: Request) {
     ? salesDocId.slice("purchase:".length).trim()
     : "";
   try {
-    await cancelIssuedDocument(session.accessToken, spreadsheetId, {
+    const { snapshot } = await cancelIssuedDocument(session.accessToken, spreadsheetId, {
       createdBy: session.sub,
       docNumber: parsed.data.docNumber,
       kind: parsed.data.kind,
@@ -270,8 +271,19 @@ export async function DELETE(request: Request) {
       salesDocId: salesDocId || undefined,
       purchaseId: purchaseId || undefined,
     });
+    let trashId: string | null = null;
+    try {
+      trashId = await insertSheetTrashEntry({
+        googleSub: session.sub,
+        spreadsheetId,
+        snapshot,
+        driveFileIds: [parsed.data.driveFileId],
+      });
+    } catch {
+      trashId = null;
+    }
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, snapshot, trashId });
   } catch (error) {
     const status =
       error instanceof Error &&

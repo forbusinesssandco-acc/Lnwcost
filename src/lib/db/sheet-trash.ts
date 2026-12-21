@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
-import { TAB_NAMES } from "@/constants/sheets";
+import { ISSUED_DOC_KINDS, TAB_NAMES } from "@/constants/sheets";
 import { getSql, isDbConfigured } from "@/lib/db/client";
+import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 
 export const SHEET_TRASH_RETENTION_DAYS = 30;
@@ -49,9 +50,25 @@ async function ensureSchema(): Promise<void> {
 
 function supplierFromSnapshot(snapshot: SheetDeleteSnapshot): { supplierName: string; supplierId: string } {
   const quote = snapshot.tabs[TAB_NAMES.quotes]?.[0];
+  if (quote) {
+    return {
+      supplierName: (quote.supplier_name ?? "").trim(),
+      supplierId: (quote.supplier_id ?? "").trim(),
+    };
+  }
+  for (const kind of ISSUED_DOC_KINDS) {
+    const tab = issuedDocTabTitle(kind);
+    const row = tab ? snapshot.tabs[tab]?.[0] : undefined;
+    if (!row) continue;
+    return {
+      supplierName: (row.counterparty_name ?? "").trim(),
+      supplierId: (row.counterparty_id ?? "").trim(),
+    };
+  }
+  const purchase = snapshot.tabs[TAB_NAMES.purchases]?.[0];
   return {
-    supplierName: (quote?.supplier_name ?? "").trim(),
-    supplierId: (quote?.supplier_id ?? "").trim(),
+    supplierName: (purchase?.supplier_name ?? "").trim(),
+    supplierId: (purchase?.supplier_id ?? "").trim(),
   };
 }
 

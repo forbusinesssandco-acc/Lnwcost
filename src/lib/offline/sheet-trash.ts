@@ -36,9 +36,25 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 
 export function supplierLabelFromSnapshot(snapshot: SheetDeleteSnapshot): { supplierName: string; supplierId: string } {
   const quote = snapshot.tabs[TAB_NAMES.quotes]?.[0];
+  if (quote) {
+    return {
+      supplierName: (quote.supplier_name ?? "").trim(),
+      supplierId: (quote.supplier_id ?? "").trim(),
+    };
+  }
+  for (const kind of ISSUED_DOC_KINDS) {
+    const tab = issuedDocTabTitle(kind);
+    const row = tab ? snapshot.tabs[tab]?.[0] : undefined;
+    if (!row) continue;
+    return {
+      supplierName: (row.counterparty_name ?? "").trim(),
+      supplierId: (row.counterparty_id ?? "").trim(),
+    };
+  }
+  const purchase = snapshot.tabs[TAB_NAMES.purchases]?.[0];
   return {
-    supplierName: (quote?.supplier_name ?? "").trim(),
-    supplierId: (quote?.supplier_id ?? "").trim(),
+    supplierName: (purchase?.supplier_name ?? "").trim(),
+    supplierId: (purchase?.supplier_id ?? "").trim(),
   };
 }
 

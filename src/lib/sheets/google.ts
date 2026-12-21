@@ -1,7 +1,7 @@
 import { headerRowsForSchema } from "@/lib/sheets/sheet-header-rows";
 import { isProjectCostTab } from "@/constants/projects";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
-import { REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
+import { ISSUED_DOC_KINDS, REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import {
   allIssuedDocumentTabTitles,
   gridsMatchIssuedKindSchema,
@@ -85,6 +85,8 @@ export {
 } from "@/lib/sheets/google-sheets-client";
 import {
   PURCHASE_TABS,
+  ensureKindTabs,
+  findKindSpreadsheet,
   flushGrids,
   prepareCompaniesTab,
   prepareWorkbook,
@@ -783,9 +785,19 @@ export async function restoreOwnedDocuments(
     const existing = await readValues(token, spreadsheetId, tab);
     const headers = existing[0] ?? [];
     if (!headers.length) continue;
-    const matrix = records.map((record) => headers.map((header) => record[header] ?? ""));
+    const present = restoredRowKeys(tab, tableRows(existing));
+    const missing = present
+      ? records.filter((record) => {
+          const key = restoredRowKey(tab, record);
+          return !key || !present.has(key);
+        })
+      : records;
+    if (missing.length === 0) continue;
+    const matrix = missing.map((record) => headers.map((header) => record[header] ?? ""));
     await appendTabValues(token, spreadsheetId, tab, matrix);
   }
+
+  await restoreIssuedKindSnapshot(token, spreadsheetId, snapshot);
 
   let driveMissed = 0;
   for (const fileId of driveFileIds) {
@@ -803,6 +815,62 @@ export async function restoreOwnedDocuments(
     }
   }
   return { driveMissed };
+}
+
+function restoredRowKey(tab: string, record: Record<string, string>): string {
+  if (tab === TAB_NAMES.purchases || tab === TAB_NAMES.purchaseLines) {
+    return (record.purchase_id ?? "").trim();
+  }
+  return (record.doc_id ?? record.sales_doc_id ?? "").trim();
+}
+
+function restoredRowKeys(tab: string, rows: Record<string, string>[]): Set<string> | null {
+  const issued = ISSUED_DOC_KINDS.some(
+    (kind) => tab === issuedDocTabTitle(kind) || tab === issuedDocLineTabTitle(kind),
+  );
+  if (!issued && tab !== TAB_NAMES.purchases && tab !== TAB_NAMES.purchaseLines) return null;
+  return new Set(rows.map((row) => restoredRowKey(tab, row)).filter(Boolean));
+}
+
+async function restoreIssuedKindSnapshot(
+  token: string,
+  mainSpreadsheetId: string,
+  snapshot: SheetDeleteSnapshot,
+): Promise<void> {
+  let kind = "";
+  for (const issuedKind of ISSUED_DOC_KINDS) {
+    const tab = issuedDocTabTitle(issuedKind);
+    if (tab && (snapshot.tabs[tab]?.length ?? 0) > 0) {
+      kind = (snapshot.tabs[tab]?.[0]?.doc_kind ?? issuedKind).trim() || issuedKind;
+      break;
+    }
+  }
+  if (!kind) return;
+  const kindSheetId = await findKindSpreadsheet(token, kind);
+  if (!kindSheetId || kindSheetId === mainSpreadsheetId) return;
+  const docTab = issuedDocTabTitle(kind);
+  const lineTab = issuedDocLineTabTitle(kind);
+  if (!docTab || !lineTab) return;
+  await ensureKindTabs(token, kindSheetId, docTab, lineTab);
+  for (const tab of [docTab, lineTab]) {
+    const records = snapshot.tabs[tab] ?? [];
+    if (records.length === 0) continue;
+    const existing = await readValues(token, kindSheetId, tab);
+    const headers = existing[0] ?? [];
+    if (!headers.length) continue;
+    const present = new Set(tableRows(existing).map((row) => restoredRowKey(tab, row)).filter(Boolean));
+    const missing = records.filter((record) => {
+      const key = restoredRowKey(tab, record);
+      return !key || !present.has(key);
+    });
+    if (missing.length === 0) continue;
+    await appendTabValues(
+      token,
+      kindSheetId,
+      tab,
+      missing.map((record) => headers.map((header) => record[header] ?? "")),
+    );
+  }
 }
 
 function pickCatalogContact(current: string, ...candidates: string[]): string {

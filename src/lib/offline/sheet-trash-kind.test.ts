@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { TAB_NAMES } from "@/constants/sheets";
-import { sheetTrashRecordDetailSummary, sheetTrashRecordKindLabel } from "@/lib/offline/sheet-trash";
+import {
+  sheetTrashRecordDetailSummary,
+  sheetTrashRecordKindLabel,
+  supplierLabelFromSnapshot,
+} from "@/lib/offline/sheet-trash";
 
 describe("sheetTrashRecordKindLabel", () => {
   it("labels captured quote sync as ฐานข้อมูลรวม", () => {
@@ -85,5 +89,17 @@ describe("sheetTrashRecordDetailSummary", () => {
         },
       }),
     ).toBe("ข้อมูลในชีต · ใบสั่งซื้อ · เลขที่ PO-9 · เอกสาร · 1 ไฟล์");
+  });
+});
+
+describe("supplierLabelFromSnapshot", () => {
+  it("uses issued counterparty when the snapshot has no quote row", () => {
+    expect(
+      supplierLabelFromSnapshot({
+        docIds: ["po-1"],
+        tabs: { po_documents: [{ doc_id: "po-1", counterparty_name: "ร้านซี", counterparty_id: "sup-3" }] },
+        purchaseFolderIds: [],
+      }),
+    ).toEqual({ supplierName: "ร้านซี", supplierId: "sup-3" });
   });
 });
