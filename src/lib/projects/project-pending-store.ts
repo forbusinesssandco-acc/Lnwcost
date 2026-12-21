@@ -43,7 +43,7 @@ function writeSnapshot(accountId: string, spreadsheetId: string, snapshot: Pendi
     localStorage.setItem(pendingProjectsStorageKey(accountId, spreadsheetId), JSON.stringify(snapshot));
     return null;
   } catch {
-    return "บันทึกโครงการชั่วคราวไม่สำเร็จ";
+    return "บันทึกโปรเจกต์ชั่วคราวไม่สำเร็จ";
   }
 }
 
@@ -62,13 +62,30 @@ export function addPendingProject(
   project: { title: string; markupPct?: number },
 ): string | null {
   const trimmed = project.title.trim();
-  if (!trimmed) return "ใส่ชื่อโครงการ";
+  if (!trimmed) return "ใส่ชื่อโปรเจกต์";
   const snapshot = readSnapshot(accountId, spreadsheetId);
-  if (snapshot.projects.some((row) => row.title === trimmed)) return "มีโครงการนี้ในรายการแล้ว";
+  if (snapshot.projects.some((row) => row.title === trimmed)) return "มีโปรเจกต์นี้ในรายการแล้ว";
   snapshot.projects.push({
     title: trimmed,
     markupPct: project.markupPct ?? DEFAULT_PROJECT_MARKUP_PCT,
   });
+  return writeSnapshot(accountId, spreadsheetId, snapshot);
+}
+
+export function renamePendingProject(
+  accountId: string,
+  spreadsheetId: string,
+  title: string,
+  nextTitle: string,
+): string | null {
+  const from = title.trim();
+  const to = nextTitle.trim();
+  if (!to) return "ใส่ชื่อโปรเจกต์";
+  const snapshot = readSnapshot(accountId, spreadsheetId);
+  const row = snapshot.projects.find((entry) => entry.title === from);
+  if (!row) return "ไม่พบโปรเจกต์";
+  if (from !== to && snapshot.projects.some((entry) => entry.title === to)) return "มีโปรเจกต์นี้ในรายการแล้ว";
+  row.title = to;
   return writeSnapshot(accountId, spreadsheetId, snapshot);
 }
 

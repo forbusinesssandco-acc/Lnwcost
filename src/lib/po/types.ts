@@ -81,7 +81,7 @@ export type PoDocumentInput = {
   includeVat: boolean;
   /** ข้อความใต้ยอดรวมใน PDF (หมายเหตุ) */
   remarks?: string;
-  /** ชื่อโครงการ/เรื่อง — ใบเสนอราคาออกเอง */
+  /** ชื่อโปรเจกต์/เรื่อง — ใบเสนอราคาออกเอง */
   projectTitle?: string;
   /** ป้ายฝั่งคู่สัญญา (ลูกค้า / ซัพพลายเออร์) */
   partySectionTitle?: string;

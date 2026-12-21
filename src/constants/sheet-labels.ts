@@ -159,7 +159,7 @@ const HEADER_LABEL_TH: Record<string, string> = {
   counterparty_contact: `ผู้ติดต่อ${SUPPLIER_LABEL}`,
   remarks: "หมายเหตุใบ",
   payment_terms: "เงื่อนไขชำระ",
-  project_title: "เรื่องโครงการ",
+  project_title: "เรื่องโปรเจกต์",
   quote_validity_text: "ยืนราคา (ต่อใบ)",
   quote_deposit_terms: "มัดจำ (ต่อใบ)",
   quote_work_scope: "ขอบเขตงาน (ต่อใบ)",

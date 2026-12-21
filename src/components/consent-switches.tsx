@@ -22,7 +22,8 @@ export function ConsentSwitches({
         <LucideGlyph icon={UiIcons.matchAi} size={22} />
       </span>
       <p id={consentLabelId} className="min-w-0 flex-1 text-sm text-ink">
-        AI ช่วยประมวลผลและวิเคราะห์ (ไฟล์ Excel และ CSV ประมวลผลในเครื่อง ไม่ส่งให้ AI)
+        AI ช่วยประมวลผลและวิเคราะห์ (ไฟล์ Excel และ CSV ประมวลผลในเครื่อง ไม่ส่งให้ AI){" "}
+        <span className="text-[var(--color-destructive)]">ยังไม่เปิดใช้งาน</span>
       </p>
       <GlassSwitch
         checked={on}

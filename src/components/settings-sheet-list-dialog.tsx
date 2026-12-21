@@ -113,7 +113,7 @@ export function SettingsSheetListDialog({
                       ariaLabel={`แก้ชื่อ ${label}`}
                       onClick={() => onEditStart(sheet)}
                     >
-                      <LucideGlyph icon={UiIcons.pencil} size={16} />
+                      <LucideGlyph icon={UiIcons.pencilLine} size={16} />
                     </GlassHintIconButton>
                     <GlassHintIconButton
                       hint="ลบชีต"

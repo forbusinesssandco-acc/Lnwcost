@@ -19,16 +19,20 @@ import {
   operateRecordListClass,
   operateRecordRowClass,
 } from "@/components/ui";
-import { BentoTile, SectionHead, focusRing } from "@/components/ui-surface";
+import { BentoTile, focusRing } from "@/components/ui-surface";
+import { useApp } from "@/components/app-state";
 import { useActiveProject } from "@/hooks/use-active-project";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { DEFAULT_PROJECT_MARKUP_PCT, isProjectCostTab } from "@/constants/projects";
 import { inferNoticeKind } from "@/lib/notice-kind";
+import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
+import { renameProjectExpenseStorage } from "@/lib/projects/expense-draft-store";
 import {
   addPendingProject,
   isPendingProject,
   readPendingProjects,
   removePendingProject,
+  renamePendingProject,
 } from "@/lib/projects/project-pending-store";
 
 interface ProjectRow {
@@ -42,10 +46,12 @@ function projectHref(title: string) {
 }
 
 export function ProjectsScreen() {
+  const app = useApp();
   const sheets = useGoogleSheets();
   const router = useRouter();
   const { activeProjectTab, setActiveProjectTab } = useActiveProject();
   const [sheetProjects, setSheetProjects] = useState<ProjectRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -54,19 +60,28 @@ export function ProjectsScreen() {
   const [deleting, setDeleting] = useState(false);
   const [deletePendingOnly, setDeletePendingOnly] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [renameTarget, setRenameTarget] = useState<string | null>(null);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [renaming, setRenaming] = useState(false);
 
   const load = useCallback(() => {
     if (!sheets.signedIn || !sheets.spreadsheetId) return;
-    void fetch(`/api/sheets/projects?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`)
-      .then((response) => response.json())
-      .then((data: { title?: string; projects?: ProjectRow[]; error?: string }) => {
-        if (data.error) {
-          setMessage(data.error);
-          return;
-        }
+    const spreadsheetId = sheets.spreadsheetId;
+    setLoading(true);
+    void cachedClientFetch(`sheet:${spreadsheetId}:projects`, async () => {
+      const response = await fetch(`/api/sheets/projects?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
+      const data = (await response.json()) as { projects?: ProjectRow[]; error?: string };
+      if (!response.ok || data.error) throw new Error(data.error ?? "โหลดรายการโปรเจกต์ไม่สำเร็จ");
+      return data;
+    })
+      .then((data) => {
         setSheetProjects(data.projects ?? []);
         setMessage("");
-      });
+      })
+      .catch((error: unknown) => {
+        setMessage(error instanceof Error ? error.message : "โหลดรายการโปรเจกต์ไม่สำเร็จ");
+      })
+      .finally(() => setLoading(false));
   }, [sheets.signedIn, sheets.spreadsheetId]);
 
   const projects = useMemo(() => {
@@ -115,9 +130,79 @@ export function ProjectsScreen() {
       }
       if (activeProjectTab === deleteTarget) setActiveProjectTab("");
       setDeleteTarget(null);
+      invalidateSpreadsheetClientCache(sheets.spreadsheetId);
       load();
     } finally {
       setDeleting(false);
+    }
+  }
+
+  function openRename(title: string) {
+    setRenameTarget(title);
+    setRenameTitle(title);
+    setMessage("");
+  }
+
+  async function submitRename() {
+    if (!sheets.spreadsheetId || !renameTarget || renaming) return;
+    const nextTitle = renameTitle.trim();
+    if (!nextTitle) {
+      setMessage("ใส่ชื่อโปรเจกต์");
+      return;
+    }
+    if (!isProjectCostTab(nextTitle)) {
+      setMessage("ชื่อโปรเจกต์สงวนหรือไม่ถูกต้อง");
+      return;
+    }
+    if (nextTitle === renameTarget) {
+      setRenameTarget(null);
+      return;
+    }
+    if (
+      projects.some((row) => row.title === nextTitle) ||
+      isPendingProject(sheets.accountId, sheets.spreadsheetId, nextTitle)
+    ) {
+      setMessage("มีโปรเจกต์นี้ในรายการแล้ว");
+      return;
+    }
+    const pendingOnly =
+      isPendingProject(sheets.accountId, sheets.spreadsheetId, renameTarget) &&
+      !sheetProjects.some((row) => row.title === renameTarget);
+    setRenaming(true);
+    try {
+      if (pendingOnly) {
+        const error = renamePendingProject(sheets.accountId, sheets.spreadsheetId, renameTarget, nextTitle);
+        if (error) {
+          setMessage(error);
+          return;
+        }
+        setSheetProjects((rows) => rows.slice());
+      } else {
+        const response = await fetch("/api/sheets/projects/item", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            spreadsheetId: sheets.spreadsheetId,
+            title: renameTarget,
+            nextTitle,
+          }),
+        });
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        if (!response.ok) {
+          setMessage(data.error ?? "เปลี่ยนชื่อโปรเจกต์ไม่สำเร็จ");
+          return;
+        }
+        if (isPendingProject(sheets.accountId, sheets.spreadsheetId, renameTarget)) {
+          renamePendingProject(sheets.accountId, sheets.spreadsheetId, renameTarget, nextTitle);
+        }
+        invalidateSpreadsheetClientCache(sheets.spreadsheetId);
+        load();
+      }
+      renameProjectExpenseStorage(sheets.accountId, sheets.spreadsheetId, renameTarget, nextTitle);
+      if (activeProjectTab === renameTarget) setActiveProjectTab(nextTitle);
+      setRenameTarget(null);
+    } finally {
+      setRenaming(false);
     }
   }
 
@@ -125,15 +210,15 @@ export function ProjectsScreen() {
     if (!sheets.spreadsheetId) return;
     const title = newTitle.trim();
     if (!title) {
-      setMessage("ใส่ชื่อโครงการ");
+      setMessage("ใส่ชื่อโปรเจกต์");
       return;
     }
     if (!isProjectCostTab(title)) {
-      setMessage("ชื่อโครงการสงวนหรือไม่ถูกต้อง");
+      setMessage("ชื่อโปรเจกต์สงวนหรือไม่ถูกต้อง");
       return;
     }
     if (sheetProjects.some((row) => row.title === title) || isPendingProject(sheets.accountId, sheets.spreadsheetId, title)) {
-      setMessage("มีโครงการนี้ในรายการแล้ว");
+      setMessage("มีโปรเจกต์นี้ในรายการแล้ว");
       return;
     }
     setCreating(true);
@@ -155,15 +240,28 @@ export function ProjectsScreen() {
     }
   }
 
+  if (!app.ready) {
+    return (
+      <div className="bento-home pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader title="โปรเจกต์" icon={UiIcons.projects} />
+        </BentoTile>
+        <BentoTile span="bento-span-6" className="operate-list-panel">
+          <p className="py-4 text-sm text-muted">กำลังโหลด…</p>
+        </BentoTile>
+      </div>
+    );
+  }
+
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="bento-home pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader title="โครงการ" icon={UiIcons.projects} />
+          <PageHeader title="โปรเจกต์" icon={UiIcons.projects} />
         </BentoTile>
         <BentoTile span="bento-span-6" className="operate-list-panel">
           <p className="max-w-full overflow-x-auto py-4 text-sm text-muted whitespace-nowrap">
-            สร้างโครงการ กรอกข้อมูล และกำหนดส่วนบวกเพิ่มสำหรับแต่ละงาน
+            สร้างโปรเจกต์ กรอกข้อมูล และกำหนดส่วนบวกเพิ่มสำหรับแต่ละงาน
           </p>
         </BentoTile>
       </div>
@@ -174,10 +272,10 @@ export function ProjectsScreen() {
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <PageHeader title="โครงการ" icon={UiIcons.projects} />
+          <PageHeader title="โปรเจกต์" icon={UiIcons.projects} />
           <Button type="button" variant="primary" className="min-h-11 shrink-0" onClick={() => setCreateOpen(true)}>
             <LucideGlyph icon={UiIcons.addCompareRow} size={20} />
-            สร้างโครงการ
+            สร้างโปรเจกต์
           </Button>
         </div>
       </BentoTile>
@@ -189,24 +287,23 @@ export function ProjectsScreen() {
       ) : null}
 
       <BentoTile span="bento-span-6" className="operate-list-panel">
-        <SectionHead title="รายการโครงการ" hint="กดชื่อเพื่อเปิดแท็บงานในชีต" />
-        {projects.length === 0 ? (
+        {loading && projects.length === 0 ? (
+          <p className="py-4 text-sm text-muted">กำลังโหลด…</p>
+        ) : projects.length === 0 ? (
           <EmptyState
             unframed
-            title="ยังไม่มีโครงการ"
+            title="ยังไม่มีโปรเจกต์"
             description="สร้างชื่อแท็บงาน แล้วบันทึกลงชีตจากหน้ารายละเอียดเมื่อพร้อม"
             icon={UiIcons.projects}
             action={
               <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
-                สร้างโครงการ
+                สร้างโปรเจกต์
               </Button>
             }
           />
         ) : (
-          <ul className={operateRecordListClass} aria-label="รายการโครงการ">
-          {projects.map((project) => {
-            const active = project.title === activeProjectTab;
-            return (
+          <ul className={operateRecordListClass} aria-label="รายการโปรเจกต์">
+          {projects.map((project) => (
               <li key={project.title} className={operateRecordRowClass}>
                 <Link
                   href={projectHref(project.title)}
@@ -219,21 +316,17 @@ export function ProjectsScreen() {
                 {project.pending ? (
                   <span className="glass-chip shrink-0 rounded-xl px-2 py-1 text-xs text-muted">ยังไม่ลงชีต</span>
                 ) : null}
-                {active ? (
-                  <span className="glass-chip shrink-0 rounded-xl px-2 py-1 text-xs text-emerald">ใช้งานอยู่</span>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    className="!min-h-9 shrink-0 px-2.5 text-xs"
-                    onClick={() => setActiveProjectTab(project.title)}
-                  >
-                    ตั้งเป็นปัจจุบัน
-                  </Button>
-                )}
                 <GlassHintIconButton
-                  hint="ลบโครงการ"
-                  ariaLabel={`ลบโครงการ ${project.title}`}
+                  hint="แก้ไขชื่อโปรเจกต์"
+                  ariaLabel={`แก้ไขชื่อโปรเจกต์ ${project.title}`}
+                  className="shrink-0"
+                  onClick={() => openRename(project.title)}
+                >
+                  <LucideGlyph icon={UiIcons.pencilLine} size={18} />
+                </GlassHintIconButton>
+                <GlassHintIconButton
+                  hint="ลบโปรเจกต์"
+                  ariaLabel={`ลบโปรเจกต์ ${project.title}`}
                   className="glass-btn-danger shrink-0"
                   onClick={() => setDeleteTarget(project.title)}
                 >
@@ -247,8 +340,7 @@ export function ProjectsScreen() {
                   <LucideGlyph icon={UiIcons.chevron} size={20} className="text-muted" />
                 </Link>
               </li>
-            );
-          })}
+          ))}
           </ul>
         )}
       </BentoTile>
@@ -256,13 +348,13 @@ export function ProjectsScreen() {
       <ConfirmDialog
         open={deleteTarget != null && !deleting}
         onDismiss={() => setDeleteTarget(null)}
-        title={deleteTarget ? `ลบโครงการ ${deleteTarget}?` : "ลบโครงการ?"}
+        title={deleteTarget ? `ลบโปรเจกต์ ${deleteTarget}?` : "ลบโปรเจกต์?"}
         description={
           deleteTarget &&
           isPendingProject(sheets.accountId, sheets.spreadsheetId, deleteTarget) &&
           !sheetProjects.some((row) => row.title === deleteTarget)
-            ? "ถอนโครงการที่ยังไม่บันทึกลงชีต"
-            : "ลบแท็บงานและแท็บการตั้งค่า ในชีต"
+            ? "ถอนโปรเจกต์ที่ยังไม่บันทึกลงชีต"
+            : "ลบแท็บในชีตโปรเจกต์ และแถวค่าใช้จ่ายทั้งหมดในแท็บนั้น"
         }
         confirmLabel="ลบ"
         onConfirm={() => void confirmDeleteProject()}
@@ -277,12 +369,60 @@ export function ProjectsScreen() {
       <ConfirmDialog
         open={deleteError != null}
         onDismiss={() => setDeleteError(null)}
-        title="ลบโครงการไม่สำเร็จ"
+        title="ลบโปรเจกต์ไม่สำเร็จ"
         description={deleteError ?? ""}
         confirmLabel="ตกลง"
         tone="notice"
         noticeKind="error"
       />
+
+      <DismissibleOverlay
+        open={renameTarget != null}
+        onDismiss={() => !renaming && setRenameTarget(null)}
+        dismissOnEscape={!renaming}
+        dismissOnScrim={!renaming}
+        contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
+      >
+        <div role="dialog" aria-modal="true" aria-busy={renaming} aria-labelledby="rename-project-title">
+          <AppDialogShell
+            titleId="rename-project-title"
+            title="แก้ไขชื่อโปรเจกต์"
+            icon={<LucideGlyph icon={UiIcons.pencilLine} size={22} className="text-emerald" />}
+            iconToneClass="app-dialog-icon--info"
+            actions={
+              <div className="flex w-full flex-col gap-3 text-start">
+                <Field label="ชื่อแท็บงาน" htmlFor="rename-project-name">
+                  <TextInput
+                    id="rename-project-name"
+                    value={renameTitle}
+                    onChange={(event) => setRenameTitle(event.target.value)}
+                    autoComplete="off"
+                    disabled={renaming}
+                    aria-disabled={renaming}
+                  />
+                </Field>
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="w-full"
+                  disabled={renaming || !renameTitle.trim()}
+                  aria-live="polite"
+                  onClick={() => void submitRename()}
+                >
+                  {renaming ? (
+                    <>
+                      <LucideGlyph icon={UiIcons.loader} size={20} className="animate-spin" aria-hidden />
+                      กำลังบันทึก…
+                    </>
+                  ) : (
+                    "บันทึก"
+                  )}
+                </Button>
+              </div>
+            }
+          />
+        </div>
+      </DismissibleOverlay>
 
       <DismissibleOverlay
         open={createOpen}
@@ -294,7 +434,7 @@ export function ProjectsScreen() {
         <div role="dialog" aria-modal="true" aria-busy={creating} aria-labelledby="create-project-title">
           <AppDialogShell
             titleId="create-project-title"
-            title="สร้างโครงการ"
+            title="สร้างโปรเจกต์"
             icon={<LucideGlyph icon={UiIcons.projects} size={22} className="text-emerald" />}
             iconToneClass="app-dialog-icon--info"
             actions={
@@ -304,7 +444,7 @@ export function ProjectsScreen() {
                     id="project-title"
                     value={newTitle}
                     onChange={(event) => setNewTitle(event.target.value)}
-                    placeholder="เช่น โครงการ 1"
+                    placeholder="เช่น โปรเจกต์ 1"
                     autoComplete="off"
                     disabled={creating}
                     aria-disabled={creating}

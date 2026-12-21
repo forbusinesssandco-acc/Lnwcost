@@ -22,13 +22,13 @@ export function ProjectDeleteProgressOverlay({
       dismissOnScrim={false}
       contentClassName={lnwOverlayPanelNarrow}
     >
-      <div role="dialog" aria-modal="true" aria-busy="true" aria-label="กำลังลบโครงการ">
+      <div role="dialog" aria-modal="true" aria-busy="true" aria-label="กำลังลบโปรเจกต์">
         <AppDialogShell
-          title="กำลังลบโครงการ"
+          title="กำลังลบโปรเจกต์"
           description={
             pendingOnly
               ? `ถอน ${projectTitle} จากรายการในเครื่อง`
-              : `ลบแท็บงานและ meta ของ ${projectTitle} ในชีต`
+              : `ลบแท็บ ${projectTitle} ในชีตโปรเจกต์ และแถวค่าใช้จ่ายทั้งหมดในแท็บนั้น`
           }
           icon={
             <LucideGlyph

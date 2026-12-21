@@ -107,7 +107,7 @@ export function SettingsFolderListDialog({
                       ariaLabel={`แก้ชื่อ ${item.name}`}
                       onClick={() => onEditStart(item)}
                     >
-                      <LucideGlyph icon={UiIcons.pencil} size={16} />
+                      <LucideGlyph icon={UiIcons.pencilLine} size={16} />
                     </GlassHintIconButton>
                     <GlassHintIconButton
                       hint="ลบโฟลเดอร์"

@@ -3,7 +3,7 @@ import { REQUIRED_TABS } from "@/constants/sheets";
 /** แท็บการตั้งค่ารุ่นเก่า `Foo__meta` — เลิกใช้แล้ว เหลือไว้เพื่อย้ายและลบของเดิม */
 export const PROJECT_META_SUFFIX = "__meta";
 
-/** % บวกเพิ่มตั้งต้นของโครงการใหม่ — หลังจากนั้นใช้ % ของแถวล่าสุด */
+/** % บวกเพิ่มตั้งต้นของโปรเจกต์ใหม่ — หลังจากนั้นใช้ % ของแถวล่าสุด */
 export const DEFAULT_PROJECT_MARKUP_PCT = 20;
 
 export const PROJECT_COST_HEADERS = [

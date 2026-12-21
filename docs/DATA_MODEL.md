@@ -58,14 +58,16 @@
 
 ## แท็บงาน Project (ไม่ใช่ `REQUIRED_TABS`)
 
-แท็บโครงการอยู่ในชีตแยกชื่อ `โครงการ` (Drive `appProperties.lnwcostSheetKind = project`) ในโฟลเดอร์ `โครงการ` (`lnwcostKind = project`) ไม่อยู่ในฐานข้อมูลรวม. API `/api/sheets/projects/**` ยังรับ `spreadsheetId` ของฐานข้อมูลรวม แล้ว `resolveProjectSpreadsheet` (`src/lib/sheets/project-workbook.ts`) หาหรือสร้างชีตโครงการ และย้ายแท็บโครงการเดิมที่มีคู่ `__meta` ออกจากฐานข้อมูลรวม (คัดลอกแท็บค่าใช้จ่าย ตั้งชื่อ แล้วจึงลบต้นทางทั้งคู่). ชุดที่บันทึกล่าสุดจำใน `localStorage` (`lnwcost:project-expense-batch:`) เพื่อยกเลิกการบันทึกได้หลังโหลดหน้าใหม่.
+แท็บโปรเจกต์อยู่ในชีตแยกชื่อ `โปรเจกต์` (Drive `appProperties.lnwcostSheetKind = project`) ในโฟลเดอร์ `โปรเจกต์` (`lnwcostKind = project`) ไม่อยู่ในฐานข้อมูลรวม. API `/api/sheets/projects/**` ยังรับ `spreadsheetId` ของฐานข้อมูลรวม แล้ว `resolveProjectSpreadsheet` (`src/lib/sheets/project-workbook.ts`) หาหรือสร้างชีตโปรเจกต์ เปลี่ยนชื่อโฟลเดอร์และชีตที่ยังเป็น `โครงการ` เป็น `โปรเจกต์` และย้ายแท็บโปรเจกต์เดิมที่มีคู่ `__meta` ออกจากฐานข้อมูลรวม (คัดลอกแท็บค่าใช้จ่าย ตั้งชื่อ แล้วจึงลบต้นทางทั้งคู่). ชุดที่บันทึกล่าสุดจำใน `localStorage` (`lnwcost:project-expense-batch:`) เพื่อยกเลิกการบันทึกได้หลังโหลดหน้าใหม่.
 
-ในชีตโครงการ:
+ในชีตโปรเจกต์:
 
-- แท็บค่าใช้จ่าย: หัวคอลัมน์ภาษาไทยใน `PROJECT_COST_HEADERS` (`src/constants/projects.ts`) — J `ยอดบวกเพิ่ม` (ยอดหลังบวก %), K `ส่วนที่บวกเพิ่ม`, O `% บวกเพิ่ม` ต่อแถว (แถวเก่าว่างได้ แอปคำนวณย้อนจากยอด); ชีตรุ่นเก่าที่หัว J เป็น `% บวกเพิ่ม` ถูกเขียนหัวแถวใหม่ตอนเปิดโครงการ; แถบสรุปคิด Vat 7% ครั้งเดียว (ยอด J รวม Vat แล้ว)
-- ไม่มีแท็บ `__meta` แล้ว: โครงการ = แท็บที่ A1 เป็นหัวคอลัมน์แรกของ `PROJECT_COST_HEADERS`; % ตั้งต้นของรายการใหม่ = % ของแถวล่าสุด; แท็บ `__meta` รุ่นเก่าถูกลบตอน resolve
+- แท็บค่าใช้จ่าย: หัวคอลัมน์ภาษาไทยใน `PROJECT_COST_HEADERS` (`src/constants/projects.ts`) — J `ยอดบวกเพิ่ม` (ยอดหลังบวก %), K `ส่วนที่บวกเพิ่ม`, O `% บวกเพิ่ม` ต่อแถว (แถวเก่าว่างได้ แอปคำนวณย้อนจากยอด); ชีตรุ่นเก่าที่หัว J เป็น `% บวกเพิ่ม` ถูกเขียนหัวแถวใหม่ตอนเปิดโปรเจกต์; แถบสรุปคิด Vat 7% ครั้งเดียว (ยอด J รวม Vat แล้ว)
+- ไม่มีแท็บ `__meta` แล้ว: โปรเจกต์ = แท็บที่ A1 เป็นหัวคอลัมน์แรกของ `PROJECT_COST_HEADERS`; % ตั้งต้นของรายการใหม่ = % ของแถวล่าสุด; แท็บ `__meta` รุ่นเก่าถูกลบตอน resolve
 
 กฎ: แถวค่าใช้จ่ายมาจาก `ProjectExpenseGrid` / `POST /api/sheets/projects/expense` เท่านั้น — **ไม่** ดึงจากซิงก์เอกสารจับ (ดู `CONTEXT.md` § Manual entry only, rule `project-expense-manual-only.mdc`).
+
+เปลี่ยนชื่อโปรเจกต์: `PATCH /api/sheets/projects/item` เปลี่ยนชื่อแท็บในชีต และไฟล์ในโฟลเดอร์ Drive ที่ชื่อตรงกับชื่อเดิม (ไม่เปลี่ยนชื่อชีตหรือโฟลเดอร์ `โปรเจกต์`)
 
 ฟังก์ชันช่วย: `isProjectCostTab`, `isProjectMetaTab`, `isSystemSheetTab` ใน `src/constants/projects.ts`.
 

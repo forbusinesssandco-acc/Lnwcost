@@ -17,7 +17,7 @@ export function ProjectDetailRoute() {
   const params = useParams();
   const title = titleFromParams(params.title);
   if (!title) {
-    return <p className="text-sm text-muted">ไม่พบโครงการ</p>;
+    return <p className="text-sm text-muted">ไม่พบโปรเจกต์</p>;
   }
   return <ProjectDetailScreen title={title} />;
 }

@@ -1560,7 +1560,7 @@ export function PoForm({
             ) : null}
             {quoteDoc ? (
               <>
-                <Field label="เรื่อง / ชื่อโครงการ">
+                <Field label="เรื่อง / ชื่อโปรเจกต์">
                   <TextInput value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} />
                 </Field>
                 <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">

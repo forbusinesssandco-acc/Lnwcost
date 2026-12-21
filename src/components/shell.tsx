@@ -52,7 +52,7 @@ const driveShortcutCache = new Map<string, string>();
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
-  { href: "/projects", label: "โครงการ" },
+  { href: "/projects", label: "โปรเจกต์" },
   { href: "/documents", label: "เอกสาร" },
   { href: "/calendar", label: "ปฏิทิน" },
   { href: "/suppliers", label: SUPPLIER_LABEL },

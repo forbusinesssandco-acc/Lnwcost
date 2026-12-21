@@ -103,6 +103,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 | **`ฝ่ายขาย`** เป็นแผนก ไม่ใช่ชื่อผู้ติดต่อ | `stripSalesDepartmentLabel` |
 | ลายเซ็น `Kiatisak (ชื่อไทย)` | `extractSalespersonFromMarkdown` |
 | ตัด `หมายเหตุ` / จำนวนเงินเป็นตัวอักษรออกจากชื่อสินค้า | `stripProductLineNoise` |
+| ป้าย `ชื่อโปรเจกต์:` และป้ายเก่า `ชื่อโครงการ:` ใส่ `referenceNo` ถ้าว่าง | `readDocumentFacts` |
 
 ---
 

@@ -42,6 +42,7 @@ import {
   LogOut,
   Minus,
   Pencil,
+  PencilLine,
   Plus,
   PackageCheck,
   Paperclip,
@@ -314,6 +315,8 @@ export const UiIcons = {
   matchAi: Brain,
   minus: Minus,
   pencil: Pencil,
+  /** แก้ไขชื่อหรือข้อมูล — Lucide PencilLine นิ่ง ไม่แอนิเมต */
+  pencilLine: PencilLine,
   plus: Plus,
   refresh: RefreshCw,
   review: ClipboardList,

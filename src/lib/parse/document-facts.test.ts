@@ -90,6 +90,11 @@ Bangkok Thailand 10520
     expect(cleanPartyAddress(raw)).toBe("กรุงเทพมหานคร 10520");
   });
 
+  it("reads project name from old and new labels", () => {
+    expect(readDocumentFacts("ชื่อโครงการ: งานสนามบิน").facts.referenceNo).toBe("งานสนามบิน");
+    expect(readDocumentFacts("ชื่อโปรเจกต์: งานสนามบิน").facts.referenceNo).toBe("งานสนามบิน");
+  });
+
   it("reads Swift contact-back line without ผู้ prefix", () => {
     const markdown = [
       "Swift engineering and service company limited",

@@ -129,6 +129,30 @@ export function writeProjectExpenseDraft(
   }
 }
 
+export function renameProjectExpenseStorage(
+  accountId: string,
+  spreadsheetId: string,
+  title: string,
+  nextTitle: string,
+): void {
+  if (typeof window === "undefined") return;
+  const from = title.trim();
+  const to = nextTitle.trim();
+  if (!from || !to || from === to) return;
+  try {
+    for (const prefix of [STORAGE_PREFIX, BATCH_PREFIX]) {
+      const oldKey = projectExpenseDraftStorageKey(accountId, spreadsheetId, from).replace(STORAGE_PREFIX, prefix);
+      const newKey = projectExpenseDraftStorageKey(accountId, spreadsheetId, to).replace(STORAGE_PREFIX, prefix);
+      const raw = localStorage.getItem(oldKey);
+      if (raw == null) continue;
+      if (localStorage.getItem(newKey) == null) localStorage.setItem(newKey, raw);
+      localStorage.removeItem(oldKey);
+    }
+  } catch {
+    /* ร่างเก่ายังอยู่ที่ชื่อเดิม */
+  }
+}
+
 export function clearProjectExpenseDraft(
   accountId: string,
   spreadsheetId: string,

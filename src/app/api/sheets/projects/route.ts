@@ -8,7 +8,7 @@ import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { createProjectTab, listProjectTabs } from "@/lib/sheets/projects";
-import { readSpreadsheetTitle, SheetsError } from "@/lib/sheets/google";
+import { SheetsError } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
 import { resolveProjectSpreadsheet } from "@/lib/sheets/project-workbook";
 
@@ -37,12 +37,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
-    const [title, projects] = await Promise.all([
-      readSpreadsheetTitle(session.accessToken, spreadsheetId),
-      listProjectTabs(session.accessToken, await resolveProjectSpreadsheet(session.accessToken, spreadsheetId)),
-    ]);
+    const projects = await listProjectTabs(
+      session.accessToken,
+      await resolveProjectSpreadsheet(session.accessToken, spreadsheetId),
+    );
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ title, projects });
+    return NextResponse.json({ projects });
   } catch (error) {
     const failure = sheetsFailure(error);
     logDone(guard.requestId, route, failure.status);
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json(
-      { error: "ข้อมูลโครงการไม่ครบหรือรูปแบบผิด" },
+      { error: "ข้อมูลโปรเจกต์ไม่ครบหรือรูปแบบผิด" },
       { status: 400 },
     );
   }
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
     return NextResponse.json(
-      { error: "ชื่อโครงการสงวนหรือไม่ถูกต้อง" },
+      { error: "ชื่อโปรเจกต์สงวนหรือไม่ถูกต้อง" },
       { status: 422 },
     );
   }
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
       );
     }
     const message =
-      error instanceof Error ? error.message : "สร้างโครงการไม่สำเร็จ";
+      error instanceof Error ? error.message : "สร้างโปรเจกต์ไม่สำเร็จ";
     logDone(guard.requestId, route, 422);
     return NextResponse.json({ error: message }, { status: 422 });
   }

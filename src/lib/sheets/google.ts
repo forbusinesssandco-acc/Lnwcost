@@ -1186,6 +1186,23 @@ export async function replaceTabGrid(
   }
 }
 
+export async function renameWorkbookTab(
+  token: string,
+  spreadsheetId: string,
+  from: string,
+  to: string,
+): Promise<void> {
+  const meta = await spreadsheetMeta(token, spreadsheetId);
+  const sheet = meta.sheets.find((entry) => entry.title === from);
+  if (!sheet) throw new SheetsError(400);
+  await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
+    method: "POST",
+    body: JSON.stringify({
+      requests: [{ updateSheetProperties: { properties: { sheetId: sheet.sheetId, title: to }, fields: "title" } }],
+    }),
+  });
+}
+
 export async function deleteWorkbookTabs(
   token: string,
   spreadsheetId: string,
@@ -1196,6 +1213,13 @@ export async function deleteWorkbookTabs(
   const meta = await spreadsheetMeta(token, spreadsheetId);
   const sheetIds = meta.sheets.filter((sheet) => wanted.has(sheet.title)).map((sheet) => sheet.sheetId);
   if (sheetIds.length === 0) return;
+  // Google ห้ามลบแผ่นงานทั้งหมด — เหลือแท็บว่างไว้ก่อนเมื่อจะลบแท็บสุดท้าย
+  if (sheetIds.length === meta.sheets.length) {
+    const taken = new Set(meta.sheets.map((sheet) => sheet.title));
+    let spare = "ชีตว่าง";
+    for (let n = 2; taken.has(spare) || wanted.has(spare); n += 1) spare = `ชีตว่าง ${n}`;
+    await ensureWorkbookTabs(token, spreadsheetId, [spare]);
+  }
   await googleFetch(token, `${SHEETS}/${spreadsheetId}:batchUpdate`, {
     method: "POST",
     body: JSON.stringify({

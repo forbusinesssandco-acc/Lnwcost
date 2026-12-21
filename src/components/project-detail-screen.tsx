@@ -32,6 +32,7 @@ import {
   removePendingProject,
 } from "@/lib/projects/project-pending-store";
 import { inferNoticeKind } from "@/lib/notice-kind";
+import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 interface ProjectDetail {
   title: string;
@@ -71,12 +72,16 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   const load = useCallback(() => {
     if (!sheets.signedIn || !sheets.spreadsheetId || !title) return;
     setLoading(true);
-    void fetch(
-      `/api/sheets/projects/item?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}&title=${encodeURIComponent(title)}`,
-    )
-      .then(async (response) => response.json().then((data) => ({ response, data })))
-      .then(({ response, data }: { response: Response; data: { project?: ProjectDetail; error?: string } }) => {
-        if (response.ok && data.project) {
+    const spreadsheetId = sheets.spreadsheetId;
+    void cachedClientFetch(`sheet:${spreadsheetId}:project:${title}`, async () => {
+      const response = await fetch(
+        `/api/sheets/projects/item?spreadsheetId=${encodeURIComponent(spreadsheetId)}&title=${encodeURIComponent(title)}`,
+      );
+      const data = (await response.json()) as { project?: ProjectDetail; error?: string };
+      return { ok: response.ok, data };
+    })
+      .then(({ ok, data }: { ok: boolean; data: { project?: ProjectDetail; error?: string } }) => {
+        if (ok && data.project) {
           setDetail({ ...data.project, expenses: data.project.expenses ?? [] });
           setProjectOnSheet(true);
           setMessage("");
@@ -96,11 +101,11 @@ export function ProjectDetailScreen({ title }: { title: string }) {
           setMessage("");
           return;
         }
-        setMessage(data.error ?? "ไม่พบโครงการนี้");
+        setMessage(data.error ?? "ไม่พบโปรเจกต์นี้");
         setDetail(null);
         setProjectOnSheet(true);
       })
-      .catch(() => setMessage("โหลดโครงการไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองใหม่"))
+      .catch(() => setMessage("โหลดโปรเจกต์ไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองใหม่"))
       .finally(() => setLoading(false));
   }, [sheets.accountId, sheets.signedIn, sheets.spreadsheetId, title]);
 
@@ -151,6 +156,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
       if (!projectOnSheet) {
         removePendingProject(sheets.accountId, sheets.spreadsheetId, detail.title);
         setProjectOnSheet(true);
+        invalidateSpreadsheetClientCache(sheets.spreadsheetId);
         load();
       }
       setMessage(`บันทึกลงชีตแล้ว ${result.ok} แถว`);
@@ -175,7 +181,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         setMessage(result.error);
         return;
       }
-      if (result.removed > 0) setMessage(`ยกเลิกการบันทึกแล้ว ${result.removed} แถว`);
+      setMessage("");
     } finally {
       setUnsyncing(false);
       unsyncSmooth.clear();
@@ -209,6 +215,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         return;
       }
       if (activeProjectTab === title) setActiveProjectTab("");
+      invalidateSpreadsheetClientCache(sheets.spreadsheetId);
       setConfirmDelete(false);
       router.replace("/projects");
     } finally {
@@ -219,7 +226,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="space-y-4">
-        <PageHeader title={title || "โครงการ"} icon={UiIcons.projects} />
+        <PageHeader title={title || "โปรเจกต์"} icon={UiIcons.projects} />
         <EmptyStateSheetLink />
       </div>
     );
@@ -228,11 +235,11 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   return (
     <div className="space-y-4">
       <div className="flex min-w-0 flex-wrap items-start gap-2">
-        <GlassHint hint="กลับรายการโครงการ" wrapperClassName="shrink-0">
+        <GlassHint hint="กลับรายการโปรเจกต์" wrapperClassName="shrink-0">
           <Link
             href="/projects"
             className={`glass-btn spring flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl ${focusRing}`}
-            aria-label="กลับรายการโครงการ"
+            aria-label="กลับรายการโปรเจกต์"
           >
             <LucideGlyph icon={UiIcons.chevronLeft} size={22} />
           </Link>
@@ -260,8 +267,8 @@ export function ProjectDetailScreen({ title }: { title: string }) {
             onClick={() => setConfirmUnsync(true)}
           />
           <GlassHintIconButton
-            hint="ลบโครงการ"
-            ariaLabel="ลบโครงการ"
+            hint="ลบโปรเจกต์"
+            ariaLabel="ลบโปรเจกต์"
             className="glass-btn-danger min-h-11 min-w-11"
             onClick={() => setConfirmDelete(true)}
           >
@@ -282,7 +289,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
           กำลังโหลด…
         </p>
       ) : !detail ? (
-        <p className="text-sm text-muted">ไม่พบโครงการนี้</p>
+        <p className="text-sm text-muted">ไม่พบโปรเจกต์นี้</p>
       ) : (
         <section className="min-w-0">
           <ProjectExpenseGrid
@@ -327,9 +334,9 @@ export function ProjectDetailScreen({ title }: { title: string }) {
       <ConfirmDialog
         open={confirmDelete && !deleting}
         onDismiss={() => setConfirmDelete(false)}
-        title={`ลบโครงการ ${title}?`}
+        title={`ลบโปรเจกต์ ${title}?`}
         description={
-          projectOnSheet ? "ลบแท็บงานและแท็บการตั้งค่า ในชีต" : "ถอนโครงการที่ยังไม่บันทึกลงชีต"
+          projectOnSheet ? "ลบแท็บในชีตโปรเจกต์ และแถวค่าใช้จ่ายทั้งหมดในแท็บนั้น" : "ถอนโปรเจกต์ที่ยังไม่บันทึกลงชีต"
         }
         confirmLabel="ลบ"
         onConfirm={() => void removeProject()}
@@ -344,7 +351,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
       <ConfirmDialog
         open={deleteError != null}
         onDismiss={() => setDeleteError(null)}
-        title="ลบโครงการไม่สำเร็จ"
+        title="ลบโปรเจกต์ไม่สำเร็จ"
         description={deleteError ?? ""}
         confirmLabel="ตกลง"
         tone="notice"

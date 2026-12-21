@@ -36,7 +36,7 @@ typography:
   display:
     fontFamily: "var(--font-sarabun), sans-serif"
     fontWeight: 400
-    fontSize: "clamp(1.75rem, 4vw, 2.125rem)"
+    fontSize: "clamp(1.5rem, 4vw, 1.75rem)"
     lineHeight: 1.2
   label:
     fontFamily: "var(--font-sarabun), sans-serif"
@@ -170,7 +170,7 @@ White canvas with slate, olive, and amber brand marks; ink-like text on glass, n
 
 ### Hierarchy
 
-- **Display** (400, `text-[1.75rem]` → `md:text-[2.125rem]`, leading tight): page titles (`PageHeader` `h1`).
+- **Display** (400, `text-2xl` → `md:text-[1.75rem]`, leading tight): page titles (`PageHeader` `h1`).
 - **Title** (400, `text-lg`): section titles, empty states.
 - **Body** (400, `text-base`, relaxed leading): primary copy; cap width ~`max-w-lg` for leads.
 - **Label** (400, `text-sm` / `text-xs`, `text-muted`): eyebrows, field labels, ticket captions.

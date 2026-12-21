@@ -5,13 +5,14 @@ import {
   isProjectCostTab,
   projectMetaTabTitle,
 } from "@/constants/projects";
-import { batchGetRanges, quotedSheet } from "@/lib/sheets/google-sheets-client";
+import { batchGetRanges, quotedSheet, SheetsError } from "@/lib/sheets/google-sheets-client";
 import {
   appendTabValues,
   applyTabColumnNumberFormat,
   deleteWorkbookTabs,
   ensureWorkbookTabs,
   listWorkbookTabTitles,
+  renameWorkbookTab,
   readTabValues,
   replaceTabGrid,
   writeTabHeaderRow,
@@ -96,10 +97,18 @@ export async function readProjectDetail(
   title: string,
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โปรเจกต์ไม่ถูกต้อง");
+  // อ่าน values ของแท็บที่ยังไม่มี Google ตอบ 400 Unable to parse range
   const tabs = await listWorkbookTabTitles(token, spreadsheetId);
-  if (!tabs.includes(trimmed)) throw new Error("ไม่พบโครงการในชีต");
-  const costValues = await readTabValues(token, spreadsheetId, trimmed);
+  if (!tabs.includes(trimmed)) throw new Error("ไม่พบโปรเจกต์ในชีต");
+  let costValues: string[][];
+  try {
+    costValues = await readTabValues(token, spreadsheetId, trimmed);
+  } catch (error) {
+    // แท็บหายระหว่างเช็กกับอ่าน = 404 ให้หน้า pending เปิดฟอร์มว่างได้
+    if (error instanceof SheetsError && error.status === 400) throw new Error("ไม่พบโปรเจกต์ในชีต");
+    throw error;
+  }
   // ชีตรุ่นเก่า: หัวคอลัมน์ J/K ไม่ตรงค่า — แก้เฉพาะหัวแถว ข้อมูลไม่แตะ; เขียนไม่ได้ก็ยังอ่านต่อได้
   if ((costValues[0]?.[9] ?? "").trim() === LEGACY_PROJECT_COST_HEADER_J) {
     await writeTabHeaderRow(token, spreadsheetId, trimmed, PROJECT_COST_HEADERS, true).catch(() => undefined);
@@ -129,8 +138,10 @@ export async function appendManualProjectExpense(
   input: ManualProjectExpenseInput,
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โปรเจกต์ไม่ถูกต้อง");
   if (!input.name.trim()) throw new Error("ใส่รายการ");
+  const tabs = await listWorkbookTabTitles(token, spreadsheetId);
+  if (!tabs.includes(trimmed)) throw new Error("ไม่พบโปรเจกต์ในชีต");
   const markupPct =
     input.markupPct !== undefined
       ? Math.min(999, Math.max(0, input.markupPct))
@@ -178,7 +189,7 @@ export async function deleteProjectExpenseRow(
   expectName?: string,
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โปรเจกต์ไม่ถูกต้อง");
   const values = await readTabValues(token, spreadsheetId, trimmed);
   const index = expenseRowIndexToDelete(values, sheetRow, expectName);
   const next = values.filter((_, rowIndex) => rowIndex !== index);
@@ -187,17 +198,39 @@ export async function deleteProjectExpenseRow(
   return readProjectDetail(token, spreadsheetId, trimmed);
 }
 
+export async function renameProjectTab(
+  token: string,
+  spreadsheetId: string,
+  title: string,
+  nextTitle: string,
+): Promise<{ title: string }> {
+  const from = title.trim();
+  const to = nextTitle.trim();
+  if (!to) throw new Error("ใส่ชื่อโปรเจกต์");
+  if (!isProjectCostTab(from) || !isProjectCostTab(to)) throw new Error("ชื่อโปรเจกต์สงวนหรือไม่ถูกต้อง");
+  if (from === to) return { title: to };
+  const tabs = await listWorkbookTabTitles(token, spreadsheetId);
+  if (!tabs.includes(from)) throw new Error("ไม่พบโปรเจกต์ในชีต");
+  if (tabs.includes(to)) throw new Error("มีโปรเจกต์นี้ในชีตแล้ว");
+  await renameWorkbookTab(token, spreadsheetId, from, to);
+  const metaFrom = projectMetaTabTitle(from);
+  if (tabs.includes(metaFrom) && !tabs.includes(projectMetaTabTitle(to))) {
+    await renameWorkbookTab(token, spreadsheetId, metaFrom, projectMetaTabTitle(to));
+  }
+  return { title: to };
+}
+
 export async function deleteProject(
   token: string,
   spreadsheetId: string,
   title: string,
 ): Promise<void> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โปรเจกต์ไม่ถูกต้อง");
   await deleteWorkbookTabs(token, spreadsheetId, [trimmed, projectMetaTabTitle(trimmed)]);
 }
 
-/** โครงการ = แท็บที่หัวแถวขึ้นต้นด้วยหัวคอลัมน์ค่าใช้จ่าย (แท็บเปล่าเริ่มต้นของชีตไม่นับ) */
+/** โปรเจกต์ = แท็บที่หัวแถวขึ้นต้นด้วยหัวคอลัมน์ค่าใช้จ่าย (แท็บเปล่าเริ่มต้นของชีตไม่นับ) */
 export async function listProjectTabs(token: string, spreadsheetId: string): Promise<ProjectTabSummary[]> {
   const titles = (await listWorkbookTabTitles(token, spreadsheetId)).filter(isProjectCostTab);
   const heads = await batchGetRanges(
@@ -218,10 +251,10 @@ export async function createProjectTab(
   markupPct: number,
 ): Promise<{ title: string; markupPct: number }> {
   const trimmed = title.trim();
-  if (!trimmed) throw new Error("ใส่ชื่อโครงการ");
+  if (!trimmed) throw new Error("ใส่ชื่อโปรเจกต์");
   if (!isProjectCostTab(trimmed)) throw new Error("ชื่อแท็บนี้ใช้ไม่ได้");
   const tabs = await listWorkbookTabTitles(token, spreadsheetId);
-  if (tabs.includes(trimmed)) throw new Error("มีโครงการนี้ในชีตแล้ว");
+  if (tabs.includes(trimmed)) throw new Error("มีโปรเจกต์นี้ในชีตแล้ว");
   const pct = Math.min(1000, Math.max(0, Math.round(markupPct)));
   await ensureWorkbookTabs(token, spreadsheetId, [trimmed]);
   await writeTabHeaderRow(token, spreadsheetId, trimmed, PROJECT_COST_HEADERS);

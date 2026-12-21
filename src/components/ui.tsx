@@ -804,11 +804,11 @@ export function PageHeader({
     <header className="flex items-center gap-3">
       {icon ? (
         <span className="inline-flex shrink-0 text-ink" aria-hidden>
-          <LucideGlyph icon={icon} size={28} />
+          <LucideGlyph icon={icon} size={24} />
         </span>
       ) : null}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <h1 className="text-[1.75rem] leading-tight text-balance md:text-[2rem]">{title}</h1>
+        <h1 className="text-2xl leading-tight text-balance md:text-[1.75rem]">{title}</h1>
         {titleAddon}
       </div>
     </header>

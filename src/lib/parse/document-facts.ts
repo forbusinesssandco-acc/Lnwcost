@@ -575,10 +575,10 @@ export function readDocumentFacts(
   else if (stacked.address) facts.sellerAddress = stacked.address;
   facts.sellerAddress = cleanPartyAddress(facts.sellerAddress);
   facts.customerAddress = cleanPartyAddress(customerThaiAddress || "");
-  const project = markdown.match(/ชื่อโครงการ:\s*([^\n]+)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  const project = markdown.match(/ชื่อ(?:โปรเจกต์|โครงการ):\s*([^\n]+)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   if (project && !facts.referenceNo) facts.referenceNo = project.slice(0, 80);
-  const paymentTerms = markdown.match(/เงื่อนไขชำระเงิน:\s*(.+?)(?=\s*(?:ระยะเวลาจัดส่ง|ผู้ติดต่อ|ชื่อโครงการ|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
-  const delivery = markdown.match(/ระยะเวลาจัดส่ง:\s*(.+?)(?=\s*(?:ผู้ติดต่อ|ชื่อโครงการ|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  const paymentTerms = markdown.match(/เงื่อนไขชำระเงิน:\s*(.+?)(?=\s*(?:ระยะเวลาจัดส่ง|ผู้ติดต่อ|ชื่อ(?:โปรเจกต์|โครงการ)|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  const delivery = markdown.match(/ระยะเวลาจัดส่ง:\s*(.+?)(?=\s*(?:ผู้ติดต่อ|ชื่อ(?:โปรเจกต์|โครงการ)|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   facts.salesperson = contactPersonOnly(stripSalesDepartmentLabel(facts.salesperson));
   const termsNote = [paymentTerms && `ชำระเงิน: ${paymentTerms}`, delivery && `จัดส่ง: ${delivery}`].filter(Boolean).join(" · ");
 

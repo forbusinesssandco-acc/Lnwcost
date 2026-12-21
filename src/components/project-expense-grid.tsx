@@ -11,6 +11,7 @@ import { Button, GlassHintIconButton, TextInput, ThaiDateInput, focusRing } from
 import { formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from "@/utils/format";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
+import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
 import { catalogItemPickerGroups } from "@/lib/po/po-launch-line";
 import { formatDisplayDate } from "@/lib/dates";
@@ -264,7 +265,7 @@ export const ProjectExpenseGrid = forwardRef<
     [suppliers],
   );
 
-  // แถวว่างตั้งต้นเฉพาะโครงการที่ยังไม่มีรายการ — มีรายการแล้วให้ผู้ใช้กด «เพิ่มรายการ» เอง
+  // แถวว่างตั้งต้นเฉพาะโปรเจกต์ที่ยังไม่มีรายการ — มีรายการแล้วให้ผู้ใช้กด «เพิ่มรายการ» เอง
   const [draftSlots, setDraftSlots] = useState<DraftSlot[]>(() =>
     expenses.length > 0 ? [] : [newDraftSlot(markupPct)],
   );
@@ -401,9 +402,12 @@ export const ProjectExpenseGrid = forwardRef<
       body: JSON.stringify({ spreadsheetId, title, markupPct: createMarkup }),
     });
     const data = (await create.json().catch(() => ({}))) as { error?: string };
-    if (create.ok) return null;
-    if ((data.error ?? "").includes("มีโครงการนี้")) return null;
-    return data.error ?? "สร้างแท็บโครงการในชีตไม่สำเร็จ";
+    if (create.ok) {
+      invalidateSpreadsheetClientCache(spreadsheetId);
+      return null;
+    }
+    if ((data.error ?? "").includes("มีโปรเจกต์นี้")) return null;
+    return data.error ?? "สร้างแท็บโปรเจกต์ในชีตไม่สำเร็จ";
   }
 
   async function postDraftSlot(slot: DraftSlot) {
@@ -431,6 +435,7 @@ export const ProjectExpenseGrid = forwardRef<
     if (!response.ok || !data.project) {
       return { error: data.error ?? "บันทึกลงชีตไม่สำเร็จ" };
     }
+    invalidateSpreadsheetClientCache(spreadsheetId);
     return { project: data.project };
   }
 
@@ -506,6 +511,7 @@ export const ProjectExpenseGrid = forwardRef<
             lastError = data.error ?? "ยกเลิกการบันทึกไม่สำเร็จ";
             break;
           }
+          invalidateSpreadsheetClientCache(spreadsheetId);
           removed += 1;
           onChange({
             expenses: data.project.expenses,
@@ -555,6 +561,7 @@ export const ProjectExpenseGrid = forwardRef<
         setDeleteRowError(data.error ?? "ลบแถวไม่สำเร็จ ลองใหม่");
         return;
       }
+      invalidateSpreadsheetClientCache(spreadsheetId);
       onChange(data.project);
       setSavedBatch([]); // เลขแถวเลื่อนแล้ว ชุดที่จำไว้ใช้ไม่ได้
       setDeleteRow(null);

@@ -9,6 +9,7 @@ import {
   isProjectExpenseDraftStarted,
   projectExpenseDraftStorageKey,
   readProjectExpenseDraft,
+  renameProjectExpenseStorage,
   writeProjectExpenseDraft,
 } from "@/lib/projects/expense-draft-store";
 
@@ -58,6 +59,27 @@ describe("project expense draft store", () => {
     expect(writeProjectExpenseDraft(account, sheet, tab, snapshot)).toBeNull();
     expect(readProjectExpenseDraft(account, sheet, tab)).toEqual(snapshot);
     memory.delete(key);
+  });
+
+  it("moves draft storage when the project is renamed", () => {
+    const snapshot = buildDraftSnapshot([
+      {
+        draft: {
+          name: "ปั๊ม",
+          quantity: "1",
+          unitExVat: "10",
+          discount: "",
+          purchaseDate: "",
+          supplier: "",
+          note: "",
+        },
+        markupPct: 20,
+      },
+    ]);
+    expect(writeProjectExpenseDraft(account, sheet, tab, snapshot)).toBeNull();
+    renameProjectExpenseStorage(account, sheet, tab, "งาน B");
+    expect(readProjectExpenseDraft(account, sheet, tab)).toBeNull();
+    expect(readProjectExpenseDraft(account, sheet, "งาน B")).toEqual(snapshot);
   });
 
   it("knows complete vs started drafts", () => {

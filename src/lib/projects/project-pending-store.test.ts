@@ -4,6 +4,7 @@ import {
   isPendingProject,
   readPendingProjects,
   removePendingProject,
+  renamePendingProject,
 } from "@/lib/projects/project-pending-store";
 
 describe("project pending store", () => {
@@ -35,5 +36,12 @@ describe("project pending store", () => {
     expect(readPendingProjects(account, sheet)).toHaveLength(1);
     removePendingProject(account, sheet, "ทดสอบ");
     expect(isPendingProject(account, sheet, "ทดสอบ")).toBe(false);
+  });
+
+  it("renames a pending project", () => {
+    expect(addPendingProject(account, sheet, { title: "เดิม" })).toBeNull();
+    expect(renamePendingProject(account, sheet, "เดิม", "ใหม่")).toBeNull();
+    expect(isPendingProject(account, sheet, "ใหม่")).toBe(true);
+    expect(isPendingProject(account, sheet, "เดิม")).toBe(false);
   });
 });

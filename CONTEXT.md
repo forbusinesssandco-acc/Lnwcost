@@ -88,7 +88,7 @@ _Avoid_: Import stack (เป็น UI grouping บนหน้าหลัก)
 ## Project expense (แท็บงาน)
 
 **Project cost tab**:
-แท็บชื่อโปรเจ็คใน Google Sheets (`PROJECT_COST_HEADERS`) บันทึกค่าใช้จ่ายงาน — อยู่ในชีตแยกชื่อ `โครงการ` โครงการละหนึ่งแท็บ (ไม่มีแท็บ `__meta` แล้ว; % บวกเพิ่มเก็บต่อแถว) เส้นทาง `/projects`
+แท็บชื่อโปรเจกต์ใน Google Sheets (`PROJECT_COST_HEADERS`) บันทึกค่าใช้จ่ายงาน — อยู่ในชีตแยกชื่อ `โปรเจกต์` โปรเจกต์ละหนึ่งแท็บ (ไม่มีแท็บ `__meta` แล้ว; % บวกเพิ่มเก็บต่อแถว) เส้นทาง `/projects`
 
 **Manual entry only**:
 แถวในแท็บงานต้องมาจากผู้ใช้กรอกใน `ProjectExpenseGrid` (`POST /api/sheets/projects/expense`) เท่านั้น — **ห้าม** คัดลอกหรือซิงก์จากเอกสารจับ (quotes/lines), คิวอัปโหลด, หรือ `POST /api/sheets/sync`

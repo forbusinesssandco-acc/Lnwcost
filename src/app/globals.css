@@ -546,11 +546,11 @@ input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name):not(.thai-
   overflow: visible !important;
 }
 
-/* TextInput — py-2 บน chip + เว้นซ้าย/บนสำหรับ ไ/สระ (input + rounded ยัง clip ถ้า line box สูงไม่พอ) */
+/* TextInput — min-h-12 ตาม DESIGN.md; padding บน-ล่างเท่ากันให้ข้อความกึ่งกลาง; เว้นซ้ายสำหรับ ไ/สระ */
 input.lnw-text-input.glass-chip:not(.doc-rule-compact):not(.company-form-text-input):not(.project-expense-entry) {
-  min-height: 3.75rem !important;
-  padding: 0.9375rem 0.875rem 0.4375rem 1.25rem !important;
-  line-height: 2 !important;
+  min-height: 3rem !important;
+  padding: 0.6875rem 0.875rem 0.6875rem 1.25rem !important;
+  line-height: 1.5 !important;
   border-radius: var(--radius-xl) !important;
   text-indent: 0.0625rem;
 }
@@ -2338,13 +2338,13 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   }
 }
 
-.company-form-shell header .text-\[1\.75rem\] {
-  font-size: 1.375rem;
+.company-form-shell header .text-2xl {
+  font-size: 1.25rem;
 }
 
 @media (min-width: 768px) {
-  .company-form-shell header .text-\[1\.75rem\] {
-    font-size: 1.5rem;
+  .company-form-shell header .text-2xl {
+    font-size: 1.375rem;
   }
 }
 

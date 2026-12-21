@@ -61,12 +61,32 @@ function dropCachedReads(token: string, spreadsheetId: string | null): void {
   catalogEpoch.set(`${prefix}catalog`, (catalogEpoch.get(`${prefix}catalog`) ?? 0) + 1);
 }
 
+function dropGoogleReads(token: string): void {
+  const prefix = `${tokenKey(token)}:g:`;
+  readEpoch.set(prefix, (readEpoch.get(prefix) ?? 0) + 1);
+  for (const cacheKey of readCache.keys()) {
+    if (cacheKey.startsWith(prefix)) readCache.delete(cacheKey);
+  }
+}
+
+function googleReadCache(token: string, url: string): { cacheKey: string; epochPrefix: string } {
+  const key = tokenKey(token);
+  const spreadsheetId = spreadsheetIdFromUrl(url);
+  if (spreadsheetId) {
+    return { cacheKey: `${key}:${spreadsheetId}:${url}`, epochPrefix: `${key}:${spreadsheetId}:` };
+  }
+  // Drive list/get ไม่มีรหัสชีตใน URL — แคชชุดเดียวกับชีต กันยิงซ้ำตอนเปิดโปรเจกต์
+  if (url.startsWith("https://www.googleapis.com/")) {
+    return { cacheKey: `${key}:g:${url}`, epochPrefix: `${key}:g:` };
+  }
+  return { cacheKey: "", epochPrefix: "" };
+}
+
 export async function googleFetch<T>(token: string, url: string, init?: RequestInit): Promise<T> {
   const key = tokenKey(token);
   const method = (init?.method ?? "GET").toUpperCase();
   const spreadsheetId = spreadsheetIdFromUrl(url);
-  const cacheKey = spreadsheetId ? `${key}:${spreadsheetId}:${url}` : "";
-  const epochPrefix = spreadsheetId ? `${key}:${spreadsheetId}:` : "";
+  const { cacheKey, epochPrefix } = googleReadCache(token, url);
   if (method === "GET" && cacheKey) {
     const hit = readCache.get(cacheKey);
     if (hit && Date.now() - hit.at < READ_CACHE_MS) {
@@ -77,6 +97,7 @@ export async function googleFetch<T>(token: string, url: string, init?: RequestI
     if (pending) return pending as Promise<T>;
   } else {
     dropCachedReads(token, spreadsheetId);
+    if (!spreadsheetId) dropGoogleReads(token);
   }
   const epoch = epochPrefix ? (readEpoch.get(epochPrefix) ?? 0) : 0;
   const run = (async (): Promise<T> => {
@@ -118,9 +139,11 @@ export async function googleFetch<T>(token: string, url: string, init?: RequestI
   if (method === "GET" && cacheKey) {
     const inflightKey = `${cacheKey}#${epoch}`;
     readInflight.set(inflightKey, run);
-    void run.finally(() => {
-      if (readInflight.get(inflightKey) === run) readInflight.delete(inflightKey);
-    });
+    void run
+      .finally(() => {
+        if (readInflight.get(inflightKey) === run) readInflight.delete(inflightKey);
+      })
+      .catch(() => undefined);
   }
   return run;
 }
