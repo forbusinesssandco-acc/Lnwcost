@@ -354,7 +354,9 @@ export function IssuedDocumentsScreen() {
   }, [closeSalesDocEditors, load]);
 
   useEffect(() => {
-    void load();
+    queueMicrotask(() => {
+      void load();
+    });
   }, [load]);
 
   async function download(row: IssuedDocRow) {

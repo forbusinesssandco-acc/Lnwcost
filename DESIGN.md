@@ -47,6 +47,14 @@ typography:
     fontFamily: "var(--font-sarabun), sans-serif"
     fontWeight: 400
     fontSize: "0.75rem"
+  dense:
+    fontFamily: "var(--font-sarabun), sans-serif"
+    fontWeight: 400
+    fontSize: "0.6875rem"
+  compact:
+    fontFamily: "var(--font-sarabun), sans-serif"
+    fontWeight: 400
+    fontSize: "0.8125rem"
   caption:
     fontFamily: "var(--font-inter), sans-serif"
     fontWeight: 400
@@ -174,6 +182,8 @@ White canvas with slate, olive, and amber brand marks; ink-like text on glass, n
 - **Title** (400, `text-lg`): section titles, empty states.
 - **Body** (400, `text-base`, relaxed leading): primary copy; cap width ~`max-w-lg` for leads.
 - **Label** (400, `text-sm` / `text-xs`, `text-muted`): eyebrows, field labels, ticket captions.
+- **Compact** (400, `0.8125rem`): project expense grid readouts.
+- **Dense** (400, `0.6875rem` / `11px`): PO line metrics, default-company badge, format-panel compact controls.
 - **Numeric display** (400, Inter, `text-[1.35rem]`–`1.85rem`, leading none): unit prices in `PriceTicket`.
 
 ### Named Rules
