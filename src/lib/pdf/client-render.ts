@@ -1,16 +1,31 @@
-let workerReady = false;
+const PDFJS_WORKER_SRC = "/pdfjs/pdf.worker.min.mjs";
+
+let workerReady: Promise<void> | null = null;
 
 function fillCanvasWhite(context: CanvasRenderingContext2D, width: number, height: number): void {
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, width, height);
 }
 
+/** shortcut: main-thread worker, upgrade when module Worker posts ready */
+async function ensurePdfWorker(lib: typeof import("pdfjs-dist")): Promise<void> {
+  lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
+  if (!workerReady) {
+    workerReady = import(
+      /* webpackIgnore: true */
+      /* @vite-ignore */
+      PDFJS_WORKER_SRC
+    ).then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+  await workerReady;
+}
+
 async function pdfjs() {
   const lib = await import("pdfjs-dist");
-  if (!workerReady) {
-    lib.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
-    workerReady = true;
-  }
+  await ensurePdfWorker(lib);
   return lib;
 }
 
