@@ -123,7 +123,7 @@ export function localCalendarIsoDate(date = new Date()): string {
 }
 
 /** Thai display form. Stored values stay civil ISO; the year shown is always พ.ศ. (DD{sep}MM{sep}BBBB). */
-export function formatDisplayDate(value: string, sep: "/" | "-" = "-"): string {
+export function formatDisplayDate(value: string, sep: "/" | "-" = "/"): string {
   const parsed = normalizeFlexibleDate(value);
   if (!parsed) return "";
   const [year, month, day] = parsed.split("-");

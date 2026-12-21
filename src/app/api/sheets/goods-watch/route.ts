@@ -109,7 +109,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "วันตามของไม่ถูกต้อง" }, { status: 400 });
   }
   try {
-    const updated = await updateGoodsWatchDate(session.accessToken, spreadsheetId, parsed.data.watchId, parsed.data.followUpDate);
+    const updated = await updateGoodsWatchDate(session.accessToken, spreadsheetId, parsed.data.watchId, parsed.data.followUpDate, session.sub);
     if (!updated) {
       logDone(guard.requestId, route, 404);
       return NextResponse.json({ error: "ไม่พบรายการตามของ" }, { status: 404 });
@@ -136,7 +136,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "ไม่พบรายการตามของ" }, { status: 400 });
   }
   try {
-    const removed = await removeGoodsWatch(session.accessToken, spreadsheetId, parsed.data.watchId);
+    const removed = await removeGoodsWatch(session.accessToken, spreadsheetId, parsed.data.watchId, session.sub);
     if (!removed) {
       logDone(guard.requestId, route, 404);
       return NextResponse.json({ error: "ไม่พบรายการตามของ" }, { status: 404 });

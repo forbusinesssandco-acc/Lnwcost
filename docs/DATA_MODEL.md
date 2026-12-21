@@ -33,7 +33,7 @@
 | `bn_documents` / `bn_document_lines` | — | ใบวางบิล |
 | `rcpt_documents` / `rcpt_document_lines` | — | ใบเสร็จรับเงิน |
 | `purchases` / `purchase_lines` | purchases | บันทึกการซื้อผูกเอกสารจับ (ไม่ใช่ PO ที่ออก) |
-| `goods_watch` | goodsWatch | รายการตามของถึง (วันตามของแยกจาก `due_date` ของใบสั่งซื้อ) ลบแถวเมื่อของถึงหรือยกเลิกการตาม |
+| `goods_watch` | goodsWatch | ปฏิทินแสดงใบสั่งซื้อจากแค็ตตาล็อกตาม `due_date` หรือ `doc_date` หากไม่มีวันส่งของ แถวที่มี `po_record_id` กำหนดวันตามของแทน (เว้น `follow_up_date` ว่างเมื่อปิดรายการ) ส่วนรายการที่กรอกเองลบแถวเมื่อปิด |
 
 `IssuedDocKind`: `po` \| `pqt` \| `inv` \| `bn` \| `rcpt` — แท็บคู่ `{kind}_documents` / `{kind}_document_lines`.
 

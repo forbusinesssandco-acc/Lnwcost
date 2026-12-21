@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ProjectDetailRoute } from "@/components/project-detail-route";
 
 export const metadata: Metadata = {
-  title: "Project",
+  title: "โครงการ",
 };
 
 export default function ProjectDetailPage() {

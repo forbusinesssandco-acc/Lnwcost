@@ -31,8 +31,9 @@ import { revertPurchase, revertPurchasesByPoNumber } from "@/lib/sheets/purchase
 export async function readIssuedSalesDocuments(
   token: string,
   spreadsheetId: string,
+  tabs = allIssuedDocumentTabTitles(),
 ): Promise<Record<string, string>[]> {
-  const values = await batchRead(token, spreadsheetId, [...allIssuedDocumentTabTitles(), TAB_NAMES.salesDocs]);
+  const values = await batchRead(token, spreadsheetId, [...tabs, TAB_NAMES.salesDocs]);
   const rows = issuedSalesDocTableRows(values);
   return rows.filter((row) => (row.source ?? "").startsWith("issued_") && (row.drive_url ?? "").trim());
 }
@@ -41,20 +42,19 @@ export async function readIssuedSalesDocuments(
 export async function readIssuedSalesDocumentsCatalog(
   token: string,
   mainSpreadsheetId: string,
+  kinds: readonly (typeof ISSUED_DOC_KINDS)[number][] = ISSUED_DOC_KINDS,
 ): Promise<Record<string, string>[]> {
-  const mainRows = await readIssuedSalesDocuments(token, mainSpreadsheetId);
-  let kindSheets = new Map<string, string>();
-  try {
-    kindSheets = await listMarkedKindSpreadsheets(token);
-  } catch {
-    kindSheets = new Map();
-  }
+  const tabs = kinds.map((kind) => issuedDocTabTitle(kind)!);
+  const [mainRows, kindSheets] = await Promise.all([
+    readIssuedSalesDocuments(token, mainSpreadsheetId, tabs),
+    listMarkedKindSpreadsheets(token).catch(() => new Map<string, string>()),
+  ]);
   const kindRows = await Promise.all(
-    ISSUED_DOC_KINDS.map(async (kind) => {
+    kinds.map(async (kind) => {
       try {
         const kindSheetId = kindSheets.get(kind);
         if (!kindSheetId || kindSheetId === mainSpreadsheetId) return [];
-        return await readIssuedSalesDocuments(token, kindSheetId);
+        return await readIssuedSalesDocuments(token, kindSheetId, tabs);
       } catch {
         return [];
       }

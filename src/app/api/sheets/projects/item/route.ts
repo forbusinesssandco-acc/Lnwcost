@@ -40,11 +40,11 @@ export async function GET(request: Request) {
   const title = titleFromUrl(url);
   if (!spreadsheetId || !title) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ข้อมูล Project ไม่ครบ" }, { status: 400 });
+    return NextResponse.json({ error: "ข้อมูลโครงการไม่ครบ" }, { status: 400 });
   }
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
-    return NextResponse.json({ error: "Project ไม่ถูกต้อง" }, { status: 422 });
+    return NextResponse.json({ error: "โครงการไม่ถูกต้อง" }, { status: 422 });
   }
   try {
     const project = await readProjectDetail(
@@ -86,14 +86,14 @@ export async function PATCH(request: Request) {
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json(
-      { error: "ข้อมูล Project ไม่ครบหรือรูปแบบผิด" },
+      { error: "ข้อมูลโครงการไม่ครบหรือรูปแบบผิด" },
       { status: 400 },
     );
   }
   const { spreadsheetId, title, markupPct, note } = parsed.data;
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
-    return NextResponse.json({ error: "Project ไม่ถูกต้อง" }, { status: 422 });
+    return NextResponse.json({ error: "โครงการไม่ถูกต้อง" }, { status: 422 });
   }
   try {
     const project = await saveProjectSettings(
@@ -137,12 +137,12 @@ export async function DELETE(request: Request) {
     .safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ข้อมูล Project ไม่ครบ" }, { status: 400 });
+    return NextResponse.json({ error: "ข้อมูลโครงการไม่ครบ" }, { status: 400 });
   }
   const { spreadsheetId, title } = parsed.data;
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
-    return NextResponse.json({ error: "Project ไม่ถูกต้อง" }, { status: 422 });
+    return NextResponse.json({ error: "โครงการไม่ถูกต้อง" }, { status: 422 });
   }
   try {
     await deleteProject(session.accessToken, spreadsheetId, title);

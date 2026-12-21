@@ -380,8 +380,8 @@ export const ProjectExpenseGrid = forwardRef<
     });
     const data = (await create.json().catch(() => ({}))) as { error?: string };
     if (create.ok) return null;
-    if ((data.error ?? "").includes("มี Project นี้")) return null;
-    return data.error ?? "สร้างแท็บ Project ในชีตไม่สำเร็จ";
+    if ((data.error ?? "").includes("มีโครงการนี้")) return null;
+    return data.error ?? "สร้างแท็บโครงการในชีตไม่สำเร็จ";
   }
 
   async function postDraftSlot(slot: DraftSlot) {

@@ -3,7 +3,7 @@ import { ProjectsScreen } from "@/components/projects-screen";
 import { brand } from "@/config/brand";
 
 export const metadata: Metadata = {
-  title: "Project",
+  title: "โครงการ",
   description: `${brand.description} จัดการแท็บงานและส่วนบวกเพิ่มในชีต`,
 };
 

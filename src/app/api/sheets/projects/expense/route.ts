@@ -65,7 +65,7 @@ export async function POST(request: Request) {
   const { spreadsheetId, title, ...expense } = parsed.data;
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
-    return NextResponse.json({ error: "Project ไม่ถูกต้อง" }, { status: 422 });
+    return NextResponse.json({ error: "โครงการไม่ถูกต้อง" }, { status: 422 });
   }
   try {
     const project = await appendManualProjectExpense(
@@ -111,7 +111,7 @@ export async function DELETE(request: Request) {
   const { spreadsheetId, title, sheetRow } = parsed.data;
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
-    return NextResponse.json({ error: "Project ไม่ถูกต้อง" }, { status: 422 });
+    return NextResponse.json({ error: "โครงการไม่ถูกต้อง" }, { status: 422 });
   }
   try {
     const project = await deleteProjectExpenseRow(

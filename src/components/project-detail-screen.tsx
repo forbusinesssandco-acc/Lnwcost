@@ -104,7 +104,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
           setMessage("");
           return;
         }
-        setMessage(data.error ?? "ไม่พบ Project นี้");
+        setMessage(data.error ?? "ไม่พบโครงการนี้");
         setDetail(null);
         setProjectOnSheet(true);
       })
@@ -226,7 +226,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="space-y-4">
-        <PageHeader title={title || "Project"} icon={UiIcons.projects} />
+        <PageHeader title={title || "โครงการ"} icon={UiIcons.projects} />
         <EmptyStateSheetLink />
       </div>
     );
@@ -235,11 +235,11 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   return (
     <div className="space-y-4">
       <div className="flex min-w-0 flex-wrap items-start gap-2">
-        <GlassHint hint="กลับรายการ Project" wrapperClassName="shrink-0">
+        <GlassHint hint="กลับรายการโครงการ" wrapperClassName="shrink-0">
           <Link
             href="/projects"
             className={`glass-btn spring flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl ${focusRing}`}
-            aria-label="กลับรายการ Project"
+            aria-label="กลับรายการโครงการ"
           >
             <LucideGlyph icon={UiIcons.chevronLeft} size={22} />
           </Link>
@@ -269,8 +269,8 @@ export function ProjectDetailScreen({ title }: { title: string }) {
             />
           ) : null}
           <GlassHintIconButton
-            hint="ลบ Project"
-            ariaLabel="ลบ Project"
+            hint="ลบโครงการ"
+            ariaLabel="ลบโครงการ"
             className="glass-btn-danger min-h-11 min-w-11"
             onClick={() => setConfirmDelete(true)}
           >
@@ -291,7 +291,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
           กำลังโหลด…
         </p>
       ) : !detail ? (
-        <p className="text-sm text-muted">ไม่พบ Project นี้</p>
+        <p className="text-sm text-muted">ไม่พบโครงการนี้</p>
       ) : (
         <section className="min-w-0">
           <ProjectExpenseGrid
@@ -336,9 +336,9 @@ export function ProjectDetailScreen({ title }: { title: string }) {
       <ConfirmDialog
         open={confirmDelete && !deleting}
         onDismiss={() => setConfirmDelete(false)}
-        title={`ลบ Project ${title}?`}
+        title={`ลบโครงการ ${title}?`}
         description={
-          projectOnSheet ? "ลบแท็บงานและแท็บ meta ในชีต" : "ถอน Project ที่ยังไม่บันทึกลงชีต"
+          projectOnSheet ? "ลบแท็บงานและแท็บการตั้งค่า ในชีต" : "ถอนโครงการที่ยังไม่บันทึกลงชีต"
         }
         confirmLabel="ลบ"
         onConfirm={() => void removeProject()}
@@ -353,7 +353,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
       <ConfirmDialog
         open={deleteError != null}
         onDismiss={() => setDeleteError(null)}
-        title="ลบ Project ไม่สำเร็จ"
+        title="ลบโครงการไม่สำเร็จ"
         description={deleteError ?? ""}
         confirmLabel="ตกลง"
         tone="notice"

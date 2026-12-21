@@ -68,7 +68,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json(
-      { error: "ข้อมูล Project ไม่ครบหรือรูปแบบผิด" },
+      { error: "ข้อมูลโครงการไม่ครบหรือรูปแบบผิด" },
       { status: 400 },
     );
   }
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
     return NextResponse.json(
-      { error: "ชื่อ Project สงวนหรือไม่ถูกต้อง" },
+      { error: "ชื่อโครงการสงวนหรือไม่ถูกต้อง" },
       { status: 422 },
     );
   }
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
       );
     }
     const message =
-      error instanceof Error ? error.message : "สร้าง Project ไม่สำเร็จ";
+      error instanceof Error ? error.message : "สร้างโครงการไม่สำเร็จ";
     logDone(guard.requestId, route, 422);
     return NextResponse.json({ error: message }, { status: 422 });
   }

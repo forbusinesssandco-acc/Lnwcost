@@ -252,6 +252,7 @@ export function CapturedScreen() {
           <TextInput
             id="supplier-search"
             type="search"
+            className="company-form-text-input !min-h-0 py-0 text-sm"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             aria-label="ค้นหาชื่อหรือที่อยู่"

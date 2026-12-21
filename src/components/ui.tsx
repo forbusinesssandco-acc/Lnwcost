@@ -335,7 +335,7 @@ export function ThaiDateInput({
   compact = false,
   className = "",
   inputClassName = "",
-  displaySeparator = "-",
+  displaySeparator = "/",
 }: {
   value: string;
   onChange: (iso: string) => void;

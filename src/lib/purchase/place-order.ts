@@ -150,7 +150,7 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
     throwIfAborted(signal);
 
     const purchasedAt = normalizeFlexibleDate(input.purchasedAtRaw);
-    if (!purchasedAt) return { ok: false, error: "ใส่วันที่เอกสารเป็น วว-ดด-ปปปป" };
+    if (!purchasedAt) return { ok: false, error: "ใส่วันที่เอกสารเป็น วว/ดด/ปปปป" };
 
     const activeLines = input.lines.filter((line) => line.id && parsePurchaseQty(line.quantity) > 0);
     if (activeLines.length === 0) return { ok: false, error: "ใส่รายการอย่างน้อย 1 แถว" };

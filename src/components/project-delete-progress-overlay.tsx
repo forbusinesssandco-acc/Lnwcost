@@ -22,9 +22,9 @@ export function ProjectDeleteProgressOverlay({
       dismissOnScrim={false}
       contentClassName={lnwOverlayPanelNarrow}
     >
-      <div role="dialog" aria-modal="true" aria-busy="true" aria-label="กำลังลบ Project">
+      <div role="dialog" aria-modal="true" aria-busy="true" aria-label="กำลังลบโครงการ">
         <AppDialogShell
-          title="กำลังลบ Project"
+          title="กำลังลบโครงการ"
           description={
             pendingOnly
               ? `ถอน ${projectTitle} จากรายการในเครื่อง`

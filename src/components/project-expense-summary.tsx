@@ -11,7 +11,7 @@ export function ProjectExpenseSummary({ totals }: { totals: ProjectExpenseTotals
   return (
     <div
       className="flex min-w-0 flex-wrap items-end gap-x-2 gap-y-2"
-      aria-label="สรุปยอด Project"
+      aria-label="สรุปยอดโครงการ"
     >
       <SummaryField label={PROJECT_COST_HEADERS[6]!} value={totals.subtotal} hint={SUMMARY_HINTS.subtotal} />
       <SummaryField label={PROJECT_COST_HEADERS[8]!} value={totals.paid} hint={SUMMARY_HINTS.paid} />

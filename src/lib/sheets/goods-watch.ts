@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
 import { GOODS_WATCH_HEADERS, TAB_NAMES } from "@/constants/sheets";
+import { normalizeFlexibleDate } from "@/lib/dates";
+import { readIssuedSalesDocumentsCatalog } from "@/lib/issued-doc";
 import type { GoodsWatchItem, GoodsWatchSource } from "@/lib/goods-watch";
 import { appendTabValues, ensureWorkbookTabs, readTabValues } from "@/lib/sheets/google";
 import { columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
@@ -37,9 +40,38 @@ async function ensureTab(token: string, spreadsheetId: string): Promise<string[]
 }
 
 export async function listGoodsWatch(token: string, spreadsheetId: string): Promise<GoodsWatchItem[]> {
-  const rows = await ensureTab(token, spreadsheetId);
+  const [rows, documents] = await Promise.all([
+    ensureTab(token, spreadsheetId),
+    readIssuedSalesDocumentsCatalog(token, spreadsheetId, ["po"]),
+  ]);
   const header = rows[0] ?? [];
-  return rows.slice(1).map((row) => toItem(header, row)).filter((row): row is GoodsWatchItem => row != null);
+  const items: GoodsWatchItem[] = [];
+  const seen = new Set<string>();
+  for (const row of rows.slice(1)) {
+    const po = cell(row, header.indexOf("po_record_id"));
+    if (po && cell(row, header.indexOf("source")) === "po") {
+      if (seen.has(po)) continue;
+      seen.add(po); // A cleared follow-up date keeps a closed PO off the calendar.
+    }
+    const item = toItem(header, row);
+    if (item) items.push(item);
+  }
+  for (const doc of documents) {
+    const poRecordId = doc.doc_id?.trim() || doc.sales_doc_id?.trim();
+    if (doc.doc_kind !== "po" || !poRecordId || seen.has(poRecordId)) continue;
+    const followUpDate = normalizeFlexibleDate(doc.due_date ?? "") || normalizeFlexibleDate(doc.doc_date ?? "");
+    if (!followUpDate) continue;
+    seen.add(poRecordId);
+    items.push({
+      id: `auto-po:${createHash("sha256").update(poRecordId).digest("hex")}`,
+      source: "po",
+      poRecordId,
+      title: doc.doc_number?.trim() || poRecordId,
+      supplierName: doc.counterparty_name?.trim() ?? "",
+      followUpDate,
+    });
+  }
+  return items;
 }
 
 export async function addGoodsWatch(
@@ -55,7 +87,16 @@ export async function addGoodsWatch(
     followUpDate: string;
   },
 ): Promise<void> {
-  await ensureTab(token, spreadsheetId);
+  const rows = await ensureTab(token, spreadsheetId);
+  if (input.source === "po") {
+    const header = rows[0];
+    const existing = rows.slice(1).find((row) => cell(row, header.indexOf("source")) === "po"
+      && cell(row, header.indexOf("po_record_id")) === input.poRecordId);
+    if (existing) {
+      await updateGoodsWatchDate(token, spreadsheetId, cell(existing, header.indexOf("watch_id")), input.followUpDate, createdBy);
+      return;
+    }
+  }
   await appendTabValues(token, spreadsheetId, TAB, [[
     input.id,
     createdBy,
@@ -73,12 +114,19 @@ export async function updateGoodsWatchDate(
   spreadsheetId: string,
   watchId: string,
   followUpDate: string,
+  createdBy: string,
 ): Promise<boolean> {
   const rows = await ensureTab(token, spreadsheetId);
   const header = rows[0] ?? [];
   const idCol = header.indexOf("watch_id");
   const dateCol = header.indexOf("follow_up_date");
   const rowIndex = rows.findIndex((row, index) => index > 0 && cell(row, idCol) === watchId);
+  if (rowIndex < 0 && watchId.startsWith("auto-po:")) {
+    const item = (await listGoodsWatch(token, spreadsheetId)).find((entry) => entry.id === watchId);
+    if (!item) return false;
+    await addGoodsWatch(token, spreadsheetId, createdBy, { ...item, followUpDate });
+    return true;
+  }
   if (rowIndex < 0 || dateCol < 0) return false;
   const next = rows[rowIndex].slice();
   while (next.length <= dateCol) next.push("");
@@ -94,10 +142,15 @@ export async function removeGoodsWatch(
   token: string,
   spreadsheetId: string,
   watchId: string,
+  createdBy: string,
 ): Promise<boolean> {
   const rows = await ensureTab(token, spreadsheetId);
   const header = rows[0] ?? [];
   const idCol = header.indexOf("watch_id");
+  if (watchId.startsWith("auto-po:") || rows.slice(1).some((row) =>
+    cell(row, idCol) === watchId && cell(row, header.indexOf("source")) === "po")) {
+    return updateGoodsWatchDate(token, spreadsheetId, watchId, "", createdBy);
+  }
   const width = Math.max(header.length, 1);
   const kept = rows.filter((row, index) => index === 0 || cell(row, idCol) !== watchId);
   if (kept.length === rows.length) return false;

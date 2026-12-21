@@ -43,7 +43,7 @@ function writeSnapshot(accountId: string, spreadsheetId: string, snapshot: Pendi
     localStorage.setItem(pendingProjectsStorageKey(accountId, spreadsheetId), JSON.stringify(snapshot));
     return null;
   } catch {
-    return "บันทึก Project ชั่วคราวไม่สำเร็จ";
+    return "บันทึกโครงการชั่วคราวไม่สำเร็จ";
   }
 }
 
@@ -62,9 +62,9 @@ export function addPendingProject(
   project: { title: string; markupPct?: number },
 ): string | null {
   const trimmed = project.title.trim();
-  if (!trimmed) return "ใส่ชื่อ Project";
+  if (!trimmed) return "ใส่ชื่อโครงการ";
   const snapshot = readSnapshot(accountId, spreadsheetId);
-  if (snapshot.projects.some((row) => row.title === trimmed)) return "มี Project นี้ในรายการแล้ว";
+  if (snapshot.projects.some((row) => row.title === trimmed)) return "มีโครงการนี้ในรายการแล้ว";
   snapshot.projects.push({
     title: trimmed,
     markupPct: project.markupPct ?? DEFAULT_PROJECT_MARKUP_PCT,

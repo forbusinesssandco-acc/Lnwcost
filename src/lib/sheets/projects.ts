@@ -131,9 +131,9 @@ export async function readProjectDetail(
   title: string,
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("Project ไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
   const tabs = await listWorkbookTabTitles(token, spreadsheetId);
-  if (!tabs.includes(trimmed)) throw new Error("ไม่พบ Project ในชีต");
+  if (!tabs.includes(trimmed)) throw new Error("ไม่พบโครงการในชีต");
   const [metaValues, costValues] = await Promise.all([
     readMetaGrid(token, spreadsheetId, trimmed),
     readTabValues(token, spreadsheetId, trimmed),
@@ -187,7 +187,7 @@ export async function appendManualProjectExpense(
   input: ManualProjectExpenseInput,
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("Project ไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
   if (!input.name.trim()) throw new Error("ใส่รายการ");
   const markupPct =
     input.markupPct !== undefined
@@ -222,7 +222,7 @@ export async function deleteProjectExpenseRow(
   sheetRow: number,
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("Project ไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
   if (!Number.isFinite(sheetRow) || sheetRow < 2) throw new Error("แถวไม่ถูกต้อง");
   const values = await readTabValues(token, spreadsheetId, trimmed);
   const index = sheetRow - 1;
@@ -241,7 +241,7 @@ export async function saveProjectSettings(
   patch: { markupPct: number; note?: string },
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("Project ไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
   const metaTab = projectMetaTabTitle(trimmed);
   await ensureWorkbookTabs(token, spreadsheetId, [metaTab]);
   await writeTabHeaderRow(token, spreadsheetId, metaTab, PROJECT_META_HEADERS);
@@ -274,7 +274,7 @@ export async function deleteProject(
   title: string,
 ): Promise<void> {
   const trimmed = title.trim();
-  if (!isProjectCostTab(trimmed)) throw new Error("Project ไม่ถูกต้อง");
+  if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
   await deleteWorkbookTabs(token, spreadsheetId, [trimmed, projectMetaTabTitle(trimmed)]);
 }
 
@@ -296,12 +296,12 @@ export async function createProjectTab(
   markupPct: number,
 ): Promise<{ title: string; markupPct: number }> {
   const trimmed = title.trim();
-  if (!trimmed) throw new Error("ใส่ชื่อ Project");
+  if (!trimmed) throw new Error("ใส่ชื่อโครงการ");
   if (!isProjectCostTab(trimmed)) throw new Error("ชื่อแท็บนี้ใช้ไม่ได้");
   const tabs = await listWorkbookTabTitles(token, spreadsheetId);
-  if (tabs.includes(trimmed)) throw new Error("มี Project นี้ในชีตแล้ว");
+  if (tabs.includes(trimmed)) throw new Error("มีโครงการนี้ในชีตแล้ว");
   const metaTab = projectMetaTabTitle(trimmed);
-  if (tabs.includes(metaTab)) throw new Error("มีแท็บ meta ของ Project นี้แล้ว");
+  if (tabs.includes(metaTab)) throw new Error("มีแท็บการตั้งค่า ของโครงการนี้แล้ว");
   const pct = Math.min(1000, Math.max(0, Math.round(markupPct)));
   await ensureWorkbookTabs(token, spreadsheetId, [trimmed, metaTab]);
   await writeTabHeaderRow(token, spreadsheetId, trimmed, PROJECT_COST_HEADERS);

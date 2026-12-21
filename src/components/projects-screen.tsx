@@ -125,15 +125,15 @@ export function ProjectsScreen() {
     if (!sheets.spreadsheetId) return;
     const title = newTitle.trim();
     if (!title) {
-      setMessage("ใส่ชื่อ Project");
+      setMessage("ใส่ชื่อโครงการ");
       return;
     }
     if (!isProjectCostTab(title)) {
-      setMessage("ชื่อ Project สงวนหรือไม่ถูกต้อง");
+      setMessage("ชื่อโครงการสงวนหรือไม่ถูกต้อง");
       return;
     }
     if (sheetProjects.some((row) => row.title === title) || isPendingProject(sheets.accountId, sheets.spreadsheetId, title)) {
-      setMessage("มี Project นี้ในรายการแล้ว");
+      setMessage("มีโครงการนี้ในรายการแล้ว");
       return;
     }
     setCreating(true);
@@ -159,11 +159,11 @@ export function ProjectsScreen() {
     return (
       <div className="bento-home pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader title="Project" icon={UiIcons.projects} />
+          <PageHeader title="โครงการ" icon={UiIcons.projects} />
         </BentoTile>
         <BentoTile span="bento-span-6" className="operate-list-panel">
           <p className="max-w-full overflow-x-auto py-4 text-sm text-muted whitespace-nowrap">
-            สร้าง Project กรอกข้อมูล และกำหนดส่วนบวกเพิ่มต่องาน เพื่อดูรายละเอียดงานระดับ Project
+            สร้างโครงการ กรอกข้อมูล และกำหนดส่วนบวกเพิ่มสำหรับแต่ละงาน
           </p>
         </BentoTile>
       </div>
@@ -174,10 +174,10 @@ export function ProjectsScreen() {
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <PageHeader title="Project" icon={UiIcons.projects} />
+          <PageHeader title="โครงการ" icon={UiIcons.projects} />
           <Button type="button" variant="primary" className="min-h-11 shrink-0" onClick={() => setCreateOpen(true)}>
             <LucideGlyph icon={UiIcons.addCompareRow} size={20} />
-            สร้าง Project
+            สร้างโครงการ
           </Button>
         </div>
       </BentoTile>
@@ -189,21 +189,21 @@ export function ProjectsScreen() {
       ) : null}
 
       <BentoTile span="bento-span-6" className="operate-list-panel">
-        <SectionHead title="รายการ Project" hint="กดชื่อเพื่อเปิดแท็บงานในชีต" />
+        <SectionHead title="รายการโครงการ" hint="กดชื่อเพื่อเปิดแท็บงานในชีต" />
         {projects.length === 0 ? (
           <EmptyState
             unframed
-            title="ยังไม่มี Project"
+            title="ยังไม่มีโครงการ"
             description="สร้างชื่อแท็บงาน แล้วบันทึกลงชีตจากหน้ารายละเอียดเมื่อพร้อม"
             icon={UiIcons.projects}
             action={
               <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
-                สร้าง Project
+                สร้างโครงการ
               </Button>
             }
           />
         ) : (
-          <ul className={operateRecordListClass} aria-label="รายการ Project">
+          <ul className={operateRecordListClass} aria-label="รายการโครงการ">
           {projects.map((project) => {
             const active = project.title === activeProjectTab;
             return (
@@ -232,8 +232,8 @@ export function ProjectsScreen() {
                   </Button>
                 )}
                 <GlassHintIconButton
-                  hint="ลบ Project"
-                  ariaLabel={`ลบ Project ${project.title}`}
+                  hint="ลบโครงการ"
+                  ariaLabel={`ลบโครงการ ${project.title}`}
                   className="glass-btn-danger shrink-0"
                   onClick={() => setDeleteTarget(project.title)}
                 >
@@ -256,13 +256,13 @@ export function ProjectsScreen() {
       <ConfirmDialog
         open={deleteTarget != null && !deleting}
         onDismiss={() => setDeleteTarget(null)}
-        title={deleteTarget ? `ลบ Project ${deleteTarget}?` : "ลบ Project?"}
+        title={deleteTarget ? `ลบโครงการ ${deleteTarget}?` : "ลบโครงการ?"}
         description={
           deleteTarget &&
           isPendingProject(sheets.accountId, sheets.spreadsheetId, deleteTarget) &&
           !sheetProjects.some((row) => row.title === deleteTarget)
-            ? "ถอน Project ที่ยังไม่บันทึกลงชีต"
-            : "ลบแท็บงานและแท็บ meta ในชีต"
+            ? "ถอนโครงการที่ยังไม่บันทึกลงชีต"
+            : "ลบแท็บงานและแท็บการตั้งค่า ในชีต"
         }
         confirmLabel="ลบ"
         onConfirm={() => void confirmDeleteProject()}
@@ -277,7 +277,7 @@ export function ProjectsScreen() {
       <ConfirmDialog
         open={deleteError != null}
         onDismiss={() => setDeleteError(null)}
-        title="ลบ Project ไม่สำเร็จ"
+        title="ลบโครงการไม่สำเร็จ"
         description={deleteError ?? ""}
         confirmLabel="ตกลง"
         tone="notice"
@@ -294,7 +294,7 @@ export function ProjectsScreen() {
         <div role="dialog" aria-modal="true" aria-busy={creating} aria-labelledby="create-project-title">
           <AppDialogShell
             titleId="create-project-title"
-            title="สร้าง Project"
+            title="สร้างโครงการ"
             description="ตั้งชื่อแท็บงาน — บันทึกลงชีตเมื่อกดปุ่มเมฆในหน้ารายละเอียด"
             icon={<LucideGlyph icon={UiIcons.projects} size={22} className="text-emerald" />}
             iconToneClass="app-dialog-icon--info"
