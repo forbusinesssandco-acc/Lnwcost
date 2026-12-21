@@ -42,6 +42,15 @@ export function HistoryScreen() {
     };
   }, [sheets.signedIn, sheets.spreadsheetId]);
 
+  if (!sheets.ready) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="ประวัติบิล" icon={UiIcons.history} />
+        <p className="text-sm text-muted">กำลังโหลด…</p>
+      </div>
+    );
+  }
+
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="space-y-4">

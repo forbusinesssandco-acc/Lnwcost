@@ -227,6 +227,19 @@ export function TrashScreen() {
     }
   }
 
+  if (!sheets.ready) {
+    return (
+      <div className="bento-home pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader title="ถังขยะ" icon={UiIcons.trash} />
+        </BentoTile>
+        <BentoTile span="bento-span-6" className="operate-list-panel">
+          <p className="py-4 text-sm text-muted">กำลังโหลด…</p>
+        </BentoTile>
+      </div>
+    );
+  }
+
   if (!sheets.signedIn) {
     return (
       <div className="bento-home pb-6 md:pb-8">
