@@ -1104,29 +1104,32 @@ export function PoForm({
   const createConfirmLineCount = useMemo(() => usablePoLaunchLineCount(lines), [lines]);
 
   useEffect(() => {
-    if (!confirmCreateOpen) {
-      setCreateManualKindSheets(null);
-      return;
-    }
-    if (!app.signedIn || !app.accountId) {
-      setCreateManualKindSheets([]);
-      return;
-    }
-    if (createSaveMode !== "manual") return;
-    if (createManualKindSheets !== null) return;
     let cancelled = false;
-    const kind = modeConfig.issuedDocKind;
-    void fetchKindSpreadsheetPicks(app.accountId, kind, app.spreadsheetId).then((picks) => {
+    queueMicrotask(() => {
       if (cancelled) return;
-      setCreateManualKindSheets(picks);
-      setManualSheetId((prev) =>
-        prev && picks.some((row) => row.id === prev)
-          ? prev
-          : resolveDefaultKindSpreadsheetPick(picks, app.accountId, kind),
-      );
-      if (picks.length === 0) {
-        setCreateSaveMode((mode) => (mode === "manual" ? "auto" : mode));
+      if (!confirmCreateOpen) {
+        setCreateManualKindSheets(null);
+        return;
       }
+      if (!app.signedIn || !app.accountId) {
+        setCreateManualKindSheets([]);
+        return;
+      }
+      if (createSaveMode !== "manual") return;
+      if (createManualKindSheets !== null) return;
+      const kind = modeConfig.issuedDocKind;
+      void fetchKindSpreadsheetPicks(app.accountId, kind, app.spreadsheetId).then((picks) => {
+        if (cancelled) return;
+        setCreateManualKindSheets(picks);
+        setManualSheetId((prev) =>
+          prev && picks.some((row) => row.id === prev)
+            ? prev
+            : resolveDefaultKindSpreadsheetPick(picks, app.accountId, kind),
+        );
+        if (picks.length === 0) {
+          setCreateSaveMode((mode) => (mode === "manual" ? "auto" : mode));
+        }
+      });
     });
     return () => {
       cancelled = true;

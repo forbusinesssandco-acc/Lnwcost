@@ -96,7 +96,9 @@ export function ProjectsScreen() {
   }, [sheetProjects, sheets.accountId, sheets.spreadsheetId]);
 
   useEffect(() => {
-    load();
+    queueMicrotask(() => {
+      load();
+    });
   }, [load]);
 
   async function confirmDeleteProject() {
