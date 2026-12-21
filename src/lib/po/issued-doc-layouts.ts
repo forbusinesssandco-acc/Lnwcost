@@ -49,7 +49,3 @@ export function normalizeIssuedDocLayoutId(raw: string | undefined): IssuedDocLa
 export function issuedDocLayoutTheme(id: string | undefined): IssuedDocLayoutTheme {
   return THEME_BY_ID.get(normalizeIssuedDocLayoutId(id)) ?? THEMES[0]!;
 }
-
-export function issuedDocLayoutLabel(id: string | undefined): string {
-  return issuedDocLayoutTheme(id).label;
-}

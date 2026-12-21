@@ -15,7 +15,7 @@ import {
 import { GlassHint } from "@/components/glass-hint";
 import { GlassSelect, type GlassSelectOption } from "@/components/glass-select";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { UiIcons } from "@/components/icons";
 import { Button, Field, FieldInlineError, PageHeader, TextInput, focusRing } from "@/components/ui";
 import {
   FORMULA_TOKEN_CHUNK_RE,
@@ -595,29 +595,6 @@ function DocNumberRulesForm({
         />
       </div>
     </div>
-  );
-}
-
-/** ปุ่มในฟอร์มบริษัท + สรุปสั้น */
-export function CompanyDocNumberRulesEntry({ onOpen }: { onOpen: () => void }) {
-  return (
-    <section className="company-form-section mt-3 space-y-2 border-t border-[var(--line)] pt-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex shrink-0 text-ink" aria-hidden>
-            <LucideGlyph icon={UiIcons.docNumber} size={22} />
-          </span>
-          <h2 className="truncate font-normal text-ink">รูปแบบเอกสาร</h2>
-        </div>
-        <button
-          type="button"
-          className={`glass-chip inline-flex min-h-10 shrink-0 items-center rounded-xl px-3 text-sm text-ink touch-manipulation ${focusRing}`}
-          onClick={onOpen}
-        >
-          ตั้งรูปแบบ
-        </button>
-      </div>
-    </section>
   );
 }
 

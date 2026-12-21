@@ -224,35 +224,6 @@ export async function ingestCaptureFile(
   return { ok: true, id: ids[0] ?? id, ids, existing: false, duplicate: false };
 }
 
-export async function ingestManualQuote(accountId: string, docType: "quote" | "bill" = "quote"): Promise<string> {
-  const hash = await sha256Hex(new TextEncoder().encode(`manual:${crypto.randomUUID()}`));
-  const id = queueId(accountId, hash);
-  const draft = emptyDraft(hash, "manual");
-  draft.docType = docType;
-  draft.lines = [
-    {
-      rowId: "line-1",
-      name: "",
-      quantity: "1",
-      unit: "ชิ้น",
-      amount: "0",
-      freeQuantity: "0",
-      isFreeGift: false,
-    },
-  ];
-  await putQueueItem({
-    id,
-    accountId,
-    hash,
-    status: "queued",
-    fileName: "",
-    mimeType: "",
-    draft,
-    updatedAt: new Date().toISOString(),
-  });
-  return id;
-}
-
 export function sourceFromFileName(name: string): SourceKind {
   const lower = name.toLowerCase();
   if (lower.endsWith(".pdf")) return "pdf";
