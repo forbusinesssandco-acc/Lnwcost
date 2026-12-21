@@ -1,3 +1,5 @@
+import { safeGoogleHref } from "@/lib/google-external-links";
+
 /** ไฟล์แนบใบสั่งซื้อจาก Drive — เฉพาะที่ผูกเลข PO ตอนย้ายไฟล์ (ไม่เดาจากเลขอ้างอิงในฟอร์ม) */
 export type PoQuoteAttachmentPdf = {
   id: string;
@@ -38,7 +40,7 @@ export function attachPoQuotePdfs<T extends PoWithQuoteAttachments>(
       attachments: files.map((file) => ({
         driveFileId: file.id,
         name: file.name,
-        driveUrl: file.url,
+        driveUrl: safeGoogleHref(file.url) ?? `https://drive.google.com/file/d/${file.id}/view`,
       })),
     };
   });

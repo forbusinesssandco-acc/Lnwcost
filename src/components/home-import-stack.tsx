@@ -46,6 +46,7 @@ import {
 } from "@/lib/offline/db";
 import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
+import { safeGoogleHref } from "@/lib/google-external-links";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
 import { SaveCapturedConfirmLayout, SyncTargetSummary } from "@/components/sync-target-summary";
@@ -1487,9 +1488,9 @@ export function HomeImportStack({
                       key={quote.id}
                       className="home-import-quote-sheet overflow-clip rounded-xl border border-line/50 bg-white/55 shadow-[0_4px_14px_rgba(58,82,120,0.05)]"
                     >
-                      {quote.driveUrl ? (
+                      {safeGoogleHref(quote.driveUrl ?? "") ? (
                         <a
-                          href={quote.driveUrl}
+                          href={safeGoogleHref(quote.driveUrl ?? "")}
                           target="_blank"
                           rel="noreferrer"
                           className={`inline-flex min-h-11 items-center px-3 text-xs text-muted underline-offset-2 hover:underline ${focusRing}`}

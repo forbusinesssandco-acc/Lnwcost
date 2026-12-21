@@ -73,6 +73,14 @@ describe("applyDocument", () => {
     expect(applyDocument(grids, records("doc-1"), "user-a")).toEqual({ ok: false, status: 403 });
     expect(grids[TAB_NAMES.lines]?.rows).toHaveLength(1);
   });
+
+  it("refuses a document with empty created_by", () => {
+    const grids: Record<string, TabGrid> = {
+      [TAB_NAMES.quotes]: grid(["doc_id", "created_by"], [["doc-1", ""]]),
+      [TAB_NAMES.lines]: grid(["doc_id", "item_row_id"], [["doc-1", "line-1"]]),
+    };
+    expect(applyDocument(grids, records("doc-1"), "user-a")).toEqual({ ok: false, status: 403 });
+  });
 });
 
 describe("applySupplierRecords", () => {
@@ -205,6 +213,19 @@ describe("removeIssuedSalesDoc", () => {
     expect(removeIssuedSalesDoc(grids, { docNumber: "PO-99", createdBy: "user-a" }).ok).toBe(true);
     expect(grids.po_documents?.rows).toHaveLength(0);
     expect(grids.po_document_lines?.rows).toHaveLength(0);
+  });
+
+  it("refuses cancel when created_by is empty", () => {
+    const grids: Record<string, TabGrid> = {
+      po_documents: grid(["doc_id", "doc_number", "created_by"], [["id-1", "PO-99", ""]]),
+      po_document_lines: grid(["doc_id", "item_row_id"], [["id-1", "l1"]]),
+    };
+    expect(removeIssuedSalesDoc(grids, { docNumber: "PO-99", createdBy: "user-a" })).toEqual({
+      ok: false,
+      status: 403,
+      error: "ไม่มีสิทธิ์ลบเอกสารนี้",
+    });
+    expect(grids.po_documents?.rows).toHaveLength(1);
   });
 
   it("snapshots header, lines, and linked purchases before cancel", () => {

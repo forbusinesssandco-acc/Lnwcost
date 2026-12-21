@@ -15,6 +15,7 @@ import {
   issuedDocNumberFromDrivePdfFileName,
 } from "@/lib/po/drive-pdf-name";
 import { attachPoQuotePdfs } from "@/lib/po/po-quote-attachments";
+import { safeGoogleHref } from "@/lib/google-external-links";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
@@ -65,9 +66,10 @@ function rowToDocument(
   row: Record<string, string>,
   lineCount: number,
 ): IssuedDocPayload | null {
-  const driveUrl = (row.drive_url ?? "").trim();
-  const driveFileId = driveFileIdFromUrl(driveUrl);
+  const rawUrl = (row.drive_url ?? "").trim();
+  const driveFileId = driveFileIdFromUrl(rawUrl);
   if (!driveFileId) return null;
+  const driveUrl = safeGoogleHref(rawUrl) ?? `https://drive.google.com/file/d/${driveFileId}/view`;
   return {
     salesDocId: row.doc_id ?? row.sales_doc_id ?? "",
     kind: row.doc_kind ?? "",

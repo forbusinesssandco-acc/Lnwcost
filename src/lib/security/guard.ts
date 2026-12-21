@@ -14,7 +14,17 @@ export function clientKey(request: Request): string {
   return "local";
 }
 
-/** OAuth redirects only to the configured app host, localhost, or a Vercel preview. */
+function vercelDeploymentHost(value: string | undefined): string {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return "";
+  try {
+    return trimmed.includes("://") ? new URL(trimmed).host : trimmed;
+  } catch {
+    return "";
+  }
+}
+
+/** OAuth redirects only to the configured app host, localhost, or this Vercel deployment. */
 export function appOrigin(request: Request): string | null {
   const url = new URL(request.url);
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
@@ -27,7 +37,12 @@ export function appOrigin(request: Request): string | null {
   }
   const host = url.host;
   const local = host === "localhost" || host.startsWith("localhost:") || host.startsWith("127.0.0.1");
-  if (host === allowedHost || local || host.endsWith(".vercel.app")) return url.origin;
+  const deployment = [
+    vercelDeploymentHost(process.env.VERCEL_URL),
+    vercelDeploymentHost(process.env.VERCEL_PROJECT_PRODUCTION_URL),
+    vercelDeploymentHost(process.env.VERCEL_BRANCH_URL),
+  ];
+  if (host === allowedHost || local || deployment.includes(host)) return url.origin;
   return null;
 }
 

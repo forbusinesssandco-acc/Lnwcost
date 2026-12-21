@@ -37,6 +37,7 @@ import { formatDisplayDate } from "@/lib/dates";
 import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { formatBaht } from "@/utils/format";
+import { safeGoogleHref } from "@/lib/google-external-links";
 
 type IssuedDocRow = {
   salesDocId: string;
@@ -583,14 +584,16 @@ export function IssuedDocumentsScreen() {
                         <span className="min-w-0 truncate text-xs text-muted">
                           แนบ · {shortName}
                         </span>
+                        {safeGoogleHref(file.driveUrl) ? (
                         <a
-                          href={file.driveUrl}
+                          href={safeGoogleHref(file.driveUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className={`glass-btn glass-btn-quiet spring inline-flex min-h-9 items-center rounded-[1rem] px-3 text-xs touch-manipulation ${focusRing}`}
                         >
                           <span className="glass-btn-label">เปิด</span>
                         </a>
+                        ) : null}
                         <Button
                           type="button"
                           variant="danger"
@@ -634,9 +637,10 @@ export function IssuedDocumentsScreen() {
                       />
                     </GlassHint>
                   ) : null}
+                  {safeGoogleHref(row.driveUrl) ? (
                   <GlassHint hint="เปิดใน Drive">
                     <a
-                      href={row.driveUrl}
+                      href={safeGoogleHref(row.driveUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label="เปิดใน Drive"
@@ -645,6 +649,7 @@ export function IssuedDocumentsScreen() {
                       <LucideGlyph icon={UiIcons.driveFolder} size={18} />
                     </a>
                   </GlassHint>
+                  ) : null}
                   <GlassHintIconButton
                     hint="ดาวน์โหลด PDF"
                     ariaLabel="ดาวน์โหลด PDF"

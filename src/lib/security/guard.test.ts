@@ -25,10 +25,27 @@ describe("clientKey", () => {
 });
 
 describe("appOrigin", () => {
+  const vercelUrl = process.env.VERCEL_URL;
+
+  afterEach(() => {
+    if (vercelUrl == null) delete process.env.VERCEL_URL;
+    else process.env.VERCEL_URL = vercelUrl;
+  });
+
   it("allows the configured host and rejects another host", () => {
     process.env.NEXT_PUBLIC_APP_URL = "https://lnwcost.example";
+    delete process.env.VERCEL_URL;
     expect(appOrigin(new Request("https://lnwcost.example/api/auth/google"))).toBe("https://lnwcost.example");
     expect(appOrigin(new Request("https://evil.example/api/auth/google"))).toBeNull();
+    expect(appOrigin(new Request("https://evil.vercel.app/api/auth/google"))).toBeNull();
     expect(appOrigin(new Request("http://localhost:3000/api/auth/google"))).toBe("http://localhost:3000");
+  });
+
+  it("allows this deployment host from VERCEL_URL", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://lnwcost.example";
+    process.env.VERCEL_URL = "lnwcost-git-preview.vercel.app";
+    expect(appOrigin(new Request("https://lnwcost-git-preview.vercel.app/api/auth/google"))).toBe(
+      "https://lnwcost-git-preview.vercel.app",
+    );
   });
 });

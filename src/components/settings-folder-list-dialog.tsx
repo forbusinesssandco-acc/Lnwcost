@@ -6,6 +6,7 @@ import { SettingsResourceRow } from "@/components/settings-resource-row";
 import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { GlassHintIconButton, TextInput, focusRing } from "@/components/ui";
 import { inferNoticeKind } from "@/lib/notice-kind";
+import { safeGoogleHref } from "@/lib/google-external-links";
 
 type FolderRow = { id: string; name: string; url: string };
 
@@ -80,7 +81,7 @@ export function SettingsFolderListDialog({
             return (
               <SettingsResourceRow
                 key={item.id}
-                href={editing ? undefined : item.url}
+                href={editing ? undefined : safeGoogleHref(item.url)}
                 label={item.name}
                 editing={editing}
                 editField={

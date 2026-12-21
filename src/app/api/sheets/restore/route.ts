@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { deleteSheetTrashFromServer, getSheetTrashEntry } from "@/lib/db/sheet-trash";
@@ -7,19 +6,7 @@ import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { restoreOwnedDocuments } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
-
-const snapshotSchema = z.object({
-  docIds: z.array(z.string().min(1).max(300)),
-  tabs: z.record(z.string(), z.array(z.record(z.string(), z.string()))),
-  purchaseFolderIds: z.array(z.string()).default([]),
-});
-
-const bodySchema = z.object({
-  spreadsheetId: z.string().min(20).max(200),
-  snapshot: snapshotSchema,
-  driveFileIds: z.array(z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/)).optional(),
-  trashId: z.string().uuid().optional(),
-});
+import { RESTORE_BODY_MAX_BYTES, restoreBodySchema } from "@/lib/sheets/restore-body-schema";
 
 export async function POST(request: Request) {
   const guard = guardRequest(request, "standard", true);
@@ -31,7 +18,12 @@ export async function POST(request: Request) {
     "เข้าสู่ระบบก่อนกู้คืน",
   );
   if (session instanceof NextResponse) return session;
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(length) && length > RESTORE_BODY_MAX_BYTES) {
+    logDone(guard.requestId, route, 413);
+    return NextResponse.json({ error: "ข้อมูลกู้คืนใหญ่เกินไป" }, { status: 413 });
+  }
+  const parsed = restoreBodySchema.safeParse(await request.json().catch(() => null));
   const spreadsheetId = parsed.success
     ? parseSpreadsheetId(parsed.data.spreadsheetId)
     : null;

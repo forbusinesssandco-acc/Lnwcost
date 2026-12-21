@@ -97,7 +97,7 @@ export function applyDocument(
   const existing = quotes.rows
     .map((row) => rowObject(quotes.headers, row))
     .find((row) => row.doc_id === records.quote.doc_id);
-  if (existing?.created_by && existing.created_by !== createdBy) return { ok: false, status: 403 };
+  if (existing && (existing.created_by ?? "").trim() !== createdBy) return { ok: false, status: 403 };
 
   const previousSupplier = suppliers.rows
     .map((row) => rowObject(suppliers.headers, row))
@@ -231,7 +231,7 @@ export function applyIssuedSalesDoc(
   const existing = salesDocs.rows
     .map((row) => normalizeBlankDocRecord(rowObject(salesDocs.headers, row)))
     .find((row) => blankDocId(row) === docId);
-  if (existing?.created_by && existing.created_by !== createdBy) return { ok: false, status: 403 };
+  if (existing && (existing.created_by ?? "").trim() !== createdBy) return { ok: false, status: 403 };
 
   upsert(salesDocs, [records.document], (row) => blankDocId(row));
   const keep = new Set(records.lines.map((line) => (line.item_row_id ?? line.line_id ?? "").trim()));
@@ -300,7 +300,7 @@ export function removeIssuedSalesDoc(
 
     const record = normalizeBlankDocRecord(rowObject(salesDocs.headers, hit));
     const owner = (record.created_by ?? "").trim();
-    if (owner && owner !== options.createdBy) {
+    if (owner !== options.createdBy) {
       return { ok: false, status: 403, error: "ไม่มีสิทธิ์ลบเอกสารนี้" };
     }
     const resolvedId = blankDocId(record);
@@ -350,7 +350,7 @@ export function snapshotIssuedCancel(
       if (!hit) continue;
       const record = normalizeBlankDocRecord(rowObject(salesDocs.headers, hit));
       const owner = (record.created_by ?? "").trim();
-      if (owner && owner !== options.createdBy) break;
+      if (owner !== options.createdBy) break;
       const resolvedId = blankDocId(record);
       tabs[docTab] = [record];
       const salesLines = grids[lineTab];
@@ -663,7 +663,7 @@ export function planOwnedRemoval(
   if (poDocTab && poNumbers.size > 0) {
     for (const item of sheetRows(sheets[poDocTab] ?? [])) {
       const record = normalizeBlankDocRecord(item.row);
-      if ((record.created_by ?? "").trim() && record.created_by !== createdBy) continue;
+      if ((record.created_by ?? "").trim() !== createdBy) continue;
       if (!poNumbers.has((record.doc_number ?? "").trim())) continue;
       add(poDocTab, item.index);
       const id = blankDocId(record);

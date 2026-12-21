@@ -19,17 +19,17 @@ describe("attachPoQuotePdfs", () => {
         {
           id: "a",
           name: "QO-20261100016_quote.pdf",
-          url: "https://drive/a",
+          url: "https://drive.google.com/file/d/a/view",
         },
         {
           id: "b",
           name: "other.pdf",
-          url: "https://drive/b",
+          url: "https://drive.google.com/file/d/b/view",
         },
         {
           id: "c",
           name: "linked.pdf",
-          url: "https://drive/c",
+          url: "https://drive.google.com/file/d/c/view",
           attachedPo: "PO691220-01",
         },
       ],
@@ -37,7 +37,7 @@ describe("attachPoQuotePdfs", () => {
       isAtt,
     );
     expect(out[0]?.attachments).toEqual([
-      { driveFileId: "c", name: "linked.pdf", driveUrl: "https://drive/c" },
+      { driveFileId: "c", name: "linked.pdf", driveUrl: "https://drive.google.com/file/d/c/view" },
     ]);
   });
 
@@ -45,7 +45,7 @@ describe("attachPoQuotePdfs", () => {
     const documents = [{ kind: "po", number: "PO691220-01", driveFileId: "po-pdf" }];
     const out = attachPoQuotePdfs(
       documents,
-      [{ id: "x", name: "0611691120.pdf", url: "https://drive/x" }],
+      [{ id: "x", name: "0611691120.pdf", url: "https://drive.google.com/file/d/x/view" }],
       new Set(["po-pdf"]),
       isAtt,
     );

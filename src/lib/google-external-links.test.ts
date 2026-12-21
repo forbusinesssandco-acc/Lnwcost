@@ -4,6 +4,7 @@ import {
   googleExternalAccountOpenUrl,
   googleUrlForSignedInAccount,
   preferredLnwcostDriveUrl,
+  safeGoogleHref,
 } from "@/lib/google-external-links";
 
 describe("googleUrlForSignedInAccount", () => {
@@ -34,6 +35,16 @@ describe("googleExternalAccountOpenUrl", () => {
     const cont = parsed.searchParams.get("continue");
     expect(cont).toBeTruthy();
     expect(new URL(cont!).searchParams.get("authuser")).toBe("user@example.com");
+  });
+});
+
+describe("safeGoogleHref", () => {
+  it("keeps https Drive links and drops javascript", () => {
+    expect(safeGoogleHref("https://drive.google.com/file/d/abc/view")).toBe(
+      "https://drive.google.com/file/d/abc/view",
+    );
+    expect(safeGoogleHref("javascript:alert(1)")).toBeUndefined();
+    expect(safeGoogleHref("https://evil.example/file/d/abc/view")).toBeUndefined();
   });
 });
 

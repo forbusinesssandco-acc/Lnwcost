@@ -9,6 +9,10 @@ describe("driveFileIdFromUrl", () => {
   it("parses ?id= links", () => {
     expect(driveFileIdFromUrl("https://drive.google.com/open?id=foo-bar_99")).toBe("foo-bar_99");
   });
+
+  it("rejects non-Drive schemes", () => {
+    expect(driveFileIdFromUrl("javascript:alert(1)//drive.google.com/file/d/abc123_XYZ")).toBeNull();
+  });
 });
 
 describe("driveFolderIdFromUrl", () => {

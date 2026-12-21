@@ -2,6 +2,21 @@ import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
 
 export const GOOGLE_DRIVE_HOME = "https://drive.google.com/drive/my-drive";
 
+const GOOGLE_HREF_HOSTS = new Set(["drive.google.com", "docs.google.com", "accounts.google.com"]);
+
+/** https Google Drive/Docs/AccountChooser only — sheet cells must not become javascript: hrefs. */
+export function safeGoogleHref(url: string): string | undefined {
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" || !GOOGLE_HREF_HOSTS.has(parsed.hostname)) return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 /** shortcut: browser must have this account signed in; cannot override Chrome’s default session alone */
 export function googleUrlForSignedInAccount(url: string, email: string): string {
   const trimmed = email.trim();

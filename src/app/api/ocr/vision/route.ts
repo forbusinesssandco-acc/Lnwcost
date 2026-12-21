@@ -6,6 +6,7 @@ import {
 } from "@/lib/ocr/google-vision";
 import { visionConfigured } from "@/lib/ocr/vision-document";
 import { sniffImage } from "@/lib/image";
+import { extractQuotaBlocked } from "@/lib/security/extract-quota";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { recordActivity } from "@/lib/db/users";
 import { requireSessionForApp } from "@/lib/security/require-legal";
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
     "เข้าสู่ระบบก่อนอ่านรูป",
   );
   if (session instanceof NextResponse) return session;
+  const quota = await extractQuotaBlocked(guard.requestId, route, session.sub);
+  if (quota) return quota;
   await recordActivity({
     googleSub: session.sub,
     email: session.email,

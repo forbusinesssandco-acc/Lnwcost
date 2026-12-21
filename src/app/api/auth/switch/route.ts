@@ -5,12 +5,17 @@ import {
   readAccounts,
   refreshAccessToken,
   rememberSession,
+  requireSession,
   writeSession,
 } from "@/lib/security/session";
 
 export async function POST(request: Request) {
   const guard = guardRequest(request, "auth", true);
   if (guard.blocked) return guard.blocked;
+  if (!(await requireSession())) {
+    logDone(guard.requestId, "/api/auth/switch", 401);
+    return NextResponse.json({ error: "เข้าสู่ระบบก่อนสลับบัญชี" }, { status: 401 });
+  }
   const body = (await request.json().catch(() => null)) as {
     sub?: string;
   } | null;
