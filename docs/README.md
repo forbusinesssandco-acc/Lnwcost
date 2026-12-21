@@ -34,13 +34,13 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | [`ROUTE_MAP.md`](ROUTE_MAP.md) | ชื่อ scaffold เดิม → โค้ดปัจจุบัน |
 | [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md) | รูปแบบเอกสารออก: เลย์เอาต์ PDF, ตั้งค่า `/settings`, flags ต่อชนิด, แคชตัวอย่าง |
 | [`agents/README.md`](agents/README.md) | Issues, triage, คู่มืออภิธานสำหรับ skill |
-| [`adr/README.md`](adr/README.md) | ที่เก็บ ADR (เมื่อมี) |
+| [`adr/README.md`](adr/README.md) | ADR: เหตุผลของ seam และการตัดสินใจที่ต้องจำข้าม PR |
 
 เลเยอร์ชีต + UI map + ดัชนี API: **[`ARCHITECTURE.md`](ARCHITECTURE.md)** เท่านั้น (อย่าซ้ำตารางหรือจำนวน route ที่นี่). Layout repo + Cursor rules: **[`AGENTS.md`](../AGENTS.md)**.
 
 ## คุณภาพก่อนปิดงาน
 
-ดู [`AGENTS.md`](../AGENTS.md) § Quality — สั้น ๆ: `npm run build`, `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run impeccable:detect` (และ `impeccable:detect:live` หลัง build).
+คำสั่งอยู่ที่ [`ARCHITECTURE.md`](ARCHITECTURE.md) § Tests & quality. งานเสร็จเมื่อ test, lint (ไม่มี warning), `tsc` และ build ผ่าน.
 
 ## เมื่อเพิ่มฟีเจอร์ — อัปเดตเอกสารใด
 
@@ -49,6 +49,8 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | แท็บ/คอลัมน์ชีต, `REQUIRED_TABS` | `src/constants/sheets.ts`, `docs/DATA_MODEL.md`, อาจ `CONTEXT.md` |
 | route หรือ API ใหม่ | `docs/ARCHITECTURE.md`, `docs/API_ROUTE_AUDIT.md`, อาจ `PRODUCT.md` § Surfaces |
 | แตะเลเยอร์ชีต / issued sync / kind sheet | `docs/ARCHITECTURE.md` § Google Sheets modules, `docs/DATA_MODEL.md` § ชีตชนิดเอกสารออก |
+| ย้ายตรรกะออกจาก component / เพิ่มโมดูล workflow | `docs/ARCHITECTURE.md` § Workflow modules |
+| ตาราง Postgres, คุกกี้, หรือที่เก็บในเบราว์เซอร์ | `docs/PRIVACY_INVENTORY.md`, `docs/DATA_MODEL.md` § ชั้นความจริง |
 | ท่อ OCR/parse | `docs/OCR.md` (บังคับ) |
 | พฤติกรรมผลิตภัณฑ์ / pilot | `docs/SPEC.md`, `PRODUCT.md` |
 | คำศัพท์โดเมนใหม่ | `CONTEXT.md` ก่อนไฟล์อื่น |

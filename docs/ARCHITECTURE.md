@@ -1,15 +1,6 @@
 # Architecture (agent brief)
 
-อ่านตามลำดับเมื่อเริ่มงานใหม่ (สอดคล้อง `AGENTS.md`):
-
-1. `CONTEXT.md` — คำศัพท์โดเมน (supplier vs company, quote จับ vs PQT ออก)
-2. `PRODUCT.md` + `DESIGN.md` — ผู้ใช้ ข้อจำกัด โทน Operate
-3. เอกสารนี้ — แผนที่โค้ดและข้อมูล
-4. `docs/DATA_MODEL.md` — แท็บชีต และไลฟ์ไซเคิลข้อมูล
-5. `docs/SPEC.md` — สัญญา implementation; footnote `[^g*]` จาก product grill **ชนะ** ข้อความหลักเมื่อขัด
-6. `docs/OCR.md` — เมื่อแตะ capture/parse/OCR
-
-ดัชนีรวม: `docs/README.md` — เลเยอร์ชีต **ไม่** ซ้ำที่นั่น; UI map อยู่ § UI map ด้านล่าง
+แผนที่โค้ด: route, state, เลเยอร์ชีต, API, โมดูล workflow. ลำดับอ่านและดัชนีเอกสารอยู่ที่ `docs/README.md`. เหตุผลของ seam อยู่ที่ `docs/adr/`.
 
 ## Routes (shipped)
 
@@ -40,7 +31,7 @@
 | `/` | `src/app/page.tsx` | `home-screen.tsx` | `home-import-stack.tsx` (เลื่อนแถว `home-import-seller-scroll.ts`, ตารางใบ `home-import-quote-lines.tsx`), `quick-price-compare.tsx`, `home-sales-doc-host.tsx` → `po-editor-entry.tsx` → `PoForm` ใน `po-editor.tsx`, `po-editor-lines.tsx` |
 | `/projects` | `src/app/projects/page.tsx` | `projects-screen.tsx` | สร้าง/ลบแท็บงานในชีต |
 | `/projects/[title]` | `src/app/projects/[title]/page.tsx` | `project-detail-route.tsx` → `project-detail-screen.tsx` | `project-expense-grid.tsx`, `project-expense-summary.tsx` |
-| `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog` |
+| `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog`; แปลงเป็นเอกสารชนิดถัดไปผ่าน `useSalesDocLaunches` |
 | `/calendar` | `src/app/calendar/page.tsx` | `goods-watch-screen.tsx` | วันตามของบนแท็บ `goods_watch` |
 | `/suppliers` | `src/app/suppliers/page.tsx` | `captured-screen.tsx` | รายการ quote/bill จากชีต |
 | `/trash` | `src/app/trash/page.tsx` | `trash-screen.tsx` | กู้คืนแถวชีต |
@@ -63,11 +54,11 @@
 
 **Source of truth ของข้อมูลจัดซื้อ:** Google Sheet — รายละเอียดแท็บและคีย์: `docs/DATA_MODEL.md`. แท็บระบบ: `REQUIRED_TABS` ใน `src/constants/sheets.ts`. ใบที่ออกอยู่ `{kind}_documents` / `{kind}_document_lines` (`src/lib/sheets/issued-doc-tabs.ts`). `sales_documents` เป็นแท็บเดิมที่ migrate แล้ว.
 
-**Postgres (Neon, optional `DATABASE_URL`):** ผูก user ↔ spreadsheet เริ่มต้น, รายการ ban, และถังขยะข้ามอุปกรณ์ (`src/lib/db/`). ไม่มี URL แล้วถังขยะอยู่ IndexedDB. ไม่แทนที่ชีตสำหรับ line items.
+**Postgres (Neon, optional `DATABASE_URL`):** ตาราง `users` (ชีตเริ่มต้น, ยอมรับข้อกำหนด, ban), `activity`, `sheet_trash` (ถังขยะข้ามอุปกรณ์), `rate_limits` (โควตา OCR ต่อบัญชี) ใน `src/lib/db/` และ `src/lib/security/shared-rate-limit.ts`. ไม่มี URL แล้วถังขยะอยู่ IndexedDB และโควตาใช้ตัวนับในหน่วยความจำ. ไม่แทนที่ชีตสำหรับ line items.
 
 ## Google Sheets modules
 
-เลเยอร์ชีตแยกจาก monolith `google.ts` เพื่อให้เอกสารออก (`issued-sales`) ไม่ดึง sync/history ทั้งก้อน — **อย่า** เพิ่ม import จาก `google.ts` ในโค้ดที่ควรใช้ seam ด้านล่าง
+เลเยอร์ชีตแยกจาก `google.ts` เพื่อให้เอกสารออก (`issued-sales`) ไม่ดึง sync/history ทั้งก้อน. โค้ดใหม่ import จากโมดูลเฉพาะหรือ seam ด้านล่าง. `google.ts` ยัง re-export สัญลักษณ์ที่ย้ายออกเพื่อให้ผู้เรียกเดิมทำงานต่อ (`docs/adr/0001-workflow-seams.md`).
 
 | โมดูล | บทบาท | ใช้เมื่อ |
 |--------|--------|---------|
@@ -75,11 +66,15 @@
 | `google-workbook-core.ts` | `prepareWorkbook`, ชีตชนิด (`findKindSpreadsheet`, `stampKindSpreadsheet`, `createIssuedKindSpreadsheet`), `flushGrids`, `ISSUED_SALES_SYNC_TABS` | เตรียมเวิร์กบุ๊ก / kind โดยไม่ผ่าน `google.ts` |
 | `google-workbook-internals.ts` | re-export **client + core** เท่านั้น — seam สำหรับ issued-sales | import จากฟีเจอร์เอกสารออกฝั่งเซิร์ฟเวอร์ |
 | `google-issued-sales.ts` | อ่านแคตตาล็อก, sync, ยกเลิก, mirror ข้ามชีตหลัก + ชีต `lnwcostSheetKind` | CRUD เอกสารออกบนชีต |
-| `google.ts` | ซิงก์จับ, history, รายการชีต, companies, orchestration heal — ยังใหญ่ | ท่อ captured / catalog ทั่วไป |
-| `src/lib/issued-doc/index.ts` | facade แอป: `pushIssuedDocToSheet`, `syncIssuedSalesDocument`, `cancelIssuedDocument`, `buildIssuedSalesDocRecords` | UI/API ที่ออกเอกสาร — **ไม่** side-import `google.ts` |
+| `google-po-catalog.ts` | `readPoCatalog` / `loadPoCatalog` (แคช 20 วินาที): ซัพพลายเออร์ ลูกค้า บริษัท เอกสารออกทุกชนิด และบรรทัดจับ สำหรับตัวเลือกใน `PoForm` | `GET /api/sheets/catalog` |
+| `google-history.ts` | `readHistoryTables` + แคชประวัติราคา | `GET /api/sheets/history` |
+| `google-purchase-rows.ts` | `readPurchasePoRows`: แถว `purchases` ที่มีเลข PO และลิงก์โฟลเดอร์ | รายการ `/documents` |
+| `google-issued-kind-schema.ts` | `spreadsheetMatchesIssuedKindSchema`: ตรวจหัวคอลัมน์ชีตชนิด ไม่ heal | `kind-spreadsheet-picks` |
+| `google-tab-headers.ts` | `headersCover(title, headerRow)` เทียบกับ `REQUIRED_TABS` | ใช้ร่วมโดยโมดูลด้านบน |
+| `google.ts` | ซิงก์จับ (`syncRecords`), suppliers, companies, การซื้อ, ลบ/กู้คืนเอกสาร, สร้าง/heal ชีต, อ่าน/เขียนแท็บทั่วไป + barrel re-export | ท่อ captured และผู้เรียกเดิม |
+| `src/lib/issued-doc/index.ts` | seam เอกสารออกฝั่งเซิร์ฟเวอร์: push, sync, cancel, mirror, อ่านแคตตาล็อกและรายละเอียด, `readPurchasePoRows`, `spreadsheetMatchesIssuedKindSchema` | route และ lib ที่ออกเอกสาร. โค้ด client ที่ใช้ `fetch` (`po/issued-doc-persist.ts`, `po/issued-doc-write.ts`) อยู่นอก barrel นี้ เพราะ route ฝั่งเซิร์ฟเวอร์ import barrel |
+| `captured-draft-preflight.ts` | `preflightCapturedDraft(draft, policy)` ด่านก่อนบันทึกเอกสารจับ 3 นโยบาย (ดู § Workflow modules) | sync route, นำเข้าคอลัมน์, Quick Review |
 | `heal.ts`, `rows.ts`, `mutate.ts`, `purchase.ts`, `build-issued-doc.ts`, `push-issued-doc.ts` | แท็บ, แถว sync, mutate กริด, การซื้อ, สร้าง payload ออก | ตามชื่อ concern |
-
-`google-workbook-bridge.ts` ถูกลบแล้ว — แทนที่ด้วย `google-workbook-internals` + `google-issued-sales`.
 
 ```mermaid
 flowchart BT
@@ -98,23 +93,43 @@ flowchart BT
   monolith --> client
   monolith --> core
   monolith --> mutate
+  monolith -.->|re-export| split[google-po-catalog / history / purchase-rows / issued-kind-schema]
+  split --> client
+  split --> core
   facade --> issued
+  facade --> split
   facade --> push[push-issued-doc + build-issued-doc]
 ```
 
 ชีตชนิดเอกสารออก (`appProperties.lnwcostSheetKind`): อ่านรวมแคตตาล็อก `readIssuedSalesDocumentsCatalog`, stamp/heal ผ่าน `POST /api/sheets/stamp-kind-marks` — รายละเอียดข้อมูล `docs/DATA_MODEL.md` § ชีตชนิดเอกสารออก
 
+## Workflow modules (ตรรกะที่ย้ายออกจาก component)
+
+Component เรียกโมดูลเหล่านี้แล้วแสดงผลเท่านั้น. แก้พฤติกรรมที่โมดูล พร้อมเทสข้างไฟล์.
+
+| โมดูล | หน้าที่ | ผู้เรียก |
+|--------|--------|---------|
+| `src/lib/sheets/captured-draft-preflight.ts` | ด่านก่อนบันทึกเอกสารจับ คืน records หรือข้อความบล็อก. นโยบาย `sync-api`: บล็อกเมื่อไม่มีทั้งชื่อซัพพลายเออร์และบรรทัด แล้วจึงตรวจ `canSync`. `import`: ชื่อซัพพลายเออร์ว่างใช้เลขที่ใบแทน. `review`: ต้องมีชื่อซัพพลายเออร์และ `canSync` ไม่สร้าง records | `api/sheets/sync`, `lib/import/full-read.ts`, `quick-review-panel.tsx` |
+| `src/lib/home-import/save-followup.ts` | หลังบันทึกกลุ่มนำเข้าลงชีต: อัปโหลดไฟล์ต้นทางขึ้น Drive และประกอบข้อความแจ้งผล | `home-import-stack.tsx` |
+| `src/lib/po/issued-doc-persist.ts` | สร้างเอกสารออก: PDF ขึ้น Drive แล้วเขียนแถวชีต (client, ใช้ `fetch`) | `PoForm.createDocument` |
+| `src/lib/po/issued-doc-write.ts` | `finishPlaceOrderIssuedWrite`: เขียนแถวชีตหลังสั่งซื้อ และประกอบข้อความสำเร็จ/ล้มเหลว | `PoForm.placeOrder` |
+| `src/hooks/use-sales-doc-launches.ts` | สถานะเปิดตัวแก้ไขเอกสารออกทั้ง 7 โหมด (`open(mode, launch)` ปิดตัวอื่นก่อนเปิด, `closeAll`) | `home-screen.tsx`, `home-import-stack.tsx`, `issued-documents-screen.tsx` |
+
+ด่านทั้งสามนโยบายต่างกันโดยเจตนา การรวมเป็นกฎเดียวเปลี่ยนพฤติกรรมของผู้ใช้ (`docs/adr/0001-workflow-seams.md`).
+
 ## Server surface
 
-- **Auth:** `iron-session` + Google OAuth (`src/lib/security/`, `src/app/api/auth/*`)
+- **Auth:** `iron-session` + Google OAuth (`src/lib/security/`, `src/app/api/auth/*`). ทุก route ผ่าน `guardRequest` (rate limit ต่อ IP, same-origin เมื่อ mutate); route ข้อมูลผ่าน `requireSessionForApp` (session + ยอมรับข้อกำหนด). ตารางต่อ route: `docs/API_ROUTE_AUDIT.md`
+- **Google HTTP:** เรียก Google ฝั่งเซิร์ฟเวอร์ผ่าน `fetchGoogle` (`src/lib/google-http.ts`) ซึ่งรับเฉพาะโฮสต์ Google API แบบ https และมี timeout. ลิงก์ Google ที่มาจากเซลล์ชีตผ่าน `safeGoogleHref` (`src/lib/google-external-links.ts`) ก่อนใส่ `href`
+- **โควตา OCR:** `extractQuotaBlocked` (`src/lib/security/extract-quota.ts`) 8 ครั้งต่อนาทีต่อบัญชี บน `/api/extract`, `/api/ocr/vision`, `/api/ocr/paddle`
 - **Sheets API:** เลเยอร์ด้านบน + `heal.ts`, `rows.ts`, `mutate.ts` — self-heal แท็บ/คอลัมน์ตาม `REQUIRED_TABS`
 - **Ingest:** `POST /api/extract` (รูป+consent), `POST /api/convert/document` (anydoc), client `parseTabular` สำหรับ xlsx/csv
 - **OCR:** Vision/Paddle/Tesseract ตาม env และ consent — ไม่เก็บรูปถาวรบนเซิร์ฟเวอร์
 - **Drive:** อัปโหลด/คัดลอก/ดาวน์โหลด PDF (`src/app/api/drive/*`)
 - **Import:** `POST /api/import/preview` และ `POST /api/import/full` — นำเข้าคอลัมน์จากชีต/ไฟล์ใน settings (`commitGoogleSheetImport` อยู่ใน `full` ไม่มี route `commit`)
 - **Sync:** `POST /api/sheets/sync` และ endpoints เฉพาะด้านล่าง
-- **User meta (optional Postgres):** `POST /api/user/spreadsheet` — ชีตเริ่มต้นต่อ user
-- **Admin:** `POST /api/admin/abuse` — รายงาน abuse (มี guard)
+- **User meta (optional Postgres):** `PUT /api/user/spreadsheet` — ชีตเริ่มต้นต่อ user; `GET/POST /api/user/terms` — สถานะและการยอมรับข้อกำหนด
+- **Admin:** `GET/POST /api/admin/abuse` — ดู activity และระงับบัญชี เฉพาะอีเมลใน `ADMIN_EMAILS`
 
 ### API routes (index)
 
@@ -125,8 +140,9 @@ flowchart BT
 | `/api/sheets/companies` | บริษัทของเรา ↔ ชีต |
 | `/api/sheets/purchase` | บันทึกการซื้อจากเอกสารที่จับ (`purchases` / `purchase_lines`) |
 | `/api/sheets/goods-watch` | รายการตามของถึงบนแท็บ `goods_watch` |
-| `/api/sheets/issued-doc` | push เอกสารออกทีละฉบับ (`push-issued-doc.ts` → `google-issued-sales`) |
+| `/api/sheets/issued-doc` | `POST` push เอกสารออกทีละฉบับ (`push-issued-doc.ts` → `google-issued-sales`); `GET` อ่านรายละเอียดหนึ่งฉบับ (`spreadsheetId`, `kind`, `salesDocId`) เพื่อเปิดแก้หรือแปลงชนิด |
 | `/api/sheets/issued-docs` | `GET` รายการเอกสารออก; `DELETE` ยกเลิก (ลบ Drive + แถว) |
+| `/api/sheets/kind-spreadsheet-picks` | `GET` ชีตที่เลือกเป็นชีตชนิด `kind` ได้ (ตรวจหัวคอลัมน์ ไม่ heal) สำหรับกล่องยืนยันสร้างเอกสารใน `PoForm` |
 | `/api/sheets/stamp-kind-marks` | `POST` ติด/ heal `lnwcostSheetKind` บน Drive (สคริปต์/MCP ที่ PATCH ไม่ได้) |
 | `/api/sheets/history` | price history / ownership views |
 | `/api/sheets/suppliers` | แถว suppliers จากชีต |
@@ -143,6 +159,8 @@ flowchart BT
 | `/api/extract` | server OCR/AI extract (consent) |
 | `/api/ocr/vision`, `/api/ocr/paddle` | OCR backends |
 | `/api/convert/document` | anydoc แปลงไฟล์สำนักงานและ PDF |
+| `/api/user/spreadsheet`, `/api/user/terms` | ชีตเริ่มต้นต่อ user; ยอมรับข้อกำหนด |
+| `/api/admin/abuse` | activity และ ban (ผู้ดูแล) |
 
 รายการ route เต็ม: `src/app/api/**/route.ts`. แผน rename scaffold: `docs/ROUTE_MAP.md`.
 
@@ -168,13 +186,17 @@ flowchart BT
 - รูปบิล: ประมวลผลใน memory ไม่ persist บนดิสก์เซิร์ฟเวอร์
 - ข้อความ UI: ภาษาไทย; copy ผ่าน humanizer rule เมื่อแก้ prose
 - UI หน้า Operate: Impeccable + glass tokens — ไม่ใช้ Stageshow แทน component จริง
+- โหลดข้อมูลหรือ `setState` ตอน mount: ห่อใน `queueMicrotask` ภายใน `useEffect` (กฎ lint `react-hooks/set-state-in-effect`; ตัวอย่าง `projects-screen.tsx`)
+- Route ฝั่งเซิร์ฟเวอร์ import จาก `src/lib/issued-doc/index.ts` ได้ จึงให้ barrel นี้มีเฉพาะโค้ดที่รันบนเซิร์ฟเวอร์
 
 ## Tests & quality
 
 ```bash
-npm test                        # vitest (~400+ tests)
-npm run lint
+npm test                        # vitest, เทสอยู่ข้างไฟล์ src/**/*.test.ts
+npx eslint src/ --max-warnings 0
 npx tsc --noEmit
+npm run build
+npm run check:thai-areas        # CI รันด้วย
 npm run impeccable:detect       # แก้ UI ใน src/
 npm run impeccable:detect:live  # หลัง npm run build; next start พอร์ต 3010 (ดู scripts/impeccable-detect-live.mjs)
 ```

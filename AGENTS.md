@@ -37,8 +37,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 |------|----------|
 | `src/app/` | App Router pages (`page.tsx`) + `api/**/route.ts` |
 | `src/components/` | `*-screen.tsx`, `shell.tsx`, `ui.tsx`, overlays, editors |
-| `src/lib/` | Domain logic: `pricing-engine`, `sheets/` (เลเยอร์ client/core/issued-sales + `google.ts`), `issued-doc/`, `po/`, `parse/`, `ocr/`, `offline/`, `import/` |
-| `src/hooks/` | Client hooks (thin; sheets session) |
+| `src/lib/` | Domain logic: `pricing-engine`, `sheets/` (เลเยอร์ client/core/issued-sales + barrel `google.ts`), `issued-doc/`, `po/`, `home-import/`, `parse/`, `ocr/`, `offline/`, `import/`, `security/`, `db/` |
+| `src/hooks/` | Client hooks: sheets session, `use-sales-doc-launches.ts` (สถานะเปิดตัวแก้ไขเอกสารออก) |
 | `src/types/` | `procurement.ts`, shared types |
 | `src/constants/` | `sheets.ts` tab/column names, `supplier-display.ts` |
 | `design-system/lnwcost/` | Tokens + `MASTER.md` |
@@ -49,7 +49,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 **Shell navigation** (`src/components/shell.tsx` → `links`): `/`, `/projects`, `/documents`, `/calendar`, `/suppliers` (ป้าย `SUPPLIER_LABEL`), `/trash`, `/settings`
 
-**Shipped แต่ไม่อยู่ในแถบ:** `/review` (จากคิวซิงก์ `?id=`), `/history`, `/projects/[title]`, `/privacy`, `/terms` — `/captured` redirect ไป `/suppliers`
+**Shipped แต่ไม่อยู่ในแถบ:** `/review` (จากคิวซิงก์ `?id=`), `/history`, `/projects/[title]`, `/welcome`, `/privacy`, `/terms` — `/captured` redirect ไป `/suppliers`
 
 **Pitfalls (อ่าน `CONTEXT.md` ก่อนตั้งชื่อ):**
 
@@ -57,7 +57,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Company** (บริษัทเรา ตั้งค่า PO/PQT) ≠ **Supplier** (ผู้ขาย) ≠ **Account** (OAuth Google)
 - UI แสดง **ซัพพลายเออร์** — ชื่อแท็บ/API ยังเป็น `suppliers` / `customers` ตามชีต
 - แท็บค่าใช้จ่าย Project: กรอกมือเท่านั้น — rule `project-expense-manual-only.mdc`
-- เอกสารออกบนชีต: import ผ่าน `src/lib/issued-doc/index.ts` / `google-issued-sales` — อย่า side-import `google.ts` จาก seam ใหม่
+- เอกสารออกบนชีต: import ผ่าน `src/lib/issued-doc/index.ts` / `google-issued-sales` — อย่า side-import `google.ts` จาก seam ใหม่. barrel นี้ให้ route ฝั่งเซิร์ฟเวอร์ใช้ จึงมีเฉพาะโค้ดเซิร์ฟเวอร์; โค้ด client ที่ใช้ `fetch` อยู่ `src/lib/po/issued-doc-persist.ts` และ `issued-doc-write.ts`
+- ด่านก่อนบันทึกเอกสารจับ: `preflightCapturedDraft` มี 3 นโยบาย (`sync-api`, `import`, `review`) ที่ต่างกันโดยเจตนา แก้เฉพาะนโยบายที่เกี่ยว (`docs/adr/0001-workflow-seams.md`)
+- กฎธุรกิจและข้อความแจ้งผลอยู่ใน `src/lib/**` พร้อมเทส component เรียกแล้วแสดงผล (`docs/ARCHITECTURE.md` § Workflow modules)
+- โหลดข้อมูลตอน mount: ห่อใน `queueMicrotask` ภายใน `useEffect` เพราะ lint ต้องไม่มี warning (`react-hooks/set-state-in-effect`)
 - `po-editor.tsx` คือ `PoForm` ของเอกสารออกทุกชนิด (PO, PQT, ใบกำกับ, ใบส่งของ, ใบแจ้งหนี้, ใบวางบิล, ใบเสร็จ) ชื่อไฟล์ยังเป็น PO เพราะเคยเริ่มจากใบสั่งซื้อ จุดเปิดอยู่ `po-editor-entry.tsx` บรรทัดอยู่ `po-editor-lines.tsx` อย่าย้าย `createDocument` / `placeOrder` ออกโดยไม่เทสบันทึก
 - ชีต `lnwcostSheetKind` แยกต่อชนิด PO/PQT/… — ไม่สับกับชีตหลักที่เก็บ quote/bill จับ (`docs/DATA_MODEL.md`)
 - เปิดตั้งค่าครั้งแรกของเซสชัน: ถ้า Drive `appProperties.lnwcostReconcile` เป็น `1` จะข้าม migrate ที่อยู่ + ซ่อมแท็บบริษัท (`src/lib/sheets/reconcile-mark.ts`, `GET/POST /api/sheets/reconcile-mark`) ธง `sessionStorage` กันซ้ำในแท็บเดียวกัน
@@ -74,6 +77,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `notice-overlay-copy.mdc` | โมดัล/แบนเนอร์/แจ้งเตือน |
 | `ocr-pipeline.mdc` | capture/parse/OCR |
 | `issued-doc-format-preview.mdc` | PDF ตัวอย่างเอกสารออก + thumbnail ตั้งค่า |
+| `company-issued-doc-profile.mdc` | โปรไฟล์บริษัท ↔ ฟอร์มเอกสารออก ↔ PDF ↔ ชีต ต้องตรงกัน |
 | `responsive-design-lnwcost.mdc` | breakpoint/overflow/mobile |
 | `hallmark-lnwcost.mdc` | audit/sloplint (ไม่แทน Impeccable บน Operate) |
 | `stageshow-lnwcost.mdc` | marketing art เท่านั้น |
@@ -81,9 +85,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 **Ponytail skills** (optional prompts): `.agents/skills/ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-gain`, `ponytail-help`.
 
-**Env** (see `.env.example`): `GOOGLE_*`, `SESSION_SECRET` required; `DATABASE_URL` optional; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` optional for OCR/AI.
+**Env** (see `.env.example`): `GOOGLE_*`, `SESSION_SECRET` required; `DATABASE_URL` optional (ไม่มีแล้วถังขยะอยู่ในเครื่องและโควตา OCR นับในหน่วยความจำ); `ADMIN_EMAILS` เปิด `/api/admin/abuse`; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` optional for OCR/AI.
 
-**Quality before done:** `npm test`, `npm run lint`, `npm run impeccable:detect` (UI changes). URL gate: `npm run impeccable:detect:live` (`next start` on `3010`; needs `npm run build` first).
+**Quality before done:** `npm test`, `npx eslint src/ --max-warnings 0`, `npx tsc --noEmit`, `npm run build`, `npm run check:thai-areas`, `npm run impeccable:detect` (UI changes). URL gate: `npm run impeccable:detect:live` (`next start` on `3010`; needs `npm run build` first).
 
 ## Agent skills
 

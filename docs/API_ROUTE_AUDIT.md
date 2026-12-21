@@ -1,6 +1,6 @@
 # API route audit (auth, ข้อมูล, production)
 
-ตรวจเมื่อ: ธ.ค. 2569 — ไฟล์ route ทั้งหมดใต้ `src/app/api/**/route.ts` (**43** ไฟล์)
+ตาราง route ตรวจกับโค้ดเมื่อ 21 ธ.ค. 2569 — ครอบทุกไฟล์ใต้ `src/app/api/**/route.ts`. ส่วน Production env และโปรบ live เป็นผลตรวจครั้งก่อน ให้รันคำสั่งท้ายส่วนนั้นซ้ำก่อนอ้าง
 
 อ้างอิงควบคุม: `src/lib/security/guard.ts` (rate limit + same-origin บน mutate), `src/lib/security/session.ts`, `src/lib/security/require-legal.ts`
 
@@ -10,7 +10,7 @@
 |---------|-----------|
 | **Session** | `requireSession()` หรือพฤติกรรมเทียบเท่า |
 | **Legal** | `legalAcceptanceBlocked` → 403 `legal_required` |
-| **Limit** | `standard` 60/min · `extract` 8/min · `auth` 20/min ต่อ IP |
+| **Limit** | `standard` 60/min · `extract` 8/min · `auth` 20/min ต่อ IP. Route OCR ทั้งสามมีโควตาเพิ่ม 8/min ต่อบัญชี (`extractQuotaBlocked`) เมื่อมี DB |
 | **Persist เซิร์ฟเวอร์** | สิ่งที่อาจค้างหลังคำขอ (ไม่รวม Google Sheet ของผู้ใช้) |
 | **Activity** | `recordActivity` → log + แถว `activity` เมื่อมี DB |
 
@@ -67,7 +67,9 @@
 | `captured` | GET | อ่านเอกสารจับ | — |
 | `history` | GET | ประวัติราคา | — |
 | `files`, `file` | GET, DELETE | ไฟล์ในแท็บ documents | — |
-| `issued-doc`, `issued-docs` | POST, GET, DELETE | เอกสารออกเอง (`google-issued-sales` / `issued-doc`) | — |
+| `issued-doc` | GET, POST | อ่านรายละเอียด / push เอกสารออกเองหนึ่งฉบับ | — |
+| `issued-docs` | GET, DELETE | รายการ / ยกเลิกเอกสารออกเอง | Postgres trash ถ้ามี DB |
+| `kind-spreadsheet-picks` | GET | ชีตที่เลือกเป็นชีตชนิดเอกสารได้ (อ่านหัวคอลัมน์) | — |
 | `stamp-kind-marks` | POST | ติด/ heal `lnwcostSheetKind` บน Drive | — |
 | `purchase` | GET, POST, DELETE | purchases | — |
 | `projects`, `projects/item`, `projects/expense` | CRUD | แท็บโปรเจกต์ | — |

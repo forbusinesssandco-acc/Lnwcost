@@ -1,6 +1,6 @@
 # รายการข้อมูลส่วนบุคคล (ตรวจจากโค้ด)
 
-เอกสารนี้ให้ผู้ตรวจสอบภายนอกไล่ยืนยันได้ว่าแอปเก็บเฉพาะข้อมูลที่จำเป็นต่อบริการ ไม่เก็บรหัสผ่าน และไม่ถือสำเนาถาวรของเนื้อหาจัดซื้อบนเซิร์ฟเวอร์ (ยกเว้นเมตาดาต้าเล็กน้อยเมื่อเปิดฐานข้อมูล)
+เอกสารนี้ให้ผู้ตรวจสอบภายนอกไล่ยืนยันได้ว่าแอปเก็บเฉพาะข้อมูลที่จำเป็นต่อบริการ ไม่เก็บรหัสผ่าน และไม่ถือสำเนาถาวรของเนื้อหาจัดซื้อบนเซิร์ฟเวอร์ (เมื่อเปิดฐานข้อมูล: เมตาดาต้าบัญชี และแถวที่ผู้ใช้ยกเลิกซึ่งเก็บในถังขยะ 30 วัน)
 
 นโยบายผู้ใช้: [`/privacy`](../src/app/privacy/page.tsx) (ข้อความใน `src/components/legal/privacy-prose.tsx`)
 
@@ -31,14 +31,16 @@
 
 ### 2. Postgres (เฉพาะเมื่อตั้ง `DATABASE_URL`)
 
-สคีมา: `src/lib/db/users.ts`
+สคีมา: `src/lib/db/users.ts`, `src/lib/db/sheet-trash.ts`, `src/lib/security/shared-rate-limit.ts`
 
 | ตาราง / คอลัมน์ | วัตถุประสงค์ |
 |-----------------|-------------|
 | `users` | `google_sub`, `email`, `name`, `spreadsheet_id`, `terms_*`, `banned_at` — บัญชี ชีตเริ่มต้น ยอมรับข้อกำหนด ระงับ abuse |
 | `activity` | `google_sub`, `email`, `kind`, `route`, `created_at` — เหตุการณ์ `login`, `ocr`, `blocked`, `terms_accept` |
+| `sheet_trash` | `google_sub`, `spreadsheet_id`, `supplier_name`, `supplier_id`, `doc_ids`, `snapshot`, `drive_file_ids`, `deleted_at` — ถังขยะข้ามอุปกรณ์. `snapshot` คือแถวชีตที่ผู้ใช้ยกเลิก (มีรายการสินค้าและราคา) เก็บ 30 วัน (`SHEET_TRASH_RETENTION_DAYS`) แล้ว `purgeExpiredSheetTrash` ลบ |
+| `rate_limits` | `bucket_key` (`extract:{google_sub}`), `window_start`, `count` — โควตา OCR ต่อบัญชี ไม่มีเนื้อหาเอกสาร |
 
-ไม่เก็บรายการสินค้า/ราคาในฐานนี้ — ข้อมูลจัดซื้ออยู่ที่ชีตของผู้ใช้ (`docs/DATA_MODEL.md`)
+ข้อมูลจัดซื้อที่ยังใช้งานอยู่ที่ชีตของผู้ใช้ (`docs/DATA_MODEL.md`) ฐานนี้ถือสำเนาเฉพาะแถวที่ผู้ใช้ยกเลิก ในช่วง 30 วันที่กู้คืนได้
 
 ### 3. Log แพลตฟอร์ม (เช่น Vercel)
 

@@ -1,7 +1,9 @@
 # Architecture Decision Records (ADR)
 
-ยังไม่มี ADR ใน repo นี้ — สร้างเมื่อตัดสินใจสถาปัตยกรรมที่ต้องจำข้าม PR (เช่น รูปแบบใหม่ของ seam ชีต, การย้าย authority layer)
+บันทึกการตัดสินใจสถาปัตยกรรมที่ต้องจำข้าม PR (seam ชีต, authority layer). อ่าน ADR ของพื้นที่นั้นก่อนแก้ และอ้างถึงเมื่อเปลี่ยนการตัดสินใจ (ดู [`agents/domain.md`](../agents/domain.md))
 
-รูปแบบแนะนำ: `docs/adr/0001-short-title.md` — บริบท, การตัดสินใจ, ผลกระทบ, สถานะ (accepted/superseded)
+| ADR | เรื่อง |
+|-----|--------|
+| [`0001-workflow-seams.md`](0001-workflow-seams.md) | แยก `google.ts`, barrel `issued-doc`, ด่านก่อนบันทึกเอกสารจับสามนโยบาย, โมดูล workflow นอก component |
 
-อ่านก่อนแตะพื้นที่ที่ ADR เกี่ยวข้อง — ห้าม override โดยไม่กล่าวถึง ADR (ดู [`agents/domain.md`](../agents/domain.md))
+ไฟล์ใหม่: `docs/adr/NNNN-short-title.md` มีหัวข้อ บริบท, การตัดสินใจ, ผลกระทบ, สถานะ (accepted/superseded)

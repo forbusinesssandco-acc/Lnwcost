@@ -10,7 +10,7 @@
 | **IndexedDB** | `src/lib/offline/db.ts` (`lnwcost` v5) | สโตร์ `queue`, `companies`, `issued_pos`, `issued_quotes`, `sheet_trash`, `issued_format_previews` | `accountId` มีเฉพาะ `queue` และ `sheet_trash` |
 | **sessionStorage** | `lnwcost:home-import-queue` | กลุ่ม import บนหน้าหลัก | ไม่ใช่คิวซิงก์เต็มรูป |
 | **localStorage** | `lnwcost:sheets:${accountId}`, consent | รายชื่อชีตที่ลิงก์, consent AI | |
-| **Postgres (optional)** | `DATABASE_URL` → `src/lib/db/` | user ↔ spreadsheet เริ่มต้น, ban, ถังขยะข้ามอุปกรณ์ | ไม่เก็บ line items แทนชีต |
+| **Postgres (optional)** | `DATABASE_URL` → `src/lib/db/` | `users` (ชีตเริ่มต้น, ข้อกำหนด, ban), `activity`, `sheet_trash` (สแนปช็อตแถวที่ยกเลิก 30 วัน), `rate_limits` (โควตา OCR) | ไม่ใช่สมุดบัญชีที่สอง: แถวที่ยังใช้งานอยู่อยู่บนชีตเท่านั้น |
 
 ## แท็บระบบในชีต (`REQUIRED_TABS`)
 
@@ -35,13 +35,13 @@
 | `purchases` / `purchase_lines` | purchases | บันทึกการซื้อผูกเอกสารจับ (ไม่ใช่ PO ที่ออก) |
 | `goods_watch` | goodsWatch | ปฏิทินแสดงใบสั่งซื้อจากแค็ตตาล็อกตาม `due_date` หรือ `doc_date` หากไม่มีวันส่งของ แถวที่มี `po_record_id` กำหนดวันตามของแทน (เว้น `follow_up_date` ว่างเมื่อปิดรายการ) ส่วนรายการที่กรอกเองลบแถวเมื่อปิด |
 
-`IssuedDocKind`: `po` \| `pqt` \| `inv` \| `bn` \| `rcpt` — แท็บคู่ `{kind}_documents` / `{kind}_document_lines`.
+`IssuedDocKind` (`ISSUED_DOC_KINDS` ใน `src/constants/sheets.ts`): `po` \| `pqt` \| `inv` \| `dn` \| `ivi` \| `bn` \| `rcpt` — แท็บคู่ `{kind}_documents` / `{kind}_document_lines`.
 
 **Legacy:** `sales_documents` / `sales_document_lines` ย้ายตาม `doc_kind` แล้ว — อย่าอ้างใน UI ใหม่ (`issued-doc-tabs.ts`, heal/migrate).
 
 ## ชีตชนิดเอกสารออก (`lnwcostSheetKind`)
 
-นอกจาก **ชีตหลัก** ที่ผู้ใช้เชื่อม (มักชื่อ `ฐานข้อมูลรวม`) แอปอาจมี **สเปรดชีตแยกต่อ `IssuedDocKind`** (`po`, `pqt`, `inv`, `bn`, `rcpt`):
+นอกจาก **ชีตหลัก** ที่ผู้ใช้เชื่อม (มักชื่อ `ฐานข้อมูลรวม`) แอปอาจมี **สเปรดชีตแยกต่อ `IssuedDocKind`** (ทุกค่าใน `ISSUED_DOC_KINDS`):
 
 | แหล่ง | เก็บอะไร |
 |--------|----------|
@@ -49,6 +49,7 @@
 | ชีตชนิด (Drive `appProperties.lnwcostSheetKind`) | เฉพาะแท็บ `{kind}_documents` / `{kind}_document_lines` ของชนิดนั้น |
 
 - **ค้นหา / เลือกชีตชนิด:** `findKindSpreadsheet`, `chooseIssuedKindSpreadsheetId` (`issued-kind-spreadsheet.ts`); client จำรหัสต่อบัญชีใน `issued-kind-sheet-id.ts`
+- **ให้ผู้ใช้เลือกชีตชนิดตอนสร้างเอกสาร:** `GET /api/sheets/kind-spreadsheet-picks` คืนชีตที่หัวคอลัมน์ตรงชนิดนั้น (`spreadsheetMatchesIssuedKindSchema` ตรวจอย่างเดียว ไม่ heal)
 - **แคตตาล็อกรวม (UI `/documents`):** `readIssuedSalesDocumentsCatalog` — อ่านชีตหลัก + ทุก kind sheet แล้ว dedupe ตาม Drive file id (`google-issued-sales.ts`)
 - **สร้างหรือ mirror แถวไปชีตชนิด:** `mirrorIssuedKindSpreadsheet`, `createIssuedKindSpreadsheet` (`google-workbook-core.ts` ผ่าน seam `google-workbook-internals.ts`)
 - **ติด/ซ่อมเครื่องหมายบนไฟล์ Drive:** `stampKindSpreadsheet`, `healKindSpreadsheetMarks` — API `POST /api/sheets/stamp-kind-marks` (เครื่องมือภายนอกที่ PATCH `appProperties` ไม่ได้ต้องเรียก route นี้)
@@ -93,7 +94,7 @@
 - `blob` / `previewBlob` สำหรับไฟล์ต้นทาง (thumbnail คงไว้หลังซิงก์ได้)
 - เปิด review: `/review?id=...` → `review-screen.tsx`
 
-ซิงก์สำเร็จ: `POST /api/sheets/sync` เขียน `quotes_and_bills` + `line_items` (+ อัปเดต suppliers/history ตาม pipeline).
+ซิงก์สำเร็จ: `POST /api/sheets/sync` เขียน `quotes_and_bills` + `line_items` (+ อัปเดต suppliers/history ตาม pipeline). ก่อนเขียน ทุกร่างผ่าน `preflightCapturedDraft` (`src/lib/sheets/captured-draft-preflight.ts`) ซึ่งบล็อกเมื่อยอดไม่ตรงหรือข้อมูลขั้นต่ำไม่ครบ; นโยบายต่อจุดเรียกอยู่ใน `docs/ARCHITECTURE.md` § Workflow modules.
 
 ## เอกสารออกเอง vs จับ vs การซื้อ
 
@@ -108,7 +109,7 @@ flowchart LR
   subgraph issued [ออกเอง]
     PO[po_documents]
     PQT[pqt_documents]
-    OTH[inv / bn / rcpt]
+    OTH[inv / dn / ivi / bn / rcpt]
   end
 
   subgraph purchase [บันทึกการซื้อ]
