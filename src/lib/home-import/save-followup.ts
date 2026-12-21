@@ -1,0 +1,59 @@
+import { getQueueItem } from "@/lib/offline/db";
+import { uploadCapturedQueueToDrive } from "@/lib/home-import/upload-captured-drive";
+import type { SyncCapturedQueueResult } from "@/lib/home-import/save-to-sheet";
+
+export function capturedSheetSaveSummary(outcome: SyncCapturedQueueResult): string {
+  return outcome.failed === 0
+    ? `บันทึกลงชีตแล้ว ${outcome.ok} ใบ`
+    : `บันทึกได้ ${outcome.ok} ใบ · ไม่สำเร็จ ${outcome.failed} ใบ`;
+}
+
+export function capturedDriveSaveNote(driveOutcome: {
+  ok: number;
+  failed: number;
+  lastError: string;
+}): string {
+  if (driveOutcome.ok > 0 && driveOutcome.failed === 0) {
+    return `เก็บไฟล์ใน Drive แล้ว ${driveOutcome.ok} ใบ`;
+  }
+  if (driveOutcome.ok > 0) {
+    return `เก็บไฟล์ใน Drive แล้ว ${driveOutcome.ok} ใบ · ไม่สำเร็จ ${driveOutcome.failed} ใบ`;
+  }
+  if (driveOutcome.failed > 0) {
+    return driveOutcome.lastError || "อัปโหลด Drive ไม่สำเร็จ";
+  }
+  return "";
+}
+
+export async function uploadSyncedCapturedQueueToDrive(options: {
+  accountId: string;
+  queueIds: string[];
+  onlyQueueIds: string[] | null;
+  syncedDocIds: string[];
+}): Promise<string> {
+  const syncedDocSet = new Set(options.syncedDocIds);
+  const uploadIds: string[] = [];
+  const idsToSave = options.onlyQueueIds ?? options.queueIds;
+  for (const id of idsToSave) {
+    const item = await getQueueItem(id);
+    if (item && syncedDocSet.has(item.draft.docId)) uploadIds.push(id);
+  }
+  const driveOutcome = await uploadCapturedQueueToDrive({
+    accountId: options.accountId,
+    queueIds: uploadIds,
+  });
+  return capturedDriveSaveNote(driveOutcome);
+}
+
+export function capturedSaveNotice(outcome: SyncCapturedQueueResult, driveNote: string): {
+  headline: string;
+  driveFailed: boolean;
+  detail: string;
+} | null {
+  if (!(outcome.ok > 0 || outcome.failed > 0 || driveNote)) return null;
+  const summary = capturedSheetSaveSummary(outcome);
+  const headline = driveNote ? `${summary} · ${driveNote}` : summary;
+  const driveFailed = driveNote.includes("ไม่สำเร็จ") || driveNote === "อัปโหลด Drive ไม่สำเร็จ";
+  const detail = [outcome.lastError, driveFailed ? driveNote : ""].filter(Boolean).join("\n");
+  return { headline, driveFailed, detail };
+}

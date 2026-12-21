@@ -3,13 +3,9 @@ import { isProjectCostTab } from "@/constants/projects";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import { ISSUED_DOC_KINDS, REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import {
-  allIssuedDocumentTabTitles,
-  gridsMatchIssuedKindSchema,
   issuedDocLineTabTitle,
   issuedDocTabTitle,
 } from "@/lib/sheets/issued-doc-tabs";
-import type { IssuedDocKind } from "@/constants/sheets";
-import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { gridsMatchAppSchema } from "@/lib/sheets/heal";
 import {
@@ -31,11 +27,6 @@ import {
   listPurchasedLineKeys,
   listWholeDocPurchasedSourceIds,
 } from "@/lib/sheets/purchase";
-import { matchesCompany } from "@/lib/companies/own-party";
-import {
-  companyIdentitiesFromRows,
-  filterOwnCompaniesFromVendors,
-} from "@/lib/parties/catalog-vendors";
 import { quoteBusinessKey } from "@/lib/quote-data-key";
 import {
   driveFolderIdFromUrl,
@@ -43,32 +34,23 @@ import {
   untrashDriveFile,
   untrashDriveFolder,
 } from "@/lib/drive/files";
-import { tokenKey } from "@/lib/sheets/quota";
 import type { SyncRecords } from "@/lib/sheets/rows";
-import { issuedSalesDocTableRows } from "@/lib/sheets/issued-sales-table";
 import {
   DRIVE_V3,
-  HISTORY_CACHE_MS,
   SHEETS_V4,
   SheetsError,
   batchGetRanges,
   batchRead,
-  catalogEpoch,
   columnLetter,
   googleFetch,
   gridCells,
-  historyCache,
-  historyEpoch,
-  historyInflight,
   listAppSpreadsheets,
   quotedSheet,
-  readOwner,
   readValues,
   spreadsheetMeta,
   writeRanges,
-  type HistoryScope,
-  type HistoryTables,
 } from "@/lib/sheets/google-sheets-client";
+import { headersCover } from "@/lib/sheets/google-tab-headers";
 
 export {
   SheetsError,
@@ -105,6 +87,15 @@ export {
 export { migrateWorkbookIdentifierDigits } from "@/lib/sheets/migrate-identifier-digits";
 export { migrateWorkbookThaiAddresses } from "@/lib/sheets/migrate-thai-addresses";
 export { removeThaiLabelRowsFromSpreadsheet } from "@/lib/sheets/remove-thai-label-rows";
+export { readHistoryTables } from "@/lib/sheets/google-history";
+export {
+  readPoCatalog,
+  type PoCatalogCustomer,
+  type PoCatalogItem,
+  type PoCatalogSupplier,
+} from "@/lib/sheets/google-po-catalog";
+export { readPurchasePoRows, type PurchasePoRow } from "@/lib/sheets/google-purchase-rows";
+export { spreadsheetMatchesIssuedKindSchema } from "@/lib/sheets/google-issued-kind-schema";
 
 const SHEETS = SHEETS_V4;
 const DRIVE = DRIVE_V3;
@@ -138,31 +129,6 @@ export async function spreadsheetMatchesAppSchema(token: string, spreadsheetId: 
     headers: grids[index]?.[0] ?? [],
   }));
   return gridsMatchAppSchema(tabs);
-}
-
-/** แท็บหัวใบ+รายการของชนิดนั้นมีคอลัมน์ครบ — ไม่ heal */
-export async function spreadsheetMatchesIssuedKindSchema(
-  token: string,
-  spreadsheetId: string,
-  kind: IssuedDocKind,
-): Promise<boolean> {
-  const docTitle = issuedDocTabTitle(kind);
-  const lineTitle = issuedDocLineTabTitle(kind);
-  if (!docTitle || !lineTitle) return false;
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const titles = new Set(meta.sheets.map((sheet) => sheet.title));
-  if (!titles.has(docTitle) || !titles.has(lineTitle)) return false;
-  const grids = await batchGetRanges(token, spreadsheetId, [
-    `${quotedSheet(docTitle)}!1:1`,
-    `${quotedSheet(lineTitle)}!1:1`,
-  ]);
-  return gridsMatchIssuedKindSchema(
-    [
-      { title: docTitle, headers: grids[0]?.[0] ?? [] },
-      { title: lineTitle, headers: grids[1]?.[0] ?? [] },
-    ],
-    kind,
-  );
 }
 
 /** First row only of every tab — for import column mapping, never heals the workbook. */
@@ -219,34 +185,7 @@ export async function readSpreadsheetColumnChunk(
   return rows;
 }
 
-const QUOTE_DOC_ID = "doc_id";
-
-/** Home presence only needs document ids. Column A stays doc_id because heals append headers. */
-async function readQuoteDocIdColumn(token: string, spreadsheetId: string): Promise<string[][] | null> {
-  try {
-    const grids = await batchGetRanges(token, spreadsheetId, [`${quotedSheet(TAB_NAMES.quotes)}!A:A`]);
-    return grids[0] ?? [];
-  } catch (error) {
-    if (error instanceof SheetsError && (error.status === 400 || error.status === 404)) return null;
-    throw error;
-  }
-}
-
-
 type SheetsValueInputOption = "RAW" | "USER_ENTERED";
-
-
-function rowsFromGrid(grid: TabGrid | undefined): Record<string, string>[] {
-  if (!grid) return [];
-  return tableRows([grid.headers, ...grid.rows]);
-}
-
-function headersCover(title: string, headerRow: string[]): boolean {
-  const required = REQUIRED_TABS.find((tab) => tab.title === title);
-  if (!required) return false;
-  const present = new Set(headerRow);
-  return required.headers.every((header) => present.has(header));
-}
 
 export { uniqueSheetTitle };
 
@@ -593,104 +532,6 @@ export async function readTables(
   };
 }
 
-function historyCacheKey(token: string, spreadsheetId: string, scope: HistoryScope): string {
-  return `${tokenKey(token)}:${spreadsheetId}:${scope}`;
-}
-
-async function healedHistory(
-  token: string,
-  spreadsheetId: string,
-  ownerEmail: string,
-  scope: HistoryScope,
-): Promise<HistoryTables> {
-  const prepared = await prepareWorkbook(token, spreadsheetId);
-  return {
-    title: prepared.title,
-    ownerEmail,
-    quotes: rowsFromGrid(prepared.grids[TAB_NAMES.quotes]),
-    suppliers: scope === "ids" ? [] : rowsFromGrid(prepared.grids[TAB_NAMES.suppliers]),
-  };
-}
-
-function quotesFromDocIdColumn(column: string[][]): HistoryTables | null {
-  if ((column[0]?.[0] ?? "").trim() !== QUOTE_DOC_ID) return null;
-  const quotes = column.slice(1).flatMap((row) => {
-    const docId = (row[0] ?? "").trim();
-    return docId ? [{ doc_id: docId }] : [];
-  });
-  return { title: "", ownerEmail: "", quotes, suppliers: [] };
-}
-
-async function loadHistoryTables(token: string, spreadsheetId: string, scope: HistoryScope): Promise<HistoryTables> {
-  const meta = await spreadsheetMeta(token, spreadsheetId);
-  const titles = new Set(meta.sheets.map((sheet) => sheet.title));
-  const schemaReady = REQUIRED_TABS.every((tab) => titles.has(tab.title));
-  if (!schemaReady) {
-    const ownerEmail = scope === "ids" ? "" : await readOwner(token, spreadsheetId);
-    return healedHistory(token, spreadsheetId, ownerEmail, scope);
-  }
-  if (scope === "ids") {
-    const column = await readQuoteDocIdColumn(token, spreadsheetId);
-    const fromColumn = column ? quotesFromDocIdColumn(column) : null;
-    if (fromColumn) {
-      return { ...fromColumn, title: meta.title };
-    }
-  }
-  const wanted = scope === "ids" ? [TAB_NAMES.quotes] : [TAB_NAMES.quotes, TAB_NAMES.suppliers];
-  const valuesTask = batchRead(token, spreadsheetId, wanted).then(
-    (values) => ({ ok: true as const, values }),
-    (error: unknown) => ({ ok: false as const, error }),
-  );
-  const [ownerEmail, valuesResult] = await Promise.all([
-    scope === "ids" ? Promise.resolve("") : readOwner(token, spreadsheetId),
-    valuesTask,
-  ]);
-  const structureReady =
-    scope === "ids" ? titles.has(TAB_NAMES.quotes) : REQUIRED_TABS.every((tab) => titles.has(tab.title));
-  const missed =
-    !valuesResult.ok &&
-    valuesResult.error instanceof SheetsError &&
-    (valuesResult.error.status === 400 || valuesResult.error.status === 404);
-  if (!valuesResult.ok && !missed && structureReady) throw valuesResult.error;
-  if (!structureReady || !valuesResult.ok) return healedHistory(token, spreadsheetId, ownerEmail, scope);
-  const headersOk = wanted.every((title) => headersCover(title, valuesResult.values.get(title)?.[0] ?? []));
-  if (!headersOk) return healedHistory(token, spreadsheetId, ownerEmail, scope);
-  return {
-    title: meta.title,
-    ownerEmail,
-    quotes: tableRows(valuesResult.values.get(TAB_NAMES.quotes) ?? []),
-    suppliers: scope === "ids" ? [] : tableRows(valuesResult.values.get(TAB_NAMES.suppliers) ?? []),
-  };
-}
-
-/**
- * History screens only need quotes and suppliers. A healthy workbook reads those
- * tabs in parallel with metadata, and skips the second read that used to follow a heal.
- * `ids` is the home presence check: one read of the doc_id column.
- */
-export function readHistoryTables(
-  token: string,
-  spreadsheetId: string,
-  scope: HistoryScope = "full",
-): Promise<HistoryTables> {
-  const key = historyCacheKey(token, spreadsheetId, scope);
-  const cached = historyCache.get(key);
-  if (cached && Date.now() - cached.at < HISTORY_CACHE_MS) return Promise.resolve(cached.value);
-  const pending = historyInflight.get(key);
-  if (pending) return pending;
-  const epoch = historyEpoch.get(key) ?? 0;
-  const run = loadHistoryTables(token, spreadsheetId, scope)
-    .then((value) => {
-      if ((historyEpoch.get(key) ?? 0) === epoch) historyCache.set(key, { at: Date.now(), value });
-      return value;
-    })
-    .finally(() => {
-      if (historyInflight.get(key) === run) historyInflight.delete(key);
-    });
-  historyInflight.set(key, run);
-  return run;
-}
-
 const DELETE_DOC_TABS = [
   TAB_NAMES.quotes,
   TAB_NAMES.lines,
@@ -871,286 +712,6 @@ async function restoreIssuedKindSnapshot(
       missing.map((record) => headers.map((header) => record[header] ?? "")),
     );
   }
-}
-
-function pickCatalogContact(current: string, ...candidates: string[]): string {
-  const kept = contactPersonOnly(current);
-  if (kept) return kept;
-  for (const raw of candidates) {
-    const next = contactPersonOnly(raw);
-    if (next) return next;
-  }
-  return "";
-}
-
-export type PoCatalogSupplier = {
-  id: string;
-  name: string;
-  address: string;
-  taxId: string;
-  phone: string;
-  email: string;
-  contact: string;
-};
-
-export type PoCatalogItem = {
-  name: string;
-  unit: string;
-  unitPrice: string;
-  supplierId: string;
-  supplierName: string;
-  sku?: string;
-  spec?: string;
-};
-
-export type PoCatalogCustomer = {
-  id: string;
-  name: string;
-  address: string;
-  taxId: string;
-  phone: string;
-  email: string;
-  contact: string;
-};
-
-type PoCatalogBundle = {
-  suppliers: PoCatalogSupplier[];
-  items: PoCatalogItem[];
-  customers: PoCatalogCustomer[];
-};
-
-const CATALOG_CACHE_MS = 20_000;
-const catalogCache = new Map<string, { at: number; value: PoCatalogBundle }>();
-const catalogInflight = new Map<string, Promise<PoCatalogBundle>>();
-
-function poCatalogCacheKey(token: string, spreadsheetId: string): string {
-  return `${tokenKey(token)}:${spreadsheetId}:catalog`;
-}
-
-/** Seller and line choices for the purchase-order form. */
-export function readPoCatalog(
-  token: string,
-  spreadsheetId: string,
-): Promise<{ suppliers: PoCatalogSupplier[]; items: PoCatalogItem[]; customers: PoCatalogCustomer[] }> {
-  const key = poCatalogCacheKey(token, spreadsheetId);
-  const cached = catalogCache.get(key);
-  if (cached && Date.now() - cached.at < CATALOG_CACHE_MS) return Promise.resolve(cached.value);
-  const pending = catalogInflight.get(key);
-  if (pending) return pending;
-  const epoch = catalogEpoch.get(key) ?? 0;
-  const run = loadPoCatalog(token, spreadsheetId)
-    .then((value) => {
-      if ((catalogEpoch.get(key) ?? 0) === epoch) catalogCache.set(key, { at: Date.now(), value });
-      return value;
-    })
-    .finally(() => {
-      if (catalogInflight.get(key) === run) catalogInflight.delete(key);
-    });
-  catalogInflight.set(key, run);
-  return run;
-}
-
-async function loadPoCatalog(
-  token: string,
-  spreadsheetId: string,
-): Promise<PoCatalogBundle> {
-  const values = await batchRead(token, spreadsheetId, [
-    TAB_NAMES.suppliers,
-    TAB_NAMES.customers,
-    TAB_NAMES.companies,
-    ...allIssuedDocumentTabTitles(),
-    TAB_NAMES.salesDocs,
-    TAB_NAMES.quotes,
-    TAB_NAMES.lines,
-  ]);
-  const suppliers = tableRows(values.get(TAB_NAMES.suppliers) ?? []);
-  const customerRows = tableRows(values.get(TAB_NAMES.customers) ?? []);
-  const salesDocs = issuedSalesDocTableRows(values);
-  const companyRows = tableRows(values.get(TAB_NAMES.companies) ?? []);
-  const quotes = tableRows(values.get(TAB_NAMES.quotes) ?? []);
-  const lines = tableRows(values.get(TAB_NAMES.lines) ?? []);
-  const ownCompanies = companyIdentitiesFromRows(companyRows);
-  const isBuyerCompany = (name: string, taxId = "") =>
-    ownCompanies.length > 0 && matchesCompany(name, taxId, ownCompanies);
-  const byName = new Map<string, PoCatalogSupplier>();
-  for (const row of suppliers) {
-    const name = (row.supplier_name ?? "").trim();
-    if (!name || isBuyerCompany(name, row.tax_id ?? "")) continue;
-    byName.set(name, {
-      id: row.supplier_id ?? "",
-      name,
-      address: (row.address ?? "").trim(),
-      taxId: (row.tax_id ?? "").trim(),
-      phone: (row.phone ?? "").trim(),
-      email: (row.email ?? "").trim(),
-      contact: "",
-    });
-  }
-  for (const row of quotes) {
-    const name = (row.supplier_name ?? "").trim();
-    if (!name || isBuyerCompany(name, row.seller_tax_id ?? "")) continue;
-    const current = byName.get(name) ?? { id: row.supplier_id ?? "", name, address: "", taxId: "", phone: "", email: "", contact: "" };
-    byName.set(name, {
-      ...current,
-      address: current.address || (row.seller_address ?? "").trim(),
-      taxId: current.taxId || (row.seller_tax_id ?? "").trim(),
-      phone: current.phone || (row.seller_phone ?? "").trim() || (row.seller_mobile ?? "").trim(),
-      email: current.email || (row.seller_email ?? "").trim(),
-      contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
-    });
-  }
-  for (const row of salesDocs) {
-    if ((row.counterparty_role ?? "").trim() !== "vendor") continue;
-    const name = (row.counterparty_name ?? "").trim();
-    if (!name || isBuyerCompany(name, row.counterparty_tax_id ?? "")) continue;
-    const current = byName.get(name) ?? {
-      id: row.counterparty_id ?? "",
-      name,
-      address: "",
-      taxId: "",
-      phone: "",
-      email: "",
-      contact: "",
-    };
-    byName.set(name, {
-      ...current,
-      address: current.address || (row.counterparty_address ?? "").trim(),
-      taxId: current.taxId || (row.counterparty_tax_id ?? "").trim(),
-      phone: current.phone || (row.counterparty_phone ?? "").trim(),
-      email: current.email || (row.counterparty_email ?? "").trim(),
-      contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
-    });
-  }
-  const supplierNameById = new Map<string, string>();
-  for (const row of suppliers) {
-    const id = (row.supplier_id ?? "").trim();
-    const name = (row.supplier_name ?? "").trim();
-    if (id && name) supplierNameById.set(id, name);
-  }
-  for (const row of quotes) {
-    const id = (row.supplier_id ?? "").trim();
-    const name = (row.supplier_name ?? "").trim();
-    if (id && name && !supplierNameById.has(id)) supplierNameById.set(id, name);
-  }
-  const docSupplier = new Map<string, { id: string; name: string }>();
-  for (const row of quotes) {
-    const docId = (row.doc_id ?? "").trim();
-    if (!docId) continue;
-    docSupplier.set(docId, { id: (row.supplier_id ?? "").trim(), name: (row.supplier_name ?? "").trim() });
-  }
-  const byCustomer = new Map<string, PoCatalogCustomer>();
-  for (const row of customerRows) {
-    const name = (row.customer_name ?? "").trim();
-    if (!name) continue;
-    byCustomer.set(name, {
-      id: (row.customer_id ?? "").trim() || name,
-      name,
-      address: (row.address ?? "").trim(),
-      taxId: (row.tax_id ?? "").trim(),
-      phone: (row.phone ?? "").trim(),
-      email: (row.email ?? "").trim(),
-      contact: "",
-    });
-  }
-  for (const row of salesDocs) {
-    if ((row.counterparty_role ?? "").trim() !== "customer") continue;
-    const name = (row.counterparty_name ?? "").trim();
-    if (!name) continue;
-    const current = byCustomer.get(name) ?? {
-      id: row.counterparty_id ?? "",
-      name,
-      address: "",
-      taxId: "",
-      phone: "",
-      email: "",
-      contact: "",
-    };
-    byCustomer.set(name, {
-      ...current,
-      address: current.address || (row.counterparty_address ?? "").trim(),
-      taxId: current.taxId || (row.counterparty_tax_id ?? "").trim(),
-      phone: current.phone || (row.counterparty_phone ?? "").trim(),
-      email: current.email || (row.counterparty_email ?? "").trim(),
-      contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
-    });
-  }
-  for (const row of companyRows) {
-    const name = (row.company_name ?? "").trim();
-    if (!name) continue;
-    byCustomer.set(name, {
-      id: (row.company_id ?? "").trim() || name,
-      name,
-      address: (row.address ?? "").trim(),
-      taxId: (row.tax_id ?? "").trim(),
-      phone: (row.phone ?? "").trim(),
-      email: (row.email ?? "").trim(),
-      contact: "",
-    });
-  }
-  for (const row of quotes) {
-    const name = (row.customer_name ?? "").trim();
-    if (!name) continue;
-    const current = byCustomer.get(name) ?? { id: name, name, address: "", taxId: "", phone: "", email: "", contact: "" };
-    byCustomer.set(name, {
-      ...current,
-      address: current.address || (row.customer_address ?? "").trim(),
-      taxId: current.taxId || (row.customer_tax_id ?? "").trim(),
-      phone: current.phone || (row.customer_phone ?? "").trim(),
-      email: current.email || (row.customer_email ?? "").trim(),
-      contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
-    });
-  }
-
-  const items = new Map<string, PoCatalogItem>();
-  for (const row of lines) {
-    const name = (row.item_name ?? "").trim();
-    if (!name) continue;
-    const fromDoc = docSupplier.get((row.doc_id ?? "").trim());
-    const supplierId = (row.supplier_id ?? "").trim() || fromDoc?.id || "";
-    const supplierName = supplierNameById.get(supplierId) || fromDoc?.name || "";
-    const key = `${supplierId}\n${name}`;
-    const prev = items.get(key);
-    items.set(key, {
-      name,
-      supplierId,
-      supplierName,
-      unit: (row.standard_unit ?? "").trim() || (row.original_unit ?? "").trim() || prev?.unit || "",
-      unitPrice: (row.printed_unit_price ?? "").trim() || (row.effective_unit_price ?? "").trim() || prev?.unitPrice || "",
-      sku: (row.sku ?? "").trim() || prev?.sku || "",
-      spec: (row.spec ?? "").trim() || prev?.spec || "",
-    });
-  }
-  return {
-    suppliers: filterOwnCompaniesFromVendors([...byName.values()], ownCompanies).sort((a, b) =>
-      a.name.localeCompare(b.name, "th"),
-    ),
-    items: [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
-    customers: [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
-  };
-}
-
-export type PurchasePoRow = {
-  purchaseId: string;
-  poNumber: string;
-  folderUrl: string;
-  supplierName: string;
-  purchasedAt: string;
-  createdAt: string;
-};
-
-/** สั่งซื้อจากใบเสนอราคา — มีเลข PO + โฟลเดอร์ Drive แต่ยังไม่มีแถว issued */
-export async function readPurchasePoRows(token: string, spreadsheetId: string): Promise<PurchasePoRow[]> {
-  const rows = await readTable(token, spreadsheetId, TAB_NAMES.purchases);
-  return rows
-    .map((row) => ({
-      purchaseId: (row.purchase_id ?? "").trim(),
-      poNumber: (row.po_number ?? "").trim(),
-      folderUrl: (row.folder_url ?? "").trim(),
-      supplierName: (row.supplier_name ?? "").trim(),
-      purchasedAt: (row.purchased_at ?? "").trim(),
-      createdAt: (row.created_at ?? "").trim(),
-    }))
-    .filter((row) => row.poNumber && row.folderUrl);
 }
 
 export async function listWorkbookTabTitles(token: string, spreadsheetId: string): Promise<string[]> {

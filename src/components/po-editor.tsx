@@ -46,7 +46,7 @@ import { matchesCompany } from "@/lib/companies/own-party";
 import { catalogPartyByName, unifiedSheetParties } from "@/lib/parties/catalog-party";
 import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
-import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google";
+import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google-po-catalog";
 import { billDiscountForIssuedLines } from "@/lib/home-import/launch-from-quote";
 import { poTotals } from "@/lib/po/money";
 import { formatBaht } from "@/utils/format";
@@ -86,7 +86,8 @@ import { issuedDocPdfFileName } from "@/lib/po/pdf";
 import { buildIssuedDocPreviewPdf } from "@/lib/po/issued-doc-preview-pdf";
 import { buildIssuedDocSheetPayload } from "@/lib/po/issued-doc-sheet-payload";
 import { issuedDocPdfFile } from "@/lib/po/issued-doc-pdf-file";
-import { persistIssuedDocPdfAndSheet, pushIssuedDocSheetFromEditor } from "@/lib/po/issued-doc-persist";
+import { persistIssuedDocPdfAndSheet } from "@/lib/po/issued-doc-persist";
+import { finishPlaceOrderIssuedWrite } from "@/lib/po/issued-doc-write";
 import {
   consumeNextSeqOnceRule,
 } from "@/lib/po/doc-number-rules";
@@ -1034,21 +1035,15 @@ export function PoForm({
       }
       await remember(result.poFile);
       const poDriveUrl = result.poFile?.url?.trim() ?? "";
-      const issuedDocument = poDriveUrl ? issuedSheetDocument(poDriveUrl) : null;
-      const issued = poDriveUrl
-        ? issuedDocument
-          ? await pushIssuedDocSheetFromEditor(spreadsheetId, issuedDocument, app.accountId, app.signedIn)
-          : { ok: false as const, error: "ข้อมูลบริษัทไม่ครบ" }
-        : null;
-      const docsHint = issued?.ok ? " · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร" : "";
-      if (poDriveUrl && issued && !issued.ok) {
-        orderSuccessNote = `บันทึกชีตไม่สำเร็จ: ${issued.error ?? "ข้อมูลไม่ครบ"} · สั่งซื้อและไฟล์ใน Drive แล้ว`;
-      } else if (issued?.kindError) {
-        orderSuccessNote = issued.kindError;
-      } else {
-        const scopeNote = result.scope === "selected_lines" ? `${result.lineCount} รายการ` : "ทั้งใบ";
-        orderSuccessNote = `สั่งซื้อแล้ว · บันทึกชีต (${scopeNote}) · โฟลเดอร์ Drive พร้อมใบ PO${docsHint}`;
-      }
+      orderSuccessNote = await finishPlaceOrderIssuedWrite({
+        spreadsheetId,
+        accountId: app.accountId,
+        signedIn: app.signedIn,
+        poDriveUrl,
+        issuedDocument: poDriveUrl ? issuedSheetDocument(poDriveUrl) : null,
+        scope: result.scope,
+        lineCount: result.lineCount,
+      });
       onOrdered?.();
       orderSucceeded = true;
     } finally {

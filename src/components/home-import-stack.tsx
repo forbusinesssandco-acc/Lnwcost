@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
+import { useSalesDocLaunches } from "@/hooks/use-sales-doc-launches";
 import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { ImportQuoteDocumentPreview } from "@/components/import-quote-document-preview";
 import { ImportStackSheetSyncButton, ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-sync-button";
@@ -99,7 +100,10 @@ import { refillMissingVendor } from "@/lib/home-import/refill-vendor";
 import { launchFromQuote, referenceDocsForGroup } from "@/lib/home-import/launch-from-quote";
 import { quotePurchaseState } from "@/lib/home-import/purchase-state";
 import { resolveImportSaveFlow, syncCapturedQueueToSheet } from "@/lib/home-import/save-to-sheet";
-import { uploadCapturedQueueToDrive } from "@/lib/home-import/upload-captured-drive";
+import {
+  capturedSaveNotice,
+  uploadSyncedCapturedQueueToDrive,
+} from "@/lib/home-import/save-followup";
 import { ensureSupplierQuoteFolder } from "@/lib/drive/supplier-quote-folder";
 import { supplierQuoteFolderTitle } from "@/constants/drive-folders";
 
@@ -143,13 +147,7 @@ export function HomeImportStack({
   const router = useRouter();
   const stackAddFileInputId = useId();
   const saveDriveCheckId = useId();
-  const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
-  const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
-  const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
-  const [deliveryNoteLaunch, setDeliveryNoteLaunch] = useState<PoLaunch | null>(null);
-  const [invoiceLaunch, setInvoiceLaunch] = useState<PoLaunch | null>(null);
-  const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
-  const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
+  const salesDocs = useSalesDocLaunches();
   const [docPickQuote, setDocPickQuote] = useState<QuoteView | null>(null);
   const addFileRef = useRef<HTMLInputElement>(null);
   const [addingFiles, setAddingFiles] = useState(false);
@@ -722,16 +720,6 @@ export function HomeImportStack({
     return companyIssuerNameForKind(company, SALES_DOC_EDITOR[mode].issuedDocKind);
   }
 
-  const closeSalesDocEditors = useCallback(() => {
-    setPoLaunch(null);
-    setQuoteLaunch(null);
-    setTaxInvoiceLaunch(null);
-    setDeliveryNoteLaunch(null);
-    setInvoiceLaunch(null);
-    setBillingLaunch(null);
-    setReceiptLaunch(null);
-  }, []);
-
   async function openIssuedDocFromQuote(
     mode: SalesDocEditorMode,
     quote: QuoteView,
@@ -761,14 +749,7 @@ export function HomeImportStack({
       const quoteRef = enriched.docNumber?.trim() || enriched.referenceNo?.trim();
       if (quoteRef) launch.customerReferenceNo = quoteRef;
     }
-    closeSalesDocEditors();
-    if (mode === "po") setPoLaunch(launch);
-    else if (mode === "quote") setQuoteLaunch(launch);
-    else if (mode === "tax-invoice") setTaxInvoiceLaunch(launch);
-    else if (mode === "delivery-note") setDeliveryNoteLaunch(launch);
-    else if (mode === "invoice") setInvoiceLaunch(launch);
-    else if (mode === "billing") setBillingLaunch(launch);
-    else setReceiptLaunch(launch);
+    salesDocs.open(mode, launch);
     setDocPickQuote(null);
   }
 
@@ -939,47 +920,29 @@ export function HomeImportStack({
         setDuplicateNames(outcome.skippedFileNames);
         setSameFileOpen(true);
       }
-      const summary =
-        outcome.failed === 0
-          ? `บันทึกลงชีตแล้ว ${outcome.ok} ใบ`
-          : `บันทึกได้ ${outcome.ok} ใบ · ไม่สำเร็จ ${outcome.failed} ใบ`;
       let driveNote = "";
       if (alsoUploadDrive && outcome.syncedDocIds.length > 0) {
-        const syncedDocSet = new Set(outcome.syncedDocIds);
-        const uploadIds: string[] = [];
-        const idsToSave = onlyQueueIds ?? queueIds;
-        for (const id of idsToSave) {
-          const item = await getQueueItem(id);
-          if (item && syncedDocSet.has(item.draft.docId)) uploadIds.push(id);
-        }
-        const driveOutcome = await uploadCapturedQueueToDrive({
+        driveNote = await uploadSyncedCapturedQueueToDrive({
           accountId: app.accountId,
-          queueIds: uploadIds,
+          queueIds,
+          onlyQueueIds,
+          syncedDocIds: outcome.syncedDocIds,
         });
-        if (driveOutcome.ok > 0 && driveOutcome.failed === 0) {
-          driveNote = `เก็บไฟล์ใน Drive แล้ว ${driveOutcome.ok} ใบ`;
-        } else if (driveOutcome.ok > 0) {
-          driveNote = `เก็บไฟล์ใน Drive แล้ว ${driveOutcome.ok} ใบ · ไม่สำเร็จ ${driveOutcome.failed} ใบ`;
-        } else if (driveOutcome.failed > 0) {
-          driveNote = driveOutcome.lastError || "อัปโหลด Drive ไม่สำเร็จ";
-        }
       }
 
-      if (outcome.ok > 0 || outcome.failed > 0 || driveNote) {
-        const headline = driveNote ? `${summary} · ${driveNote}` : summary;
-        const driveFailed = driveNote.includes("ไม่สำเร็จ") || driveNote === "อัปโหลด Drive ไม่สำเร็จ";
-        if ((outcome.lastError && outcome.failed > 0) || driveFailed) {
-          const detail = [outcome.lastError, driveFailed ? driveNote : ""].filter(Boolean).join("\n");
+      const notice = capturedSaveNotice(outcome, driveNote);
+      if (notice) {
+        if ((outcome.lastError && outcome.failed > 0) || notice.driveFailed) {
           setSyncNotice({
-            title: headline,
-            description: detail,
+            title: notice.headline,
+            description: notice.detail,
             noticeKind: "error",
             wide: true,
           });
         } else {
-          showSyncMessage(headline, undefined, {
-            noticeKind: inferNoticeKind(headline),
-            wide: headline.length > 42,
+          showSyncMessage(notice.headline, undefined, {
+            noticeKind: inferNoticeKind(notice.headline),
+            wide: notice.headline.length > 42,
           });
         }
       }
@@ -1783,20 +1746,20 @@ export function HomeImportStack({
       tone="notice"
     />
     <HomeSalesDocHost
-      poLaunch={poLaunch}
-      quoteLaunch={quoteLaunch}
-      taxInvoiceLaunch={taxInvoiceLaunch}
-      deliveryNoteLaunch={deliveryNoteLaunch}
-      invoiceLaunch={invoiceLaunch}
-      billingLaunch={billingLaunch}
-      receiptLaunch={receiptLaunch}
-      onPoClose={() => setPoLaunch(null)}
-      onQuoteClose={() => setQuoteLaunch(null)}
-      onTaxInvoiceClose={() => setTaxInvoiceLaunch(null)}
-      onDeliveryNoteClose={() => setDeliveryNoteLaunch(null)}
-      onInvoiceClose={() => setInvoiceLaunch(null)}
-      onBillingClose={() => setBillingLaunch(null)}
-      onReceiptClose={() => setReceiptLaunch(null)}
+      poLaunch={salesDocs.poLaunch}
+      quoteLaunch={salesDocs.quoteLaunch}
+      taxInvoiceLaunch={salesDocs.taxInvoiceLaunch}
+      deliveryNoteLaunch={salesDocs.deliveryNoteLaunch}
+      invoiceLaunch={salesDocs.invoiceLaunch}
+      billingLaunch={salesDocs.billingLaunch}
+      receiptLaunch={salesDocs.receiptLaunch}
+      onPoClose={() => salesDocs.setPoLaunch(null)}
+      onQuoteClose={() => salesDocs.setQuoteLaunch(null)}
+      onTaxInvoiceClose={() => salesDocs.setTaxInvoiceLaunch(null)}
+      onDeliveryNoteClose={() => salesDocs.setDeliveryNoteLaunch(null)}
+      onInvoiceClose={() => salesDocs.setInvoiceLaunch(null)}
+      onBillingClose={() => salesDocs.setBillingLaunch(null)}
+      onReceiptClose={() => salesDocs.setReceiptLaunch(null)}
       onPoOrdered={() => void refreshPurchasedPresence(true)}
     />
     </>

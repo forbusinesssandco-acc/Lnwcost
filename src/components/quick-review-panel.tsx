@@ -17,6 +17,7 @@ import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { draftToPricing, newLine } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
+import { preflightCapturedDraft } from "@/lib/sheets/captured-draft-preflight";
 import type { DraftDocument, DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 import { formatBaht } from "@/utils/format";
 import { headerLabelTh } from "@/constants/sheet-labels";
@@ -126,9 +127,10 @@ export function QuickReviewPanel({
         draft: draftPartyFieldsForStorage(draft),
         updatedAt: new Date().toISOString(),
       };
-      if (!pricing.canSync || !draft.supplierName.trim()) {
+      const prepared = preflightCapturedDraft(draft, "review");
+      if (!prepared.ok) {
         await putQueueItem({ ...base, status: "queued", error: undefined });
-        setMessage(!draft.supplierName.trim() ? "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" : issueMessages(pricing)[0] ?? "ยังบันทึกไม่ได้");
+        setMessage(prepared.error);
         return;
       }
       if (!syncNow || !app.online || !app.signedIn || !app.spreadsheetId) {

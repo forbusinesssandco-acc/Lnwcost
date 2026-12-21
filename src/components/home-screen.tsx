@@ -45,7 +45,7 @@ import {
   blankDeliveryNoteLaunch,
   blankTaxInvoiceLaunch,
 } from "@/lib/po/blank";
-import type { PoLaunch } from "@/lib/po/types";
+import { useSalesDocLaunches } from "@/hooks/use-sales-doc-launches";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
   createImportStack,
@@ -65,13 +65,7 @@ import type { QuickCompareRowInput } from "@/lib/quick-compare";
 export function HomeScreen() {
   const app = useApp();
   const router = useRouter();
-  const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
-  const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
-  const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
-  const [deliveryNoteLaunch, setDeliveryNoteLaunch] = useState<PoLaunch | null>(null);
-  const [invoiceLaunch, setInvoiceLaunch] = useState<PoLaunch | null>(null);
-  const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
-  const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
+  const salesDocs = useSalesDocLaunches();
   const quickCompare = useQuickCompareOpenState();
   const [uploadMessage, setUploadMessage] = useState("");
   const [importJobs, setImportJobs] = useState<{ id: string; progress: CaptureBatchProgress }[]>([]);
@@ -97,15 +91,7 @@ export function HomeScreen() {
     };
   }, []);
 
-  const closeBlankSalesDocs = useCallback(() => {
-    setPoLaunch(null);
-    setQuoteLaunch(null);
-    setTaxInvoiceLaunch(null);
-    setDeliveryNoteLaunch(null);
-    setInvoiceLaunch(null);
-    setBillingLaunch(null);
-    setReceiptLaunch(null);
-  }, []);
+  const closeBlankSalesDocs = salesDocs.closeAll;
 
   useEffect(() => {
     if (!app.queueHydrated) {
@@ -286,49 +272,49 @@ export function HomeScreen() {
               iconClassName="home-doc-icon home-doc-icon--po"
               label="ใบสั่งซื้อ"
               className="home-doc-action-btn"
-              onClick={() => openBlankSalesDoc(() => setPoLaunch(blankPoLaunch()))}
+              onClick={() => openBlankSalesDoc(() => salesDocs.setPoLaunch(blankPoLaunch()))}
             />
             <IconActionButton
               icon={UiIcons.docQuote}
               iconClassName="home-doc-icon home-doc-icon--quote"
               label="ใบเสนอราคา"
               className="home-doc-action-btn"
-              onClick={() => openBlankSalesDoc(() => setQuoteLaunch(blankQuoteLaunch()))}
+              onClick={() => openBlankSalesDoc(() => salesDocs.setQuoteLaunch(blankQuoteLaunch()))}
             />
             <IconActionButton
               icon={UiIcons.docTaxInvoice}
               iconClassName="home-doc-icon home-doc-icon--inv"
               label="ใบกำกับภาษี"
               className="home-doc-action-btn"
-              onClick={() => openBlankSalesDoc(() => setTaxInvoiceLaunch(blankTaxInvoiceLaunch()))}
+              onClick={() => openBlankSalesDoc(() => salesDocs.setTaxInvoiceLaunch(blankTaxInvoiceLaunch()))}
             />
             <IconActionButton
               icon={UiIcons.docDeliveryNote}
               iconClassName="home-doc-icon home-doc-icon--dn"
               label="ใบส่งสินค้า"
               className="home-doc-action-btn"
-              onClick={() => openBlankSalesDoc(() => setDeliveryNoteLaunch(blankDeliveryNoteLaunch()))}
+              onClick={() => openBlankSalesDoc(() => salesDocs.setDeliveryNoteLaunch(blankDeliveryNoteLaunch()))}
             />
             <IconActionButton
               icon={UiIcons.issueDoc}
               iconClassName="home-doc-icon home-doc-icon--ivi"
               label="ใบแจ้งหนี้"
               className="home-doc-action-btn"
-              onClick={() => openBlankSalesDoc(() => setInvoiceLaunch(blankInvoiceLaunch()))}
+              onClick={() => openBlankSalesDoc(() => salesDocs.setInvoiceLaunch(blankInvoiceLaunch()))}
             />
             <IconActionButton
               icon={UiIcons.docBilling}
               iconClassName="home-doc-icon home-doc-icon--bn"
               label="ใบวางบิล"
               className="home-doc-action-btn"
-              onClick={() => openBlankSalesDoc(() => setBillingLaunch(blankBillingLaunch()))}
+              onClick={() => openBlankSalesDoc(() => salesDocs.setBillingLaunch(blankBillingLaunch()))}
             />
             <IconActionButton
               icon={UiIcons.docReceipt}
               iconClassName="home-doc-icon home-doc-icon--rcpt"
               label="ใบเสร็จรับเงิน"
               className="home-doc-action-btn"
-              onClick={() => openBlankSalesDoc(() => setReceiptLaunch(blankReceiptLaunch()))}
+              onClick={() => openBlankSalesDoc(() => salesDocs.setReceiptLaunch(blankReceiptLaunch()))}
             />
           </>
         }
@@ -448,20 +434,20 @@ export function HomeScreen() {
         </DismissibleOverlay>
       ) : null}
       <HomeSalesDocHost
-        poLaunch={poLaunch}
-        quoteLaunch={quoteLaunch}
-        taxInvoiceLaunch={taxInvoiceLaunch}
-        deliveryNoteLaunch={deliveryNoteLaunch}
-        invoiceLaunch={invoiceLaunch}
-        billingLaunch={billingLaunch}
-        receiptLaunch={receiptLaunch}
-        onPoClose={() => setPoLaunch(null)}
-        onQuoteClose={() => setQuoteLaunch(null)}
-        onTaxInvoiceClose={() => setTaxInvoiceLaunch(null)}
-        onDeliveryNoteClose={() => setDeliveryNoteLaunch(null)}
-        onInvoiceClose={() => setInvoiceLaunch(null)}
-        onBillingClose={() => setBillingLaunch(null)}
-        onReceiptClose={() => setReceiptLaunch(null)}
+        poLaunch={salesDocs.poLaunch}
+        quoteLaunch={salesDocs.quoteLaunch}
+        taxInvoiceLaunch={salesDocs.taxInvoiceLaunch}
+        deliveryNoteLaunch={salesDocs.deliveryNoteLaunch}
+        invoiceLaunch={salesDocs.invoiceLaunch}
+        billingLaunch={salesDocs.billingLaunch}
+        receiptLaunch={salesDocs.receiptLaunch}
+        onPoClose={() => salesDocs.setPoLaunch(null)}
+        onQuoteClose={() => salesDocs.setQuoteLaunch(null)}
+        onTaxInvoiceClose={() => salesDocs.setTaxInvoiceLaunch(null)}
+        onDeliveryNoteClose={() => salesDocs.setDeliveryNoteLaunch(null)}
+        onInvoiceClose={() => salesDocs.setInvoiceLaunch(null)}
+        onBillingClose={() => salesDocs.setBillingLaunch(null)}
+        onReceiptClose={() => salesDocs.setReceiptLaunch(null)}
       />
     </>
   );

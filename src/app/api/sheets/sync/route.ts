@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { priceBill } from "@/lib/pricing-engine";
-import { draftToPricing } from "@/lib/draft";
 import type { DraftDocument } from "@/types/procurement";
 import { syncBodySchema, draftSchema } from "@/lib/draft-schema";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
-import { supplierIdFromName } from "@/lib/sheets/ids";
 import { SheetsError, syncRecords } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
-import { buildSyncRecords, type SyncRecords } from "@/lib/sheets/rows";
-import { issueMessages } from "@/utils/pricing-copy";
+import { preflightCapturedDraft } from "@/lib/sheets/captured-draft-preflight";
+import { type SyncRecords } from "@/lib/sheets/rows";
 
 // ซิงก์ quotes/lines เท่านั้น — ห้ามเขียนแท็บ Project (CONTEXT.md § Project expense).
 export async function POST(request: Request) {
@@ -65,44 +62,24 @@ export async function POST(request: Request) {
   }
 
   for (const draft of incoming) {
-    const pricing = priceBill(draftToPricing(draft));
-    if (!draft.supplierName && pricing.lines.length === 0) {
+    const prepared = preflightCapturedDraft(draft, "sync-api", {
+      createdBy: session.sub,
+      now: new Date().toISOString(),
+    });
+    if (!prepared.ok) {
       if (!batched) {
         logDone(guard.requestId, route, 422);
         return NextResponse.json(
-          { error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" },
+          prepared.issues
+            ? { error: prepared.error, issues: prepared.issues }
+            : { error: prepared.error },
           { status: 422 },
         );
       }
-      early.push({ docId: draft.docId, error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" });
+      early.push({ docId: draft.docId, error: prepared.error });
       continue;
     }
-    if (!pricing.canSync) {
-      if (!batched) {
-        logDone(guard.requestId, route, 422);
-        return NextResponse.json(
-          {
-            error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังบันทึกไม่ได้",
-            issues: pricing.issues,
-          },
-          { status: 422 },
-        );
-      }
-      early.push({
-        docId: draft.docId,
-        error: issueMessages(pricing)[0] ?? "ยอดไม่ตรงบิล ยังบันทึกไม่ได้",
-      });
-      continue;
-    }
-    ready.push(
-      buildSyncRecords(draft, pricing, {
-        createdBy: session.sub,
-        supplierId: draft.supplierName.trim()
-          ? supplierIdFromName(draft.supplierName)
-          : "",
-        now: new Date().toISOString(),
-      }),
-    );
+    if (prepared.records) ready.push(prepared.records);
   }
 
   try {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IssuedDocKind } from "@/constants/sheets";
 import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
+import { useSalesDocLaunches } from "@/hooks/use-sales-doc-launches";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 import { DocumentLightbox } from "@/components/import-quote-document-preview";
@@ -277,35 +278,13 @@ export function IssuedDocumentsScreen() {
   const cancelSmooth = useSmoothPercent();
   const [convertPrompt, setConvertPrompt] = useState<ConvertPrompt | null>(null);
   const [convertLoading, setConvertLoading] = useState(false);
-  const [poLaunch, setPoLaunch] = useState<PoLaunch | null>(null);
-  const [quoteLaunch, setQuoteLaunch] = useState<PoLaunch | null>(null);
-  const [taxInvoiceLaunch, setTaxInvoiceLaunch] = useState<PoLaunch | null>(null);
-  const [deliveryNoteLaunch, setDeliveryNoteLaunch] = useState<PoLaunch | null>(null);
-  const [invoiceLaunch, setInvoiceLaunch] = useState<PoLaunch | null>(null);
-  const [billingLaunch, setBillingLaunch] = useState<PoLaunch | null>(null);
-  const [receiptLaunch, setReceiptLaunch] = useState<PoLaunch | null>(null);
-
-  const closeSalesDocEditors = useCallback(() => {
-    setPoLaunch(null);
-    setQuoteLaunch(null);
-    setTaxInvoiceLaunch(null);
-    setDeliveryNoteLaunch(null);
-    setInvoiceLaunch(null);
-    setBillingLaunch(null);
-    setReceiptLaunch(null);
-  }, []);
+  const salesDocs = useSalesDocLaunches();
+  const closeSalesDocEditors = salesDocs.closeAll;
+  const openSalesDoc = salesDocs.open;
 
   const openSalesDocEditor = useCallback((mode: SalesDocEditorMode, launch: PoLaunch) => {
-    prefetchSalesDocEditors();
-    closeSalesDocEditors();
-    if (mode === "quote") setQuoteLaunch(launch);
-    else if (mode === "tax-invoice") setTaxInvoiceLaunch(launch);
-    else if (mode === "delivery-note") setDeliveryNoteLaunch(launch);
-    else if (mode === "invoice") setInvoiceLaunch(launch);
-    else if (mode === "billing") setBillingLaunch(launch);
-    else if (mode === "receipt") setReceiptLaunch(launch);
-    else setPoLaunch(launch);
-  }, [closeSalesDocEditors]);
+    openSalesDoc(mode, launch);
+  }, [openSalesDoc]);
 
   useEffect(() => {
     prefetchSalesDocEditors();
@@ -736,13 +715,13 @@ export function IssuedDocumentsScreen() {
         reversing
       />
       <HomeSalesDocHost
-        poLaunch={poLaunch}
-        quoteLaunch={quoteLaunch}
-        taxInvoiceLaunch={taxInvoiceLaunch}
-        deliveryNoteLaunch={deliveryNoteLaunch}
-        invoiceLaunch={invoiceLaunch}
-        billingLaunch={billingLaunch}
-        receiptLaunch={receiptLaunch}
+        poLaunch={salesDocs.poLaunch}
+        quoteLaunch={salesDocs.quoteLaunch}
+        taxInvoiceLaunch={salesDocs.taxInvoiceLaunch}
+        deliveryNoteLaunch={salesDocs.deliveryNoteLaunch}
+        invoiceLaunch={salesDocs.invoiceLaunch}
+        billingLaunch={salesDocs.billingLaunch}
+        receiptLaunch={salesDocs.receiptLaunch}
         onPoClose={refreshAfterEditor}
         onQuoteClose={refreshAfterEditor}
         onTaxInvoiceClose={refreshAfterEditor}

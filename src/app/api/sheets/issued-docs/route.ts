@@ -19,8 +19,7 @@ import { safeGoogleHref } from "@/lib/google-external-links";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
-import { cancelIssuedDocument, readIssuedSalesDocumentsCatalog } from "@/lib/issued-doc";
-import { readPurchasePoRows } from "@/lib/sheets/google";
+import { cancelIssuedDocument, readIssuedSalesDocumentsCatalog, readPurchasePoRows } from "@/lib/issued-doc";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 

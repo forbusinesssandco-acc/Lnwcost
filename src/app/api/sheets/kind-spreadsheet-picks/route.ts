@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
+import { spreadsheetMatchesIssuedKindSchema } from "@/lib/issued-doc";
 import {
   listKindSpreadsheetPickCandidates,
-  spreadsheetMatchesIssuedKindSchema,
   SheetsError,
 } from "@/lib/sheets/google";
 import type { IssuedDocKind } from "@/constants/sheets";

@@ -2,13 +2,11 @@ import { createHash } from "node:crypto";
 import { convertDocumentBytes, type DocumentConvertResult } from "@/lib/anydoc/convert";
 import { extractBillFromImage } from "@/lib/ai/provider";
 import { assignDocumentFacts, emptyDraft } from "@/lib/draft";
-import { draftToPricing } from "@/lib/draft";
-import { priceBill } from "@/lib/pricing-engine";
 import { groupHeaderPages, mappedFieldIndexes, mappingReady, type MapSection } from "@/lib/import/column-map";
 import { commitGoogleSheetImport } from "@/lib/import/commit-source";
 import { readSpreadsheetHeaderRows, syncRecords } from "@/lib/sheets/google";
-import { supplierIdFromName } from "@/lib/sheets/ids";
-import { buildSyncRecords, type SyncRecords } from "@/lib/sheets/rows";
+import { preflightCapturedDraft } from "@/lib/sheets/captured-draft-preflight";
+import { type SyncRecords } from "@/lib/sheets/rows";
 import type { DraftDocument, SourceKind } from "@/types/procurement";
 
 function applyConverted(draft: DraftDocument, data: DocumentConvertResult): void {
@@ -79,23 +77,12 @@ function readyRecords(drafts: DraftDocument[], createdBy: string): { records: Sy
   const blocked: string[] = [];
   const now = new Date().toISOString();
   for (const draft of drafts) {
-    if (!draft.supplierName.trim() && !draft.docNumber.trim()) {
-      blocked.push("ไม่พบชื่อซัพพลายเออร์หรือเลขที่ใบ");
+    const prepared = preflightCapturedDraft(draft, "import", { createdBy, now });
+    if (!prepared.ok) {
+      blocked.push(prepared.error);
       continue;
     }
-    if (!draft.supplierName.trim()) draft.supplierName = draft.docNumber.trim();
-    const pricing = priceBill(draftToPricing(draft));
-    if (!pricing.canSync) {
-      blocked.push("ยอดไม่ครบ ยังบันทึกไม่ได้");
-      continue;
-    }
-    records.push(
-      buildSyncRecords(draft, pricing, {
-        createdBy,
-        supplierId: supplierIdFromName(draft.supplierName),
-        now,
-      }),
-    );
+    if (prepared.records) records.push(prepared.records);
   }
   return { records, blocked };
 }

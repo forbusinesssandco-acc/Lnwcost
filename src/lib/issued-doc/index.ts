@@ -11,3 +11,5 @@ export {
   readIssuedSalesDocumentsCatalog,
   syncIssuedSalesDocument,
 } from "@/lib/sheets/google-issued-sales";
+export { readPurchasePoRows, type PurchasePoRow } from "@/lib/sheets/google-purchase-rows";
+export { spreadsheetMatchesIssuedKindSchema } from "@/lib/sheets/google-issued-kind-schema";
