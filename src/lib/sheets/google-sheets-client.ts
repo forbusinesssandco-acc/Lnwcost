@@ -1,3 +1,4 @@
+import { fetchGoogle, GOOGLE_DATA_TIMEOUT_MS, isGoogleApiUrl, isGoogleTimeout } from "@/lib/google-http";
 import { gridNeedsForWrites, gridResizeRequests } from "@/lib/sheets/sheet-grid-fit";
 import { holdQuota, paceSheetsCall, retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 
@@ -19,7 +20,8 @@ interface SheetProps {
   rowCount?: number;
 }
 
-const RETRYABLE = new Set([429, 500, 503]);
+const READ_RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const WRITE_RETRYABLE = new Set([429, 500, 503]);
 const READ_CACHE_MS = 20_000;
 const readCache = new Map<string, { at: number; text: string }>();
 const readInflight = new Map<string, Promise<unknown>>();
@@ -83,6 +85,7 @@ function googleReadCache(token: string, url: string): { cacheKey: string; epochP
 }
 
 export async function googleFetch<T>(token: string, url: string, init?: RequestInit): Promise<T> {
+  if (!isGoogleApiUrl(url)) throw new SheetsError(400);
   const key = tokenKey(token);
   const method = (init?.method ?? "GET").toUpperCase();
   const spreadsheetId = spreadsheetIdFromUrl(url);
@@ -100,18 +103,30 @@ export async function googleFetch<T>(token: string, url: string, init?: RequestI
     if (!spreadsheetId) dropGoogleReads(token);
   }
   const epoch = epochPrefix ? (readEpoch.get(epochPrefix) ?? 0) : 0;
+  const retryable = method === "GET" ? READ_RETRYABLE : WRITE_RETRYABLE;
   const run = (async (): Promise<T> => {
     let lastStatus = 502;
     for (let attempt = 0; attempt < 4; attempt += 1) {
       await paceSheetsCall(key);
-      const response = await fetch(url, {
-        ...init,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          ...(init?.headers ?? {}),
-        },
-      });
+      let response: Response;
+      try {
+        response = await fetchGoogle(
+          url,
+          {
+            ...init,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+              ...(init?.headers ?? {}),
+            },
+          },
+          GOOGLE_DATA_TIMEOUT_MS,
+        );
+      } catch (error) {
+        if (isGoogleTimeout(error) || method !== "GET" || attempt === 3) throw new SheetsError(502);
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, null)));
+        continue;
+      }
       const text = await response.text();
       if (response.ok) {
         if (method === "GET" && cacheKey && (readEpoch.get(epochPrefix) ?? 0) === epoch) {
@@ -125,8 +140,8 @@ export async function googleFetch<T>(token: string, url: string, init?: RequestI
         }
       }
       lastStatus = response.status;
-      if (!RETRYABLE.has(response.status) || attempt === 3) {
-        console.error(JSON.stringify({ sheets: response.status, detail: text.slice(0, 200) }));
+      if (!retryable.has(response.status) || attempt === 3) {
+        console.error(JSON.stringify({ sheets: response.status }));
         throw new SheetsError(response.status);
       }
       const retryAfter = response.headers.get("Retry-After");

@@ -2,35 +2,115 @@ import {
   DRIVE_ATTACHED_PO_MARK,
   LNWCOST_MARKED_DRIVE_FOLDER_KINDS,
 } from "@/constants/drive-folders";
+import { fetchGoogle, GOOGLE_DATA_TIMEOUT_MS, GOOGLE_MEDIA_TIMEOUT_MS, isGoogleTimeout } from "@/lib/google-http";
 import { issuedDocDrivePdfFileName, issuedDocDrivePdfNameMatches } from "@/lib/po/drive-pdf-name";
 import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
-import { tokenKey } from "@/lib/sheets/quota";
+import { retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
+const DRIVE_READ_CACHE_MS = 3_000;
+const DRIVE_READ_RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const driveReadCache = new Map<string, { at: number; text: string }>();
+const driveReadInflight = new Map<string, Promise<string>>();
+
 export class DriveError extends Error {
   constructor(readonly status: number) {
     super("drive_failed");
   }
 }
 
-async function driveJson<T>(token: string, url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    console.error(JSON.stringify({ drive: response.status, detail: text.slice(0, 200) }));
-    throw new DriveError(response.status);
+function dropDriveReads(token: string): void {
+  const prefix = `${tokenKey(token)}:`;
+  for (const cacheKey of driveReadCache.keys()) {
+    if (cacheKey.startsWith(prefix)) driveReadCache.delete(cacheKey);
   }
+}
+
+async function driveResponse(
+  token: string,
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+): Promise<Response> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const retryable = method === "GET" ? DRIVE_READ_RETRYABLE : new Set([429]);
+  let lastStatus = 502;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetchGoogle(
+        url,
+        {
+          ...init,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(init?.headers ?? {}),
+          },
+        },
+        timeoutMs,
+      );
+    } catch (error) {
+      if (isGoogleTimeout(error) || method !== "GET" || attempt === 3) throw new DriveError(502);
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, null)));
+      continue;
+    }
+    if (response.ok) return response;
+    lastStatus = response.status;
+    await response.text();
+    if (!retryable.has(response.status) || attempt === 3) {
+      console.error(JSON.stringify({ drive: response.status }));
+      throw new DriveError(response.status);
+    }
+    const wait = retryDelayMs(attempt, response.headers.get("Retry-After"));
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  throw new DriveError(lastStatus);
+}
+
+async function driveJson<T>(token: string, url: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const headers = { "Content-Type": "application/json", ...(init?.headers ?? {}) };
+  if (method !== "GET") {
+    dropDriveReads(token);
+    const response = await driveResponse(token, url, { ...init, headers }, GOOGLE_DATA_TIMEOUT_MS);
+    const text = await response.text();
+    if (!text) return {} as T;
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new DriveError(502);
+    }
+  }
+  const cacheKey = `${tokenKey(token)}:${url}`;
+  const hit = driveReadCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < DRIVE_READ_CACHE_MS) {
+    if (!hit.text) return {} as T;
+    return JSON.parse(hit.text) as T;
+  }
+  const pending = driveReadInflight.get(cacheKey);
+  const run =
+    pending ??
+    (async () => {
+      const response = await driveResponse(token, url, { ...init, method: "GET", headers }, GOOGLE_DATA_TIMEOUT_MS);
+      const text = await response.text();
+      driveReadCache.set(cacheKey, { at: Date.now(), text });
+      return text;
+    })();
+  if (!pending) {
+    driveReadInflight.set(cacheKey, run);
+    void run.finally(() => {
+      if (driveReadInflight.get(cacheKey) === run) driveReadInflight.delete(cacheKey);
+    }).catch(() => undefined);
+  }
+  const text = await run;
   if (!text) return {} as T;
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new DriveError(502);
+  }
 }
 
 const FOLDER_MARK = "uploads";
@@ -124,19 +204,14 @@ export async function untrashDriveFolder(token: string, folderId: string): Promi
 }
 
 export async function trashDriveFile(token: string, fileId: string): Promise<void> {
-  const response = await fetch(`${DRIVE}/${encodeURIComponent(fileId)}`, {
-    method: "PATCH",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ trashed: true }),
-  });
-  if (response.status === 404) return;
-  if (!response.ok) {
-    const text = await response.text();
-    console.error(JSON.stringify({ drive: response.status, detail: text.slice(0, 200) }));
-    throw new DriveError(response.status);
+  try {
+    await driveJson(token, `${DRIVE}/${encodeURIComponent(fileId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ trashed: true }),
+    });
+  } catch (error) {
+    if (error instanceof DriveError && error.status === 404) return;
+    throw error;
   }
 }
 
@@ -155,20 +230,24 @@ export async function uploadToLnwcostFolder(
   const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`;
   const tail = `\r\n--${boundary}--`;
   const body = new Blob([head, Buffer.from(file.bytes), tail]);
-  const response = await fetch(`${UPLOAD}?uploadType=multipart&fields=id,webViewLink`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": `multipart/related; boundary=${boundary}`,
+  dropDriveReads(token);
+  const response = await driveResponse(
+    token,
+    `${UPLOAD}?uploadType=multipart&fields=id,webViewLink`,
+    {
+      method: "POST",
+      headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+      body,
     },
-    body,
-  });
+    GOOGLE_MEDIA_TIMEOUT_MS,
+  );
   const text = await response.text();
-  if (!response.ok) {
-    console.error(JSON.stringify({ drive: response.status, detail: text.slice(0, 200) }));
-    throw new DriveError(response.status);
+  let json: { id?: string; webViewLink?: string };
+  try {
+    json = JSON.parse(text) as { id?: string; webViewLink?: string };
+  } catch {
+    throw new DriveError(502);
   }
-  const json = JSON.parse(text) as { id?: string; webViewLink?: string };
   if (!json.id) throw new DriveError(502);
   return {
     id: json.id,
@@ -443,10 +522,12 @@ export async function downloadDriveFile(
     token,
     `${DRIVE}/${encodeURIComponent(fileId)}?fields=name,mimeType`,
   );
-  const response = await fetch(`${DRIVE}/${encodeURIComponent(fileId)}?alt=media`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) throw new DriveError(response.status);
+  const response = await driveResponse(
+    token,
+    `${DRIVE}/${encodeURIComponent(fileId)}?alt=media`,
+    { method: "GET" },
+    GOOGLE_MEDIA_TIMEOUT_MS,
+  );
   const bytes = new Uint8Array(await response.arrayBuffer());
   return {
     bytes,

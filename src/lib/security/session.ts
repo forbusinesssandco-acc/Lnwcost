@@ -2,6 +2,7 @@ import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
 import { oauthReturnPath, type OAuthReturnPath } from "@/lib/security/oauth-return";
 import { isUserBanned, recordActivity } from "@/lib/db/users";
+import { fetchGoogle, GOOGLE_JSON_TIMEOUT_MS } from "@/lib/google-http";
 import { oauthCodeChallenge, oauthCodeVerifier } from "@/lib/security/google-auth";
 
 const SESSION_COOKIE = "lnwcost_session";
@@ -125,7 +126,23 @@ export async function clearOAuthState(): Promise<void> {
   jar.set(STATE_COOKIE, "", cookieOptions(0));
 }
 
+const refreshInflight = new Map<string, Promise<{ accessToken: string; refreshToken: string; expiresAt: number }>>();
+
 export async function refreshAccessToken(refreshToken: string): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+}> {
+  const pending = refreshInflight.get(refreshToken);
+  if (pending) return pending;
+  const run = refreshAccessTokenOnce(refreshToken).finally(() => {
+    if (refreshInflight.get(refreshToken) === run) refreshInflight.delete(refreshToken);
+  });
+  refreshInflight.set(refreshToken, run);
+  return run;
+}
+
+async function refreshAccessTokenOnce(refreshToken: string): Promise<{
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
@@ -136,11 +153,20 @@ export async function refreshAccessToken(refreshToken: string): Promise<{
     refresh_token: refreshToken,
     grant_type: "refresh_token",
   });
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
+  let response: Response;
+  try {
+    response = await fetchGoogle(
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      },
+      GOOGLE_JSON_TIMEOUT_MS,
+    );
+  } catch {
+    throw new Error("refresh_failed");
+  }
   if (!response.ok) {
     const json = (await response.json().catch(() => null)) as { error?: string } | null;
     if (json?.error === "invalid_grant") throw new Error("refresh_revoked");

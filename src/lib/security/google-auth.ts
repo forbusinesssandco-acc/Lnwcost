@@ -1,3 +1,6 @@
+import { fetchGoogle, GOOGLE_JSON_TIMEOUT_MS } from "@/lib/google-http";
+import { retryDelayMs } from "@/lib/sheets/quota";
+
 export function oauthCodeVerifier(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 }
@@ -33,11 +36,20 @@ export async function exchangeCode(
     grant_type: "authorization_code",
     code_verifier: verifier,
   });
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
+  let response: Response;
+  try {
+    response = await fetchGoogle(
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      },
+      GOOGLE_JSON_TIMEOUT_MS,
+    );
+  } catch {
+    throw new Error("oauth_failed");
+  }
   if (!response.ok) {
     await response.text();
     throw new Error("oauth_failed");
@@ -56,19 +68,33 @@ export async function exchangeCode(
 }
 
 export async function fetchProfile(accessToken: string): Promise<{ sub: string; email: string; name: string }> {
-  const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (!response.ok) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetchGoogle(
+        "https://www.googleapis.com/oauth2/v3/userinfo",
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+        GOOGLE_JSON_TIMEOUT_MS,
+      );
+    } catch {
+      if (attempt === 3) throw new Error("profile_failed");
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, null)));
+      continue;
+    }
+    if (response.ok) {
+      const json = (await response.json()) as {
+        sub?: string;
+        email?: string;
+        name?: string;
+        email_verified?: boolean;
+      };
+      if (!json.sub || (json.email && json.email_verified !== true)) throw new Error("profile_failed");
+      return { sub: json.sub, email: json.email ?? "", name: json.name ?? "" };
+    }
     await response.text();
-    throw new Error("profile_failed");
+    if (response.status !== 429 && response.status < 500) throw new Error("profile_failed");
+    if (attempt === 3) throw new Error("profile_failed");
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt, response.headers.get("Retry-After"))));
   }
-  const json = (await response.json()) as {
-    sub?: string;
-    email?: string;
-    name?: string;
-    email_verified?: boolean;
-  };
-  if (!json.sub || (json.email && json.email_verified !== true)) throw new Error("profile_failed");
-  return { sub: json.sub, email: json.email ?? "", name: json.name ?? "" };
+  throw new Error("profile_failed");
 }

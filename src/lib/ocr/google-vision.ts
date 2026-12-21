@@ -1,3 +1,4 @@
+import { fetchGoogle, GOOGLE_MEDIA_TIMEOUT_MS } from "@/lib/google-http";
 import type { PlacedWord } from "@/lib/ocr/vision-layout";
 
 export class VisionNotConfiguredError extends Error {
@@ -70,19 +71,28 @@ export type VisionDocumentRead = { text: string; words: PlacedWord[] };
 export async function visionDocumentRead(imageBytes: Uint8Array): Promise<VisionDocumentRead> {
   const key = process.env.GOOGLE_VISION_API_KEY?.trim();
   if (!key) throw new VisionNotConfiguredError();
-  const response = await fetch(`https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(key)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      requests: [
-        {
-          image: { content: Buffer.from(imageBytes).toString("base64") },
-          imageContext: { languageHints: ["th", "en"] },
-          features: [{ type: "DOCUMENT_TEXT_DETECTION" }],
-        },
-      ],
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetchGoogle(
+      `https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(key)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requests: [
+            {
+              image: { content: Buffer.from(imageBytes).toString("base64") },
+              imageContext: { languageHints: ["th", "en"] },
+              features: [{ type: "DOCUMENT_TEXT_DETECTION" }],
+            },
+          ],
+        }),
+      },
+      GOOGLE_MEDIA_TIMEOUT_MS,
+    );
+  } catch {
+    throw new Error("vision_failed");
+  }
   const data = (await response.json().catch(() => ({}))) as {
     error?: { message?: string };
     responses?: { fullTextAnnotation?: VisionAnnotation; error?: { message?: string } }[];
