@@ -6,6 +6,7 @@ import { useApp } from "@/components/app-state";
 export function useGoogleSheets() {
   const app = useApp();
   return {
+    ready: app.ready,
     configured: app.configured,
     signedIn: app.signedIn,
     spreadsheetId: app.spreadsheetId,

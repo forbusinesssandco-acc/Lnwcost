@@ -491,6 +491,19 @@ export function IssuedDocumentsScreen() {
     }
   }
 
+  if (!sheets.ready) {
+    return (
+      <div className="bento-home pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader title="เอกสารที่สร้าง" icon={UiIcons.documents} />
+        </BentoTile>
+        <BentoTile span="bento-span-6" className="operate-list-panel">
+          <p className="py-4 text-sm text-muted">กำลังโหลด…</p>
+        </BentoTile>
+      </div>
+    );
+  }
+
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="bento-home pb-6 md:pb-8">
