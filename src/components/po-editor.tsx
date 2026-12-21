@@ -1110,11 +1110,11 @@ export function PoForm({
 
   useEffect(() => {
     if (!confirmCreateOpen) {
-      setCreateManualKindSheets(null);
+      queueMicrotask(() => setCreateManualKindSheets(null));
       return;
     }
     if (!app.signedIn || !app.accountId) {
-      setCreateManualKindSheets([]);
+      queueMicrotask(() => setCreateManualKindSheets([]));
       return;
     }
     if (createSaveMode !== "manual") return;

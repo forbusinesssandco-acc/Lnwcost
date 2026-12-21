@@ -24,7 +24,7 @@ export function ImportStackSheetSyncButton({
   const reduceMotion = useReducedMotion();
   const dense = variant === "thumb";
   const iconSize = dense ? 14 : 17;
-  const percentClass = dense ? "text-[10px]" : "text-[11px]";
+  const percentClass = dense ? "text-[10px]" : "text-[0.6875rem]";
   const hint =
     syncing && syncPercent != null
       ? `กำลังบันทึก… ${syncPercent}%`
@@ -137,7 +137,7 @@ export function ImportStackSheetUnsyncButton({
           <LucideGlyph icon={UiIcons.cloudOff} size={17} className="text-[var(--color-destructive)]" />
         </m.span>
         {unsyncing && unsyncPercent != null ? (
-          <span className="num op-progress-pct--destructive pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[11px] leading-none tracking-tight tabular-nums">
+          <span className="num op-progress-pct--destructive pointer-events-none absolute left-1/2 top-1/2 z-[1] -translate-x-1/2 -translate-y-1/2 text-[0.6875rem] leading-none tracking-tight tabular-nums">
             {Math.round(unsyncPercent)}%
           </span>
         ) : null}
