@@ -384,6 +384,11 @@ export const ProjectExpenseGrid = forwardRef<
     );
   }
 
+  /** ชื่อรายการที่หน้าจอเห็นในแถวนั้น — ส่งให้เซิร์ฟเวอร์ยืนยันก่อนลบ */
+  function expenseNameAt(sheetRow: number): string | undefined {
+    return expensesRef.current.find((row) => row.sheetRow === sheetRow)?.values[1];
+  }
+
   async function ensureProjectOnSheet(): Promise<string | null> {
     const probe = await fetch(
       `/api/sheets/projects/item?spreadsheetId=${encodeURIComponent(spreadsheetId)}&title=${encodeURIComponent(title)}`,
@@ -490,7 +495,7 @@ export const ProjectExpenseGrid = forwardRef<
           const response = await fetch("/api/sheets/projects/expense", {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ spreadsheetId, title, sheetRow }),
+            body: JSON.stringify({ spreadsheetId, title, sheetRow, expectName: expenseNameAt(sheetRow) }),
           });
           const data = (await response.json().catch(() => ({}))) as {
             error?: string;
@@ -539,7 +544,7 @@ export const ProjectExpenseGrid = forwardRef<
       const response = await fetch("/api/sheets/projects/expense", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spreadsheetId, title, sheetRow: deleteRow }),
+        body: JSON.stringify({ spreadsheetId, title, sheetRow: deleteRow, expectName: expenseNameAt(deleteRow) }),
       });
       const data = (await response.json().catch(() => ({}))) as {
         error?: string;

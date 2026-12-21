@@ -99,7 +99,7 @@ describe.each(ISSUED_DOC_KINDS)("issued format preview PDF (%s)", (kind) => {
     const pages = await pageCount(bytes);
     expect(pages).toBeGreaterThanOrEqual(1);
     expect(pages).toBeLessThanOrEqual(2);
-  });
+  }, 30_000); // ใบแรกโหลดฟอนต์เย็น เกิน 5 วินาทีได้เมื่อเครื่องมีงานอื่น
 });
 
 describe.each(ISSUED_DOC_KINDS)("issued footer packing (%s)", (kind) => {

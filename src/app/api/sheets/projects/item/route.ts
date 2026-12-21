@@ -4,6 +4,7 @@ import { isProjectCostTab } from "@/constants/projects";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
+import { SheetsError } from "@/lib/sheets/google";
 import {
   deleteProject,
   readProjectDetail,
@@ -12,7 +13,8 @@ import { sheetsFailure } from "@/lib/sheets/messages";
 import { resolveProjectSpreadsheet } from "@/lib/sheets/project-workbook";
 
 function titleFromUrl(url: URL): string {
-  return decodeURIComponent(url.searchParams.get("title") ?? "").trim();
+  // searchParams ถอดรหัสแล้ว — ถอดซ้ำจะล้มกับชื่อที่มี % (เช่น «งาน 50%»)
+  return (url.searchParams.get("title") ?? "").trim();
 }
 
 export async function GET(request: Request) {
@@ -47,17 +49,16 @@ export async function GET(request: Request) {
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ project });
   } catch (error) {
-    const failure = sheetsFailure(error);
-    logDone(guard.requestId, route, failure.status);
+    if (error instanceof SheetsError) {
+      const failure = sheetsFailure(error);
+      logDone(guard.requestId, route, failure.status);
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
+    // ไม่พบโครงการ/ชื่อไม่ถูกต้อง ไม่ใช่ความล้มเหลวของ Google — ไม่ตอบ 502
+    logDone(guard.requestId, route, 404);
     return NextResponse.json(
-      {
-        error:
-          failure.error ??
-          (error instanceof Error ? error.message : "อ่านไม่สำเร็จ"),
-      },
-      {
-        status: failure.status,
-      },
+      { error: error instanceof Error ? error.message : "อ่านไม่สำเร็จ" },
+      { status: 404 },
     );
   }
 }

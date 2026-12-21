@@ -56,5 +56,5 @@ run("sheet_trash Neon integration", () => {
     const items = await listSheetTrashFromServer(googleSub);
     expect(items.some((row) => row.id === trashId)).toBe(true);
     expect(items.find((row) => row.id === trashId)?.supplierName).toBe("Vitest");
-  });
+  }, 30_000); // Neon ตื่นจากพักเกิน 5 วินาทีได้
 });

@@ -100,6 +100,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         setDetail(null);
         setProjectOnSheet(true);
       })
+      .catch(() => setMessage("โหลดโครงการไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองใหม่"))
       .finally(() => setLoading(false));
   }, [sheets.accountId, sheets.signedIn, sheets.spreadsheetId, title]);
 

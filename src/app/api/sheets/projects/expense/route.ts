@@ -41,6 +41,7 @@ const deleteBodySchema = z.object({
   spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
   title: cleaned(80),
   sheetRow: z.number().int().min(2).max(50000),
+  expectName: z.string().max(500).optional(),
 });
 
 export async function POST(request: Request) {
@@ -109,7 +110,7 @@ export async function DELETE(request: Request) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ข้อมูลแถวไม่ครบ" }, { status: 400 });
   }
-  const { spreadsheetId, title, sheetRow } = parsed.data;
+  const { spreadsheetId, title, sheetRow, expectName } = parsed.data;
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
     return NextResponse.json({ error: "โครงการไม่ถูกต้อง" }, { status: 422 });
@@ -120,6 +121,7 @@ export async function DELETE(request: Request) {
       await resolveProjectSpreadsheet(session.accessToken, spreadsheetId),
       title,
       sheetRow,
+      expectName,
     );
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ ok: true, project });

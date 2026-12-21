@@ -140,7 +140,8 @@ export async function appendManualProjectExpense(
   const purchaseDate =
     formatProjectPurchaseDate(input.purchaseDate) ||
     input.purchaseDate.trim() ||
-    formatProjectPurchaseDate(new Date().toISOString().slice(0, 10));
+    // วันนี้ตามเวลาไทย — เซิร์ฟเวอร์เป็น UTC ช่วง 00:00–07:00 จะได้วันก่อนหน้า
+    formatProjectPurchaseDate(new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }));
   const row = buildManualProjectCostRow({
     lineNo,
     name: input.name,
@@ -157,19 +158,29 @@ export async function appendManualProjectExpense(
   return readProjectDetail(token, spreadsheetId, trimmed);
 }
 
+/** ดัชนีแถวที่จะลบ — `expectName` กันเลขแถวค้าง (แท็บ/เครื่องอื่นลบไปก่อน) ชี้ไปลบรายการอื่น */
+export function expenseRowIndexToDelete(values: string[][], sheetRow: number, expectName?: string): number {
+  if (!Number.isFinite(sheetRow) || sheetRow < 2) throw new Error("แถวไม่ถูกต้อง");
+  const index = sheetRow - 1;
+  const offset = values.length > 0 ? sheetDataRowOffset(values) : 1;
+  if (index < offset || index >= values.length) throw new Error("ไม่พบแถวในชีต");
+  if (expectName !== undefined && (values[index]?.[1] ?? "").trim() !== expectName.trim()) {
+    throw new Error("รายการในชีตเปลี่ยนไปแล้ว โหลดหน้าใหม่แล้วลบอีกครั้ง");
+  }
+  return index;
+}
+
 export async function deleteProjectExpenseRow(
   token: string,
   spreadsheetId: string,
   title: string,
   sheetRow: number,
+  expectName?: string,
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
   if (!isProjectCostTab(trimmed)) throw new Error("โครงการไม่ถูกต้อง");
-  if (!Number.isFinite(sheetRow) || sheetRow < 2) throw new Error("แถวไม่ถูกต้อง");
   const values = await readTabValues(token, spreadsheetId, trimmed);
-  const index = sheetRow - 1;
-  const offset = values.length > 0 ? sheetDataRowOffset(values) : 1;
-  if (index < offset || index >= values.length) throw new Error("ไม่พบแถวในชีต");
+  const index = expenseRowIndexToDelete(values, sheetRow, expectName);
   const next = values.filter((_, rowIndex) => rowIndex !== index);
   await ensureProjectCostTabNumberFormat(token, spreadsheetId, trimmed);
   await replaceTabGrid(token, spreadsheetId, trimmed, renumberExpenseGrid(next), "USER_ENTERED");

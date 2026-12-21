@@ -24,6 +24,8 @@ export function resolveProjectSpreadsheet(token: string, mainSpreadsheetId: stri
   const key = `${tokenKey(token)}:${mainSpreadsheetId}`;
   let pending = resolved.get(key);
   if (!pending) {
+    // โทเคนหมุนทุกชั่วโมง คีย์เก่าไม่ถูกใช้อีก — ล้างเมื่อโตเกิน กันหน่วยความจำโตไม่หยุด
+    if (resolved.size >= 500) resolved.clear();
     pending = ensureProjectSpreadsheet(token, mainSpreadsheetId).catch((error) => {
       resolved.delete(key);
       throw error;
