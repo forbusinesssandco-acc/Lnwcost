@@ -214,6 +214,7 @@ export function PoForm({
   const whtDoc = docFields.whtAmount;
   const app = useApp();
   const [companies, setCompanies] = useState<CompanyRecord[]>([]);
+  const [companiesFieldReady, setCompaniesFieldReady] = useState(false);
   const [companyId, setCompanyId] = useState("");
   const [number, setNumber] = useState("");
   const [numberTouched, setNumberTouched] = useState(false);
@@ -460,6 +461,9 @@ export function PoForm({
   useEffect(() => {
     let cancelled = false;
     let seededPaymentTerms = false;
+    queueMicrotask(() => {
+      if (!cancelled) setCompaniesFieldReady(false);
+    });
     const applyCompanyRows = (rows: CompanyRecord[]) => {
       if (cancelled) return;
       setCompanies(rows);
@@ -488,7 +492,9 @@ export function PoForm({
       app.signedIn,
       applyCompanyRows,
     ).then((rows) => {
+      if (cancelled) return;
       applyCompanyRows(rows);
+      setCompaniesFieldReady(true);
     });
     return () => {
       cancelled = true;
@@ -1508,7 +1514,18 @@ export function PoForm({
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
             </div>
-            {companies.length > 0 ? (
+            {!companiesFieldReady ? (
+              <Field label="บริษัท" htmlFor="po-company">
+                <GlassSelect
+                  id="po-company"
+                  value=""
+                  options={[]}
+                  onChange={() => {}}
+                  disabled
+                  placeholder=""
+                />
+              </Field>
+            ) : companies.length > 0 ? (
               <Field label="บริษัท" htmlFor="po-company">
                 <GlassSelect
                   id="po-company"
