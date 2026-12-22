@@ -90,6 +90,11 @@ export {
 } from "@/lib/sheets/google-workbook-core";
 export { migrateWorkbookIdentifierDigits } from "@/lib/sheets/migrate-identifier-digits";
 export { migrateWorkbookThaiAddresses } from "@/lib/sheets/migrate-thai-addresses";
+export {
+  migrateAllAppSpreadsheetsColumnOrder,
+  migrateSpreadsheetColumnOrder,
+  migrateWorkbookColumnOrder,
+} from "@/lib/sheets/migrate-column-order";
 export { removeThaiLabelRowsFromSpreadsheet } from "@/lib/sheets/remove-thai-label-rows";
 export { readHistoryTables } from "@/lib/sheets/google-history";
 export {

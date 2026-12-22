@@ -5,6 +5,8 @@ import { readIssuedSalesDocumentsCatalog } from "@/lib/issued-doc";
 import type { GoodsWatchItem, GoodsWatchSource } from "@/lib/goods-watch";
 import { appendTabValues, ensureWorkbookTabs, readTabValues } from "@/lib/sheets/google";
 import { columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
+import { cellsFor } from "@/lib/sheets/rows";
+import { headerRowsForSchema } from "@/lib/sheets/sheet-header-rows";
 
 const TAB = TAB_NAMES.goodsWatch;
 
@@ -33,8 +35,8 @@ async function ensureTab(token: string, spreadsheetId: string): Promise<string[]
   await ensureWorkbookTabs(token, spreadsheetId, [TAB]);
   const rows = await readTabValues(token, spreadsheetId, TAB);
   if (rows.length === 0 || !rows[0]?.some((value) => value.trim())) {
-    await appendTabValues(token, spreadsheetId, TAB, [[...GOODS_WATCH_HEADERS]]);
-    return [[...GOODS_WATCH_HEADERS]];
+    await appendTabValues(token, spreadsheetId, TAB, headerRowsForSchema(GOODS_WATCH_HEADERS));
+    return headerRowsForSchema(GOODS_WATCH_HEADERS);
   }
   return rows;
 }
@@ -97,16 +99,18 @@ export async function addGoodsWatch(
       return;
     }
   }
-  await appendTabValues(token, spreadsheetId, TAB, [[
-    input.id,
-    createdBy,
-    input.source,
-    input.poRecordId,
-    input.title,
-    input.supplierName,
-    input.followUpDate,
-    new Date().toISOString(),
-  ]]);
+  await appendTabValues(token, spreadsheetId, TAB, [
+    cellsFor(GOODS_WATCH_HEADERS, {
+      watch_id: input.id,
+      title: input.title,
+      supplier_name: input.supplierName,
+      po_record_id: input.poRecordId,
+      follow_up_date: input.followUpDate,
+      created_by: createdBy,
+      source: input.source,
+      created_at: new Date().toISOString(),
+    }),
+  ]);
 }
 
 export async function updateGoodsWatchDate(

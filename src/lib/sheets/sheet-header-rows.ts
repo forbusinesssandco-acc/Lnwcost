@@ -1,4 +1,5 @@
 import { headerLabelTh } from "@/constants/sheet-labels";
+import { appendMissingHeaders } from "@/lib/sheets/heal";
 
 const SNAKE_FIELD = /^[a-z][a-z0-9_]*$/;
 
@@ -40,4 +41,29 @@ export function headerRowsForSchema(headers: readonly string[]): string[][] {
 
 export function thaiLabelsForHeaders(headers: readonly string[]): string[] {
   return headers.map((header) => headerLabelTh(header));
+}
+
+export function tabGridIsBlank(rows: string[][]): boolean {
+  return rows.length === 0 || rows.every((row) => row.every((cell) => !cell.trim()));
+}
+
+/** แท็บว่างหรือยังไม่มีหัวคอลัมน์แรกของ schema — เขียนแถวหัวเต็มชุด */
+export function schemaHeaderAnchored(rows: string[][], headers: readonly string[]): boolean {
+  if (headers.length === 0) return true;
+  const present = new Set((rows[0] ?? []).map((cell) => cell.trim()).filter(Boolean));
+  return present.has(headers[0]!);
+}
+
+export function planSchemaHeaderWrite(
+  rows: string[][],
+  headers: readonly string[],
+): { kind: "full"; values: string[][] } | { kind: "append"; missing: string[]; start: number } | null {
+  if (tabGridIsBlank(rows) || !schemaHeaderAnchored(rows, headers)) {
+    return { kind: "full", values: headerRowsForSchema(headers) };
+  }
+  const present = new Set((rows[0] ?? []).map((cell) => cell.trim()).filter(Boolean));
+  const missing = headers.filter((header) => !present.has(header));
+  if (missing.length === 0) return null;
+  const start = appendMissingHeaders(rows, missing);
+  return { kind: "append", missing, start };
 }

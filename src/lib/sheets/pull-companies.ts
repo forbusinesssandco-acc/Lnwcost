@@ -65,6 +65,28 @@ export async function removeThaiLabelRowsOnSheet(spreadsheetId: string): Promise
   return { removedTabs: data.removedTabs ?? [] };
 }
 
+export async function reorderColumnsOnSheet(
+  spreadsheetId: string,
+): Promise<{ spreadsheets: Record<string, { tabs: string[]; skipped: string[] }> }> {
+  const id = spreadsheetId.trim();
+  if (!id) return { spreadsheets: {} };
+  const response = await fetch("/api/sheets/reorder-columns", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spreadsheetId: id }),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    spreadsheets?: Record<string, { tabs: string[]; skipped: string[] }>;
+    error?: string;
+  };
+  if (!response.ok) {
+    assertSheetResponse(id, response);
+    throw new Error(data.error ?? "เรียงคอลัมน์บนชีตไม่สำเร็จ");
+  }
+  invalidateSpreadsheetClientCache(id);
+  return { spreadsheets: data.spreadsheets ?? {} };
+}
+
 export async function migrateThaiAddressesOnSheet(
   spreadsheetId: string,
 ): Promise<{ updated: number; report: Record<string, number> }> {
@@ -162,6 +184,12 @@ export async function reconcileCompaniesSheet(
   if (options?.migrateIdentifierDigits) {
     const migrated = await migrateIdentifierDigitsOnSheet(id);
     identifierCellsUpdated = migrated.updated;
+  }
+  try {
+    await reorderColumnsOnSheet(id);
+  } catch (error) {
+    if (error instanceof LinkedSheetNotFoundError) throw error;
+    /* เรียงคอลัมน์ไม่สำเร็จยัง reconcile ต่อได้ */
   }
   let addressOk = true;
   let addressCellsUpdated: number | undefined;

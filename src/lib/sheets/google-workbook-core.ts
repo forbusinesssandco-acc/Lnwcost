@@ -1,4 +1,4 @@
-import { headerRowsForSchema, sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
+import { headerRowsForSchema, planSchemaHeaderWrite, sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 import { requiredTabsInDisplayOrder } from "@/constants/sheet-labels";
 import {
   COMPANY_HEADERS,
@@ -557,8 +557,8 @@ export async function createIssuedKindSpreadsheet(token: string, kind: string): 
   });
   if (!created.spreadsheetId) throw new SheetsError(502);
   await writeRanges(token, created.spreadsheetId, [
-    { range: `${quotedSheet(docTitle)}!A1`, values: [[...SALES_DOC_HEADERS]] },
-    { range: `${quotedSheet(lineTitle)}!A1`, values: [[...SALES_DOC_LINE_HEADERS]] },
+    { range: `${quotedSheet(docTitle)}!A1`, values: headerRowsForSchema(SALES_DOC_HEADERS) },
+    { range: `${quotedSheet(lineTitle)}!A1`, values: headerRowsForSchema(SALES_DOC_LINE_HEADERS) },
   ]);
   await stampKindSpreadsheet(token, created.spreadsheetId, kind);
   return created.spreadsheetId;
@@ -593,11 +593,16 @@ export async function ensureKindTabs(
     [lineTitle, SALES_DOC_LINE_HEADERS],
   ] as const) {
     const rows = values.get(title) ?? [];
-    const present = new Set(rows[0]);
-    const missingHeaders = headers.filter((header) => !present.has(header));
-    if (!missingHeaders.length) continue;
-    const start = appendMissingHeaders(rows, missingHeaders);
-    writes.push({ range: `${quotedSheet(title)}!${columnLetter(start)}1`, values: [missingHeaders] });
+    const plan = planSchemaHeaderWrite(rows, headers);
+    if (!plan) continue;
+    if (plan.kind === "full") {
+      writes.push({ range: `${quotedSheet(title)}!A1`, values: plan.values });
+      continue;
+    }
+    writes.push({
+      range: `${quotedSheet(title)}!${columnLetter(plan.start)}1`,
+      values: [plan.missing],
+    });
   }
   await writeRanges(token, spreadsheetId, writes);
   await pruneKindSpreadsheetTabs(token, spreadsheetId, docTitle, lineTitle);

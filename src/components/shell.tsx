@@ -31,7 +31,6 @@ import {
   GOOGLE_DRIVE_HOME,
   GOOGLE_SHEETS_HOME,
   googleExternalAccountOpenUrl,
-  preferredLnwcostDriveBaseUrl,
 } from "@/lib/google-external-links";
 import { loadPoFont } from "@/lib/po/pdf";
 import { scheduleAfterPaint } from "@/lib/idle";
@@ -48,8 +47,6 @@ function localQueueLineLabel(item: QueueRecord): string {
     supplierName: item.draft.supplierName,
   });
 }
-
-const driveShortcutCache = new Map<string, string>();
 
 const links = [
   { href: "/", label: "หน้าหลัก" },
@@ -182,33 +179,8 @@ function ShellAccountAccess({
     app.email.trim() ||
     app.accounts.find((choice) => choice.sub === app.accountId)?.email.trim() ||
     "";
-  const [driveBase, setDriveBase] = useState(GOOGLE_DRIVE_HOME);
-  const driveShortcut = googleExternalAccountOpenUrl(driveBase, sessionEmail);
+  const driveShortcut = googleExternalAccountOpenUrl(GOOGLE_DRIVE_HOME, sessionEmail);
   const sheetsShortcut = googleExternalAccountOpenUrl(GOOGLE_SHEETS_HOME, sessionEmail);
-
-  useEffect(() => {
-    if (!open || !signedIn) return;
-    const cached = driveShortcutCache.get(app.accountId);
-    if (cached) {
-      queueMicrotask(() => { setDriveBase(cached); });
-      return;
-    }
-    let cancelled = false;
-    void fetch("/api/drive/folder")
-      .then((response) => response.json())
-      .then((data: { folders?: { id: string; name: string; url?: string }[] }) => {
-        if (cancelled) return;
-        const base = preferredLnwcostDriveBaseUrl(data.folders ?? []);
-        driveShortcutCache.set(app.accountId, base);
-        setDriveBase(base);
-      })
-      .catch(() => {
-        if (!cancelled) setDriveBase(GOOGLE_DRIVE_HOME);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, signedIn, app.accountId]);
 
   useEffect(() => {
     if (!open) return;

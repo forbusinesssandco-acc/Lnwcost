@@ -151,7 +151,7 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `/api/sheets/trash`, `restore` | ถังขยะ (Postgres เมื่อมี `DATABASE_URL`) และกู้คืนแถว |
 | `/api/sheets/repair` | รวมแท็บซ้ำในเวิร์กบุ๊ก |
 | `/api/sheets/reconcile-mark` | `GET` ว่าชีตหลักมี `appProperties.lnwcostReconcile=1` แล้วหรือยัง; `POST` ประทับหลัง migrate ที่อยู่ + ซ่อมบริษัทสำเร็จ (`pull-companies.ts`) |
-| `/api/sheets/migrate-thai-addresses`, `migrate-identifier-digits`, `remove-thai-label-rows` | ซ่อมเวิร์กบุ๊กเก่า เรียกจาก reconcile บริษัท ไม่ใช่งานผู้ใช้รายวัน |
+| `/api/sheets/reorder-columns`, `migrate-thai-addresses`, `migrate-identifier-digits`, `remove-thai-label-rows` | ซ่อมเวิร์กบุ๊กเก่า เรียกจาก reconcile บริษัท ไม่ใช่งานผู้ใช้รายวัน |
 | `/api/sheets/catalog` | catalog สำหรับ PO/PQT |
 | `/api/sheets/connect`, `create`, `rename`, `schema`, `delete`, `files`, `file` | จัดการสเปรดชีต |
 | `/api/drive/*` | โฟลเดอร์, อัปโหลด, คัดลอก, ดาวน์โหลด, ไฟล์, แนบ quote ซัพพลายเออร์ (`supplier-quote-attachment`) |

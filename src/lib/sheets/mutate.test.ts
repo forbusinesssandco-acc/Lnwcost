@@ -15,7 +15,7 @@ import {
   sameRows,
   type TabGrid,
 } from "@/lib/sheets/mutate";
-import type { SyncRecords } from "@/lib/sheets/rows";
+import { cellsFor, type SyncRecords } from "@/lib/sheets/rows";
 
 function grid(headers: string[], rows: string[][] = []): TabGrid {
   return { headers, rows };
@@ -117,30 +117,14 @@ describe("planTabFlush", () => {
 
 describe("applyIssuedSalesDoc", () => {
   it("writes inv/rcpt into Thai tabs and migrates legacy sales_documents", () => {
-    const legacyDoc = [
-      "sd-inv",
-      "user-a",
-      "inv",
-      "issued_inv",
-      "",
-      "",
-      "",
-      "ลูกค้า A",
-      "customer",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-    ];
+    const legacyDoc = cellsFor(SALES_DOC_HEADERS, {
+      doc_id: "sd-inv",
+      created_by: "user-a",
+      doc_kind: "inv",
+      doc_number: "issued_inv",
+      counterparty_role: "customer",
+      counterparty_name: "ลูกค้า A",
+    });
     const grids: Record<string, TabGrid> = {
       inv_documents: grid([...SALES_DOC_HEADERS]),
       inv_document_lines: grid([...SALES_DOC_LINE_HEADERS]),
@@ -177,8 +161,10 @@ describe("applyIssuedSalesDoc", () => {
     );
     expect(applyIssuedSalesDoc(grids, records, "user-a").ok).toBe(true);
     expect(grids[TAB_NAMES.salesDocs]?.rows).toEqual([]);
-    expect(grids.inv_documents?.rows.some((row) => row[2] === "inv")).toBe(true);
-    expect(grids.rcpt_documents?.rows.some((row) => row[3] === "RCPT-01")).toBe(true);
+    const kindCol = SALES_DOC_HEADERS.indexOf("doc_kind");
+    const numberCol = SALES_DOC_HEADERS.indexOf("doc_number");
+    expect(grids.inv_documents?.rows.some((row) => row[kindCol] === "inv")).toBe(true);
+    expect(grids.rcpt_documents?.rows.some((row) => row[numberCol] === "RCPT-01")).toBe(true);
   });
 });
 
