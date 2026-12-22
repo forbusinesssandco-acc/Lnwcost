@@ -37,7 +37,7 @@ export function SheetBootstrapConfirm({
       }
       descriptionClassName="w-full max-w-none"
       wide
-      confirmLabel="สร้างชีตและดำเนินการต่อ"
+      confirmLabel={pending ? "กำลังสร้างชีต…" : "สร้างชีตและดำเนินการต่อ"}
       pending={pending}
       onConfirm={onConfirm}
     />

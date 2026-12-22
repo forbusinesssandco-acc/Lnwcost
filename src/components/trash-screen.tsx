@@ -48,6 +48,7 @@ export function TrashScreen() {
   const [restoreStep, setRestoreStep] = useState("");
   const [restoreDone, setRestoreDone] = useState<string | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<SheetTrashRecord | null>(null);
+  const [purgeBusy, setPurgeBusy] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkPurgeOpen, setBulkPurgeOpen] = useState(false);
@@ -133,38 +134,50 @@ export function TrashScreen() {
     }
   }
 
-  async function purgeRecord(record: SheetTrashRecord) {
-    const result = await purgeSheetTrashRecord(record);
-    if (!result.ok) {
-      setMessage(result.message);
-      return;
+  async function purgeRecord(record: SheetTrashRecord): Promise<boolean> {
+    setPurgeBusy(true);
+    try {
+      const result = await purgeSheetTrashRecord(record);
+      if (!result.ok) {
+        setMessage(result.message);
+        return false;
+      }
+      await loadTrash();
+      return true;
+    } finally {
+      setPurgeBusy(false);
     }
-    await loadTrash();
   }
 
-  async function purgeMany(records: SheetTrashRecord[]) {
-    let okCount = 0;
-    let lastError = "";
-    for (const record of records) {
-      const result = await purgeSheetTrashRecord(record);
-      if (result.ok) okCount += 1;
-      else lastError = result.message;
+  async function purgeMany(records: SheetTrashRecord[]): Promise<boolean> {
+    setPurgeBusy(true);
+    try {
+      let okCount = 0;
+      let lastError = "";
+      for (const record of records) {
+        const result = await purgeSheetTrashRecord(record);
+        if (result.ok) okCount += 1;
+        else lastError = result.message;
+      }
+      if (okCount === records.length) {
+        exitSelectMode();
+        await loadTrash();
+        return true;
+      }
+      if (okCount > 0) {
+        setMessage(
+          lastError
+            ? `ลบได้ ${okCount} จาก ${records.length} รายการ — ${lastError}`
+            : `ลบได้ ${okCount} จาก ${records.length} รายการ`,
+        );
+        await loadTrash();
+        return false;
+      }
+      setMessage(lastError || "ลบไม่สำเร็จ");
+      return false;
+    } finally {
+      setPurgeBusy(false);
     }
-    if (okCount === records.length) {
-      exitSelectMode();
-      await loadTrash();
-      return;
-    }
-    if (okCount > 0) {
-      setMessage(
-        lastError
-          ? `ลบได้ ${okCount} จาก ${records.length} รายการ — ${lastError}`
-          : `ลบได้ ${okCount} จาก ${records.length} รายการ`,
-      );
-      await loadTrash();
-      return;
-    }
-    setMessage(lastError || "ลบไม่สำเร็จ");
   }
 
   async function restoreMany(records: SheetTrashRecord[]) {
@@ -283,7 +296,7 @@ export function TrashScreen() {
                     type="button"
                     variant="quiet"
                     className="min-h-11 rounded-2xl px-4"
-                    disabled={restoreOpen}
+                    disabled={restoreOpen || purgeBusy}
                     onClick={toggleSelectAll}
                   >
                     {allSelected ? "ยกเลิกทั้งหมด" : "เลือกทั้งหมด"}
@@ -292,7 +305,7 @@ export function TrashScreen() {
                     type="button"
                     variant="quiet"
                     className="min-h-11 rounded-2xl px-4"
-                    disabled={restoreOpen}
+                    disabled={restoreOpen || purgeBusy}
                     onClick={exitSelectMode}
                   >
                     เสร็จ
@@ -303,7 +316,7 @@ export function TrashScreen() {
                   type="button"
                   variant="quiet"
                   className="min-h-11 rounded-2xl px-4"
-                  disabled={restoreOpen}
+                  disabled={restoreOpen || purgeBusy}
                   onClick={() => setSelectMode(true)}
                 >
                   เลือก
@@ -318,7 +331,7 @@ export function TrashScreen() {
               type="button"
               variant="primary"
               className="min-h-11 rounded-2xl px-4"
-              disabled={restoreOpen || selectedRecords.length === 0}
+              disabled={restoreOpen || purgeBusy || selectedRecords.length === 0}
               onClick={() => setBulkRestoreOpen(true)}
             >
               <RestoreGlyph size={16} />
@@ -328,7 +341,7 @@ export function TrashScreen() {
               type="button"
               variant="danger"
               className="min-h-11 rounded-2xl px-4"
-              disabled={restoreOpen || selectedRecords.length === 0}
+              disabled={restoreOpen || purgeBusy || selectedRecords.length === 0}
               onClick={() => setBulkPurgeOpen(true)}
             >
               <DeleteTrashGlyph size={16} />
@@ -377,7 +390,7 @@ export function TrashScreen() {
                         type="checkbox"
                         className="size-5 accent-[var(--emerald)]"
                         checked={checked}
-                        disabled={restoreOpen}
+                        disabled={restoreOpen || purgeBusy}
                         onChange={() => toggleRowSelected(row.id)}
                         aria-label={`เลือก ${name}`}
                       />
@@ -392,7 +405,7 @@ export function TrashScreen() {
                         type="button"
                         variant="primary"
                         className="min-h-11 rounded-2xl px-4"
-                        disabled={restoreOpen}
+                        disabled={restoreOpen || purgeBusy}
                         onClick={() => setRestoreTarget(row)}
                       >
                         <RestoreGlyph size={16} />
@@ -402,7 +415,7 @@ export function TrashScreen() {
                         type="button"
                         variant="danger"
                         className="min-h-11 rounded-2xl px-4"
-                        disabled={restoreOpen}
+                        disabled={restoreOpen || purgeBusy}
                         onClick={() => setPurgeTarget(row)}
                       >
                         <DeleteTrashGlyph size={16} />
@@ -420,18 +433,22 @@ export function TrashScreen() {
 
       <ConfirmDialog
         open={bulkPurgeOpen}
-        onDismiss={() => setBulkPurgeOpen(false)}
+        onDismiss={() => {
+          if (!purgeBusy) setBulkPurgeOpen(false);
+        }}
         title="ลบจากถังขยะถาวร?"
         description={
           <p className="text-sm text-muted">
             ลบ {selectedRecords.length} รายการจากเครื่องนี้ กู้คืนจากถังขยะไม่ได้อีก
           </p>
         }
-        confirmLabel="ลบ"
+        confirmLabel={purgeBusy ? "กำลังลบ…" : "ลบ"}
+        pending={purgeBusy}
         onConfirm={() => {
           const targets = [...selectedRecords];
-          setBulkPurgeOpen(false);
-          void purgeMany(targets);
+          void purgeMany(targets).then((ok) => {
+            if (ok) setBulkPurgeOpen(false);
+          });
         }}
       />
 
@@ -456,7 +473,9 @@ export function TrashScreen() {
 
       <ConfirmDialog
         open={purgeTarget != null}
-        onDismiss={() => setPurgeTarget(null)}
+        onDismiss={() => {
+          if (!purgeBusy) setPurgeTarget(null);
+        }}
         title="ลบจากถังขยะถาวร?"
         description={
           purgeTarget ? (
@@ -465,11 +484,15 @@ export function TrashScreen() {
             </p>
           ) : null
         }
-        confirmLabel="ลบ"
+        confirmLabel={purgeBusy ? "กำลังลบ…" : "ลบ"}
+        pending={purgeBusy}
         onConfirm={() => {
           const target = purgeTarget;
-          setPurgeTarget(null);
-          if (target) void purgeRecord(target);
+          if (target) {
+            void purgeRecord(target).then((ok) => {
+              if (ok) setPurgeTarget(null);
+            });
+          }
         }}
       />
 

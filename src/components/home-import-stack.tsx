@@ -159,6 +159,7 @@ export function HomeImportStack({
   const [expanded, setExpanded] = useState(initialExpanded);
   const stackTileRef = useRef<HTMLElement>(null);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
+  const [dismissPending, setDismissPending] = useState(false);
   const [unsyncing, setUnsyncing] = useState(false);
   /** null = ทั้งกลุ่ม, [id] = หนึ่งใบ — ใช้เลือก thumbnail ที่อยู่ในขอบเขต */
   const [unsyncTargetIds, setUnsyncTargetIds] = useState<string[] | null>(null);
@@ -1154,9 +1155,14 @@ export function HomeImportStack({
           hint="เพิ่มไฟล์ในกลุ่มนี้"
           ariaLabel="เพิ่มไฟล์ในกลุ่มนี้"
           disabled={addingFiles}
+          aria-busy={addingFiles}
           onClick={() => addFileRef.current?.click()}
         >
-          <LucideGlyph icon={UiIcons.addFiles} size={17} />
+          {addingFiles ? (
+            <LucideGlyph icon={UiIcons.loader} size={17} className="animate-spin" aria-hidden />
+          ) : (
+            <LucideGlyph icon={UiIcons.addFiles} size={17} />
+          )}
         </GlassHintIconButton>
       ) : (
         <GlassHintIconButton
@@ -1598,7 +1604,13 @@ export function HomeImportStack({
       }}
       contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
     >
-      <div role="dialog" aria-modal="true" aria-label="เลือกชีตปลายทาง" className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-busy={saveResolving || syncing}
+        aria-label="เลือกชีตปลายทาง"
+        className="glass-card space-y-4 rounded-3xl p-4 sm:p-5"
+      >
         <h2 className="font-normal">เลือกชีตปลายทาง</h2>
         <p className="text-sm text-muted">เฉพาะชีตที่หัวคอลัมน์ตรงกับแอป</p>
         <div className="space-y-1">
@@ -1632,7 +1644,7 @@ export function HomeImportStack({
             disabled={saveResolving || syncing || !(pickSheets?.length ?? 0)}
             onClick={confirmPickSheetForSave}
           >
-            ต่อไป
+            {saveResolving ? "กำลังเตรียม…" : "ต่อไป"}
           </Button>
         </div>
       </div>
@@ -1690,7 +1702,7 @@ export function HomeImportStack({
       }
       descriptionClassName="w-full max-w-none"
       wide
-      confirmLabel="บันทึก"
+      confirmLabel={syncing ? "กำลังบันทึก…" : "บันทึก"}
       tone="neutral"
       intent="save"
       confirmDisabled={syncing}
@@ -1714,7 +1726,7 @@ export function HomeImportStack({
       descriptionClassName="w-full max-w-none"
       wide
       intent="unsync"
-      confirmLabel="ยกเลิกบันทึก"
+      confirmLabel={unsyncing ? "กำลังยกเลิก…" : "ยกเลิกบันทึก"}
       pending={unsyncing}
       onConfirm={() => {
         setConfirmUnsync(false);
@@ -1724,7 +1736,9 @@ export function HomeImportStack({
 
     <ConfirmDialog
       open={confirmDismiss}
-      onDismiss={() => setConfirmDismiss(false)}
+      onDismiss={() => {
+        if (!dismissPending) setConfirmDismiss(false);
+      }}
       title={source === "upload" && sheetSaved ? "เอากลุ่มออก?" : "ลบรายการนี้?"}
       description={
         source === "upload" && sheetSaved ? (
@@ -1733,17 +1747,31 @@ export function HomeImportStack({
           </p>
         ) : undefined
       }
-      confirmLabel={source === "upload" && sheetSaved ? "นำออก" : "ลบ"}
+      confirmLabel={
+        dismissPending
+          ? source === "upload" && sheetSaved
+            ? "กำลังนำออก…"
+            : "กำลังลบ…"
+          : source === "upload" && sheetSaved
+            ? "นำออก"
+            : "ลบ"
+      }
+      pending={dismissPending}
       onConfirm={() => {
-        setConfirmDismiss(false);
         void (async () => {
-          if (source === "upload" && sheetSaved) {
-            onHideQueueIds?.(queueIds);
-          } else {
-            for (const id of queueIds) await deleteQueueItem(id);
-            await app.refreshQueue();
+          setDismissPending(true);
+          try {
+            if (source === "upload" && sheetSaved) {
+              onHideQueueIds?.(queueIds);
+            } else {
+              for (const id of queueIds) await deleteQueueItem(id);
+              await app.refreshQueue();
+            }
+            setConfirmDismiss(false);
+            onDismiss();
+          } finally {
+            setDismissPending(false);
           }
-          onDismiss();
         })();
       }}
     />

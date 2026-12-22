@@ -2,6 +2,9 @@ import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
 
 export const GOOGLE_DRIVE_HOME = "https://drive.google.com/drive/my-drive";
 
+/** Google Sheets home — recent spreadsheets for the signed-in account (authuser via chooser). */
+export const GOOGLE_SHEETS_HOME = "https://docs.google.com/spreadsheets/";
+
 const GOOGLE_HREF_HOSTS = new Set(["drive.google.com", "docs.google.com", "accounts.google.com"]);
 
 /** https Google Drive/Docs/AccountChooser only — sheet cells must not become javascript: hrefs. */

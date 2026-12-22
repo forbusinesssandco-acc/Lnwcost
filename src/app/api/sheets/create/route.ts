@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { setUserSpreadsheetId } from "@/lib/db/users";
 import { defaultSheetBase } from "@/lib/sheet-title";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
@@ -36,7 +35,6 @@ export async function POST(request: Request) {
       await activeSpreadsheetTitleNames(session.accessToken),
     );
     const created = await createSpreadsheet(session.accessToken, title);
-    await setUserSpreadsheetId(session.sub, created.spreadsheetId);
     logDone(guard.requestId, route, 200);
     return NextResponse.json({
       spreadsheetId: created.spreadsheetId,

@@ -61,41 +61,6 @@ function importDelay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function stepCaption(step: Step): string {
-  if (step === "source") return "เลือกต้นทางและชีตปลายทาง ต้นทางไม่ถูกแก้ไข";
-  if (step === "map") return "ยืนยันว่าหัวคอลัมน์ตรงฟิลด์ของแอป";
-  if (step === "done") return "บันทึกลง Google Sheet แล้ว";
-  return "";
-}
-
-function ImportStepRail({ step, sheetFlow }: { step: Step; sheetFlow: boolean }) {
-  const items = sheetFlow
-    ? (["ต้นทาง", "จับคู่", "เสร็จ"] as const)
-    : (["ต้นทาง", "เสร็จ"] as const);
-  const activeIndex =
-    step === "source" ? 0 : step === "map" ? 1 : items.length - 1;
-  return (
-    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" aria-label="ขั้นตอนนำเข้า">
-      {items.map((label, index) => {
-        const current = index === activeIndex;
-        const done = index < activeIndex;
-        return (
-          <li key={label} className="flex items-center gap-2">
-            {index > 0 ? <span className="text-muted" aria-hidden>›</span> : null}
-            <span
-              className={
-                current ? "text-ink" : done ? "text-[var(--ok)]" : "text-muted"
-              }
-            >
-              {label}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 /** Same edge as glass-chip inputs. Selected keeps a green tint. */
 function choiceBtnClass(selected: boolean, disabled = false): string {
   const base = `glass-chip min-h-11 rounded-xl px-3 text-sm text-ink touch-manipulation ${focusRing}`;
@@ -286,7 +251,7 @@ export function ColumnImportDialog({
     );
   }
 
-  async function connectAppSheet() {
+  async function setImportedSheetAsMain() {
     setPending(true);
     setError("");
     try {
@@ -582,22 +547,18 @@ export function ColumnImportDialog({
         aria-labelledby={titleId}
         className="column-import-dialog glass-card flex h-fit w-full max-h-[min(88dvh,40rem)] flex-col overflow-hidden rounded-3xl max-md:max-h-[min(calc(100dvh-6.25rem-env(safe-area-inset-bottom,0px)-env(safe-area-inset-top,0px)),36rem)]"
       >
-        <header className="shrink-0 space-y-2.5 px-4 py-3 sm:px-5">
+        <header className="shrink-0 px-4 py-3 sm:px-5">
           <div className="flex items-center gap-3">
             <span className="inline-flex shrink-0 text-ink" aria-hidden>
               <LucideGlyph icon={UiIcons.fileSheet} size={22} />
             </span>
-            <div className="min-w-0">
-              <h2 id={titleId} className="truncate font-normal">
-                นำเข้าข้อมูล
-              </h2>
-              <p className="text-xs text-muted">{stepCaption(step)}</p>
-            </div>
+            <h2 id={titleId} className="min-w-0 truncate font-normal">
+              นำเข้าข้อมูล
+            </h2>
           </div>
-          <ImportStepRail step={step} sheetFlow={kind === "sheet"} />
         </header>
 
-        <div className="column-import-dialog-body min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 sm:px-5">
+        <div className="column-import-dialog-body min-h-0 space-y-4 overflow-y-auto overscroll-contain scroll-pb-2 px-4 pb-6 sm:px-5">
         {step === "source" ? (
           <div className="space-y-4">
             <input
@@ -628,7 +589,6 @@ export function ColumnImportDialog({
                 event.target.value = "";
               }}
             />
-            <SectionHead icon={UiIcons.driveFolder} title="แหล่งข้อมูล" hint="เลือกชนิดไฟล์หรือลิงก์ชีตที่จะอ่าน" />
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
@@ -723,11 +683,7 @@ export function ColumnImportDialog({
               <p className="text-xs text-amber">นำเข้ารูปต้องเปิดความยินยอม AI ในเมนูตั้งค่าก่อน</p>
             ) : null}
             <hr className="home-section-rule" />
-            <SectionHead
-              icon={UiIcons.fileSheet}
-              title="บันทึกลงชีต"
-              hint="สร้างชีตใหม่หรือรวมเข้าชีตที่สร้างจากแอปแล้ว"
-            />
+            <SectionHead icon={UiIcons.fileSheet} title="บันทึกลงชีต" />
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -775,11 +731,6 @@ export function ColumnImportDialog({
             ) : null}
             {schemaIds !== null && linkedSheets.length > 0 && compatibleSheets.length === 0 ? (
               <p className="text-xs text-amber">ชีตที่เชื่อมไว้ยังไม่ใช่โครงของแอป — เลือกสร้างชีตใหม่แทน</p>
-            ) : null}
-            {kind === "sheet" ? (
-              <p className="text-xs text-muted">
-                ชีตต้นทางจะไม่ถูกแก้ ข้อมูลที่นำเข้าไปอยู่ในชีตปลายทางเท่านั้น
-              </p>
             ) : null}
           </div>
         ) : null}
@@ -870,42 +821,24 @@ export function ColumnImportDialog({
         ) : null}
 
         {error ? <p className="text-sm text-amber">{error}</p> : null}
-        {step === "source" && !sourceProceedReady && !pending ? (
-          <p className="text-end text-xs text-muted">
-            {importBlockedByAi
-              ? "เปิดความยินยอม AI ในตั้งค่าเพื่อนำเข้ารูป"
-              : kind === "sheet"
-                ? sheetInput.trim().length > 0 && !hasSheetLink
-                  ? "ลิงก์หรือรหัสชีตไม่ถูกต้อง"
-                  : "วางลิงก์หรือรหัสชีตก่อนดำเนินการต่อ"
-                : !destReady
-                  ? "เลือกชีตปลายทางก่อนนำเข้า"
-                  : "เลือกไฟล์ก่อนนำเข้า"}
-          </p>
-        ) : null}
         </div>
 
-        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] px-4 py-3 sm:px-5">
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] px-4 pt-4 pb-3 sm:px-5">
           <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={onDismiss}>
             {step === "done" ? "ปิด" : "ยกเลิก"}
           </Button>
           {step === "source" ? (
             <>
               {kind === "sheet" ? (
-                <GlassHint
-                  hint="ชีตที่หัวคอลัมน์ตรงแอปครบแล้ว ใช้เป็นชีตหลักได้โดยไม่คัดลอกข้อมูล"
-                  wrapperClassName="shrink-0"
+                <Button
+                  type="button"
+                  variant={hasSheetLink ? "quiet" : "cancel"}
+                  className={`min-h-11 ${!hasSheetLink ? "opacity-70" : ""}`}
+                  disabled={pending || !hasSheetLink}
+                  onClick={() => void setImportedSheetAsMain()}
                 >
-                  <Button
-                    type="button"
-                    variant={hasSheetLink ? "quiet" : "cancel"}
-                    className={`min-h-11 ${!hasSheetLink ? "opacity-70" : ""}`}
-                    disabled={pending || !hasSheetLink}
-                    onClick={() => void connectAppSheet()}
-                  >
-                    ใช้ชีตนี้เป็นชีตหลัก
-                  </Button>
-                </GlassHint>
+                  {pending ? "กำลังตั้ง…" : "ตั้งเป็นชีตหลัก"}
+                </Button>
               ) : null}
               <Button
                 type="button"
@@ -917,7 +850,9 @@ export function ColumnImportDialog({
                 {pending
                   ? importProgress
                     ? `${importProgressLead} ${Math.round(importSmooth.display ?? importProgress.percent)}%`
-                    : "กำลังอ่านข้อมูล…"
+                    : kind === "sheet"
+                      ? "กำลังอ่านชีต…"
+                      : "กำลังนำเข้า…"
                   : kind === "sheet"
                     ? "ถัดไป"
                     : "นำเข้า"}

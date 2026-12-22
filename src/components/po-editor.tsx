@@ -2298,7 +2298,9 @@ export function PoForm({
       }
       descriptionClassName="w-full max-w-none"
       wide
-      confirmLabel={`สร้าง${modeConfig.title}`}
+      confirmLabel={
+        busy === "create" || busy === "order" ? "กำลังบันทึก…" : `สร้าง${modeConfig.title}`
+      }
       tone="neutral"
       intent="save"
       pending={busy === "create" || busy === "order"}

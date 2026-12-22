@@ -680,7 +680,7 @@ export function IssuedDocumentsScreen() {
             ? `${issuedDocKindLabel(convertPrompt.row.kind)} ${convertPrompt.row.number} · เปิดตัวแก้ไขพร้อมรายการจากชีต ตรวจเลขที่ก่อนบันทึก`
             : undefined
         }
-        confirmLabel="ดำเนินการ"
+        confirmLabel={convertLoading ? "กำลังเปิด…" : "ดำเนินการ"}
         tone="neutral"
         intent="save"
         pending={convertLoading}
@@ -688,7 +688,9 @@ export function IssuedDocumentsScreen() {
       />
       <ConfirmDialog
         open={cancelTarget !== null}
-        onDismiss={() => setCancelTarget(null)}
+        onDismiss={() => {
+          if (!cancelProgressOpen) setCancelTarget(null);
+        }}
         title={
           cancelTarget
             ? `ลบ${issuedDocKindLabel(cancelTarget.kind)} ${cancelTarget.number}?`

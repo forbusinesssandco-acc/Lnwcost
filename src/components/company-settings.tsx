@@ -261,6 +261,7 @@ export function CompanySettings({
     () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("company") === "required",
   );
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [bankAccountError, setBankAccountError] = useState<string | null>(null);
@@ -432,20 +433,25 @@ export function CompanySettings({
   }
 
   async function remove() {
-    if (!removeId) return;
-    const deleted =
-      companies.find((row) => row.id === removeId) ?? (await listCompanies()).find((row) => row.id === removeId);
-    await deleteCompany(removeId);
-    const rows = await listCompanies();
-    setCompanies(rows);
-    closeCompanyDraft();
-    setRemoveId(null);
-    if (app.signedIn && app.spreadsheetId) {
-      const pushed = await pushCompaniesToSheet(app.spreadsheetId, rows, { replace: true });
-      if (pushed && deleted) forgetDeletedCompany(deleted);
-      setNote(pushed ? "ลบบริษัทแล้ว" : COMPANY_SAVED_SHEET_PUSH_FAILED);
-    } else {
-      setNote("ลบบริษัทแล้ว");
+    if (!removeId || removing) return;
+    setRemoving(true);
+    try {
+      const deleted =
+        companies.find((row) => row.id === removeId) ?? (await listCompanies()).find((row) => row.id === removeId);
+      await deleteCompany(removeId);
+      const rows = await listCompanies();
+      setCompanies(rows);
+      closeCompanyDraft();
+      setRemoveId(null);
+      if (app.signedIn && app.spreadsheetId) {
+        const pushed = await pushCompaniesToSheet(app.spreadsheetId, rows, { replace: true });
+        if (pushed && deleted) forgetDeletedCompany(deleted);
+        setNote(pushed ? "ลบบริษัทแล้ว" : COMPANY_SAVED_SHEET_PUSH_FAILED);
+      } else {
+        setNote("ลบบริษัทแล้ว");
+      }
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -890,10 +896,11 @@ export function CompanySettings({
 
       <ConfirmDialog
         open={removeId != null}
-        onDismiss={() => setRemoveId(null)}
+        onDismiss={() => !removing && setRemoveId(null)}
         title="ลบบริษัทนี้?"
         description="ใบที่ออกไปแล้วใน Drive ยังอยู่"
-        confirmLabel="ลบ"
+        confirmLabel={removing ? "กำลังลบ…" : "ลบ"}
+        pending={removing}
         onConfirm={() => void remove()}
       />
     </>

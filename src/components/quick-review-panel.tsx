@@ -317,7 +317,11 @@ export function QuickReviewPanel({
           disabled={saving || !draft.supplierName.trim()}
           onClick={() => void saveSupplierToSheet()}
         >
-          {draft.supplierName.trim() ? "บันทึกซัพพลายเออร์" : "ใส่ชื่อซัพพลายเออร์ก่อน"}
+          {saving
+            ? "กำลังบันทึก…"
+            : draft.supplierName.trim()
+              ? "บันทึกซัพพลายเออร์"
+              : "ใส่ชื่อซัพพลายเออร์ก่อน"}
         </Button>
       </details>
       <details className="group/fold rounded-2xl">
@@ -495,19 +499,23 @@ export function QuickReviewPanel({
       {layout === "inline" ? (
         <>
           <Button variant="quiet" disabled={saving} onClick={() => void save(false)}>
-            เก็บไว้ในคิว
+            {saving ? "กำลังบันทึก…" : "เก็บไว้ในคิว"}
           </Button>
           <Button
             className="w-full"
             disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
             onClick={() => void save(true)}
           >
-            {pricing.canSync && draft.supplierName.trim() ? "บันทึกใบขึ้นชีต" : "ยังบันทึกใบไม่ได้"}
+            {saving
+              ? "กำลังบันทึก…"
+              : pricing.canSync && draft.supplierName.trim()
+                ? "บันทึกใบขึ้นชีต"
+                : "ยังบันทึกใบไม่ได้"}
           </Button>
         </>
       ) : (
         <Button variant="quiet" disabled={saving} onClick={() => void save(false)}>
-          เก็บไว้ในคิว
+          {saving ? "กำลังบันทึก…" : "เก็บไว้ในคิว"}
         </Button>
       )}
     </div>
@@ -557,7 +565,13 @@ export function QuickReviewPanel({
                 className="min-w-[5.5rem]"
                 disabled={saving || !pricing.canSync || !draft.supplierName.trim()}
                 icon={UiIcons.syncSheet}
-                label={pricing.canSync && draft.supplierName.trim() ? "บันทึกใบ" : "ยังบันทึกใบไม่ได้"}
+                label={
+                  saving
+                    ? "กำลังบันทึก…"
+                    : pricing.canSync && draft.supplierName.trim()
+                      ? "บันทึกใบ"
+                      : "ยังบันทึกใบไม่ได้"
+                }
                 onClick={() => void save(true)}
               />
             </div>

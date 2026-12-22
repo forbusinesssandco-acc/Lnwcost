@@ -3,7 +3,7 @@
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { SettingsListDialogShell } from "@/components/settings-list-dialog-shell";
 import { SettingsResourceRow } from "@/components/settings-resource-row";
-import { GlassHintIconButton, TextInput, focusRing } from "@/components/ui";
+import { Button, GlassHintIconButton, TextInput, focusRing } from "@/components/ui";
 import type { LinkedSheet } from "@/lib/linked-sheets";
 
 export function SettingsSheetListDialog({
@@ -22,6 +22,8 @@ export function SettingsSheetListDialog({
   onEditCommit,
   onEditCancel,
   onRemove,
+  onSetMain,
+  settingMainId,
   activeSpreadsheetId,
 }: {
   open: boolean;
@@ -40,6 +42,8 @@ export function SettingsSheetListDialog({
   onEditCommit: (sheet: LinkedSheet) => void;
   onEditCancel: () => void;
   onRemove: (sheet: LinkedSheet) => void;
+  onSetMain: (sheet: LinkedSheet) => void;
+  settingMainId?: string | null;
 }) {
   const empty =
     usableSheets !== null && usableSheets.length === 0 && !schemaChecking
@@ -90,6 +94,7 @@ export function SettingsSheetListDialog({
                 }
                 editing={editing}
                 editField={
+                  <>
                   <TextInput
                     className={`min-h-11 text-sm ${focusRing}`}
                     value={editingName}
@@ -105,9 +110,24 @@ export function SettingsSheetListDialog({
                       else onEditCancel();
                     }}
                   />
+                  {renaming && editing ? (
+                    <p className="pt-1 text-xs text-muted">กำลังบันทึกชื่อ…</p>
+                  ) : null}
+                  </>
                 }
                 actions={
                   <>
+                    {!isMain ? (
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        className="min-h-11 shrink-0 px-2.5 text-xs"
+                        disabled={renaming || Boolean(settingMainId)}
+                        onClick={() => onSetMain(sheet)}
+                      >
+                        {settingMainId === sheet.id ? "กำลังตั้ง…" : "ตั้งเป็นชีตหลัก"}
+                      </Button>
+                    ) : null}
                     <GlassHintIconButton
                       hint="แก้ชื่อ"
                       ariaLabel={`แก้ชื่อ ${label}`}

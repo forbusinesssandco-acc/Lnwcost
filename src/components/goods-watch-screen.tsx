@@ -276,8 +276,12 @@ export function GoodsWatchScreen() {
           <div className="w-full sm:w-44"><TextInput className={compactFieldClass} aria-label="ซัพพลายเออร์" placeholder="ซัพพลายเออร์ (ไม่บังคับ)" value={supplierName} onChange={(event) => setSupplierName(event.target.value)} /></div>
           <ThaiDateInput className="w-full sm:w-32" inputClassName={compactFieldClass} value={followUpDate} onChange={setFollowUpDate} />
           <Button type="submit" disabled={busy || !title.trim() || !followUpDate || (source === "po" && !poId)}>
-            <LucideGlyph icon={UiIcons.check} size={18} />
-            บันทึก
+            {busy ? (
+              <LucideGlyph icon={UiIcons.loader} size={18} className="animate-spin" aria-hidden />
+            ) : (
+              <LucideGlyph icon={UiIcons.check} size={18} />
+            )}
+            {busy ? "กำลังบันทึก…" : "บันทึก"}
           </Button>
         </form>
       ) : null}
@@ -366,7 +370,13 @@ export function GoodsWatchScreen() {
         onDismiss={() => setPending(null)}
         title={pending?.mode === "delete" ? `ลบ ${pending.title}?` : `สินค้าถึงแล้ว — ${pending?.title ?? ""}?`}
         description={pending?.mode === "delete" ? "รายการตามของจะหายจากปฏิทิน ใบสั่งซื้อไม่เปลี่ยน" : "รายการนี้จะหายจากปฏิทิน ใบสั่งซื้อไม่เปลี่ยน"}
-        confirmLabel={pending?.mode === "delete" ? "ลบ" : "ถึงแล้ว"}
+        confirmLabel={
+          busy
+            ? "กำลังดำเนินการ…"
+            : pending?.mode === "delete"
+              ? "ลบ"
+              : "ถึงแล้ว"
+        }
         tone={pending?.mode === "delete" ? "danger" : "neutral"}
         pending={busy}
         onConfirm={() => {

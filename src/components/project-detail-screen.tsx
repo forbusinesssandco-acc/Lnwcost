@@ -332,7 +332,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         title="ยกเลิกการบันทึกชุดนี้?"
         description="แถวค่าใช้จ่ายที่บันทึกในชุดล่าสุดถูกถอนจากแท็บงานในชีต รายการร่างในเครื่องยังอยู่"
         intent="unsync"
-        confirmLabel="ยกเลิกบันทึก"
+        confirmLabel={unsyncing ? "กำลังยกเลิก…" : "ยกเลิกบันทึก"}
         pending={unsyncing}
         onConfirm={() => {
           setConfirmUnsync(false);

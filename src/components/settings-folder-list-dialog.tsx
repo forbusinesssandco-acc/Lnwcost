@@ -85,6 +85,7 @@ export function SettingsFolderListDialog({
                 label={item.name}
                 editing={editing}
                 editField={
+                  <>
                   <TextInput
                     className={`min-h-11 text-sm ${focusRing}`}
                     value={editingName}
@@ -100,6 +101,10 @@ export function SettingsFolderListDialog({
                       else onEditCancel();
                     }}
                   />
+                  {renaming && editing ? (
+                    <p className="pt-1 text-xs text-muted">กำลังบันทึกชื่อ…</p>
+                  ) : null}
+                  </>
                 }
                 actions={
                   <>

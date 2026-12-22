@@ -45,7 +45,7 @@ export function SheetCreateDialog({
             ยกเลิก
           </Button>
           <Button type="button" className="min-h-11" disabled={pending || !name.trim()} onClick={onConfirm}>
-            สร้าง
+            {pending ? "กำลังสร้าง…" : "สร้าง"}
           </Button>
         </div>
       </div>

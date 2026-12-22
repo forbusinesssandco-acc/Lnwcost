@@ -96,6 +96,7 @@ export function SettingsScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [renaming, setRenaming] = useState(false);
+  const [settingMainId, setSettingMainId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<LinkedSheet | null>(null);
   const [removing, setRemoving] = useState(false);
   const sheetListTitleId = useId();
@@ -290,21 +291,26 @@ export function SettingsScreen() {
       const displayTitle = data.title?.trim() || title;
       invalidateSheetFileList();
       invalidateClientFetch(sheetOwnerCacheKey(sheetId));
-      app.setSpreadsheetId(sheetId);
       setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title: displayTitle }));
       dropLinkedSheetSchemaCache(app.accountId);
       setCreateOpen(false);
-      setMessage(`สร้างชีต ${displayTitle} แล้ว กำลังซิงก์บริษัทลงชีต`);
-      void bootstrapCompaniesOnSheet(sheetId)
-        .then(() => refreshCompanies())
-        .then(() => setMessage(`สร้างชีต ${displayTitle} แล้ว ซิงก์บริษัทจากเครื่องลงชีตแล้ว`))
-        .catch(() =>
-          setMessage(
-            `สร้างชีต ${displayTitle} แล้ว แต่ซิงก์บริษัทลงชีตไม่สำเร็จ — กดโหลดใหม่ที่บริษัท`,
-          ),
-        );
+      setMessage(`สร้างชีต ${displayTitle} แล้ว ตั้งเป็นชีตหลักได้ที่รายการชีต`);
+      void bootstrapCompaniesOnSheet(sheetId).catch(() => undefined);
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function setMainLinkedSheet(sheet: LinkedSheet) {
+    if (app.spreadsheetId === sheet.id || settingMainId) return;
+    setSettingMainId(sheet.id);
+    try {
+      app.setSpreadsheetId(sheet.id);
+      setLinkedSheets(rememberSheet(app.accountId, sheet));
+      const label = sheet.title.trim() && sheet.title !== sheet.id ? sheet.title : "ชีต";
+      setMessage(`ตั้ง ${label} เป็นชีตหลักแล้ว`);
+    } finally {
+      setSettingMainId(null);
     }
   }
 
@@ -572,10 +578,15 @@ export function SettingsScreen() {
         activeSpreadsheetId={app.spreadsheetId}
         onImported={(result) => {
           const sheetId = result.spreadsheetId;
+          const title = result.title.trim() || "ชีต";
           app.setSpreadsheetId(sheetId);
           setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title: result.title }));
           dropLinkedSheetSchemaCache(app.accountId);
-          setMessage(`นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped} กำลังซิงก์บริษัทลงชีต`);
+          setMessage(
+            result.written === 0 && result.skipped === 0
+              ? `ตั้ง ${title} เป็นชีตหลักแล้ว กำลังซิงก์บริษัทลงชีต`
+              : `นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped} กำลังซิงก์บริษัทลงชีต`,
+          );
           setSheetConnectOpen(false);
           void bootstrapCompaniesOnSheet(sheetId)
             .then(() => refreshCompanies())
@@ -595,6 +606,8 @@ export function SettingsScreen() {
         editingId={editingId}
         editingName={editingName}
         renaming={renaming}
+        settingMainId={settingMainId}
+        onSetMain={(sheet) => void setMainLinkedSheet(sheet)}
         onEditStart={(sheet) => {
           setEditingId(sheet.id);
           setEditingName(sheet.title === sheet.id ? "" : sheet.title);
@@ -621,7 +634,7 @@ export function SettingsScreen() {
         }
         descriptionClassName="w-full max-w-none"
         wide
-        confirmLabel="ลบ"
+        confirmLabel={folderRemoving ? "กำลังลบ…" : "ลบ"}
         pending={folderRemoving}
         onConfirm={() => {
           if (folderRemove) void removeFolder(folderRemove);
@@ -652,7 +665,7 @@ export function SettingsScreen() {
         }
         descriptionClassName="w-full max-w-none"
         wide
-        confirmLabel="ลบ"
+        confirmLabel={removing ? "กำลังลบ…" : "ลบ"}
         pending={removing}
         onConfirm={() => {
           if (removeTarget) void removeSheet(removeTarget);

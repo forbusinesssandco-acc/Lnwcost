@@ -284,6 +284,7 @@ export function IssuedDocFormatsPanel({
   const [modalOpen, setModalOpen] = useState(false);
   const [modalKind, setModalKind] = useState<IssuedDocKind>("po");
   const [rulesError, setRulesError] = useState<string | null>(null);
+  const [rulesPersisting, setRulesPersisting] = useState(false);
   const company = companiesProp ? pickDefaultCompany(companiesProp) : railCompany;
 
   const rules = useMemo(
@@ -502,9 +503,11 @@ export function IssuedDocFormatsPanel({
         initialKind={modalKind}
         rules={rules}
         onDismiss={() => {
+          if (rulesPersisting) return;
           setModalOpen(false);
           setRulesError(null);
         }}
+        pending={rulesPersisting}
         onValidationError={setRulesError}
         onConfirm={(nextRules) => {
           const message = validateCompanyDocNumberRules(nextRules);
@@ -512,7 +515,13 @@ export function IssuedDocFormatsPanel({
             setRulesError(message);
             return;
           }
-          void persistRules(nextRules).then(() => setRulesError(null));
+          setRulesPersisting(true);
+          void persistRules(nextRules)
+            .then(() => {
+              setRulesError(null);
+              setModalOpen(false);
+            })
+            .finally(() => setRulesPersisting(false));
         }}
       />
     </>

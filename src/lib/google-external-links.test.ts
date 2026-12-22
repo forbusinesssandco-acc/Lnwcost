@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   GOOGLE_DRIVE_HOME,
+  GOOGLE_SHEETS_HOME,
   googleExternalAccountOpenUrl,
   googleUrlForSignedInAccount,
   preferredLnwcostDriveUrl,
@@ -26,6 +27,14 @@ describe("googleUrlForSignedInAccount", () => {
 });
 
 describe("googleExternalAccountOpenUrl", () => {
+  it("scopes Google Sheets home to session email", () => {
+    const cont = new URL(googleExternalAccountOpenUrl(GOOGLE_SHEETS_HOME, "user@example.com")).searchParams.get(
+      "continue",
+    );
+    expect(cont).toContain("docs.google.com/spreadsheets");
+    expect(new URL(cont!).searchParams.get("authuser")).toBe("user@example.com");
+  });
+
   it("uses AccountChooser with email and scoped continue", () => {
     const url = googleExternalAccountOpenUrl(GOOGLE_DRIVE_HOME, "user@example.com");
     const parsed = new URL(url);

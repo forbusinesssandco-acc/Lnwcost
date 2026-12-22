@@ -29,6 +29,7 @@ import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { mobileBrowserChromeBottomPx } from "@/lib/browser-chrome-bottom";
 import {
   GOOGLE_DRIVE_HOME,
+  GOOGLE_SHEETS_HOME,
   googleExternalAccountOpenUrl,
   preferredLnwcostDriveBaseUrl,
 } from "@/lib/google-external-links";
@@ -183,6 +184,7 @@ function ShellAccountAccess({
     "";
   const [driveBase, setDriveBase] = useState(GOOGLE_DRIVE_HOME);
   const driveShortcut = googleExternalAccountOpenUrl(driveBase, sessionEmail);
+  const sheetsShortcut = googleExternalAccountOpenUrl(GOOGLE_SHEETS_HOME, sessionEmail);
 
   useEffect(() => {
     if (!open || !signedIn) return;
@@ -320,6 +322,17 @@ function ShellAccountAccess({
             );
           })}
           <hr className="my-1 border-[var(--line)]" />
+          <a
+            href={sheetsShortcut}
+            target="_blank"
+            rel="noopener noreferrer"
+            role="menuitem"
+            className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
+            onClick={() => setOpen(false)}
+          >
+            <LucideGlyph icon={UiIcons.fileSpreadsheet} size={20} className="shrink-0 text-ink" />
+            <span className="min-w-0 flex-1">Google Sheets</span>
+          </a>
           <a
             href={driveShortcut}
             target="_blank"

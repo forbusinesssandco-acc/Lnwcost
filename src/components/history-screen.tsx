@@ -23,19 +23,25 @@ interface QuoteRow {
 export function HistoryScreen() {
   const sheets = useGoogleSheets();
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
     if (!sheets.signedIn || !sheets.spreadsheetId) return;
     let cancelled = false;
+    queueMicrotask(() => setLoading(true));
     void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`)
       .then((response) => response.json())
       .then((data: { title?: string; quotes?: QuoteRow[]; error?: string }) => {
         if (cancelled) return;
         if (data.error) {
           setMessage(data.error);
+          setQuotes([]);
           return;
         }
         setQuotes(data.quotes ?? []);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -69,7 +75,9 @@ export function HistoryScreen() {
     <div className="space-y-4">
       <PageHeader title="ประวัติบิล" icon={UiIcons.history} />
       {message ? <StatusNoticeBanner kind={inferNoticeKind(message)}>{message}</StatusNoticeBanner> : null}
-      {quotes.length === 0 ? (
+      {loading ? (
+        <p className="text-sm text-muted">กำลังโหลด…</p>
+      ) : quotes.length === 0 ? (
         <EmptyState title="ยังไม่มีบิล" description="อัปโหลดแล้วบันทึก" icon={UiIcons.recordBill} />
       ) : (
         <ul className="space-y-3">

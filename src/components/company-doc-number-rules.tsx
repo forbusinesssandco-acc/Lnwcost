@@ -605,6 +605,7 @@ export function CompanyDocNumberRulesModal({
   onConfirm,
   onValidationError,
   initialKind,
+  pending = false,
 }: {
   open: boolean;
   onDismiss: () => void;
@@ -612,6 +613,7 @@ export function CompanyDocNumberRulesModal({
   onConfirm: (rules: CompanyDocNumberRules) => void;
   onValidationError?: (message: string | null) => void;
   initialKind?: IssuedDocKind;
+  pending?: boolean;
 }) {
   const [localRules, setLocalRules] = useState(() => withDefaultDocNumberRules(rules));
   const [inlineError, setInlineError] = useState<string | null>(null);
@@ -638,23 +640,26 @@ export function CompanyDocNumberRulesModal({
   return (
     <DismissibleOverlay
       open={open}
-      onDismiss={dismissWithoutSave}
+      onDismiss={() => {
+        if (!pending) dismissWithoutSave();
+      }}
       zIndexClass="z-[110]"
       contentClassName="mx-auto w-full max-w-[min(34rem,calc(100%-0.5rem))]"
     >
       <form
         role="dialog"
         aria-modal="true"
+        aria-busy={pending}
         aria-label="รูปแบบเลขที่เอกสาร"
         className="company-form-shell glass-card flex h-auto flex-col overflow-visible rounded-3xl px-3 pt-4 sm:px-5"
         onSubmit={(event) => {
           event.preventDefault();
+          if (pending) return;
           const message = validateCompanyDocNumberRules(localRules);
           reportValidation(message);
           if (message) return;
           onConfirm(withDefaultDocNumberRules(localRules));
           reportValidation(null);
-          onDismiss();
         }}
       >
         <header className="shrink-0 border-b border-[var(--line)] pb-3">
@@ -676,12 +681,18 @@ export function CompanyDocNumberRulesModal({
             type="button"
             variant="danger"
             className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm"
+            disabled={pending}
             onClick={dismissWithoutSave}
           >
             ยกเลิก
           </Button>
-          <Button type="submit" variant="confirm" className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm">
-            บันทึก
+          <Button
+            type="submit"
+            variant="confirm"
+            className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm"
+            disabled={pending}
+          >
+            {pending ? "กำลังบันทึก…" : "บันทึก"}
           </Button>
           </div>
         </footer>
