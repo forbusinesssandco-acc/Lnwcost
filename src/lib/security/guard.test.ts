@@ -26,10 +26,16 @@ describe("clientKey", () => {
 
 describe("appOrigin", () => {
   const vercelUrl = process.env.VERCEL_URL;
+  const productionUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const branchUrl = process.env.VERCEL_BRANCH_URL;
 
   afterEach(() => {
     if (vercelUrl == null) delete process.env.VERCEL_URL;
     else process.env.VERCEL_URL = vercelUrl;
+    if (productionUrl == null) delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    else process.env.VERCEL_PROJECT_PRODUCTION_URL = productionUrl;
+    if (branchUrl == null) delete process.env.VERCEL_BRANCH_URL;
+    else process.env.VERCEL_BRANCH_URL = branchUrl;
   });
 
   it("allows the configured host and rejects another host", () => {
@@ -47,5 +53,16 @@ describe("appOrigin", () => {
     expect(appOrigin(new Request("https://lnwcost-git-preview.vercel.app/api/auth/google"))).toBe(
       "https://lnwcost-git-preview.vercel.app",
     );
+  });
+
+  it("allows the production vercel.app alias when APP_URL is the custom domain", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://lnwcost.com";
+    process.env.VERCEL_URL = "lnwcost-51jes95ak-forbusinesssandco.vercel.app";
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = "lnwcost.com";
+    process.env.VERCEL_BRANCH_URL = "lnwcost-git-master-forbusinesssandco.vercel.app";
+    expect(appOrigin(new Request("https://lnwcost.vercel.app/api/auth/google"))).toBe(
+      "https://lnwcost.vercel.app",
+    );
+    expect(appOrigin(new Request("https://evil.vercel.app/api/auth/google"))).toBeNull();
   });
 });

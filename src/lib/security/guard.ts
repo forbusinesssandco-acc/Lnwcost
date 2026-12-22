@@ -24,7 +24,10 @@ function vercelDeploymentHost(value: string | undefined): string {
   }
 }
 
-/** OAuth redirects only to the configured app host, localhost, or this Vercel deployment. */
+/** Stable aliases stay assigned after a custom domain; Vercel then omits them from PRODUCTION_URL. */
+const PROJECT_VERCEL_ALIASES = ["lnwcost.vercel.app", "lnwcost-forbusinesssandco.vercel.app"];
+
+/** OAuth redirects only to the configured app host, localhost, this Vercel deployment, or this project's vercel.app aliases. */
 export function appOrigin(request: Request): string | null {
   const url = new URL(request.url);
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
@@ -41,6 +44,7 @@ export function appOrigin(request: Request): string | null {
     vercelDeploymentHost(process.env.VERCEL_URL),
     vercelDeploymentHost(process.env.VERCEL_PROJECT_PRODUCTION_URL),
     vercelDeploymentHost(process.env.VERCEL_BRANCH_URL),
+    ...PROJECT_VERCEL_ALIASES,
   ];
   if (host === allowedHost || local || deployment.includes(host)) return url.origin;
   return null;
