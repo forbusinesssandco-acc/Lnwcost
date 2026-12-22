@@ -11,7 +11,9 @@ import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import {
   LNWCOST_MARKED_DRIVE_FOLDER_KINDS,
+  PROJECT_DRIVE_FOLDER_KIND,
   SUPPLIER_QUOTE_DRIVE_KIND,
+  projectDriveFolderTitle,
   supplierQuoteFolderTitle,
 } from "@/constants/drive-folders";
 import { issuedKindDriveFolderTitle } from "@/lib/po/issued-doc-labels";
@@ -68,6 +70,7 @@ function folderTitleForKind(
   kind: (typeof LNWCOST_MARKED_DRIVE_FOLDER_KINDS)[number],
 ): string {
   if (kind === SUPPLIER_QUOTE_DRIVE_KIND) return supplierQuoteFolderTitle();
+  if (kind === PROJECT_DRIVE_FOLDER_KIND) return projectDriveFolderTitle();
   return issuedKindDriveFolderTitle(kind);
 }
 

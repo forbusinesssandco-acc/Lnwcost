@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TAB_NAMES } from "@/constants/sheets";
-import { applyCompanies, repairCompaniesGrid } from "@/lib/sheets/mutate";
+import { applyCompanies, replaceCompanies, repairCompaniesGrid } from "@/lib/sheets/mutate";
 
 describe("applyCompanies", () => {
   it("backfills company_id on legacy rows matched by name", () => {
@@ -56,6 +56,23 @@ describe("applyCompanies", () => {
     const tab = grids[TAB_NAMES.companies]!;
     expect(tab.rows).toHaveLength(1);
     expect(tab.rows[0]![0]).toBe("9147954a-68be-4914-942a-1bdd9b77c43b");
+  });
+
+  it("replaceCompanies drops sheet rows that are not in the app list", () => {
+    const grids: Record<string, { headers: string[]; rows: string[][] }> = {
+      [TAB_NAMES.companies]: {
+        headers: ["company_id", "company_name", "tax_id"],
+        rows: [
+          ["keep-id", "บริษัท โฟร์", "0105569018211"],
+          ["gone-id", "บริษัท เทพคอส", "1103702093769"],
+        ],
+      },
+    };
+    replaceCompanies(grids, [
+      { company_id: "keep-id", company_name: "บริษัท โฟร์", tax_id: "0105569018211" },
+    ]);
+    expect(grids[TAB_NAMES.companies]!.rows).toHaveLength(1);
+    expect(grids[TAB_NAMES.companies]!.rows[0]![0]).toBe("keep-id");
   });
 
   it("repairCompaniesGrid dedupes without incoming push", () => {

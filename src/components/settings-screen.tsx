@@ -502,12 +502,7 @@ export function SettingsScreen() {
           </div>
         </BentoTile>
 
-        <CompanySettings
-          bare
-          companies={companies}
-          setCompanies={setCompanies}
-          refreshCompanies={refreshCompanies}
-        />
+        <CompanySettings bare companies={companies} setCompanies={setCompanies} />
 
         <BentoTile span="bento-span-6" className="settings-doc-formats-panel home-workspace-panel">
           <IssuedDocFormatsPanel

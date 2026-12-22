@@ -71,10 +71,17 @@ const companySchema = z.object({
   updatedAt: z.string(),
 });
 
-const bodySchema = z.object({
-  spreadsheetId: z.string().min(8).max(120),
-  companies: z.array(companySchema).min(1).max(40),
-});
+const bodySchema = z
+  .object({
+    spreadsheetId: z.string().min(8).max(120),
+    companies: z.array(companySchema).max(40),
+    replaceTab: z.boolean().optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (!body.replaceTab && body.companies.length < 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "companies_required", path: ["companies"] });
+    }
+  });
 
 export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
@@ -150,6 +157,7 @@ export async function POST(request: Request) {
       session.accessToken,
       parsed.data.spreadsheetId,
       rows,
+      { replace: parsed.data.replaceTab === true },
     );
     if (!result.ok) {
       const failure = sheetsFailure(new SheetsError(result.status ?? 502));

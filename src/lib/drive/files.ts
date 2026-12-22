@@ -135,9 +135,11 @@ async function rememberFolder(token: string, folderId: string, kind?: string): P
   });
 }
 
-const folderListInflight = new Map<string, Promise<{ id: string; name: string }[]>>();
+const folderListInflight = new Map<string, Promise<LnwcostDriveFolder[]>>();
 
-export async function listLnwcostFolders(token: string): Promise<{ id: string; name: string }[]> {
+export type LnwcostDriveFolder = { id: string; name: string; kind?: string };
+
+export async function listLnwcostFolders(token: string): Promise<LnwcostDriveFolder[]> {
   const key = tokenKey(token);
   const pending = folderListInflight.get(key);
   if (pending) return pending;
@@ -155,22 +157,26 @@ export function lnwcostKindFoldersDriveQuery(): string {
   return `mimeType='${FOLDER_MIME}' and trashed=false and (${byKind.join(" or ")})`;
 }
 
-/** โฟลเดอร์ชนิดเอกสารที่ออกเอง — ไม่รวมโฟลเดอร์แยกตามใบเก่า */
-async function listLnwcostFoldersOnce(token: string): Promise<{ id: string; name: string }[]> {
+/** โฟลเดอร์ที่ประทับ lnwcostKind — ตรงกับรายการใน Drive ของ Lnwcost */
+async function listLnwcostFoldersOnce(token: string): Promise<LnwcostDriveFolder[]> {
   const params = new URLSearchParams({
     q: lnwcostKindFoldersDriveQuery(),
-    fields: "files(id,name)",
+    fields: "files(id,name,appProperties)",
     pageSize: "50",
     spaces: "drive",
     orderBy: "name",
   });
-  const found = await driveJson<{ files?: { id?: string; name?: string }[] }>(
-    token,
-    `${DRIVE}?${params.toString()}`,
-  );
+  const found = await driveJson<{
+    files?: { id?: string; name?: string; appProperties?: { lnwcostKind?: string } }[];
+  }>(token, `${DRIVE}?${params.toString()}`);
   return (found.files ?? [])
-    .filter((file): file is { id: string; name?: string } => Boolean(file.id))
-    .map((file) => ({ id: file.id, name: file.name?.trim() || "โฟลเดอร์" }));
+    .filter((file): file is { id: string; name?: string; appProperties?: { lnwcostKind?: string } } =>
+      Boolean(file.id),
+    )
+    .map((file) => {
+      const kind = file.appProperties?.lnwcostKind?.trim();
+      return { id: file.id, name: file.name?.trim() || "โฟลเดอร์", ...(kind ? { kind } : {}) };
+    });
 }
 
 export async function renameDriveFolder(token: string, folderId: string, name: string): Promise<void> {

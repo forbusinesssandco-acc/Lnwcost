@@ -60,6 +60,7 @@ import {
 import {
   deleteCompany,
   emptyCompany,
+  forgetDeletedCompany,
   listCompanies,
   saveCompany,
   type CompanyRecord,
@@ -247,12 +248,10 @@ export function CompanySettings({
   bare = false,
   companies,
   setCompanies,
-  refreshCompanies,
 }: {
   bare?: boolean;
   companies: CompanyRecord[];
   setCompanies: Dispatch<SetStateAction<CompanyRecord[]>>;
-  refreshCompanies: () => Promise<CompanyRecord[]>;
 }) {
   const app = useApp();
   const [draft, setDraft] = useState<CompanyRecord | null>(null);
@@ -434,12 +433,20 @@ export function CompanySettings({
 
   async function remove() {
     if (!removeId) return;
+    const deleted =
+      companies.find((row) => row.id === removeId) ?? (await listCompanies()).find((row) => row.id === removeId);
     await deleteCompany(removeId);
-    const rows = await refreshCompanies();
+    const rows = await listCompanies();
     setCompanies(rows);
-    setDraft((current) => (current?.id === removeId ? null : current));
+    closeCompanyDraft();
     setRemoveId(null);
-    setNote("ลบบริษัทแล้ว");
+    if (app.signedIn && app.spreadsheetId) {
+      const pushed = await pushCompaniesToSheet(app.spreadsheetId, rows, { replace: true });
+      if (pushed && deleted) forgetDeletedCompany(deleted);
+      setNote(pushed ? "ลบบริษัทแล้ว" : COMPANY_SAVED_SHEET_PUSH_FAILED);
+    } else {
+      setNote("ลบบริษัทแล้ว");
+    }
   }
 
   const body = (

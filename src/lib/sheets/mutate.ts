@@ -517,6 +517,16 @@ export function applyCompanies(grids: Record<string, TabGrid>, records: Record<s
   dedupeCompanySheetRows(companies, records);
 }
 
+/** ชีตต้องตรงรายการในแอปเท่านั้น — ใช้หลังลบบริษัทหรือ push ทั้งหมด */
+export function replaceCompanies(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
+  const companies = grids[TAB_NAMES.companies] ?? { headers: [], rows: [] };
+  grids[TAB_NAMES.companies] = companies;
+  if (companies.headers.length === 0) return;
+  companies.rows = [];
+  if (records.length === 0) return;
+  applyCompanies(grids, records);
+}
+
 /** Rewrite the data block, then drop leftover rows at the bottom. One write plus one delete per tab. */
 export function planTabFlush(tab: string, before: string[][], after: string[][]): TabFlush | null {
   if (sameRows(before, after)) return null;

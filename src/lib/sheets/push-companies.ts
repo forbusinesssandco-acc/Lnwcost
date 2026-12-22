@@ -15,14 +15,20 @@ async function companySyncPayload(company: CompanyRecord) {
   return { ...rest, promptPayQrDataUrl, logoDataUrl, signatureDataUrl };
 }
 
-export async function pushCompaniesToSheet(spreadsheetId: string, companies?: CompanyRecord[]): Promise<boolean> {
+export async function pushCompaniesToSheet(
+  spreadsheetId: string,
+  companies?: CompanyRecord[],
+  options?: { replace?: boolean },
+): Promise<boolean> {
+  const replace = options?.replace ?? companies === undefined;
   const rows = companies ?? (await ensureCompanies(true));
-  if (!spreadsheetId.trim() || rows.length === 0) return false;
+  if (!spreadsheetId.trim()) return false;
+  if (!replace && rows.length === 0) return false;
   const payloads = await Promise.all(rows.map(companySyncPayload));
   const response = await fetch("/api/sheets/companies", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ spreadsheetId, companies: payloads }),
+    body: JSON.stringify({ spreadsheetId, companies: payloads, replaceTab: replace || undefined }),
   });
   if (response.ok) invalidateSpreadsheetClientCache(spreadsheetId);
   return response.ok;

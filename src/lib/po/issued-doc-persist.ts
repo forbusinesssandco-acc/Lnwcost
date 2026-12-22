@@ -35,7 +35,7 @@ export async function pushIssuedDocSheetFromEditor(
 ): Promise<{ ok: boolean; error?: string; kindError?: string }> {
   if (!spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
   const rows = await ensureCompaniesWithSheet(spreadsheetId, signedIn);
-  await pushCompaniesToSheet(spreadsheetId, rows);
+  await pushCompaniesToSheet(spreadsheetId, rows, { replace: true });
   return pushIssuedDocToSheet(spreadsheetId, document, {
     accountId,
     kindSheetId: kindTarget?.sheetId,

@@ -53,7 +53,7 @@ export function SettingsFolderListDialog({
       title="รายการโฟลเดอร์"
       titleId={titleId}
       icon={UiIcons.driveFolder}
-      hint="โฟลเดอร์ใน Google Drive ที่ใช้เก็บไฟล์ต้นฉบับ"
+      hint="โฟลเดอร์ใน Google Drive ที่ Lnwcost สร้างและจัดการ"
       headerAside={
         onRefresh ? (
           <GlassHintIconButton

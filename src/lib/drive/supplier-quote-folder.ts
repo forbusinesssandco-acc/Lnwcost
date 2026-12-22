@@ -4,7 +4,7 @@ import {
 } from "@/constants/drive-folders";
 import { cachedClientFetch, invalidateClientFetch } from "@/lib/sheets/client-fetch-cache";
 
-export type MarkedDriveFolder = { id: string; name: string; url?: string };
+export type MarkedDriveFolder = { id: string; name: string; kind?: string; url?: string };
 
 const DRIVE_FOLDERS_KEY = "drive:folders";
 

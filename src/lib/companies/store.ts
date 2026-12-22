@@ -1,5 +1,10 @@
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { dataUrlToBlob, isUsableImageBlob, keptCompanyImageBlob } from "@/lib/companies/blob-data-url";
+import {
+  forgetDeletedCompany,
+  rememberDeletedCompany,
+  sheetCompanyDeletionBlocked,
+} from "@/lib/companies/deleted-from-sheet";
 import { companySheetRowPatch, type CompanySheetRowPatch } from "@/lib/companies/sheet-row";
 import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
 import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
@@ -136,12 +141,15 @@ export async function saveCompany(record: CompanyRecord): Promise<void> {
   bustCompaniesListCache();
 }
 
+export { forgetDeletedCompany } from "@/lib/companies/deleted-from-sheet";
+
 export async function deleteCompany(id: string): Promise<void> {
   const db = await openAppDb();
   const tx = db.transaction(COMPANY_STORE, "readwrite");
   const store = tx.objectStore(COMPANY_STORE);
   const all = (await requestToPromise(store.getAll())) as CompanyRecord[];
   const target = all.find((row) => row.id === id);
+  if (target) rememberDeletedCompany(target);
   store.delete(id);
   if (target?.isDefault) {
     const next = all.find((row) => row.id !== id);
@@ -270,6 +278,7 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
   for (const row of rows) {
     const patch = companySheetRowPatch(row);
     if (!patch) continue;
+    if (sheetCompanyDeletionBlocked(patch)) continue;
     const existing = findCompanyForSheetPatch(local, patch);
     if (existing) {
       let next = applyNonemptyScalars(existing, patch);

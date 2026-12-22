@@ -10,6 +10,7 @@ import { uniqueSheetTitle } from "@/lib/sheet-title";
 import { gridsMatchAppSchema } from "@/lib/sheets/heal";
 import {
   applyCompanies,
+  replaceCompanies,
   repairAllGrids,
   applyDocument,
   applySupplierRecords,
@@ -264,11 +265,16 @@ export async function syncCompanyRecords(
   token: string,
   spreadsheetId: string,
   companyRows: Record<string, string>[],
+  options?: { replace?: boolean },
 ): Promise<{ ok: boolean; status?: number }> {
-  if (companyRows.length === 0) return { ok: true };
   const prepared = await prepareCompaniesTab(token, spreadsheetId);
   const before = cloneGrids(prepared.grids);
-  applyCompanies(prepared.grids, companyRows);
+  if (options?.replace) {
+    replaceCompanies(prepared.grids, companyRows);
+  } else {
+    if (companyRows.length === 0) return { ok: true };
+    applyCompanies(prepared.grids, companyRows);
+  }
   if (sameSupplierOrCompanyGrids(before, prepared.grids, COMPANY_SYNC_TABS)) return { ok: true };
   await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, COMPANY_SYNC_TABS);
   return { ok: true };

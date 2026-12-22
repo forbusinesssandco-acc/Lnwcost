@@ -20,7 +20,7 @@ import {
   operateRecordListClass,
   operateRecordRowClass,
 } from "@/components/ui";
-import { BentoTile, SectionHead } from "@/components/ui-surface";
+import { BentoTile } from "@/components/ui-surface";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { driveFolderTitle } from "@/lib/sync-target-labels";
 import { unsyncOwnedDocsClient } from "@/lib/sheets/unsync-owned-docs-client";
@@ -257,10 +257,6 @@ export function CapturedScreen() {
       ) : null}
 
       <BentoTile span="bento-span-6" className="operate-list-panel">
-        <SectionHead
-          title="รายการซัพพลายเออร์"
-          hint="ยกเลิกบันทึกทีละรายการได้"
-        />
         <Field label="ชื่อหรือที่อยู่" htmlFor="supplier-search">
           <TextInput
             id="supplier-search"

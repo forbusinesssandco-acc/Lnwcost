@@ -121,6 +121,7 @@ import {
 } from "@/lib/po/signature-slots";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { ensureIssuedKindFolder } from "@/lib/drive/issued-kind-folder";
+import { resolveMarkedFolderId } from "@/lib/drive/resolve-marked-folder";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
 import { forgetSheet, rememberSheet } from "@/lib/linked-sheets";
@@ -294,7 +295,7 @@ export function PoForm({
     [billDiscountDraft, billDiscountFromQuoteImport, importedBillDiscount, launch.sourceLineIds, lines],
   );
   const [itemPickerQuery, setItemPickerQuery] = useState("");
-  const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
+  const [folders, setFolders] = useState<{ id: string; name: string; kind?: string }[]>([]);
   const [sheetCapturedQuotes, setSheetCapturedQuotes] = useState<Record<string, string>[]>([]);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -572,7 +573,7 @@ export function PoForm({
     let cancelled = false;
     void fetch("/api/drive/folder")
       .then((response) => response.json())
-      .then((data: { folders?: { id: string; name: string }[] }) => {
+      .then((data: { folders?: { id: string; name: string; kind?: string }[] }) => {
         if (cancelled) return;
         const rows = data.folders ?? [];
         const seen = new Set<string>();
@@ -1281,9 +1282,7 @@ export function PoForm({
         if (prev && folders.some((row) => row.id === prev)) return prev;
         const kind = modeConfig.issuedDocKind;
         const stored = localStorage.getItem(`lnwcost:issued-folder:${app.accountId}:${kind}`);
-        if (stored && folders.some((row) => row.id === stored)) return stored;
-        const title = issuedKindDriveFolderTitle(kind);
-        return folders.find((row) => row.name === title)?.id ?? "";
+        return resolveMarkedFolderId(folders, kind, stored, issuedKindDriveFolderTitle(kind));
       });
     });
   }, [confirmCreateOpen, folders, app.accountId, modeConfig.issuedDocKind]);
