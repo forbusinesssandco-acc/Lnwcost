@@ -57,6 +57,10 @@ import {
   writeHomeImportSession,
   type HomeImportStackRecord,
 } from "@/lib/home-import-session";
+import {
+  HOME_IMPORT_STACKS_HEAD_ID,
+  scrollHomeImportStackIntoView,
+} from "@/components/home-import-seller-scroll";
 import { HOME_REVEAL_READY_EVENT } from "@/lib/login-reveal-pending";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
@@ -76,7 +80,21 @@ export function HomeScreen() {
   const [quickCompareEditStackId, setQuickCompareEditStackId] = useState<string | null>(null);
   const quickCompareEditQueueIdsRef = useRef<string[]>([]);
   const uploadCancelRef = useRef<Record<string, () => void>>({});
+  const pendingScrollStackIdRef = useRef<string | null>(null);
+  const scrollInFlightStackIdRef = useRef<string | null>(null);
   const importHydrateGenRef = useRef(0);
+
+  useEffect(() => {
+    if (importJobs.length > 0 || !importQueueReady) return;
+    const stackId = pendingScrollStackIdRef.current;
+    if (!stackId || scrollInFlightStackIdRef.current === stackId) return;
+    if (!importStacks.some((stack) => stack.id === stackId)) return;
+    scrollInFlightStackIdRef.current = stackId;
+    scrollHomeImportStackIntoView(stackId, (hitStack) => {
+      if (scrollInFlightStackIdRef.current === stackId) scrollInFlightStackIdRef.current = null;
+      if (hitStack && pendingScrollStackIdRef.current === stackId) pendingScrollStackIdRef.current = null;
+    });
+  }, [importJobs.length, importQueueReady, importStacks]);
 
   useEffect(() => {
     let frame2 = 0;
@@ -247,7 +265,9 @@ export function HomeScreen() {
                 setImportStacks((current) => {
                   const fresh = unassignedImportQueueIds(current, ids);
                   if (fresh.length === 0) return current;
-                  return [createImportStack(fresh), ...current];
+                  const stack = createImportStack(fresh);
+                  pendingScrollStackIdRef.current = stack.id;
+                  return [stack, ...current];
                 });
               }}
             />
@@ -360,7 +380,7 @@ export function HomeScreen() {
       ) : null}
 
       {importQueueReady ? (
-        <BentoTile plain span="bento-span-6" className="home-stacks-head">
+        <BentoTile plain span="bento-span-6" id={HOME_IMPORT_STACKS_HEAD_ID} className="home-stacks-head scroll-mt-24">
           <SectionHead icon={UiIcons.importFromFiles} title="กลุ่มที่รอบันทึก" />
         </BentoTile>
       ) : null}
@@ -381,6 +401,7 @@ export function HomeScreen() {
         ? importStacks.map((stack) => (
             <HomeImportStack
               key={stack.id}
+              stackId={stack.id}
               queueIds={stack.queueIds}
               groupName={stack.groupName}
               source={stack.source}
@@ -398,6 +419,13 @@ export function HomeScreen() {
               onOpenQuickCompare={
                 stack.source === "quick-compare" ? () => void openQuickCompareForStack(stack) : undefined
               }
+              onRevealAfterUpload={() => {
+                scrollHomeImportStackIntoView(stack.id, (hit) => {
+                  if (hit && pendingScrollStackIdRef.current === stack.id) {
+                    pendingScrollStackIdRef.current = null;
+                  }
+                });
+              }}
               onRemoveQueueId={(removedId) => {
                 setImportStacks((current) =>
                   current

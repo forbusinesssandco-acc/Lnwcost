@@ -34,6 +34,7 @@ import { pageShouldScrollForWheel } from "@/lib/page-scroll";
 import {
   runAfterLayout,
   scrollDetailsOnToggle,
+  scrollHomeImportStackIntoView,
   verticalScrollOwner,
 } from "@/components/home-import-seller-scroll";
 import { QuoteLinesTable } from "@/components/home-import-quote-lines";
@@ -123,6 +124,7 @@ function stackSourceIcon(source: HomeImportStackSource) {
 }
 
 export function HomeImportStack({
+  stackId,
   queueIds,
   groupName,
   source = "upload",
@@ -133,7 +135,9 @@ export function HomeImportStack({
   onAppendQueueIds,
   onOpenQuickCompare,
   onRemoveQueueId,
+  onRevealAfterUpload,
 }: {
+  stackId: string;
   queueIds: string[];
   groupName: string;
   source?: HomeImportStackSource;
@@ -146,6 +150,8 @@ export function HomeImportStack({
   onAppendQueueIds?: (ids: string[]) => void;
   onOpenQuickCompare?: () => void;
   onRemoveQueueId?: (id: string) => void | Promise<void>;
+  /** กลุ่มเปิดครั้งแรกหลังอัปโหลด — เลื่อนหน้าหลังแอนิเมชันกาง (กรณีโอเวอร์เลย์ปิดก่อนการ์ดโหลด) */
+  onRevealAfterUpload?: () => void;
 }) {
   const app = useApp();
   const router = useRouter();
@@ -157,6 +163,7 @@ export function HomeImportStack({
   const [addingFiles, setAddingFiles] = useState(false);
   const [quotes, setQuotes] = useState<QuoteView[]>([]);
   const [expanded, setExpanded] = useState(initialExpanded);
+  const uploadRevealPendingRef = useRef(initialExpanded);
   const stackTileRef = useRef<HTMLElement>(null);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
   const [dismissPending, setDismissPending] = useState(false);
@@ -332,6 +339,13 @@ export function HomeImportStack({
   useEffect(() => {
     queueMicrotask(() => { setGroupNameDraft(groupName); });
   }, [groupName]);
+
+  useEffect(() => {
+    if (!uploadRevealPendingRef.current) return;
+    scrollHomeImportStackIntoView(stackId, (hit) => {
+      if (hit) uploadRevealPendingRef.current = false;
+    });
+  }, [stackId]);
 
   const openStack = useCallback(() => setExpanded(true), []);
 
@@ -1234,8 +1248,9 @@ export function HomeImportStack({
     ) : null}
     <BentoTile
       ref={stackTileRef}
+      id={`home-import-stack-${stackId}`}
       span="bento-span-6"
-      className={`home-import-stack p-3 md:p-4${expanded ? "" : " home-import-stack--collapsed"}`}
+      className={`home-import-stack scroll-mt-24 p-3 md:p-4${expanded ? "" : " home-import-stack--collapsed"}`}
     >
       <div
         className={
@@ -1332,7 +1347,12 @@ export function HomeImportStack({
             exit={{ height: 0, opacity: 0 }}
             transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
             onAnimationComplete={() => {
-              if (expanded) scrollExpandedStackIntoView();
+              if (!expanded) return;
+              scrollExpandedStackIntoView();
+              if (uploadRevealPendingRef.current) {
+                uploadRevealPendingRef.current = false;
+                onRevealAfterUpload?.();
+              }
             }}
             className="overflow-clip"
           >

@@ -24,6 +24,52 @@ export function runAfterLayout(fn: () => void) {
   });
 }
 
+export const HOME_IMPORT_STACKS_HEAD_ID = "home-import-stacks-head";
+
+export function homeImportStackElementId(stackId: string): string {
+  return `home-import-stack-${stackId}`;
+}
+
+function scrollElementToPageStart(el: HTMLElement) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const margin = SELLER_SCROLL_MARGIN;
+  const top = el.getBoundingClientRect().top + window.scrollY - margin;
+  window.scrollTo({ top: Math.max(0, top), behavior: reduce ? "auto" : "smooth" });
+}
+
+/**
+ * เลื่อนไปการ์ดกลุ่ม — ไม่ใช้หัวข้อ「กลุ่มที่รอบันทึก」กลางทาง
+ * (อัปโหลดครั้งแรกการ์ดยังโหลดไม่ทัน ถ้าเลื่อนไปแค่หัวข้อจะดูเหมือนไม่เลื่อน)
+ */
+export function scrollHomeImportStackIntoView(
+  stackId: string,
+  onDone?: (scrolledToStack: boolean) => void,
+) {
+  let attempts = 0;
+  const maxAttempts = 180;
+
+  const tick = () => {
+    attempts += 1;
+    const stackEl = document.getElementById(homeImportStackElementId(stackId));
+    if (stackEl) {
+      scrollElementToPageStart(stackEl);
+      onDone?.(true);
+      return;
+    }
+    if (attempts < maxAttempts) {
+      requestAnimationFrame(tick);
+      return;
+    }
+    const head = document.getElementById(HOME_IMPORT_STACKS_HEAD_ID);
+    if (head) scrollElementToPageStart(head);
+    onDone?.(false);
+  };
+
+  runAfterLayout(() => {
+    runAfterLayout(tick);
+  });
+}
+
 function docBounds(el: HTMLElement, scrollY: number) {
   const r = el.getBoundingClientRect();
   const top = r.top + scrollY;

@@ -23,11 +23,12 @@ export const BentoTile = forwardRef<
     className?: string;
     span?: "bento-span-6" | "bento-span-4" | "bento-span-3" | "bento-span-2";
     plain?: boolean;
+    id?: string;
   }
->(function BentoTile({ children, className = "", span = "bento-span-6", plain = false }, ref) {
+>(function BentoTile({ children, className = "", span = "bento-span-6", plain = false, id }, ref) {
   const surface = plain ? "bento-tile" : "glass-card bento-tile rounded-3xl p-4";
   return (
-    <section ref={ref} className={`${surface} ${span} ${className}`}>
+    <section ref={ref} id={id} className={`${surface} ${span} ${className}`}>
       {children}
     </section>
   );

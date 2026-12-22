@@ -35,6 +35,7 @@ export function HomeUploadAction({
 
   async function onPick(files: File[]) {
     if (files.length === 0) return;
+    void import("@/components/home-import-stack");
     const jobId = `upload-${++jobSeq.current}`;
     const abort = new AbortController();
     const initial: CaptureBatchProgress = {
