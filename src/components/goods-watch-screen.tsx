@@ -255,7 +255,7 @@ export function GoodsWatchScreen() {
         >
           <div className="flex basis-full gap-2">
             {/* glass-btn บังคับพื้นโปร่ง จึงแสดงตัวที่เลือกด้วยพื้นอ่อนบนป้ายด้านใน แบบเดียวกับวันที่เลือก */}
-            {([["po", UiIcons.docPo, "ใบสั่งซื้อ"], ["manual", UiIcons.pencil, "พิมพ์เอง"]] as const).map(([value, icon, label]) => (
+            {([["po", UiIcons.docPo, "ใบสั่งซื้อ"], ["manual", UiIcons.pencilLine, "พิมพ์เอง"]] as const).map(([value, icon, label]) => (
               <Button key={value} type="button" variant="quiet" className="px-1" aria-pressed={source === value} onClick={() => setSource(value)}>
                 <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${source === value ? "bg-emerald/10 text-[var(--emerald-ink)]" : "text-ink/70"}`}>
                   <LucideGlyph icon={icon} size={18} />
@@ -303,7 +303,7 @@ export function GoodsWatchScreen() {
           <GlassHintIconButton hint="เดือนก่อน" ariaLabel="เดือนก่อน" disabled={!calendarReady} onClick={() => shiftMonth(-1)}><LucideGlyph icon={UiIcons.chevronLeft} /></GlassHintIconButton>
           <GlassHintIconButton hint="เดือนถัดไป" ariaLabel="เดือนถัดไป" disabled={!calendarReady} onClick={() => shiftMonth(1)}><LucideGlyph icon={UiIcons.chevron} /></GlassHintIconButton>
         </div>
-        <div className="rounded-[20px] bg-[var(--glass-fill-subtle)] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_8px_18px_rgba(0,48,112,0.05)]">
+        <div className="p-2">
         <div className="grid grid-cols-7 pb-1 text-center text-sm text-muted">
           {WEEKDAYS.map((label) => <div key={label}>{label}</div>)}
         </div>
