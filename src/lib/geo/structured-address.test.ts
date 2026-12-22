@@ -1,0 +1,28 @@
+import { expect, it } from "vitest";
+import { addressColumns, composeAddress } from "./structured-address";
+import { ADDRESS_HEADERS, REQUIRED_TABS } from "@/constants/sheets";
+
+it("retains source spelling and rejects conflicting postcodes", () => {
+  const raw = "45 Khwaeng Khlong Toei, Khet Khlong Toei, Bangkok 10110";
+  const fields = addressColumns(raw, "seller_");
+  expect(fields.seller_address_subdistrict).toBe("Khlong Toei");
+  expect(composeAddress(fields, "seller_")).toBe("45 Khwaeng Khlong Toei Khet Khlong Toei Bangkok 10110");
+  expect(addressColumns(raw.replace("10110", "92110"))).toEqual({});
+  const thai = "45 แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร 10110";
+  expect(composeAddress(addressColumns(thai))).toBe(thai);
+  expect(addressColumns("23/2 ม.5 ต.บางพระ อ.เมือง จ.ฉะเชิงเทรา 24000").address_district).toBe("เมืองฉะเชิงเทรา");
+  expect(addressColumns("53 Phathanachonnabot 4\nKlongsongtonnoon Ladkrabang\nBangkok Thailand 10520").address_subdistrict).toBe(
+    "Khlong Song Ton Nun",
+  );
+});
+
+it("covers every address column in the workbook", () => {
+  for (const tab of REQUIRED_TABS) {
+    const headers: readonly string[] = tab.headers;
+    expect(headers.filter((key) => key === "address" || key.endsWith("_address"))).toEqual([]);
+    for (const prefix of ["", "seller_", "customer_", "counterparty_"]) {
+      if (!headers.includes(`${prefix}address_line1`)) continue;
+      for (const column of ADDRESS_HEADERS) expect(headers).toContain(prefix + column);
+    }
+  }
+});

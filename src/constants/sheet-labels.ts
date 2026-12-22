@@ -144,6 +144,14 @@ const HEADER_LABEL_TH: Record<string, string> = {
   customer_id: `รหัส${SUPPLIER_LABEL} (ระบบ)`,
   tax_id: "เลขประจำตัวผู้เสียภาษี",
   address: "ที่อยู่",
+  ...Object.fromEntries(["", "seller_", "customer_", "counterparty_"].flatMap(prefix =>
+    Object.entries({
+      address_line1: "เลขที่และอาคาร", address_line2: "หมู่และถนน",
+      address_subdistrict: "แขวง/ตำบล", address_district: "เขต/อำเภอ",
+      address_province: "จังหวัด", address_postal_code: "รหัสไปรษณีย์",
+      address_country_code: "รหัสประเทศ",
+    }).map(([key, label]) => [prefix + key, label])
+  )),
   phone: "โทร",
   email: "อีเมล",
   website: "รูปแบบเอกสาร",

@@ -1,6 +1,6 @@
 "use client";
 
-import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, DownloadToDeviceGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { SettingsListDialogShell } from "@/components/settings-list-dialog-shell";
 import { SettingsResourceRow } from "@/components/settings-resource-row";
 import { Button, GlassHintIconButton, TextInput, focusRing } from "@/components/ui";
@@ -12,8 +12,9 @@ export function SettingsSheetListDialog({
   titleId,
   refreshing,
   onRefresh,
-  usableSheets,
-  schemaChecking,
+  sheets,
+  schemaCompatibleIds,
+  listLoading,
   editingId,
   editingName,
   renaming,
@@ -23,7 +24,9 @@ export function SettingsSheetListDialog({
   onEditCancel,
   onRemove,
   onSetMain,
+  onDownload,
   settingMainId,
+  downloadingSheetId,
   activeSpreadsheetId,
 }: {
   open: boolean;
@@ -32,8 +35,9 @@ export function SettingsSheetListDialog({
   refreshing?: boolean;
   onRefresh?: () => void;
   activeSpreadsheetId: string;
-  usableSheets: LinkedSheet[] | null;
-  schemaChecking: boolean;
+  sheets: LinkedSheet[] | null;
+  schemaCompatibleIds: string[] | null;
+  listLoading?: boolean;
   editingId: string | null;
   editingName: string;
   renaming: boolean;
@@ -43,11 +47,14 @@ export function SettingsSheetListDialog({
   onEditCancel: () => void;
   onRemove: (sheet: LinkedSheet) => void;
   onSetMain: (sheet: LinkedSheet) => void;
+  onDownload: (sheet: LinkedSheet) => void;
   settingMainId?: string | null;
+  downloadingSheetId?: string | null;
 }) {
+  const compatible = schemaCompatibleIds ? new Set(schemaCompatibleIds) : null;
   const empty =
-    usableSheets !== null && usableSheets.length === 0 && !schemaChecking
-      ? "ยังไม่มีชีตที่ใช้งานกับแอปได้"
+    !listLoading && sheets !== null && sheets.length === 0
+      ? "ยังไม่มีชีต Google ใน Drive"
       : null;
 
   return (
@@ -57,13 +64,12 @@ export function SettingsSheetListDialog({
       title="รายการชีต"
       titleId={titleId}
       icon={UiIcons.sheetList}
-      hint="เฉพาะชีตที่แท็บและหัวคอลัมน์ตรงกับแอป"
       headerAside={
         onRefresh ? (
           <GlassHintIconButton
             hint="รีเฟรช"
             ariaLabel="รีเฟรชรายการชีต"
-            disabled={refreshing || schemaChecking}
+            aria-busy={refreshing}
             onClick={onRefresh}
           >
             <LucideGlyph icon={UiIcons.refresh} size={16} className={refreshing ? "animate-spin" : undefined} />
@@ -71,22 +77,24 @@ export function SettingsSheetListDialog({
         ) : null
       }
     >
-      {schemaChecking && (usableSheets?.length ?? 0) === 0 ? (
-        <p className="text-sm text-muted">กำลังตรวจโครงชีต</p>
+      {listLoading ? (
+        <p className="text-sm text-muted">กำลังอ่านรายการจาก Drive…</p>
       ) : empty ? (
         <p className="text-pretty text-sm text-muted">{empty}</p>
-      ) : usableSheets !== null && usableSheets.length > 0 ? (
+      ) : sheets !== null && sheets.length > 0 ? (
         <ul className="flex flex-col gap-2.5">
-          {usableSheets.map((sheet) => {
+          {sheets.map((sheet) => {
             const editing = editingId === sheet.id;
             const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
             const isMain = Boolean(activeSpreadsheetId) && sheet.id === activeSpreadsheetId;
+            const appReady = compatible === null ? false : compatible.has(sheet.id);
+            const showMain = isMain && appReady;
             return (
               <SettingsResourceRow
                 key={sheet.id}
                 label={label}
                 badge={
-                  isMain ? (
+                  showMain ? (
                     <span className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--tone-positive-bg)] px-2 py-0.5 text-xs text-ink">
                       ชีตหลัก
                     </span>
@@ -95,29 +103,29 @@ export function SettingsSheetListDialog({
                 editing={editing}
                 editField={
                   <>
-                  <TextInput
-                    className={`min-h-11 text-sm ${focusRing}`}
-                    value={editingName}
-                    autoFocus
-                    disabled={renaming}
-                    onChange={(event) => onEditName(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") onEditCommit(sheet);
-                      if (event.key === "Escape") onEditCancel();
-                    }}
-                    onBlur={() => {
-                      if (editingName.trim() && editingName.trim() !== sheet.title) onEditCommit(sheet);
-                      else onEditCancel();
-                    }}
-                  />
-                  {renaming && editing ? (
-                    <p className="pt-1 text-xs text-muted">กำลังบันทึกชื่อ…</p>
-                  ) : null}
+                    <TextInput
+                      className={`min-h-11 text-sm ${focusRing}`}
+                      value={editingName}
+                      autoFocus
+                      disabled={renaming}
+                      onChange={(event) => onEditName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") onEditCommit(sheet);
+                        if (event.key === "Escape") onEditCancel();
+                      }}
+                      onBlur={() => {
+                        if (editingName.trim() && editingName.trim() !== sheet.title) onEditCommit(sheet);
+                        else onEditCancel();
+                      }}
+                    />
+                    {renaming && editing ? (
+                      <p className="pt-1 text-xs text-muted">กำลังบันทึกชื่อ…</p>
+                    ) : null}
                   </>
                 }
                 actions={
                   <>
-                    {!isMain ? (
+                    {!isMain && appReady ? (
                       <Button
                         type="button"
                         variant="quiet"
@@ -128,6 +136,19 @@ export function SettingsSheetListDialog({
                         {settingMainId === sheet.id ? "กำลังตั้ง…" : "ตั้งเป็นชีตหลัก"}
                       </Button>
                     ) : null}
+                    <GlassHintIconButton
+                      hint="ดาวน์โหลด Excel"
+                      ariaLabel={`ดาวน์โหลด ${label} เป็น Excel`}
+                      className="glass-btn-emphasis"
+                      disabled={renaming || Boolean(downloadingSheetId)}
+                      onClick={() => onDownload(sheet)}
+                    >
+                      {downloadingSheetId === sheet.id ? (
+                        <LucideGlyph icon={UiIcons.loader} size={16} className="animate-spin" aria-hidden />
+                      ) : (
+                        <DownloadToDeviceGlyph size={16} />
+                      )}
+                    </GlassHintIconButton>
                     <GlassHintIconButton
                       hint="แก้ชื่อ"
                       ariaLabel={`แก้ชื่อ ${label}`}
@@ -149,9 +170,6 @@ export function SettingsSheetListDialog({
             );
           })}
         </ul>
-      ) : null}
-      {schemaChecking && (usableSheets?.length ?? 0) > 0 ? (
-        <p className="mt-3 text-sm text-muted">กำลังตรวจชีตที่เหลือ</p>
       ) : null}
     </SettingsListDialogShell>
   );

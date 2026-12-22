@@ -520,6 +520,32 @@ export async function findPdfInFolderByName(
   };
 }
 
+const GOOGLE_SHEET_MIME = "application/vnd.google-apps.spreadsheet";
+const XLSX_EXPORT_MIME =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** ดาวน์โหลดชีต Google เป็น .xlsx ผ่าน Drive export (ต้องมีสิทธิ์ drive.file ต่อไฟล์นั้น) */
+export async function exportSpreadsheetAsXlsx(
+  token: string,
+  spreadsheetId: string,
+): Promise<{ bytes: Uint8Array; name: string }> {
+  const meta = await driveJson<{ name?: string; mimeType?: string }>(
+    token,
+    `${DRIVE}/${encodeURIComponent(spreadsheetId)}?fields=name,mimeType`,
+  );
+  if (meta.mimeType !== GOOGLE_SHEET_MIME) throw new DriveError(404);
+  const response = await driveResponse(
+    token,
+    `${DRIVE}/${encodeURIComponent(spreadsheetId)}/export?mimeType=${encodeURIComponent(XLSX_EXPORT_MIME)}`,
+    { method: "GET" },
+    GOOGLE_MEDIA_TIMEOUT_MS,
+  );
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const raw = sanitizeDriveName(meta.name?.trim() || "ชีต", 200);
+  const name = /\.xlsx$/i.test(raw) ? raw : `${raw}.xlsx`;
+  return { bytes, name };
+}
+
 export async function downloadDriveFile(
   token: string,
   fileId: string,

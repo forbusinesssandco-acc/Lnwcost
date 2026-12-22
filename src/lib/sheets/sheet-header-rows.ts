@@ -26,7 +26,12 @@ export function sheetDataRowOffset(values: string[][]): number {
   if (values.length < 2) return 1;
   const headerRow = values[0] ?? [];
   const labelRow = values[1] ?? [];
-  return isThaiLabelRow(headerRow, labelRow) ? 2 : 1;
+  // Custom columns and unnamed gaps do not participate in app label detection.
+  const indexes = headerRow.flatMap((name, i) => isSnakeFieldName(name) ? [i] : []);
+  return isThaiLabelRow(
+    indexes.map((i) => headerRow[i]!),
+    indexes.map((i) => labelRow[i] ?? ""),
+  ) ? 2 : 1;
 }
 
 export function headerRowsForSchema(headers: readonly string[]): string[][] {

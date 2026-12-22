@@ -26,6 +26,13 @@ import {
 
 type SubdistrictOption = { name: string; area: ThaiArea };
 
+function editableParts(value: string): ThaiAddressParts {
+  const parsed = parseThaiAddressString(value);
+  if (composeThaiAddressString(parsed) === value.trim()) return parsed;
+  // Keep unrecognized building names and foreign addresses intact during area edits.
+  return { ...parseThaiAddressString(""), houseNo: value };
+}
+
 function thaiAreaOptionKey(area: ThaiArea): string {
   return `${area.subdistrict}\0${area.district}\0${area.province}\0${area.postalCode}`;
 }
@@ -44,13 +51,13 @@ export function CompanyAddressFields({
 }) {
   const subdistrictListId = useId();
   const postalListId = useId();
-  const [parts, setParts] = useState<ThaiAddressParts>(() => parseThaiAddressString(value));
+  const [parts, setParts] = useState<ThaiAddressParts>(() => editableParts(value));
   const lastEmitted = useRef(value);
 
   useEffect(() => {
     if (value === lastEmitted.current) return;
     lastEmitted.current = value;
-    setParts(parseThaiAddressString(value));
+    setParts(editableParts(value));
   }, [value]);
 
   function commit(next: ThaiAddressParts) {

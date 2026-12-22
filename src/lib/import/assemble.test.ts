@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { assembleSyncRecords, rowsToFieldMaps } from "@/lib/import/assemble";
+import { mappedFieldIndexes, pairHeaders } from "@/lib/import/column-map";
 
 describe("assemble", () => {
+  it.each([true, false])("keeps split and full addresses (aligned=%s)", (aligned) => {
+    const fields = mappedFieldIndexes(pairHeaders([
+      "supplier_name", "เลขที่/อาคาร", "ถนน", "หมู่", "แขวง/ตำบล", "เขต/อำเภอ", "จังหวัด", "Postal code",
+    ]));
+    const rows = rowsToFieldMaps([["ร้าน", "12", "สุขุมวิท", "3", "บางนาใต้", "บางนา", "กรุงเทพมหานคร", "10260"]], fields, aligned);
+    const meta = { createdBy: "user", now: "2026-01-01", source: "import" };
+    const [doc] = assembleSyncRecords(rows, meta);
+    expect(doc?.supplier).toMatchObject({
+      address_line1: "12", address_line2: "สุขุมวิท 3", address_subdistrict: "บางนาใต้",
+      address_district: "บางนา", address_province: "กรุงเทพมหานคร", address_postal_code: "10260",
+    });
+    expect(doc?.supplier.address_postal_code).toBe("10260");
+    expect(assembleSyncRecords([{ supplier_name: "ร้าน", address: "original" }], meta)[0]?.supplier.address_line1).toBe("original");
+  });
+
   it("maps aligned chunk cells to fields", () => {
     const maps = rowsToFieldMaps(
       [["ร้านเอ", "Q-1", "น็อต"]],

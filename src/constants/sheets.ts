@@ -24,6 +24,11 @@ export const GOODS_WATCH_HEADERS = [
   "created_at",
 ] as const;
 
+export const ADDRESS_HEADERS = [
+  "address_line1", "address_line2", "address_subdistrict", "address_district",
+  "address_province", "address_postal_code", "address_country_code",
+] as const;
+
 export const QUOTE_HEADERS = [
   "doc_id",
   "created_by",
@@ -45,7 +50,6 @@ export const QUOTE_HEADERS = [
   "totals_match",
   "wht_amount",
   "payment_amount",
-  "seller_address",
   "seller_tax_id",
   "seller_phone",
   "seller_mobile",
@@ -53,7 +57,6 @@ export const QUOTE_HEADERS = [
   "seller_website",
   "salesperson",
   "customer_name",
-  "customer_address",
   "customer_tax_id",
   "customer_phone",
   "customer_email",
@@ -68,6 +71,8 @@ export const QUOTE_HEADERS = [
   "note",
   "created_at",
   "updated_at",
+  ...ADDRESS_HEADERS.map(key => `seller_${key}` as const),
+  ...ADDRESS_HEADERS.map(key => `customer_${key}` as const),
 ] as const;
 
 export const LINE_HEADERS = [
@@ -100,12 +105,12 @@ export const SUPPLIER_HEADERS = [
   "supplier_id",
   "supplier_name",
   "tax_id",
-  "address",
   "phone",
   "email",
   "website",
   "note",
   "created_at",
+  ...ADDRESS_HEADERS,
 ] as const;
 
 /** ลูกค้าจากใบเสนอราคาที่ออกเอง (PQT) — โครงเทียบ suppliers */
@@ -113,12 +118,12 @@ export const CUSTOMER_HEADERS = [
   "customer_id",
   "customer_name",
   "tax_id",
-  "address",
   "phone",
   "email",
   "website",
   "note",
   "created_at",
+  ...ADDRESS_HEADERS,
 ] as const;
 
 /** หัวใบเอกสารเปล่า (แยกแท็บตาม doc_kind) — คีย์ตรง quotes_and_bills / line_items */
@@ -134,7 +139,6 @@ export const SALES_DOC_HEADERS = [
   "counterparty_role",
   "counterparty_id",
   "counterparty_name",
-  "counterparty_address",
   "counterparty_tax_id",
   "counterparty_phone",
   "counterparty_email",
@@ -170,6 +174,7 @@ export const SALES_DOC_HEADERS = [
   "source",
   "created_at",
   "updated_at",
+  ...ADDRESS_HEADERS.map(key => `counterparty_${key}` as const),
 ] as const;
 
 export const SALES_DOC_LINE_HEADERS = [
@@ -197,7 +202,6 @@ export const COMPANY_HEADERS = [
   "company_id",
   "company_name",
   "tax_id",
-  "address",
   "phone",
   "email",
   "website",
@@ -215,6 +219,7 @@ export const COMPANY_HEADERS = [
   "logo_data_url",
   "signature_data_url",
   "created_at",
+  ...ADDRESS_HEADERS,
 ] as const;
 
 export const BANK_HEADERS = [

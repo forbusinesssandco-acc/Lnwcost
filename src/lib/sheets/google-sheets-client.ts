@@ -239,6 +239,7 @@ export async function batchRead(
   token: string,
   spreadsheetId: string,
   titles: string[],
+  render?: "FORMULA",
 ): Promise<Map<string, string[][]>> {
   const found = new Map<string, string[][]>();
   if (titles.length === 0) return found;
@@ -250,7 +251,8 @@ export async function batchRead(
   }
   if (wanted.length === 0) return found;
   const params = new URLSearchParams();
-  for (const title of wanted) params.append("ranges", `${quotedSheet(title)}!A:ZZ`);
+  for (const title of wanted) params.append("ranges", render ? quotedSheet(title) : `${quotedSheet(title)}!A:ZZ`);
+  if (render) params.set("valueRenderOption", render);
   params.set("majorDimension", "ROWS");
   try {
     const data = await googleFetch<{ valueRanges?: { values?: unknown[][] }[] }>(
@@ -263,6 +265,7 @@ export async function batchRead(
     return found;
   } catch (error) {
     if (!(error instanceof SheetsError) || (error.status !== 400 && error.status !== 413)) throw error;
+    if (render) throw error;
     for (const title of wanted) found.set(title, await readValues(token, spreadsheetId, title));
     return found;
   }

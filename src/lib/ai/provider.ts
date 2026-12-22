@@ -174,7 +174,7 @@ export async function extractBillFromImage(bytes: Uint8Array, mediaType: string)
       {
         role: "system",
         content:
-          "Extract the supplier document into the schema. Copy amounts, contacts, product codes, bank accounts, and signer names as printed. Leave unknown fields empty. Do not invent values or calculate totals.",
+          "Extract the supplier document into the schema. Copy amounts, contacts, product codes, bank accounts, and signer names as printed. Copy sellerAddress and customerAddress separately in the original language and line breaks. Never complete, translate or swap addresses; leave ambiguous ownership empty. Leave unknown fields empty. Do not invent values or calculate totals.",
       },
       {
         role: "user",

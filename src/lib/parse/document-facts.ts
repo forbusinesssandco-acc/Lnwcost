@@ -474,6 +474,24 @@ function englishAddressBlock(markdown: string): string {
   return cleanPartyAddress(street || lines.join("\n"));
 }
 
+const buyerHeading = /(?:\b(?:customer|buyer)(?:\s+address)?|bill\s+to|sold\s+to|(?:ชื่อ|ที่อยู่)?(?:ลูกค้า|ผู้ซื้อ)|ถึง(?:\s*\/\s*TO)?)\s*[:：]|^(?:Customer|Buyer|Bill to|ลูกค้า|ผู้ซื้อ)\s*$/im;
+
+function labeledAddress(block: string): string {
+  const match = block.match(/(?:ที่อยู่(?:ผู้ขาย|ผู้ซื้อ|ลูกค้า)?|(?:billing\s+)?address)[ \t]*[:：]?[ \t*|]*\r?\n?[ \t]*([^\n|*]+)/i)
+    ?? block.match(/bill\s+to\s*[:：]\s*(\d[^\n|*]+)/i);
+  if (!match) return "";
+  const lines = block.slice(match.index! + match[0].length - match[1].length).split(/\r?\n/, 5);
+  const parts: string[] = [];
+  for (const line of lines) {
+    const part = line.split(/\||\*\*|(?:โทร|แฟกซ์|เลขประจำตัว|อีเมล|\b(?:tel|phone|fax|tax|email|date)\b)/i)[0].trim();
+    if (!part || /[:：]/.test(part) || (parts.length && !/(?:แขวง|เขต|ตำบล|อำเภอ|จังหวัด|[ตอจ]\.|กรุงเทพ|ถนน|หมู่|\d{5}|bangkok|thailand|road|district)/i.test(part))) break;
+    parts.push(part);
+    if (/(?<!\d)\d{5}(?!\d)/.test(part) || part !== line.trim()) break;
+  }
+  const raw = parts.join("\n");
+  return /\d/.test(raw) && /[a-zก-๙]/i.test(raw) ? raw : "";
+}
+
 export function readDocumentFacts(
   markdown: string,
   docDate = "",
@@ -559,22 +577,23 @@ export function readDocumentFacts(
     .replace(/\s+/g, " ")
     .trim();
 
-  const vendorMd = vendorMarkdownSlice(markdown);
-  const sellerEnAddr = extractEnglishSellerAddress(markdown);
+  const boundary = markdown.search(buyerHeading);
+  const vendorMd = vendorMarkdownSlice(boundary < 0 ? markdown : markdown.slice(0, boundary));
+  const buyerMd = boundary < 0 ? buyerBlock : markdown.slice(boundary);
+  const sellerEnAddr = extractEnglishSellerAddress(vendorMd);
   const sellerThaiAddress = thaiHouseAddress(vendorMd);
-  const customerThaiAddress = (
-    markdown.match(/ที่อยู่:\s*((?:\d+\s+)?เขต[^\n]{0,48})/)?.[1]
-    ?? markdown.match(/\d+\/\d+\s+ถนน[^\n|]{0,120}?\d{5}/)?.[0]
-  )?.replace(/\s+/g, " ").trim();
+  const sellerLabel = labeledAddress(vendorMd);
   const sellerEnglish = englishAddressBlock(vendorMd);
-  const sellerStreet = thaiStreetAddress(markdown);
-  if (sellerEnAddr) facts.sellerAddress = sellerEnAddr;
+  const sellerStreet = thaiStreetAddress(vendorMd);
+  if (boundary >= 0) facts.sellerAddress = "";
+  if (sellerLabel && !sellerEnglish.includes("\n")) facts.sellerAddress = sellerLabel;
+  else if (sellerEnAddr) facts.sellerAddress = sellerEnAddr;
   else if (sellerEnglish) facts.sellerAddress = sellerEnglish;
   else if (sellerStreet) facts.sellerAddress = sellerStreet;
   else if (sellerThaiAddress) facts.sellerAddress = sellerThaiAddress;
-  else if (stacked.address) facts.sellerAddress = stacked.address;
-  facts.sellerAddress = cleanPartyAddress(facts.sellerAddress);
-  facts.customerAddress = cleanPartyAddress(customerThaiAddress || "");
+  else if (stacked.address && vendorMd.includes(stacked.address)) facts.sellerAddress = stacked.address;
+  if (facts.sellerAddress !== sellerLabel) facts.sellerAddress = cleanPartyAddress(facts.sellerAddress);
+  facts.customerAddress = labeledAddress(buyerMd) || thaiHouseAddress(buyerMd) || thaiStreetAddress(buyerMd);
   const project = markdown.match(/ชื่อ(?:โปรเจกต์|โครงการ):\s*([^\n]+)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   if (project && !facts.referenceNo) facts.referenceNo = project.slice(0, 80);
   const paymentTerms = markdown.match(/เงื่อนไขชำระเงิน:\s*(.+?)(?=\s*(?:ระยะเวลาจัดส่ง|ผู้ติดต่อ|ชื่อ(?:โปรเจกต์|โครงการ)|รหัสสินค้า)|$)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";

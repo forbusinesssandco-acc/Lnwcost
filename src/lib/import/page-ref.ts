@@ -18,3 +18,15 @@ export function prefixPages(pages: HeaderPage[], fileIndex: number, fileName: st
     title: `${stem} · ${page.title}`,
   }));
 }
+
+export function fileTabNames(pages: { id: string }[], fileIndex: number): string[] {
+  return pages.map(({ id }) => parsePageRef(id))
+    .filter((page) => page.fileIndex === fileIndex)
+    .map((page) => page.localId);
+}
+
+/** Title from `prefixPages` or a raw workbook tab name. */
+export function sheetTabFromImportPageTitle(pageTitle: string): string {
+  const parts = pageTitle.split(" · ");
+  return (parts.length > 1 ? parts[parts.length - 1] : pageTitle).trim();
+}

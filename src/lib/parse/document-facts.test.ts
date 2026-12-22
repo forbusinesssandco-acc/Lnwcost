@@ -49,6 +49,20 @@ describe("extractInterleavedSellerName", () => {
 });
 
 describe("readDocumentFacts seller address", () => {
+  it("keeps Thai and English address blocks separate without filling missing parts", () => {
+    const seller = "12/7  หมู่ 5\nต.บางพระ อ.เมือง จ.ฉะเชิงเทรา 24000";
+    const buyer = "41 Rama IV Road\nBangkok, Thailand";
+    const { facts } = readDocumentFacts(`ที่อยู่ผู้ขาย: ${seller}\nโทร 021234567\nBill To: ABC\nAddress: ${buyer}\nTax ID: 123`);
+    expect(facts.sellerAddress).toBe(seller);
+    expect(facts.customerAddress).toBe(buyer);
+  });
+
+  it("does not copy a buyer-only street into the seller field or vice versa", () => {
+    const address = "123/4 ถนนพระราม 4 กรุงเทพฯ 10110";
+    expect(readDocumentFacts(`ลูกค้า: ก\nที่อยู่: ${address}`).facts).toMatchObject({ sellerAddress: "", customerAddress: address });
+    expect(readDocumentFacts(`ที่อยู่: ${address}`).facts.customerAddress).toBe("");
+  });
+
   it("keeps the English address lines and ignores Due Date", () => {
     const markdown = `
 Swift engineering and service

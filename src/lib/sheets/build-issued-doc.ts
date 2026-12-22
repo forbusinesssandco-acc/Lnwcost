@@ -1,3 +1,4 @@
+import { sheetAddressColumns } from "@/lib/geo/structured-address";
 import {
   COUNTERPARTY_CUSTOMER,
   COUNTERPARTY_VENDOR,
@@ -117,7 +118,7 @@ export function buildIssuedSalesDocRecords(
     counterparty_id: meta.counterpartyId,
     counterparty_name: text(input.partyName),
     counterparty_role: counterpartyRole,
-    counterparty_address: text(input.partyAddress),
+    ...sheetAddressColumns(text(input.partyAddress), "counterparty_"),
     counterparty_tax_id: text(input.partyTaxId),
     counterparty_phone: text(input.partyPhone),
     counterparty_email: text(input.partyEmail),
@@ -187,7 +188,7 @@ export function buildIssuedSalesDocRecords(
         tax_id: text(input.partyTaxId),
         note: "",
         created_at: meta.now,
-        address: text(input.partyAddress),
+        ...sheetAddressColumns(text(input.partyAddress)),
         phone: text(input.partyPhone),
         email: text(input.partyEmail),
         website: "",
@@ -198,7 +199,7 @@ export function buildIssuedSalesDocRecords(
         tax_id: text(input.partyTaxId),
         note: "",
         created_at: meta.now,
-        address: text(input.partyAddress),
+        ...sheetAddressColumns(text(input.partyAddress)),
         phone: text(input.partyPhone),
         email: text(input.partyEmail),
         website: "",

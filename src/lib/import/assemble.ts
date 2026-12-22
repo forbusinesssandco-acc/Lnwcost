@@ -1,3 +1,4 @@
+import { composeAddress, sheetAddressColumns } from "@/lib/geo/structured-address";
 import { createHash } from "node:crypto";
 import { BANK_HEADERS, HISTORY_HEADERS, LINE_HEADERS, QUOTE_HEADERS, SUPPLIER_HEADERS } from "@/constants/sheets";
 import type { MapSection } from "@/lib/import/column-map";
@@ -36,7 +37,10 @@ export function rowsToFieldMaps(
   return rows.map((row) => {
     const out: Record<string, string> = {};
     mapping.forEach((item, index) => {
-      out[item.field] = String((aligned ? row[index] : row[item.sourceIndex]) ?? "").trim();
+      const value = String((aligned ? row[index] : row[item.sourceIndex]) ?? "").trim();
+      out[item.field] = item.field === "address_line1" || item.field === "address_line2"
+        ? [out[item.field], value].filter(Boolean).join(" ")
+        : value;
     });
     return out;
   });
@@ -70,6 +74,9 @@ export function assembleSyncRecords(
       .slice(0, 24);
     const supplierId = createHash("sha256").update(supplierName || docId).digest("hex").slice(0, 16);
 
+    const parts = Object.entries(head).filter(([key, value]) => key.startsWith("address_") && text(value));
+    const address = text(head.address) || text(head.seller_address) || composeAddress(head);
+    const sellerAddress = text(head.seller_address) || address;
     const quote = filled(QUOTE_HEADERS, {
       ...head,
       doc_id: docId,
@@ -87,7 +94,9 @@ export function assembleSyncRecords(
       created_at: meta.now,
       updated_at: meta.now,
       seller_tax_id: text(head.seller_tax_id) || text(head.tax_id),
-      seller_address: text(head.seller_address) || text(head.address),
+      ...sheetAddressColumns(sellerAddress, "seller_"),
+      ...sheetAddressColumns(text(head.customer_address), "customer_"),
+      ...Object.fromEntries(parts.map(([key, value]) => [`seller_${key}`, value])),
       seller_phone: text(head.seller_phone) || text(head.phone),
       seller_email: text(head.seller_email) || text(head.email),
       seller_website: text(head.seller_website) || text(head.website),
@@ -149,7 +158,8 @@ export function assembleSyncRecords(
       tax_id: text(head.tax_id) || text(head.seller_tax_id),
       note: text(head.note),
       created_at: meta.now,
-      address: text(head.address) || text(head.seller_address),
+      ...sheetAddressColumns(address),
+      ...Object.fromEntries(parts),
       phone: text(head.phone) || text(head.seller_phone),
       email: text(head.email) || text(head.seller_email),
       website: text(head.website) || text(head.seller_website),

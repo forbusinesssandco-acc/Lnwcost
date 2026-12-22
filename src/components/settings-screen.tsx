@@ -77,7 +77,6 @@ export function SettingsScreen() {
   const [sheetListOpen, setSheetListOpen] = useState(false);
   const [sheetListRefreshing, setSheetListRefreshing] = useState(false);
   const [schemaIds, setSchemaIds] = useState<string[] | null>(null);
-  const [schemaChecking, setSchemaChecking] = useState(false);
   const [folderListOpen, setFolderListOpen] = useState(false);
   const [folderListRefreshing, setFolderListRefreshing] = useState(false);
   const [folders, setFolders] = useState<{ id: string; name: string; url: string }[]>(
@@ -97,12 +96,12 @@ export function SettingsScreen() {
   const [editingName, setEditingName] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [settingMainId, setSettingMainId] = useState<string | null>(null);
+  const [downloadingSheetId, setDownloadingSheetId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<LinkedSheet | null>(null);
   const [removing, setRemoving] = useState(false);
   const sheetListTitleId = useId();
   const [linkedSheets, setLinkedSheets] = useState<LinkedSheet[]>([]);
-  const usableSheets =
-    schemaIds === null ? null : linkedSheets.filter((sheet) => schemaIds.includes(sheet.id));
+  const [driveSheetList, setDriveSheetList] = useState<LinkedSheet[]>([]);
 
   const detachStaleLinkedSheet = useCallback(
     (sheetId: string) => {
@@ -134,6 +133,7 @@ export function SettingsScreen() {
     if (!app.signedIn) {
       queueMicrotask(() => {
         setLinkedSheets([]);
+        setDriveSheetList([]);
         setFolders([]);
       });
       return;
@@ -155,39 +155,50 @@ export function SettingsScreen() {
     };
   }, [app.signedIn, app.accountId, app.spreadsheetId]);
 
-  async function syncSheetListFromDrive(recheckSchema: boolean) {
-    if (!app.signedIn || sheetListRefreshing) return;
+  async function checkDriveSheetSchemas(sheetIds: string[], recheckSchema: boolean) {
+    if (sheetIds.length === 0) {
+      setSchemaIds([]);
+      return;
+    }
+    if (recheckSchema) dropLinkedSheetSchemaCache(app.accountId);
+    const cached = splitLinkedSheetSchema(app.accountId, sheetIds);
+    setSchemaIds(cached.matches);
+    const needsSchema = recheckSchema || cached.pending.length > 0;
+    if (!needsSchema) return;
+    const ids = await fetchLinkedSheetSchemaIds(app.accountId, sheetIds, (matches) => {
+      setSchemaIds(matches);
+    }).catch(() => cached.matches);
+    setSchemaIds(ids);
+  }
+
+  async function syncSheetListFromDrive(recheckSchema = false) {
+    if (!app.signedIn) return;
     setSheetListRefreshing(true);
     try {
-      await refreshSheetsFromDrive();
-      const sheetIds = readLinkedSheets(app.accountId).map((sheet) => sheet.id);
-      if (sheetIds.length === 0) {
-        setSchemaIds([]);
-        setSchemaChecking(false);
+      invalidateSheetFileList();
+      const data = await fetchSpreadsheetFiles();
+      if (!data) {
+        setMessage("อ่านรายการชีตจาก Drive ไม่ได้");
         return;
       }
-      if (recheckSchema) dropLinkedSheetSchemaCache(app.accountId);
-      const cached = splitLinkedSheetSchema(app.accountId, sheetIds);
-      setSchemaIds(cached.matches);
-      const needsSchema = recheckSchema || cached.pending.length > 0;
-      setSchemaChecking(needsSchema);
-      if (!needsSchema) return;
-      const ids = await fetchLinkedSheetSchemaIds(app.accountId, sheetIds, (matches) => {
-        setSchemaIds(matches);
-      }).catch(() => cached.matches);
-      setSchemaIds(ids);
+      const list: LinkedSheet[] = data.files.map((file) => ({
+        id: file.id,
+        title: file.title.trim() || "ชีต",
+      }));
+      list.sort((left, right) => left.title.localeCompare(right.title, "th"));
+      setDriveSheetList(list);
+      void checkDriveSheetSchemas(
+        list.map((sheet) => sheet.id),
+        recheckSchema,
+      );
     } finally {
-      setSchemaChecking(false);
       setSheetListRefreshing(false);
     }
   }
 
   useEffect(() => {
     if (!sheetListOpen) {
-      queueMicrotask(() => {
-        setSchemaIds(linkedSheets.length === 0 ? [] : null);
-        setSchemaChecking(false);
-      });
+      queueMicrotask(() => setSchemaIds(null));
       return;
     }
     if (!app.signedIn) return;
@@ -227,6 +238,19 @@ export function SettingsScreen() {
       }),
     ).then((rows) => {
       if (cancelled) return;
+      const patchTitle = (list: LinkedSheet[]) => {
+        let next = list;
+        for (const row of rows) {
+          if (!row.title || row.title === row.id) continue;
+          const index = next.findIndex((item) => item.id === row.id);
+          if (index < 0) continue;
+          const copy = [...next];
+          copy[index] = { id: row.id, title: row.title };
+          next = copy;
+        }
+        return next;
+      };
+      setDriveSheetList((current) => patchTitle(current));
       let next = readLinkedSheets(app.accountId);
       for (const row of rows) {
         if (!row.title || row.title === row.id) continue;
@@ -245,23 +269,21 @@ export function SettingsScreen() {
     if (!app.signedIn) return;
     const data = await fetchSpreadsheetFiles();
     if (!data) return;
-    const gone = new Set(data.trashedIds);
-    const liveIds = new Set((data.files ?? []).map((file) => file.id));
-    let next = readLinkedSheets(app.accountId).filter((row) => !gone.has(row.id) && liveIds.has(row.id));
+    const next: LinkedSheet[] = [];
     for (const file of data.files) {
       const title = file.title.trim() || "ชีต";
       if (isRetiredBundleLinkedSheet(title)) continue;
-      const index = next.findIndex((row) => row.id === file.id);
-      if (index >= 0) next[index] = { id: file.id, title };
-      else next = [...next, { id: file.id, title }];
+      next.push({ id: file.id, title });
     }
+    next.sort((left, right) => left.title.localeCompare(right.title, "th"));
     const previous = readLinkedSheets(app.accountId);
     const changed =
       previous.length !== next.length ||
       next.some((row, index) => row.id !== previous[index]?.id || row.title !== previous[index]?.title);
-    if (!changed) return;
     writeLinkedSheets(app.accountId, next);
     setLinkedSheets(next);
+    if (!changed) return;
+    dropLinkedSheetSchemaCache(app.accountId);
   }
 
   async function openCreateSheet() {
@@ -301,8 +323,38 @@ export function SettingsScreen() {
     }
   }
 
+  async function downloadSheetXlsx(sheet: LinkedSheet) {
+    if (downloadingSheetId) return;
+    setDownloadingSheetId(sheet.id);
+    setMessage("");
+    try {
+      const response = await fetch(
+        `/api/sheets/export-xlsx?spreadsheetId=${encodeURIComponent(sheet.id)}`,
+      );
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        setMessage(data.error ?? "ดาวน์โหลดไม่ได้");
+        return;
+      }
+      const blob = await response.blob();
+      const fallback =
+        sheet.title.trim() && sheet.title !== sheet.id ? `${sheet.title.trim()}.xlsx` : "ชีต.xlsx";
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = fallback;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } finally {
+      setDownloadingSheetId(null);
+    }
+  }
+
   async function setMainLinkedSheet(sheet: LinkedSheet) {
     if (app.spreadsheetId === sheet.id || settingMainId) return;
+    if (schemaIds && !schemaIds.includes(sheet.id)) {
+      setMessage("ชีตนี้หัวคอลัมน์ไม่ตรงกับแอป ตั้งเป็นชีตหลักไม่ได้");
+      return;
+    }
     setSettingMainId(sheet.id);
     try {
       app.setSpreadsheetId(sheet.id);
@@ -331,7 +383,11 @@ export function SettingsScreen() {
       }
       invalidateSheetFileList();
       invalidateClientFetch(sheetOwnerCacheKey(sheet.id));
-      setLinkedSheets(rememberSheet(app.accountId, { id: sheet.id, title: data.title?.trim() || title }));
+      const displayTitle = data.title?.trim() || title;
+      setLinkedSheets(rememberSheet(app.accountId, { id: sheet.id, title: displayTitle }));
+      setDriveSheetList((list) =>
+        list.map((row) => (row.id === sheet.id ? { id: sheet.id, title: displayTitle } : row)),
+      );
       setEditingId(null);
     } finally {
       setRenaming(false);
@@ -352,6 +408,7 @@ export function SettingsScreen() {
       invalidateClientFetch(sheetOwnerCacheKey(sheet.id));
       const next = forgetSheet(app.accountId, sheet.id);
       setLinkedSheets(next);
+      setDriveSheetList((list) => list.filter((row) => row.id !== sheet.id));
       dropLinkedSheetSchemaCache(app.accountId);
       if (app.spreadsheetId === sheet.id) {
         app.setSpreadsheetId(next[0]?.id ?? "");
@@ -579,18 +636,15 @@ export function SettingsScreen() {
         onImported={(result) => {
           const sheetId = result.spreadsheetId;
           const title = result.title.trim() || "ชีต";
-          app.setSpreadsheetId(sheetId);
           setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title: result.title }));
           dropLinkedSheetSchemaCache(app.accountId);
-          setMessage(
-            result.written === 0 && result.skipped === 0
-              ? `ตั้ง ${title} เป็นชีตหลักแล้ว กำลังซิงก์บริษัทลงชีต`
-              : `นำเข้าแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped} กำลังซิงก์บริษัทลงชีต`,
-          );
+          setMessage(`เพิ่ม ${title} ในรายการชีตแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped}`);
           setSheetConnectOpen(false);
-          void bootstrapCompaniesOnSheet(sheetId)
-            .then(() => refreshCompanies())
-            .catch(() => undefined);
+          if (app.spreadsheetId === sheetId) {
+            void bootstrapCompaniesOnSheet(sheetId)
+              .then(() => refreshCompanies())
+              .catch(() => undefined);
+          }
         }}
       />
 
@@ -601,13 +655,16 @@ export function SettingsScreen() {
         activeSpreadsheetId={app.spreadsheetId}
         refreshing={sheetListRefreshing}
         onRefresh={() => void syncSheetListFromDrive(true)}
-        usableSheets={usableSheets}
-        schemaChecking={schemaChecking}
+        sheets={sheetListRefreshing && driveSheetList.length === 0 ? null : driveSheetList}
+        schemaCompatibleIds={schemaIds}
+        listLoading={sheetListRefreshing && driveSheetList.length === 0}
         editingId={editingId}
         editingName={editingName}
         renaming={renaming}
         settingMainId={settingMainId}
+        downloadingSheetId={downloadingSheetId}
         onSetMain={(sheet) => void setMainLinkedSheet(sheet)}
+        onDownload={(sheet) => void downloadSheetXlsx(sheet)}
         onEditStart={(sheet) => {
           setEditingId(sheet.id);
           setEditingName(sheet.title === sheet.id ? "" : sheet.title);

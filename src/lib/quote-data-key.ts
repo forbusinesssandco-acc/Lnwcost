@@ -1,4 +1,5 @@
 import { normalizeFlexibleDate } from "@/lib/dates";
+import { composeAddress } from "@/lib/geo/structured-address";
 import type { DraftDocument } from "@/types/procurement";
 
 const QUOTE_FIELDS = [
@@ -72,7 +73,11 @@ export function quoteBusinessKey(
   lines: Record<string, string>[],
   payments: Record<string, string>[] = [],
 ): string {
-  const head = QUOTE_FIELDS.map((field) => cell(quote, field)).join("\u001f");
+  const head = QUOTE_FIELDS.map((field) => {
+    if (field === "seller_address") return composeAddress(quote, "seller_") || cell(quote, field);
+    if (field === "customer_address") return composeAddress(quote, "customer_") || cell(quote, field);
+    return cell(quote, field);
+  }).join("\u001f");
   const body = lines
     .map((line) => LINE_FIELDS.map((field) => cell(line, field)).join("\u001f"))
     .join("\u001e");

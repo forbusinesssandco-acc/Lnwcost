@@ -1,5 +1,7 @@
 "use client";
 
+import { fileTabNames } from "@/lib/import/page-ref";
+
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -63,7 +65,7 @@ function importDelay(ms: number): Promise<void> {
 
 /** Same edge as glass-chip inputs. Selected keeps a green tint. */
 function choiceBtnClass(selected: boolean, disabled = false): string {
-  const base = `glass-chip min-h-11 rounded-xl px-3 text-sm text-ink touch-manipulation ${focusRing}`;
+  const base = `glass-chip min-h-11 w-full rounded-xl px-3 text-sm text-ink touch-manipulation ${focusRing}`;
   if (disabled) return `${base} cursor-not-allowed opacity-70`;
   if (selected) {
     return `${base} !border-[var(--emerald)] !bg-[var(--tone-positive-bg)] shadow-[0_1px_2px_rgba(58,82,120,0.08)]`;
@@ -251,50 +253,27 @@ export function ColumnImportDialog({
     );
   }
 
-  async function setImportedSheetAsMain() {
+  async function previewSource() {
     setPending(true);
     setError("");
     try {
-      const response = await fetch("/api/sheets/connect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: sheetInput.trim() }),
-      });
-      const data = (await response.json()) as {
-        error?: string;
-        spreadsheetId?: string;
-        title?: string;
-      };
-      if (!response.ok || !data.spreadsheetId) {
-        setError(data.error ?? "เชื่อมชีตไม่สำเร็จ");
-        return;
+      let response: Response;
+      if (kind === "sheet") {
+        response = await fetch("/api/import/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "sheet", input: sheetInput.trim(), allowAi: isAiConsentOn(consent) }),
+        });
+      } else {
+        const form = new FormData();
+        form.set("kind", kind);
+        form.set("allowAi", isAiConsentOn(consent) ? "1" : "0");
+        for (const file of files) form.append("file", file);
+        response = await fetch("/api/import/preview", { method: "POST", body: form });
       }
-      onImported({
-        spreadsheetId: data.spreadsheetId,
-        title: data.title?.trim() || "ชีต",
-        written: 0,
-        skipped: 0,
-      });
-      onDismiss();
-    } catch {
-      setError("เชื่อมชีตไม่สำเร็จ");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function previewSheet() {
-    setPending(true);
-    setError("");
-    try {
-      const response = await fetch("/api/import/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "sheet", input: sheetInput.trim(), allowAi: isAiConsentOn(consent) }),
-      });
       const data = (await response.json()) as PreviewResponse;
       if (!response.ok || !data.groups?.length) {
-        setError(data.error ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
+        setError(data.error ?? data.note ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
         return;
       }
       setPreview(data);
@@ -334,12 +313,12 @@ export function ColumnImportDialog({
     form.set("knownTitles", JSON.stringify(linkedSheets.map((sheet) => sheet.title)));
     const targetId = spreadsheetId ?? (destMode === "merge" ? destSpreadsheetId : "");
     if (targetId) form.set("destSpreadsheetId", targetId);
-    if (kind === "sheet") {
-      form.set("input", sheetInput.trim());
+    if (kind === "sheet" || kind === "xlsx") {
+      if (kind === "sheet") form.set("input", sheetInput.trim());
       const mappings = (preview?.groups ?? []).map((group, index) => ({
-        pageTitles: group.pages.map((page) => page.title),
+        pageTitles: file ? fileTabNames(group.pages, files.indexOf(file)) : group.pages.map((page) => page.id),
         fields: mappedFieldIndexes(groupPairs[index] ?? []),
-      }));
+      })).filter((group) => group.pageTitles.length > 0);
       form.set("mappings", JSON.stringify(mappings));
     }
     if (file) form.append("file", file);
@@ -428,6 +407,7 @@ export function ColumnImportDialog({
       let sheetTitle = destTitle;
       let written = 0;
       let skipped = 0;
+      const blockedNotes: string[] = [];
       const savedNames = new Set<string>();
 
       let progressFileName = kind === "sheet" ? "ชีตต้นทาง" : files[0]?.name ?? "";
@@ -447,9 +427,44 @@ export function ColumnImportDialog({
         sheetTitle = data.title ?? sheetTitle;
         written = data.written ?? 0;
         skipped = data.skipped ?? 0;
+        blockedNotes.push(...(data.blocked ?? []));
         setMergeProgress(0, 1, "ชีตต้นทาง", "done", 96, "บันทึกลงชีตแล้ว");
         if (data.duplicate) {
           await finishImportProgress("ชีตต้นทาง", 0, 1);
+          setDuplicateOpen(true);
+          return;
+        }
+      } else if (kind === "xlsx") {
+        const total = files.length;
+        progressTotal = total;
+        for (let index = 0; index < files.length; index++) {
+          if (signal.aborted) return;
+          const file = files[index]!;
+          progressFileName = file.name;
+          progressIndex = index;
+          const sliceStart = (index / total) * 82;
+          const sliceEnd = ((index + 1) / total) * 82;
+          const creepCap = Math.max(sliceStart + 6, sliceEnd - 3);
+          setMergeProgress(index, total, file.name, "processing", Math.max(2, sliceStart + 1), "อ่านไฟล์และบันทึกลงชีต");
+          const data = await withImportCreep(creepCap, () =>
+            postImport(buildImportForm(file, spreadsheetId || undefined), signal),
+          );
+          if (signal.aborted) return;
+          if (!data.ok || !data.spreadsheetId) {
+            setError(data.error ?? data.blocked?.[0] ?? "นำเข้าไม่สำเร็จ");
+            setImportProgress((prev) => (prev ? { ...prev, status: "error", creepCap: undefined } : prev));
+            return;
+          }
+          spreadsheetId = data.spreadsheetId;
+          sheetTitle = data.title ?? sheetTitle;
+          written += data.written ?? 0;
+          skipped += data.skipped ?? 0;
+          blockedNotes.push(...(data.blocked ?? []));
+          for (const name of data.savedNames ?? []) savedNames.add(name);
+          setMergeProgress(index, total, file.name, "done", sliceEnd, "บันทึกลงชีตแล้ว");
+        }
+        if (written === 0 && skipped > 0) {
+          await finishImportProgress(progressFileName, progressIndex, progressTotal);
           setDuplicateOpen(true);
           return;
         }
@@ -508,6 +523,12 @@ export function ColumnImportDialog({
       }
 
       await finishImportProgress(progressFileName, progressIndex, progressTotal);
+
+      if (written === 0 && skipped === 0) {
+        setError(blockedNotes[0] ?? "ไม่พบแถวข้อมูลที่นำเข้าได้ — ตรวจการจับคู่คอลัมน์และข้อมูลในไฟล์");
+        clearImportProgress();
+        return;
+      }
 
       setResultNote(`บันทึก ${written} รายการ ข้ามซ้ำ ${skipped} รายการ`);
       setStep("done");
@@ -682,7 +703,7 @@ export function ColumnImportDialog({
             {!isAiConsentOn(consent) && kind === "image" ? (
               <p className="text-xs text-amber">นำเข้ารูปต้องเปิดความยินยอม AI ในเมนูตั้งค่าก่อน</p>
             ) : null}
-            <hr className="home-section-rule" />
+            <section className="flex flex-col gap-4 border-t border-[var(--line)] pt-4">
             <SectionHead icon={UiIcons.fileSheet} title="บันทึกลงชีต" />
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -696,7 +717,7 @@ export function ColumnImportDialog({
               <GlassHint
                 hint="ไม่มีชีตที่หัวคอลัมน์ตรงกับแอป"
                 showHint={mergeDestDisabled}
-                wrapperClassName="min-w-0 flex-1"
+                wrapperClassName="relative block min-w-0 w-full"
               >
                 <button
                   type="button"
@@ -732,6 +753,7 @@ export function ColumnImportDialog({
             {schemaIds !== null && linkedSheets.length > 0 && compatibleSheets.length === 0 ? (
               <p className="text-xs text-amber">ชีตที่เชื่อมไว้ยังไม่ใช่โครงของแอป — เลือกสร้างชีตใหม่แทน</p>
             ) : null}
+            </section>
           </div>
         ) : null}
 
@@ -829,31 +851,20 @@ export function ColumnImportDialog({
           </Button>
           {step === "source" ? (
             <>
-              {kind === "sheet" ? (
-                <Button
-                  type="button"
-                  variant={hasSheetLink ? "quiet" : "cancel"}
-                  className={`min-h-11 ${!hasSheetLink ? "opacity-70" : ""}`}
-                  disabled={pending || !hasSheetLink}
-                  onClick={() => void setImportedSheetAsMain()}
-                >
-                  {pending ? "กำลังตั้ง…" : "ตั้งเป็นชีตหลัก"}
-                </Button>
-              ) : null}
               <Button
                 type="button"
                 variant={sourceProceedReady ? "primary" : "cancel"}
                 className="min-h-11"
                 disabled={!sourceProceedReady}
-                onClick={() => void (kind === "sheet" ? previewSheet() : runImport())}
+                onClick={() => void (kind === "sheet" || kind === "xlsx" ? previewSource() : runImport())}
               >
                 {pending
                   ? importProgress
                     ? `${importProgressLead} ${Math.round(importSmooth.display ?? importProgress.percent)}%`
-                    : kind === "sheet"
-                      ? "กำลังอ่านชีต…"
+                    : kind === "sheet" || kind === "xlsx"
+                      ? "กำลังอ่านหัวคอลัมน์…"
                       : "กำลังนำเข้า…"
-                  : kind === "sheet"
+                  : kind === "sheet" || kind === "xlsx"
                     ? "ถัดไป"
                     : "นำเข้า"}
               </Button>

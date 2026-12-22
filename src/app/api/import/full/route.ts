@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { setUserSpreadsheetId } from "@/lib/db/users";
 import { defaultSheetBase } from "@/lib/sheet-title";
 import { ALL_MAPPABLE_FIELDS } from "@/lib/import/column-map";
 import {
   draftsFromFile,
   importDrafts,
   importSheetMapped,
+  importXlsxMapped,
 } from "@/lib/import/full-read";
 import { IMPORT_FILE_BYTES_MAX, IMPORT_FILE_MAX } from "@/lib/import/limits";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
@@ -22,7 +22,6 @@ import { sheetsFailure } from "@/lib/sheets/messages";
 
 async function destination(
   token: string,
-  sub: string,
   form: FormData,
 ): Promise<{ spreadsheetId: string; title: string }> {
   const mode = String(form.get("destMode") ?? "merge");
@@ -50,9 +49,7 @@ async function destination(
     ...known,
     ...(await activeSpreadsheetTitleNames(token)),
   ]);
-  const created = await createSpreadsheet(token, title);
-  await setUserSpreadsheetId(sub, created.spreadsheetId);
-  return created;
+  return await createSpreadsheet(token, title);
 }
 
 const mappingSchema = z
@@ -106,7 +103,7 @@ export async function POST(request: Request) {
         );
       }
     }
-    const dest = await destination(session.accessToken, session.sub, form);
+    const dest = await destination(session.accessToken, form);
     let written = 0;
     let skipped = 0;
     let failed = 0;
@@ -149,7 +146,54 @@ export async function POST(request: Request) {
       skipped = result.skipped;
       failed = result.failed;
       blocked.push(...result.blocked);
-    } else if (kind === "xlsx" || kind === "pdf" || kind === "image") {
+    } else if (kind === "xlsx") {
+      const uploads = form
+        .getAll("file")
+        .filter((item): item is File => item instanceof File);
+      if (uploads.length === 0 || uploads.length > IMPORT_FILE_MAX) {
+        logDone(guard.requestId, route, 400);
+        return NextResponse.json(
+          {
+            error: uploads.length
+              ? `เลือกได้ไม่เกิน ${IMPORT_FILE_MAX} ไฟล์`
+              : "แนบไฟล์ก่อน",
+          },
+          { status: 400 },
+        );
+      }
+      let rawMappings: unknown = null;
+      try {
+        rawMappings = JSON.parse(String(form.get("mappings") ?? ""));
+      } catch {
+        rawMappings = null;
+      }
+      const mapped = mappingSchema.safeParse(rawMappings);
+      if (!mapped.success) {
+        logDone(guard.requestId, route, 400);
+        return NextResponse.json({ error: "ยืนยันคู่คอลัมน์ก่อนนำเข้า" }, { status: 400 });
+      }
+      for (const file of uploads) {
+        if (file.size > IMPORT_FILE_BYTES_MAX) {
+          logDone(guard.requestId, route, 413);
+          return NextResponse.json(
+            { error: `ไฟล์ ${file.name} ใหญ่เกิน 8MB` },
+            { status: 413 },
+          );
+        }
+        const result = await importXlsxMapped({
+          token: session.accessToken,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+          destSpreadsheetId: dest.spreadsheetId,
+          createdBy: session.sub,
+          groups: mapped.data,
+        });
+        written += result.written;
+        skipped += result.skipped;
+        failed += result.failed;
+        blocked.push(...result.blocked);
+        if (result.written > 0) savedNames.push(file.name);
+      }
+    } else if (kind === "pdf" || kind === "image") {
       const uploads = form
         .getAll("file")
         .filter((item): item is File => item instanceof File);
@@ -195,7 +239,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "ชนิดต้นทางไม่รองรับ" }, { status: 400 });
     }
 
-    await setUserSpreadsheetId(session.sub, dest.spreadsheetId);
     logDone(guard.requestId, route, 200);
     return NextResponse.json({
       ok: true,

@@ -1,3 +1,4 @@
+import { composeAddress } from "@/lib/geo/structured-address";
 import type { IssuedDocKind } from "@/constants/sheets";
 import { todayIsoDate } from "@/lib/dates";
 import { parseBillingIncludedInvoicesJson } from "@/lib/po/billing-note";
@@ -121,7 +122,7 @@ export function issuedDocDetailFromSheetRows(
     quoteDepositTerms: text(document.quote_deposit_terms),
     quoteWorkScope: text(document.quote_work_scope),
     counterpartyName: text(document.counterparty_name),
-    counterpartyAddress: text(document.counterparty_address),
+    counterpartyAddress: composeAddress(document, "counterparty_"),
     counterpartyTaxId: text(document.counterparty_tax_id),
     counterpartyPhone: text(document.counterparty_phone),
     counterpartyEmail: text(document.counterparty_email),

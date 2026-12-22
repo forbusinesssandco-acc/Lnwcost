@@ -1,5 +1,19 @@
 import { REQUIRED_TABS } from "@/constants/sheets";
 
+export const structuredAddressFields = [
+  "address_line1", "address_line2", "address_subdistrict", "address_district",
+  "address_province", "address_postal_code", "address_country_code",
+];
+
+/** An unnamed column can still contain user data below row one. */
+export function appendMissingHeaders(rows: string[][], missing: string[]) {
+  const start = rows.reduce((width, row) => Math.max(width, row.length), 0);
+  const header = (rows[0] ??= []);
+  while (header.length < start) header.push("");
+  header.push(...missing);
+  return start;
+}
+
 export interface SheetSnapshot {
   title: string;
   headers: string[];
@@ -20,7 +34,7 @@ export function workbookCellsAreEmpty(grids: string[][][]): boolean {
   return grids.every((rows) => rows.every((row) => row.every((cell) => cell.trim() === "")));
 }
 
-/** Every required tab exists and its first row already contains the app headers. */
+/** Recognize pre-migration files; the heal plan still requires all new fields. */
 export function gridsMatchAppSchema(found: SheetSnapshot[]): boolean {
   const byTitle = new Map(found.map((sheet) => [sheet.title, new Set(sheet.headers)]));
   return REQUIRED_TABS.every((tab) => {

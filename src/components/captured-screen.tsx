@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app-state";
+import { composeAddress } from "@/lib/geo/structured-address";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-unsync-button";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
@@ -40,7 +41,7 @@ function supplierAddress(
 ): string {
   const fromSheet = addressBySupplierId.get((row.supplier_id ?? "").trim());
   if (fromSheet) return fromSheet;
-  return (row.seller_address ?? "").trim();
+  return composeAddress(row, "seller_");
 }
 
 function supplierKeyFromRow(row: SheetRow): string {
@@ -122,7 +123,7 @@ export function CapturedScreen() {
     const map = new Map<string, string>();
     for (const row of suppliers) {
       const id = row.supplier_id?.trim();
-      const address = row.address?.trim();
+      const address = composeAddress(row);
       if (id && address) map.set(id, address);
     }
     return map;

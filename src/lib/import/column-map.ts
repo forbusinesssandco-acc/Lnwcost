@@ -38,8 +38,8 @@ function pick(headers: readonly string[]): string[] {
 }
 
 export const MAPPABLE_BY_SECTION: Record<MapSection, readonly string[]> = {
-  suppliers: pick(SUPPLIER_HEADERS),
-  quotes_and_bills: pick(QUOTE_HEADERS),
+  suppliers: [...pick(SUPPLIER_HEADERS), "address"],
+  quotes_and_bills: [...pick(QUOTE_HEADERS), "seller_address", "customer_address"],
   line_items: pick(LINE_HEADERS),
   bank_accounts: pick(BANK_HEADERS),
 };
@@ -167,6 +167,48 @@ const MANUAL_ALIASES: Record<string, string> = {
   ที่อยู่: "address",
   addr: "address",
   fulladdress: "address",
+  ที่อยู่เต็ม: "address",
+  ที่อยู่เต็มรูปแบบ: "address",
+  เลขที่อาคาร: "address_line1",
+  บ้านเลขที่: "address_line1",
+  อาคาร: "address_line1",
+  houseno: "address_line1",
+  housenumber: "address_line1",
+  housenobuilding: "address_line1",
+  building: "address_line1",
+  address1: "address_line1",
+  address2: "address_line2",
+  ถนน: "address_line2",
+  หมู่: "address_line2",
+  หมู่ที่: "address_line2",
+  road: "address_line2",
+  street: "address_line2",
+  moo: "address_line2",
+  village: "address_line2",
+  แขวง: "address_subdistrict",
+  ตำบล: "address_subdistrict",
+  แขวงตำบล: "address_subdistrict",
+  ตำบลแขวง: "address_subdistrict",
+  subdistrict: "address_subdistrict",
+  tambon: "address_subdistrict",
+  khwaeng: "address_subdistrict",
+  เขต: "address_district",
+  อำเภอ: "address_district",
+  เขตอำเภอ: "address_district",
+  อำเภอเขต: "address_district",
+  district: "address_district",
+  amphoe: "address_district",
+  khet: "address_district",
+  จังหวัด: "address_province",
+  province: "address_province",
+  state: "address_province",
+  รหัสไปรษณีย์: "address_postal_code",
+  postalcode: "address_postal_code",
+  postcode: "address_postal_code",
+  zipcode: "address_postal_code",
+  zip: "address_postal_code",
+  รหัสประเทศ: "address_country_code",
+  countrycode: "address_country_code",
   postaladdress: "address",
   streetaddress: "address",
   billingaddress: "address",
@@ -753,7 +795,7 @@ export function pairHeaders(headers: string[]): ColumnPair[] {
   const used = new Set<string>();
   return headers.map((sourceHeader, sourceIndex) => {
     const alias = resolveAlias(sourceHeader);
-    if (alias && !used.has(alias)) {
+    if (alias && (!used.has(alias) || alias === "address_line1" || alias === "address_line2")) {
       used.add(alias);
       return {
         sourceHeader,

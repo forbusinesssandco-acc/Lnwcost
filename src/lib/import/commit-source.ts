@@ -1,3 +1,4 @@
+import * as XLSX from "xlsx";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { assembleSyncRecords, rowsToFieldMaps } from "@/lib/import/assemble";
 import type { MapSection } from "@/lib/import/column-map";
@@ -64,6 +65,41 @@ export async function commitGoogleSheetImport(options: {
     createdBy: options.createdBy,
     now: new Date().toISOString(),
     source: "import-sheet",
+  });
+  return writeChunks(options.token, options.destSpreadsheetId, documents, options.createdBy);
+}
+
+function xlsxSheetRows(bytes: Uint8Array, tabName: string): string[][] {
+  const book = XLSX.read(bytes, { type: "array" });
+  const sheet = book.Sheets[tabName];
+  if (!sheet) return [];
+  return XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, defval: "", raw: false }) as string[][];
+}
+
+function xlsxDataRows(allRows: string[][]): string[][] {
+  if (allRows.length === 0) return [];
+  const headerPrefix = allRows.length >= 2 ? allRows.slice(0, 2) : [allRows[0] ?? []];
+  const skip = allRows.length >= 2 ? sheetDataRowOffset(headerPrefix) : 1;
+  return allRows.slice(skip).filter((row) => row.some((cell) => String(cell ?? "").trim()));
+}
+
+export async function commitXlsxImport(options: {
+  bytes: Uint8Array;
+  token: string;
+  destSpreadsheetId: string;
+  createdBy: string;
+  mapping: CommitMapping;
+}): Promise<{ written: number; skipped: number; failed: number }> {
+  const fieldRows: Record<string, string>[] = [];
+  for (const tabName of options.mapping.pageIds) {
+    const data = xlsxDataRows(xlsxSheetRows(options.bytes, tabName));
+    if (data.length === 0) continue;
+    fieldRows.push(...rowsToFieldMaps(data, options.mapping.fields, false));
+  }
+  const documents = assembleSyncRecords(fieldRows, {
+    createdBy: options.createdBy,
+    now: new Date().toISOString(),
+    source: "import-xlsx",
   });
   return writeChunks(options.token, options.destSpreadsheetId, documents, options.createdBy);
 }

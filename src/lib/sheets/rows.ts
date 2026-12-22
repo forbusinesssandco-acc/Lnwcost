@@ -1,3 +1,4 @@
+import { sheetAddressColumns } from "@/lib/geo/structured-address";
 import {
   BANK_HEADERS,
   COMPANY_HEADERS,
@@ -74,7 +75,7 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     note: doc.note,
     created_at: meta.now,
     updated_at: meta.now,
-    seller_address: text(doc.sellerAddress),
+    ...sheetAddressColumns(text(doc.sellerAddress), "seller_"),
     seller_tax_id: storedThaiTaxId(text(doc.sellerTaxId)),
     seller_phone: storedThaiPhone(text(doc.sellerPhone)),
     seller_mobile: storedThaiPhone(text(doc.sellerMobile)),
@@ -82,7 +83,7 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     seller_website: text(doc.sellerWebsite),
     salesperson: text(doc.salesperson),
     customer_name: text(doc.customerName),
-    customer_address: text(doc.customerAddress),
+    ...sheetAddressColumns(text(doc.customerAddress), "customer_"),
     customer_tax_id: storedThaiTaxId(text(doc.customerTaxId)),
     customer_phone: storedThaiPhone(text(doc.customerPhone)),
     customer_email: text(doc.customerEmail),
@@ -150,7 +151,7 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     tax_id: storedThaiTaxId(text(doc.sellerTaxId)),
     note: "",
     created_at: meta.now,
-    address: text(doc.sellerAddress),
+    ...sheetAddressColumns(text(doc.sellerAddress)),
     phone: [storedThaiPhone(text(doc.sellerPhone)), storedThaiPhone(text(doc.sellerMobile))]
       .filter(Boolean)
       .join(" / "),
@@ -209,7 +210,7 @@ export function buildCompanySyncRow(company: CompanySyncInput, now: string): Rec
     tax_id: storedThaiTaxId(company.taxId.trim()),
     note: noteParts.join(" · "),
     created_at: company.createdAt || now,
-    address: company.address.trim(),
+    ...sheetAddressColumns(company.address.trim()),
     phone: storedThaiPhone(company.phone.trim()),
     email: company.email.trim(),
     website: company.issuedDocLayout ?? "classic",
@@ -252,7 +253,7 @@ export function buildSupplierSyncRow(
     tax_id: storedThaiTaxId(text(input.sellerTaxId)),
     note: "",
     created_at: meta.now,
-    address: text(input.sellerAddress),
+    ...sheetAddressColumns(text(input.sellerAddress)),
     phone: [storedThaiPhone(text(input.sellerPhone)), storedThaiPhone(text(input.sellerMobile))]
       .filter(Boolean)
       .join(" / "),

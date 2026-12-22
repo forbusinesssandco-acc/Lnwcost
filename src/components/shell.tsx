@@ -684,7 +684,7 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
     return (
       <div className="min-h-dvh min-w-0">
         <CookieConsentHost />
-        <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
+        <a href="#content" className="fixed left-2 top-2 z-50 -translate-y-[150%] rounded-xl px-3 py-2 focus:translate-y-0 glass-chip">
           ข้ามไปเนื้อหา
         </a>
         <main id="content" className={mainClass}>
@@ -706,7 +706,7 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
     <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
       <CookieConsentHost />
       <LegalTermsGate />
-      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-xl focus:px-3 focus:py-2 glass-chip">
+      <a href="#content" className="fixed left-2 top-2 z-50 -translate-y-[150%] rounded-xl px-3 py-2 focus:translate-y-0 glass-chip">
         ข้ามไปเนื้อหา
       </a>
       <AccountDock sessionReady={app.ready} signedIn={app.signedIn} account={account} />

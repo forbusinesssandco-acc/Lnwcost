@@ -47,7 +47,8 @@ describe("sheet schema", () => {
     expect(QUOTE_HEADERS).toContain("received_at");
     expect(LINE_HEADERS).toContain("sku");
     expect(LINE_HEADERS).toContain("printed_unit_price");
-    expect(SUPPLIER_HEADERS).toContain("address");
+    expect(SUPPLIER_HEADERS).toContain("address_line1");
+    expect(SUPPLIER_HEADERS).not.toContain("address");
     expect(HISTORY_HEADERS).toContain("sku");
     expect(BANK_HEADERS).toContain("account_number");
     expect(PURCHASE_HEADERS).toContain("source_doc_id");

@@ -3,7 +3,7 @@ import { convertDocumentBytes, type DocumentConvertResult } from "@/lib/anydoc/c
 import { extractBillFromImage } from "@/lib/ai/provider";
 import { assignDocumentFacts, emptyDraft } from "@/lib/draft";
 import { groupHeaderPages, mappedFieldIndexes, mappingReady, type MapSection } from "@/lib/import/column-map";
-import { commitGoogleSheetImport } from "@/lib/import/commit-source";
+import { commitGoogleSheetImport, commitXlsxImport } from "@/lib/import/commit-source";
 import { readSpreadsheetHeaderRows, syncRecords } from "@/lib/sheets/google";
 import { preflightCapturedDraft } from "@/lib/sheets/captured-draft-preflight";
 import { type SyncRecords } from "@/lib/sheets/rows";
@@ -136,6 +136,39 @@ export async function importSheetMapped(options: {
     failed += result.failed;
   }
   if (!used) return { written: 0, skipped: 0, failed: 0, blocked: ["เลือกชื่อซัพพลายเออร์หรือเลขที่ใบอย่างน้อยหนึ่งช่อง"] };
+  return { written, skipped, failed, blocked: [] };
+}
+
+export async function importXlsxMapped(options: {
+  token: string;
+  bytes: Uint8Array;
+  destSpreadsheetId: string;
+  createdBy: string;
+  groups: { pageTitles: string[]; fields: { field: string; sourceIndex: number; section: MapSection }[] }[];
+}): Promise<{ written: number; skipped: number; failed: number; blocked: string[] }> {
+  let written = 0;
+  let skipped = 0;
+  let failed = 0;
+  let used = false;
+  for (const group of options.groups) {
+    const fields = group.fields.filter((field) => field.section);
+    if (!fields.some((field) => field.field === "supplier_name" || field.field === "doc_number")) continue;
+    if (group.pageTitles.length === 0) continue;
+    used = true;
+    const result = await commitXlsxImport({
+      bytes: options.bytes,
+      token: options.token,
+      destSpreadsheetId: options.destSpreadsheetId,
+      createdBy: options.createdBy,
+      mapping: { pageIds: group.pageTitles, pageTitles: group.pageTitles, fields },
+    });
+    written += result.written;
+    skipped += result.skipped;
+    failed += result.failed;
+  }
+  if (!used) {
+    return { written: 0, skipped: 0, failed: 0, blocked: ["เลือกชื่อซัพพลายเออร์หรือเลขที่ใบอย่างน้อยหนึ่งช่อง"] };
+  }
   return { written, skipped, failed, blocked: [] };
 }
 

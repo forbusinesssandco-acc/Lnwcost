@@ -219,7 +219,7 @@ export async function ensureCompaniesWithSheet(
 }
 
 function workbookReconcileSessionKey(spreadsheetId: string) {
-  return `lnwcost:workbook-reconcile:thai-addr:${spreadsheetId.trim()}`;
+  return `lnwcost:workbook-reconcile:thai-addr-v2:${spreadsheetId.trim()}`;
 }
 
 const settingsCompaniesInflight = new Map<string, Promise<CompanyRecord[]>>();

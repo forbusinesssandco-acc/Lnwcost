@@ -1,4 +1,5 @@
 import {
+  ADDRESS_HEADERS,
   COUNTERPARTY_CUSTOMER,
   COUNTERPARTY_VENDOR,
   ISSUED_DOC_KINDS,
@@ -68,10 +69,22 @@ function upsert(grid: TabGrid, records: Record<string, string>[], keyOf: (row: R
     const index = grid.rows.findIndex((row) => keyOf(rowObject(grid.headers, row)) === key);
     const current = index >= 0 ? rowObject(grid.headers, grid.rows[index] ?? []) : null;
     const merged = mergeExistingRow(current, record);
-    const cells = cellsFor(grid.headers, { ...(current ?? {}), ...merged });
+    const cells = cellsFor(grid.headers, mergeAddressRow(current, merged));
     if (index >= 0) grid.rows[index] = cells;
     else grid.rows.push(cells);
   }
+}
+
+function mergeAddressRow(current: Record<string, string> | null, next: Record<string, string>) {
+  const row = { ...current, ...next };
+  const nextHasSplit = Object.keys(next).some((key) => key.endsWith("address_line1") && next[key]?.trim())
+    || Object.keys(next).some((key) => key.endsWith("address_province") && next[key]?.trim());
+  if (current && !nextHasSplit) {
+    for (const key of Object.keys(current)) {
+      if (key.includes("address_") && !row[key]) row[key] = current[key] ?? "";
+    }
+  }
+  return row;
 }
 
 function removeRows(grid: TabGrid, shouldDelete: (row: Record<string, string>) => boolean): void {
@@ -104,7 +117,9 @@ export function applyDocument(
     .find((row) => row.supplier_id === records.supplier.supplier_id);
   const supplier = { ...records.supplier };
   if (previousSupplier) {
-    for (const key of ["tax_id", "address", "phone", "email", "website", "note", "supplier_name"]) {
+    const keepAddress = !ADDRESS_HEADERS.some((key) => supplier[key]?.trim());
+    for (const key of ["tax_id", "phone", "email", "website", "note", "supplier_name", ...ADDRESS_HEADERS]) {
+      if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(key)) continue;
       if (!supplier[key]?.trim() && previousSupplier[key]?.trim()) supplier[key] = previousSupplier[key] ?? "";
     }
   }
@@ -132,7 +147,9 @@ function mergePartyFields(
 ): Record<string, string> {
   if (!previous) return merged;
   const next = { ...merged };
+  const keepAddress = !ADDRESS_HEADERS.some((key) => next[key]?.trim());
   for (const field of fields) {
+    if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(field)) continue;
     if (!next[field]?.trim() && previous[field]?.trim()) next[field] = previous[field] ?? "";
   }
   if (!next.created_at?.trim() && previous.created_at?.trim()) next.created_at = previous.created_at;
@@ -241,7 +258,7 @@ export function applyIssuedSalesDoc(
     return blankDocId(object) === docId && !keep.has((object.item_row_id ?? "").trim());
   });
 
-  const partyFields = ["tax_id", "address", "phone", "email", "website", "note"] as const;
+  const partyFields = ["tax_id", "phone", "email", "website", "note", ...ADDRESS_HEADERS] as const;
   if (records.counterpartyRole === COUNTERPARTY_VENDOR) {
     const id = records.counterparty.supplier_id?.trim() ?? "";
     if (id && records.counterparty.supplier_name?.trim()) {
@@ -421,7 +438,7 @@ export function mergeIssuedCancelSnapshot(
   };
 }
 
-const SUPPLIER_MERGE_FIELDS = ["tax_id", "address", "phone", "email", "website", "note", "supplier_name"] as const;
+const SUPPLIER_MERGE_FIELDS = ["tax_id", "phone", "email", "website", "note", "supplier_name", ...ADDRESS_HEADERS] as const;
 
 export function applySupplierRecords(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
   const suppliers = grids[TAB_NAMES.suppliers] ?? { headers: [], rows: [] };
@@ -434,7 +451,9 @@ export function applySupplierRecords(grids: Record<string, TabGrid>, records: Re
     const previous = existingRows.find((row) => (row.supplier_id ?? "").trim() === key);
     const merged = { ...record };
     if (previous) {
+      const keepAddress = !ADDRESS_HEADERS.some((key) => merged[key]?.trim());
       for (const field of SUPPLIER_MERGE_FIELDS) {
+        if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(field)) continue;
         if (!merged[field]?.trim() && previous[field]?.trim()) merged[field] = previous[field] ?? "";
       }
       if (!merged.created_at?.trim() && previous.created_at?.trim()) merged.created_at = previous.created_at;
@@ -501,14 +520,16 @@ export function applyCompanies(grids: Record<string, TabGrid>, records: Record<s
       : existingRows.findIndex((row) => (row.company_id ?? "").trim() === key);
     const merged = { ...record };
     if (previous) {
-      for (const field of ["tax_id", "address", "phone", "email", "website", "note", "company_name"] as const) {
+      const keepAddress = !ADDRESS_HEADERS.some((key) => merged[key]?.trim());
+      for (const field of ["tax_id", "phone", "email", "website", "note", "company_name", ...ADDRESS_HEADERS] as const) {
+        if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(field)) continue;
         if (!merged[field]?.trim() && previous[field]?.trim()) merged[field] = previous[field] ?? "";
       }
       if (!merged.created_at?.trim() && previous.created_at?.trim()) merged.created_at = previous.created_at;
     }
     if (previousIndex >= 0) {
       const current = existingRows[previousIndex] ?? {};
-      const cells = cellsFor(companies.headers, { ...current, ...merged });
+      const cells = cellsFor(companies.headers, mergeAddressRow(current, merged));
       companies.rows[previousIndex] = cells;
       continue;
     }

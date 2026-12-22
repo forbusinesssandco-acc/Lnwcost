@@ -64,6 +64,9 @@ function parseDopaCcaatt(xlsxBytes) {
   const wb = XLSX.read(xlsxBytes, { type: "array" });
   const sheet = wb.Sheets[wb.SheetNames[0]];
   const grid = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+  if (!grid.slice(0, 8).some(row => row[2]?.includes("ภาษาอังกฤษ"))) {
+    throw new Error("Expected DOPA English names in column C");
+  }
   let asOf = "";
   for (const row of grid.slice(0, 8)) {
     const text = String(row?.[0] ?? "");
@@ -86,8 +89,9 @@ function parseDopaCcaatt(xlsxBytes) {
 
     const level = dopaAreaLevel(rawCode);
     const dopaCode = String(Math.floor(rawCode / (level === "province" ? 1_000_000 : level === "district" ? 10_000 : 100)));
-    if (level === "province") provinces.set(dopaCode, nameTh);
-    else if (level === "district") districts.set(dopaCode, nameTh);
+    const nameEn = String(row[2] ?? "").trim();
+    if (level === "province") provinces.set(dopaCode, { nameTh, nameEn });
+    else if (level === "district") districts.set(dopaCode, { nameTh, nameEn });
     else if (level === "subdistrict") {
       const districtCode = dopaCode.slice(0, 4);
       const provinceCode = dopaCode.slice(0, 2);
@@ -96,9 +100,12 @@ function parseDopaCcaatt(xlsxBytes) {
       if (!province || !districtRaw) continue;
       subdistricts.push({
         code: dopaCode,
-        subdistrict: normalizeSubdistrictName(province, nameTh),
-        district: normalizeDistrictName(province, districtRaw),
-        province,
+        subdistrict: normalizeSubdistrictName(province.nameTh, nameTh),
+        district: normalizeDistrictName(province.nameTh, districtRaw.nameTh),
+        province: province.nameTh,
+        subdistrictEn: nameEn,
+        districtEn: districtRaw.nameEn,
+        provinceEn: province.nameEn,
       });
     }
   }
@@ -203,13 +210,10 @@ let withPostal = 0;
 for (const sub of dopa.subdistricts) {
   const postals = postal.map[sub.code] ?? [];
   if (postals.length > 0) withPostal += 1;
-  if (postals.length === 0) {
-    rows.push([sub.subdistrict, sub.district, sub.province, 0]);
-    continue;
-  }
-  for (const postalRaw of postals) {
+  for (const postalRaw of postals.length ? postals : [0]) {
     const code = Number(String(postalRaw).replace(/\D/g, ""));
-    rows.push([sub.subdistrict, sub.district, sub.province, Number.isFinite(code) ? code : 0]);
+    rows.push([sub.subdistrict, sub.district, sub.province, Number.isFinite(code) ? code : 0,
+      sub.code, sub.subdistrictEn, sub.districtEn, sub.provinceEn]);
   }
 }
 
@@ -229,6 +233,7 @@ writeFileSync(
       sources: [
         {
           id: "dopa_ccaatt",
+          columns: { A: "DOPA code", B: "Thai names", C: "English names" },
           publisher: "กรมการปกครอง — ทำเนียบท้องที่",
           url: DOPA_XLSX_URL,
           sha256: sha256(dopaBytes),
@@ -248,7 +253,9 @@ writeFileSync(
           snapshotNote: postal.snapshotNote,
         },
       ],
+      fields: ["subdistrict", "district", "province", "postalCode", "dopaCode", "subdistrictEn", "districtEn", "provinceEn"],
       rowCount: rows.length,
+      subdistrictsWithEnglish: dopa.subdistricts.filter(s => s.subdistrictEn && s.districtEn && s.provinceEn).length,
       activeSubdistricts: dopa.subdistricts.length,
       subdistrictsWithPostal: withPostal,
       builtAt: new Date().toISOString(),

@@ -1,3 +1,4 @@
+import { composeAddress } from "@/lib/geo/structured-address";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { storedCompanyIdentifierScalars } from "@/lib/format/stored-identifiers";
 import { parseCompanyDocNumberRulesJson, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
@@ -61,7 +62,7 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
     id,
     legalName,
     taxId: textField(row.tax_id),
-    address: textField(row.address),
+    address: composeAddress(row),
     phone: textField(row.phone),
     email: textField(row.email),
     branch,

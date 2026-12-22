@@ -9,6 +9,8 @@ import { PageFeedback } from "@/components/page-feedback";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { SheetSuggest } from "@/components/sheet-suggest";
 import { Button, Field, IconActionButton, TextInput, ThaiDateInput } from "@/components/ui";
+import { focusRing } from "@/components/ui-surface";
+import { addressColumns } from "@/lib/geo/structured-address";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import { draftPartyFieldsForDisplay, draftPartyFieldsForStorage } from "@/lib/draft-party-identifiers";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
@@ -171,6 +173,11 @@ export function QuickReviewPanel({
   }
 
   const warnings = issueMessages(pricing);
+  const addressWarning = (raw = "") =>
+    raw.trim() && !Object.keys(addressColumns(raw)).length ? "แยกที่อยู่ไม่ได้ โปรดตรวจสอบกับต้นฉบับ" : "";
+  const sellerWarning = addressWarning(draft.sellerAddress);
+  const customerWarning = addressWarning(draft.customerAddress);
+  const addressClass = `glass-chip w-full min-h-12 rounded-xl px-3 py-2 text-base text-ink ${focusRing}`;
   const form = (
     <div
       className={`space-y-4 ${
@@ -253,11 +260,12 @@ export function QuickReviewPanel({
       <details className="group/fold rounded-2xl">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm">
           ที่อยู่และผู้ติดต่อ
+          {(sellerWarning || customerWarning) && <span className="text-sm text-muted">ตรวจสอบที่อยู่</span>}
           <ChevronEnd className="transition-transform group-open/fold:rotate-90" />
         </summary>
         <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
-          <Field label={headerLabelTh("seller_address")}>
-            <TextInput value={draft.sellerAddress ?? ""} onChange={(event) => setDraft({ ...draft, sellerAddress: event.target.value })} />
+          <Field label={headerLabelTh("seller_address")} error={sellerWarning}>
+            <textarea className={addressClass} rows={3} value={draft.sellerAddress ?? ""} onChange={(event) => setDraft({ ...draft, sellerAddress: event.target.value })} />
           </Field>
           <Field label={headerLabelTh("seller_tax_id")}>
             <TextInput
@@ -290,8 +298,8 @@ export function QuickReviewPanel({
           <Field label={headerLabelTh("customer_name")}>
             <TextInput value={draft.customerName ?? ""} onChange={(event) => setDraft({ ...draft, customerName: event.target.value })} />
           </Field>
-          <Field label={headerLabelTh("customer_address")}>
-            <TextInput value={draft.customerAddress ?? ""} onChange={(event) => setDraft({ ...draft, customerAddress: event.target.value })} />
+          <Field label={headerLabelTh("customer_address")} error={customerWarning}>
+            <textarea className={addressClass} rows={3} value={draft.customerAddress ?? ""} onChange={(event) => setDraft({ ...draft, customerAddress: event.target.value })} />
           </Field>
           <Field label={headerLabelTh("customer_tax_id")}>
             <TextInput

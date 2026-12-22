@@ -4,7 +4,6 @@ import {
   SALES_DOC_LINE_HEADERS,
   type IssuedDocKind,
 } from "@/constants/sheets";
-
 export type { IssuedDocKind };
 
 /** หัวใบตาม doc_kind — คู่กับ {kind}_document_lines */

@@ -1,3 +1,4 @@
+import { composeAddress } from "@/lib/geo/structured-address";
 import { TAB_NAMES } from "@/constants/sheets";
 import { matchesCompany } from "@/lib/companies/own-party";
 import {
@@ -117,7 +118,7 @@ async function loadPoCatalog(
     byName.set(name, {
       id: row.supplier_id ?? "",
       name,
-      address: (row.address ?? "").trim(),
+      address: composeAddress(row),
       taxId: (row.tax_id ?? "").trim(),
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
@@ -130,7 +131,7 @@ async function loadPoCatalog(
     const current = byName.get(name) ?? { id: row.supplier_id ?? "", name, address: "", taxId: "", phone: "", email: "", contact: "" };
     byName.set(name, {
       ...current,
-      address: current.address || (row.seller_address ?? "").trim(),
+      address: current.address || composeAddress(row, "seller_"),
       taxId: current.taxId || (row.seller_tax_id ?? "").trim(),
       phone: current.phone || (row.seller_phone ?? "").trim() || (row.seller_mobile ?? "").trim(),
       email: current.email || (row.seller_email ?? "").trim(),
@@ -152,7 +153,7 @@ async function loadPoCatalog(
     };
     byName.set(name, {
       ...current,
-      address: current.address || (row.counterparty_address ?? "").trim(),
+      address: current.address || composeAddress(row, "counterparty_"),
       taxId: current.taxId || (row.counterparty_tax_id ?? "").trim(),
       phone: current.phone || (row.counterparty_phone ?? "").trim(),
       email: current.email || (row.counterparty_email ?? "").trim(),
@@ -183,7 +184,7 @@ async function loadPoCatalog(
     byCustomer.set(name, {
       id: (row.customer_id ?? "").trim() || name,
       name,
-      address: (row.address ?? "").trim(),
+      address: composeAddress(row),
       taxId: (row.tax_id ?? "").trim(),
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
@@ -205,7 +206,7 @@ async function loadPoCatalog(
     };
     byCustomer.set(name, {
       ...current,
-      address: current.address || (row.counterparty_address ?? "").trim(),
+      address: current.address || composeAddress(row, "counterparty_"),
       taxId: current.taxId || (row.counterparty_tax_id ?? "").trim(),
       phone: current.phone || (row.counterparty_phone ?? "").trim(),
       email: current.email || (row.counterparty_email ?? "").trim(),
@@ -218,7 +219,7 @@ async function loadPoCatalog(
     byCustomer.set(name, {
       id: (row.company_id ?? "").trim() || name,
       name,
-      address: (row.address ?? "").trim(),
+      address: composeAddress(row),
       taxId: (row.tax_id ?? "").trim(),
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
@@ -231,7 +232,7 @@ async function loadPoCatalog(
     const current = byCustomer.get(name) ?? { id: name, name, address: "", taxId: "", phone: "", email: "", contact: "" };
     byCustomer.set(name, {
       ...current,
-      address: current.address || (row.customer_address ?? "").trim(),
+      address: current.address || composeAddress(row, "customer_"),
       taxId: current.taxId || (row.customer_tax_id ?? "").trim(),
       phone: current.phone || (row.customer_phone ?? "").trim(),
       email: current.email || (row.customer_email ?? "").trim(),

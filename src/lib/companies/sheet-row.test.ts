@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { composeAddress } from "@/lib/geo/structured-address";
 import { composeThaiAddressString, parseThaiAddressString } from "@/lib/geo/thai-address-fields";
 import { companySheetRowPatch, parseCompanySheetNote } from "@/lib/companies/sheet-row";
 import { buildCompanySyncRow } from "@/lib/sheets/rows";
@@ -76,11 +77,11 @@ describe("companySheetRowPatch", () => {
       },
       "2026-01-01T00:00:00.000Z",
     );
-    expect(sheetRow.address).toContain("หมู่ 5");
+    expect(composeAddress(sheetRow)).toContain("หมู่ 5");
     const patch = companySheetRowPatch({
       company_id: "11111111-1111-4111-8111-111111111111",
       company_name: "บริษัท ทดสอบ",
-      address: sheetRow.address,
+      ...sheetRow,
     });
     expect(parseThaiAddressString(patch!.address).moo).toBe("5");
   });

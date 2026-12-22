@@ -57,7 +57,9 @@ export function applyOcrText(draft: DraftDocument, text: string): boolean {
   if (receiptWins) draft.vatMode = "none";
   else if (parsed.meta.vatMode) draft.vatMode = parsed.meta.vatMode;
   if (statedTotal !== "0") draft.statedTotal = statedTotal;
-  if (receipt.supplierAddress) draft.sellerAddress = receipt.supplierAddress;
+  if (receipt.supplierAddress && !parsed.meta.customerAddress && !parsed.meta.customerName) {
+    draft.sellerAddress = receipt.supplierAddress;
+  }
   draft.lines = lines;
   assignDocumentFacts(draft, parsed.meta);
   draft.note = lines.length > 0 ? "อ่านในเครื่อง" : "อ่านในเครื่องได้บางส่วน กรอกที่เหลือได้";

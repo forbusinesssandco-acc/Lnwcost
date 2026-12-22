@@ -63,7 +63,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - โหลดข้อมูลตอน mount: ห่อใน `queueMicrotask` ภายใน `useEffect` เพราะ lint ต้องไม่มี warning (`react-hooks/set-state-in-effect`)
 - `po-editor.tsx` คือ `PoForm` ของเอกสารออกทุกชนิด (PO, PQT, ใบกำกับ, ใบส่งของ, ใบแจ้งหนี้, ใบวางบิล, ใบเสร็จ) ชื่อไฟล์ยังเป็น PO เพราะเคยเริ่มจากใบสั่งซื้อ จุดเปิดอยู่ `po-editor-entry.tsx` บรรทัดอยู่ `po-editor-lines.tsx` อย่าย้าย `createDocument` / `placeOrder` ออกโดยไม่เทสบันทึก
 - ชีต `lnwcostSheetKind` แยกต่อชนิด PO/PQT/… — ไม่สับกับชีตหลักที่เก็บ quote/bill จับ (`docs/DATA_MODEL.md`)
-- เปิดตั้งค่าครั้งแรกของเซสชัน: ถ้า Drive `appProperties.lnwcostReconcile` เป็น `1` จะข้าม migrate ที่อยู่ + ซ่อมแท็บบริษัท (`src/lib/sheets/reconcile-mark.ts`, `GET/POST /api/sheets/reconcile-mark`) ธง `sessionStorage` กันซ้ำในแท็บเดียวกัน
+- เปิดตั้งค่าครั้งแรกของเซสชัน: ถ้า Drive `appProperties.lnwcostReconcile` เป็น `2` จะข้าม migrate ที่อยู่ + ซ่อมแท็บบริษัท (`src/lib/sheets/reconcile-mark.ts`, `GET/POST /api/sheets/reconcile-mark`) ธง `sessionStorage` กันซ้ำในแท็บเดียวกัน
 
 **Cursor rules** (`.cursor/rules/`)
 

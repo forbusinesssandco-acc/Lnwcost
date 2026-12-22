@@ -2,7 +2,7 @@ import { DRIVE_V3, googleFetch } from "@/lib/sheets/google-sheets-client";
 
 /** Drive appProperties on the main workbook. Bump the value when reconcile steps change. */
 export const RECONCILE_MARK_KEY = "lnwcostReconcile";
-export const RECONCILE_MARK_VALUE = "1";
+export const RECONCILE_MARK_VALUE = "2";
 
 export function reconcileMarkIsCurrent(props: Record<string, string> | undefined): boolean {
   return props?.[RECONCILE_MARK_KEY] === RECONCILE_MARK_VALUE;

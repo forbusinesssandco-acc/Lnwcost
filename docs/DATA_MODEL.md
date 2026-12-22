@@ -14,6 +14,10 @@
 
 ## แท็บระบบในชีต (`REQUIRED_TABS`)
 
+ชีตใหม่มีหัวคอลัมน์ภาษาอังกฤษแบบ snake_case แถวเดียว ไม่มีแถวคำอธิบายไทย
+`companies`, `suppliers`, `customers` เก็บที่อยู่แยกคอลัมน์ `address_line1`, `address_line2`, `address_subdistrict`, `address_district`, `address_province`, `address_postal_code`, `address_country_code` (`TH`) โดยไม่มีคอลัมน์ `address` รวม
+ใน `quotes_and_bills` ใช้ `seller_` และ `customer_` หน้าชุดนี้ ส่วนเอกสารออกทั้ง 7 ชนิดใช้ `counterparty_` แขวงตรงกับตำบล เขตตรงกับอำเภอ ถ้าแยกเขตไม่ได้ให้เก็บข้อความเดิมใน `address_line1`
+
 นิยามหัวคอลัมน์: `src/constants/sheets.ts` — แอป **self-heal** แท็บ/หัวคอลัมน์ผ่าน `src/lib/sheets/heal.ts` ให้ตรง `REQUIRED_TABS`.
 
 | แท็บ | คีย์ใน `TAB_NAMES` / ชื่อแท็บ | บทบาท |
@@ -54,7 +58,7 @@
 - **สร้างหรือ mirror แถวไปชีตชนิด:** `mirrorIssuedKindSpreadsheet`, `createIssuedKindSpreadsheet` (`google-workbook-core.ts` ผ่าน seam `google-workbook-internals.ts`)
 - **ยกเลิกบันทึกใบเสนอราคาที่ลบแถว PO บนชีตหลัก:** `deleteOwnedDocuments` ลบแถวเดียวกันบนชีตชนิดใบสั่งซื้อด้วย
 - **ติด/ซ่อมเครื่องหมายบนไฟล์ Drive:** `stampKindSpreadsheet`, `healKindSpreadsheetMarks` — API `POST /api/sheets/stamp-kind-marks` (เครื่องมือภายนอกที่ PATCH `appProperties` ไม่ได้ต้องเรียก route นี้)
-- **เครื่องหมาย reconcile บริษัทบนชีตหลัก:** `appProperties.lnwcostReconcile` = `1` หมายความว่า migrate ที่อยู่ไทยและซ่อมแท็บซ้ำของบริษัททำแล้ว (`reconcile-mark.ts`) คนละคีย์กับ `lnwcostSheetKind`
+- **เครื่องหมาย reconcile บริษัทบนชีตหลัก:** `appProperties.lnwcostReconcile` = `2` หมายความว่าเติมช่องที่อยู่ที่ว่างจากที่อยู่เดิมและซ่อมแท็บซ้ำของบริษัทแล้ว (`reconcile-mark.ts`) ค่า `1` ยังต้องเติมช่องที่อยู่แยกส่วน คนละคีย์กับ `lnwcostSheetKind`
 
 โค้ดเอกสารออกควรเข้าผ่าน `src/lib/issued-doc/index.ts` และ `google-issued-sales` — ไม่ดึง `google.ts` ทั้งก้อน (ดู `docs/ARCHITECTURE.md` § Google Sheets modules).
 

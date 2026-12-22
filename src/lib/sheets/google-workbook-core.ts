@@ -19,7 +19,7 @@ import {
   issuedDocLineTabTitle,
   issuedDocTabTitle,
 } from "@/lib/sheets/issued-doc-tabs";
-import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
+import { appendMissingHeaders, conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
 import { applyIssuedSalesDoc, cloneGrids, planTabFlush, sameRows, type TabGrid } from "@/lib/sheets/mutate";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import {
@@ -223,16 +223,10 @@ async function prepareWorkbookUnlocked(
     values.set(title, headerBlock);
   }
   for (const append of plan.appendHeaders) {
-    const existing = snapshots.find((sheet) => sheet.title === append.tab)?.headers.length ?? 0;
-    writes.push({ range: `${quotedSheet(append.tab)}!${columnLetter(existing)}1`, values: [append.headers] });
     const rows = values.get(append.tab) ?? [];
-    const header = [...(rows[0] ?? []), ...append.headers];
-    if (rows.length === 0) {
-      values.set(append.tab, [header]);
-    } else {
-      rows[0] = header;
-      values.set(append.tab, rows);
-    }
+    const existing = appendMissingHeaders(rows, append.headers);
+    writes.push({ range: `${quotedSheet(append.tab)}!${columnLetter(existing)}1`, values: [append.headers] });
+    values.set(append.tab, rows);
   }
   await writeRanges(token, spreadsheetId, writes);
   const grids: Record<string, TabGrid> = {};
@@ -598,9 +592,12 @@ export async function ensureKindTabs(
     [docTitle, SALES_DOC_HEADERS],
     [lineTitle, SALES_DOC_LINE_HEADERS],
   ] as const) {
-    const first = values.get(title)?.[0] ?? [];
-    if (first.some((cell) => cell.trim())) continue;
-    writes.push({ range: `${quotedSheet(title)}!A1`, values: [[...headers]] });
+    const rows = values.get(title) ?? [];
+    const present = new Set(rows[0]);
+    const missingHeaders = headers.filter((header) => !present.has(header));
+    if (!missingHeaders.length) continue;
+    const start = appendMissingHeaders(rows, missingHeaders);
+    writes.push({ range: `${quotedSheet(title)}!${columnLetter(start)}1`, values: [missingHeaders] });
   }
   await writeRanges(token, spreadsheetId, writes);
   await pruneKindSpreadsheetTabs(token, spreadsheetId, docTitle, lineTitle);
