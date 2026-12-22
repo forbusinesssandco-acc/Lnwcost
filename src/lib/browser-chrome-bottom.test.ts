@@ -28,4 +28,8 @@ describe("mobileBrowserChromeBottomPx", () => {
     expect(mobileBrowserChromeBottomPx(800, 56, 744)).toBe(0);
     expect(mobileBrowserChromeBottomPx(800, 0, 480)).toBe(0);
   });
+
+  it("skips fallback in an installed PWA", () => {
+    expect(mobileBrowserChromeBottomPx(800, 0, 800, true)).toBe(0);
+  });
 });

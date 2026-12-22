@@ -26,7 +26,7 @@ import { LoginRevealOverlay, LoginRevealProvider } from "@/components/login-reve
 import { brand } from "@/config/brand";
 import { markLoginRevealPending } from "@/lib/login-reveal-pending";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
-import { mobileBrowserChromeBottomPx } from "@/lib/browser-chrome-bottom";
+import { mobileBrowserChromeBottomPx, readStandaloneDisplay } from "@/lib/browser-chrome-bottom";
 import {
   GOOGLE_DRIVE_HOME,
   GOOGLE_SHEETS_HOME,
@@ -524,6 +524,7 @@ function NavLinkItems({
             href={link.href}
             prefetch={false}
             aria-current={active ? "page" : undefined}
+            aria-label={link.label}
             className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0 max-md:px-0 max-md:py-0 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:shrink md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
           >
             {pill && active ? (
@@ -633,7 +634,12 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
     const apply = () => {
       const bottom =
         vv != null && readMobileMq()
-          ? mobileBrowserChromeBottomPx(window.innerHeight, vv.offsetTop, vv.height)
+          ? mobileBrowserChromeBottomPx(
+              window.innerHeight,
+              vv.offsetTop,
+              vv.height,
+              readStandaloneDisplay(),
+            )
           : 0;
       document.documentElement.style.setProperty("--browser-chrome-bottom", `${bottom}px`);
     };

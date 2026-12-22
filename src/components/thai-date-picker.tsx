@@ -53,7 +53,7 @@ export function ThaiCalendarPopover({
     <div
       role="dialog"
       aria-label="เลือกวันที่"
-      className="thai-calendar-popover w-[17.25rem] max-h-[min(21rem,70dvh)] overflow-y-auto rounded-2xl border border-[var(--line)] p-3"
+      className="thai-calendar-popover w-[min(calc(100vw-1.5rem),20.5rem)] max-h-[min(24rem,70dvh)] overflow-y-auto rounded-2xl border border-[var(--line)] p-3"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <GlassHint hint="เดือนก่อนหน้า" wrapperClassName="shrink-0">
@@ -89,7 +89,7 @@ export function ThaiCalendarPopover({
       </div>
       <div className="mt-0.5 grid grid-cols-7 gap-0.5">
         {cells.map((day, index) => {
-          if (day == null) return <span key={`empty-${index}`} className="size-9" aria-hidden />;
+          if (day == null) return <span key={`empty-${index}`} className="thai-calendar-day" aria-hidden />;
           const iso = toIsoDate(view.year, view.month, day);
           const isSelected =
             selected?.year === view.year && selected.month === view.month && selected.day === day;
@@ -99,7 +99,7 @@ export function ThaiCalendarPopover({
             <button
               key={`${view.year}-${view.month}-${day}`}
               type="button"
-              className={`thai-calendar-day num glass-btn relative flex size-9 items-center justify-center rounded-none text-sm touch-manipulation ${
+              className={`thai-calendar-day num glass-btn relative flex items-center justify-center rounded-none text-sm touch-manipulation ${
                 isToday ? "thai-calendar-day--today" : ""
               } ${
                 isSelected

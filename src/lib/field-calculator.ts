@@ -1,4 +1,4 @@
-import { mobileBrowserChromeBottomPx } from "@/lib/browser-chrome-bottom";
+import { mobileBrowserChromeBottomPx, readStandaloneDisplay } from "@/lib/browser-chrome-bottom";
 import { Decimal } from "@/lib/money";
 
 export type CalcOp = "+" | "−" | "×" | "÷";
@@ -181,7 +181,12 @@ export function readPlacementFrame(margin = 8): PlacementFrame {
       padRight: margin,
     };
   }
-  const chromeBottom = mobileBrowserChromeBottomPx(window.innerHeight, vv.offsetTop, vv.height);
+  const chromeBottom = mobileBrowserChromeBottomPx(
+    window.innerHeight,
+    vv.offsetTop,
+    vv.height,
+    readStandaloneDisplay(),
+  );
   const mobileNav = window.matchMedia("(max-width: 767px)").matches ? 92 : 0;
   return {
     x: vv.offsetLeft,

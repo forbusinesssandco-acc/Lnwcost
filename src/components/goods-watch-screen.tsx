@@ -301,13 +301,13 @@ export function GoodsWatchScreen() {
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-5">
-      <section className="glass-card flex min-w-0 flex-col gap-3 rounded-3xl p-4 shadow-[0_14px_36px_rgba(0,48,112,0.12)]">
+      <section className="goods-watch-calendar glass-card flex min-w-0 flex-col gap-3 rounded-3xl p-4 shadow-[0_14px_36px_rgba(0,48,112,0.12)]">
         <div className="flex items-center gap-1">
           <h2 className="mr-auto text-lg text-ink">{calendarReady ? `${MONTHS[cursor.month - 1]} ${cursor.year + 543}` : "กำลังโหลด"}</h2>
           <GlassHintIconButton hint="เดือนก่อน" ariaLabel="เดือนก่อน" disabled={!calendarReady} onClick={() => shiftMonth(-1)}><LucideGlyph icon={UiIcons.chevronLeft} /></GlassHintIconButton>
           <GlassHintIconButton hint="เดือนถัดไป" ariaLabel="เดือนถัดไป" disabled={!calendarReady} onClick={() => shiftMonth(1)}><LucideGlyph icon={UiIcons.chevron} /></GlassHintIconButton>
         </div>
-        <div className="p-2">
+        <div className="goods-watch-calendar-grid p-2">
         <div className="grid grid-cols-7 pb-1 text-center text-sm text-muted">
           {WEEKDAYS.map((label) => <div key={label}>{label}</div>)}
         </div>

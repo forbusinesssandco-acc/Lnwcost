@@ -131,7 +131,26 @@ body {
   }
 
   #content {
-    padding-top: 0.75rem;
+    padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+  }
+
+  /* iOS zooms the page when a focused field is under 16px */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not([type="range"]):not([type="button"]):not([type="submit"]),
+  textarea,
+  select,
+  input.lnw-text-input.glass-chip.company-form-text-input,
+  input.glass-chip.project-expense-entry,
+  input.glass-chip.doc-rule-compact,
+  input.glass-chip.thai-date-field--compact {
+    font-size: 16px !important;
+  }
+
+  input.lnw-text-input.glass-chip.company-form-text-input {
+    min-height: var(--touch-min) !important;
+    height: auto !important;
+    max-height: none !important;
   }
 }
 
@@ -796,6 +815,10 @@ select:not([multiple]):not([size]) {
 .thai-calendar-popover .thai-calendar-day {
   isolation: isolate;
   overflow: visible;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch-min);
+  height: var(--touch-min);
 }
 
 .thai-calendar-popover .thai-calendar-day--today::before {
@@ -1842,7 +1865,7 @@ nav.mobile-shell-nav.liquid-glass-pill {
   z-index: 50;
   bottom: calc(max(1rem, env(safe-area-inset-bottom, 0px)) + var(--browser-chrome-bottom, 0px));
   left: 50%;
-  width: min(calc(100vw - 1.5rem), 21rem);
+  width: min(calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), 21rem);
   transform: translateX(-50%);
   border-radius: 0.75rem;
   overflow-x: auto;
@@ -1898,14 +1921,18 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   display: none;
 }
 
-/* One row of six. Desktop sidebar is unchanged (this nav is md:hidden). */
+/* One row of seven. Desktop sidebar is unchanged (this nav is md:hidden). */
 @media (max-width: 767px) {
   nav.mobile-shell-nav.liquid-glass-pill {
     display: flex;
     flex-flow: row nowrap;
     align-items: stretch;
-    width: min(calc(100vw - 0.5rem), 28rem);
-    overflow: hidden;
+    width: min(
+      calc(100vw - 0.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)),
+      28rem
+    );
+    overflow-x: auto;
+    overflow-y: hidden;
     padding-inline: 0.15rem;
   }
 
@@ -1916,7 +1943,7 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   nav.mobile-shell-nav.glass-pill .nav-item,
   nav.mobile-shell-nav.glass-pill .nav-item[aria-current="page"] {
     flex: 1 1 auto;
-    min-width: max-content;
+    min-width: var(--touch-min);
     width: auto;
     min-height: 3.5rem;
     padding: 0.58rem 0.28rem 0.5rem;
@@ -1948,6 +1975,25 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
     overflow: visible;
     text-overflow: clip;
     overflow-wrap: normal;
+  }
+}
+
+/* 320–359px: seven labels cannot keep a 44px target; icons keep the name via aria-label. */
+@media (max-width: 359px) {
+  nav.mobile-shell-nav .nav-label {
+    display: none;
+  }
+
+  nav.mobile-shell-nav.glass-pill .nav-item,
+  nav.mobile-shell-nav.glass-pill .nav-item[aria-current="page"] {
+    flex: 1 1 0;
+    min-width: var(--touch-min);
+  }
+
+  nav.mobile-shell-nav .nav-item-body {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
   }
 }
 
@@ -2304,10 +2350,22 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
 
 @media (max-width: 639px) {
   .settings-sheet-panel .settings-sheet-actions {
-    grid-template-columns: repeat(4, minmax(8.25rem, 1fr));
-    overflow-x: auto;
-    padding-bottom: 2px;
-    -webkit-overflow-scrolling: touch;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .settings-sheet-panel .settings-sheet-actions .home-bento-action-btn span {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 767px) {
+  .goods-watch-calendar {
+    padding: 0.5rem;
+  }
+
+  .goods-watch-calendar-grid {
+    padding: 0;
   }
 }
 
