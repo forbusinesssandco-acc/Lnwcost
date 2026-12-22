@@ -93,7 +93,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ### Issue tracker
 
-GitHub Issues on `forbusinesssandco-acc/Lnwcost` via `gh`. See `docs/agents/issue-tracker.md`.
+GitHub Issues on `forbusinesssandco-acc/Lnwcost` via `gh`. See `docs/agents/issue-tracker.md`. Git push / write `gh` in this repo: login **`forbusinesssandco-acc`** — `docs/agents/github-accounts.md`.
 
 ### Triage labels
 
