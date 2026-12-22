@@ -223,6 +223,15 @@ export function ProjectDetailScreen({ title }: { title: string }) {
     }
   }
 
+  if (!sheets.ready) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title={title || "โปรเจกต์"} icon={UiIcons.projects} />
+        <p className="text-sm text-muted">กำลังโหลด…</p>
+      </div>
+    );
+  }
+
   if (!sheets.signedIn || !sheets.spreadsheetId) {
     return (
       <div className="space-y-4">

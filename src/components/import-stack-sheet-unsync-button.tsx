@@ -21,7 +21,7 @@ export function ImportStackSheetUnsyncButton({
   const reduceMotion = useReducedMotion();
   const dense = variant === "thumb";
   const iconSize = dense ? 14 : 17;
-  const percentClass = dense ? "text-[10px]" : "text-[11px]";
+  const percentClass = dense ? "text-[10px]" : "text-[0.6875rem]";
   const showWaves = unsyncing && !reduceMotion;
   const hint =
     unsyncing && unsyncPercent != null

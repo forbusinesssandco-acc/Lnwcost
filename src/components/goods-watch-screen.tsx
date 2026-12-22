@@ -208,6 +208,15 @@ export function GoodsWatchScreen() {
     setCursor({ year: date.getFullYear(), month: date.getMonth() + 1 });
   }
 
+  if (!sheets.ready) {
+    return (
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+        <PageHeader title="ปฏิทิน" icon={CalendarDays} />
+        <p className="text-sm text-muted">กำลังโหลด…</p>
+      </div>
+    );
+  }
+
   if (!sheets.signedIn) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
