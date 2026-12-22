@@ -415,31 +415,6 @@ export function tryResolveThaiArea(subdistrict: string, district = "", province 
   return narrowed.length === 1 ? narrowed[0]! : null;
 }
 
-export function findAreaBySubdistrict(
-  subdistrict: string,
-  district = "",
-  province = "",
-): ThaiArea | null {
-  const sub = subdistrict.trim().replace(/^(?:แขวง|ตำบล|ต\.)\s*/u, "");
-  if (!sub) return null;
-  const subKey = thaiKey(sub);
-  const distKey = district.trim() ? thaiKey(district.replace(/^(?:เขต|อำเภอ|อ\.)\s*/u, "")) : "";
-  const provKey = province.trim() ? thaiKey(province.replace(/^(?:จังหวัด|จ\.)\s*/u, "")) : "";
-  const hit = indexed.find((row) => {
-    if (row.subKey !== subKey && row.subdistrict !== sub) return false;
-    if (distKey && row.distKey !== distKey && row.district !== district.trim()) return false;
-    if (provKey && row.provKey !== provKey && row.province !== province.trim()) return false;
-    return true;
-  });
-  if (!hit) return null;
-  return {
-    subdistrict: hit.subdistrict,
-    district: hit.district,
-    province: hit.province,
-    postalCode: hit.postalCode,
-  };
-}
-
 function provinceOf(token: string): string {
   const compact = token.toLowerCase().replace(/[^a-z]/g, "");
   if (PROVINCE_BY_KEY.has(compact)) return PROVINCE_BY_KEY.get(compact)!;

@@ -51,11 +51,6 @@ export async function pickWindowsFolderOutcome(): Promise<WindowsFolderPickOutco
   return path ? { status: "picked", path } : { status: "invalid_path" };
 }
 
-export async function pickWindowsFolder(): Promise<string | null> {
-  const outcome = await pickWindowsFolderOutcome();
-  return outcome.status === "picked" ? outcome.path : null;
-}
-
 export function writePdfToLocalFolder(folder: string, fileName: string, bytes: Uint8Array): string {
   const dir = resolvedLocalFolder(folder);
   if (!dir) throw new Error("โฟลเดอร์ไม่ถูกต้อง");

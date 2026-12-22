@@ -166,7 +166,7 @@ White canvas with slate, olive, and amber brand marks; ink-like text on glass, n
 
 **The No Fill Button Rule.** Primary actions never use `bg-emerald` or solid accent fills. Buttons stay transparent with **no border**; affordance on quick compare is **icon scale on hover** only.
 
-**The Dot-Not-Badge Rule.** State colors appear as `status-dot`, queue badges, or ticket ticks—not full-width colored banners.
+**The Dot-Not-Badge Rule.** State colors appear as small dots, queue badges, or ticket ticks—not full-width colored banners.
 
 ## Typography
 
@@ -270,12 +270,11 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `n
 ### Cards / Containers
 
 - **Card:** `glass-card rounded-3xl p-4`.
-- **Hero panel:** `.hero-panel` gradient into pastel lilac at bottom edge.
 - **Empty state:** centered `Card` + bare `LucideGlyph` (`text-ink`, no chip/well behind glyph).
 
 ### Chips / Status
 
-- **Status chips:** `status-chip-{ok|warn|neutral}` on glass surfaces (e.g. callout `Card` on home).
+- **Status chips:** `status-chip-warn` on glass surfaces (e.g. callout `Card` on home).
 - **Queue badge:** `glass-chip` pill on nav icon, `text-[10px]`, Inter nums.
 
 ### Navigation

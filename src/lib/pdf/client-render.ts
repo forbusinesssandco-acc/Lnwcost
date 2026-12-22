@@ -148,9 +148,3 @@ export async function renderPdfThumbnail(
     cssHeight: base.height * fit,
   };
 }
-
-export async function countPdfPages(bytes: ArrayBuffer): Promise<number> {
-  const { getDocument } = await pdfjs();
-  const doc = await getDocument({ data: bytes.slice(0) }).promise;
-  return doc.numPages;
-}

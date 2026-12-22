@@ -78,13 +78,6 @@ export function issuedDocLineTabTitle(kind: string): string | null {
   return LINE_TAB[kind as IssuedDocKind];
 }
 
-export function issuedDocRequiredTabEntries(): { title: string; headers: readonly string[] }[] {
-  return ISSUED_DOC_KINDS.flatMap((kind) => [
-    { title: DOC_TAB[kind], headers: SALES_DOC_HEADERS },
-    { title: LINE_TAB[kind], headers: SALES_DOC_LINE_HEADERS },
-  ]);
-}
-
 type IssuedKindSheetSnapshot = { title: string; headers: string[] };
 
 /** แท็บหัวใบ+รายการของชนิดนั้นมีคอลัมน์ครบตามแอป */

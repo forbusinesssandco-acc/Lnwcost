@@ -20,11 +20,6 @@ function shareInflight<T>(bucket: Map<string, Promise<T>>, key: string, work: ()
   return run;
 }
 
-export function invalidateHomeImportSheetPresence(spreadsheetId: string): void {
-  purchasePresenceCache.delete(spreadsheetId);
-  presenceCache.delete(spreadsheetId);
-}
-
 export async function fetchPurchasePresence(spreadsheetId: string, force = false): Promise<PurchasePresence | null> {
   const hit = purchasePresenceCache.get(spreadsheetId);
   if (!force && hit && Date.now() - hit.at < SHEET_PRESENCE_GRACE_MS) return hit.value;

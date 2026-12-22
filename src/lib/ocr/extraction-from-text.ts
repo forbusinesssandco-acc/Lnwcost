@@ -1,4 +1,3 @@
-import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { presentDocumentFields } from "@/lib/parse/document-facts";
 import type { Extraction } from "@/lib/ai/provider";
 import { extractionSchema } from "@/lib/ai/provider";
@@ -28,10 +27,6 @@ export function extractionFromParsed(parsed: ProcurementParse): Extraction | nul
       vatRate: line.vatRate ?? "",
     })),
   });
-}
-
-export function extractionFromMarkdownText(text: string): Extraction | null {
-  return extractionFromParsed(parseProcurementMarkdown(text));
 }
 
 export function extractionFromVisionRead(text: string, layoutMarkdown: string): Extraction | null {

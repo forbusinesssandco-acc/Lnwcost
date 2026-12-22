@@ -1,4 +1,4 @@
-import { Decimal, tryDec } from "@/lib/money";
+import { Decimal } from "@/lib/money";
 
 interface UnitRule {
   standard: string;
@@ -41,10 +41,4 @@ export function convertQuantity(quantity: Decimal, unit: string): { quantity: De
     return { quantity: quantity.div(60), unit: rule.standard };
   }
   return { quantity: quantity.times(rule.factor), unit: rule.standard };
-}
-
-export function toStandard(quantity: string, unit: string): { quantity: string; unit: string } {
-  const parsed = tryDec(quantity) ?? new Decimal(0);
-  const converted = convertQuantity(parsed, unit);
-  return { quantity: converted.quantity.toString(), unit: converted.unit };
 }

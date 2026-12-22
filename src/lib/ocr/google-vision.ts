@@ -108,8 +108,3 @@ export async function visionDocumentRead(imageBytes: Uint8Array): Promise<Vision
     words: placedWordsFromAnnotation(annotation),
   };
 }
-
-export async function visionDocumentText(imageBytes: Uint8Array): Promise<string> {
-  const read = await visionDocumentRead(imageBytes);
-  return read.text;
-}

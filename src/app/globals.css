@@ -342,12 +342,6 @@ button.glass-chip.glass-combobox-field {
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Thumbnail corner actions — soft fill so icons stay on-brand on busy previews */
-.import-thumb-chrome-btn {
-  border: none;
-  box-shadow: 0 2px 10px rgba(58, 82, 120, 0.14);
-}
-
 /* Shared semantic surfaces — readout pills + thumbnail chips (opaque, same hex) */
 .tone-surface {
   border: none;
@@ -399,48 +393,7 @@ button.glass-chip.glass-combobox-field {
   background-color: var(--tone-neutral-bg);
 }
 
-.import-thumb-chrome-btn.glass-btn {
-  border: none;
-  box-shadow: 0 2px 10px rgba(58, 82, 120, 0.14);
-}
-
-button.import-thumb-chrome-btn--delete,
-button.import-thumb-chrome-btn--delete:not(:disabled) {
-  background: var(--tone-danger-bg);
-  background-color: var(--tone-danger-bg);
-  cursor: pointer;
-}
-
-.import-thumb-chrome-btn.tone-surface--positive {
-  background-color: var(--tone-positive-bg);
-}
-
-.import-thumb-chrome-btn.spring > * {
-  transform-origin: center;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.import-thumb-chrome-btn.spring:active:not(:disabled) {
-  transform: scale(0.96);
-  opacity: 0.92;
-}
-
 @media (hover: hover) {
-  .import-thumb-chrome-btn--delete:hover:not(:disabled) {
-    background: var(--tone-danger-bg);
-    background-color: var(--tone-danger-bg);
-    opacity: 1;
-  }
-
-  .import-thumb-chrome-btn.spring:hover:not(:disabled) > * {
-    transform: scale(var(--icon-hover-scale-dense));
-  }
-
-  .import-thumb-chrome-btn.tone-surface--positive.glass-btn:hover:not(:disabled) {
-    background-color: var(--tone-positive-bg);
-    opacity: 1;
-  }
-
   .glass-btn:hover.tone-surface--positive {
     background-color: var(--tone-positive-bg);
   }
@@ -718,7 +671,6 @@ input.glass-chip.doc-rule-compact {
 
 /* สูตรเลขที่ — อักขระพิเศษ + token อ่านชัด (LTR) */
 input.glass-chip.doc-rule-formula,
-.doc-rule-formula-display,
 .doc-rule-formula.glass-chip {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
     monospace;
@@ -1719,15 +1671,6 @@ body.login-reveal-pending::before {
   margin-bottom: 0;
 }
 
-.hero-panel {
-  border-radius: 28px;
-  border: 1px solid var(--glass-edge);
-  background: var(--glass-fill-strong);
-  backdrop-filter: blur(var(--glass-blur-heavy)) saturate(1.3);
-  -webkit-backdrop-filter: blur(var(--glass-blur-heavy)) saturate(1.3);
-  box-shadow: 0 12px 40px rgba(58, 82, 120, 0.1);
-}
-
 .ticket-best {
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 12px 36px rgba(74, 147, 130, 0.12);
@@ -1737,35 +1680,13 @@ body.login-reveal-pending::before {
   box-shadow: 0 10px 28px rgba(201, 145, 94, 0.14);
 }
 
-.status-chip-ok,
-.status-chip-warn,
-.status-chip-neutral {
+.status-chip-warn {
   color: var(--ink);
   border-color: var(--glass-edge);
   background: var(--glass-fill-subtle);
   backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
   -webkit-backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
   box-shadow: 0 4px 14px rgba(58, 82, 120, 0.06);
-}
-
-.status-dot {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .status-dot {
-    animation: status-pulse 2.8s ease-in-out infinite;
-  }
-}
-
-@keyframes status-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
 }
 
 /* Sheet sync — ripple while uploading, paired with emerald icon */
@@ -2369,16 +2290,6 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   }
 }
 
-.settings-primary-actions {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@media (min-width: 640px) {
-  .settings-primary-actions {
-    max-width: 28rem;
-  }
-}
-
 .bento-settings .home-bento-action-btn.glass-btn {
   width: 100%;
   cursor: pointer;
@@ -2421,10 +2332,6 @@ input.lnw-text-input.glass-chip.company-form-text-input {
   line-height: 1.375 !important;
   text-indent: 0.0625rem;
   font-size: 0.875rem !important;
-}
-
-textarea.glass-chip.company-form-textarea {
-  border-radius: var(--radius-xl) !important;
 }
 
 .company-form-short-row {
@@ -3038,17 +2945,6 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   }
 }
 
-.purchase-lines-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.purchase-lines-scroll::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
 .lnw-scrollbar-v::-webkit-scrollbar-track {
   margin-block: 0.25rem;
   background: rgba(146, 165, 190, 0.14);
@@ -3095,16 +2991,6 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   }
 }
 
-@media (min-width: 1024px) {
-  .bento-home--review-open .bento-review {
-    grid-column: span 4;
-  }
-
-  .bento-home--review-open .bento-queue {
-    grid-column: span 2;
-  }
-}
-
 @media (prefers-reduced-transparency: reduce) {
   body {
     background-image: none;
@@ -3114,8 +3000,7 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   .glass,
   .glass-card,
   .glass-chip,
-  .glass-chrome,
-  .hero-panel {
+  .glass-chrome {
     background: var(--glass-fallback);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

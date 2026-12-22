@@ -34,12 +34,3 @@ export function loginRevealCoversPath(pathname: string): boolean {
 export function loginRevealOnHome(pathname: string, revealPhase: LoginRevealPhase): boolean {
   return (revealPhase === "show" || revealPhase === "exit") && loginRevealCoversPath(pathname);
 }
-
-export function loginRevealHidesShell(pathname: string, revealPhase: LoginRevealPhase): boolean {
-  return revealPhase === "show" && loginRevealCoversPath(pathname);
-}
-
-/** opacity 0→1 ใต้ overlay ขณะ exit */
-export function loginRevealShellEntrance(pathname: string, revealPhase: LoginRevealPhase): boolean {
-  return revealPhase === "exit" && loginRevealCoversPath(pathname);
-}

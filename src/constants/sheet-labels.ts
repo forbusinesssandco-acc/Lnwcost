@@ -15,9 +15,6 @@ import {
   TAB_NAMES,
 } from "@/constants/sheets";
 
-/** ชื่อแท็บใน Google Sheets คงที่ (snake_case) — อย่าเปลี่ยนโดยไม่มี migration */
-export const SHEET_TAB_TITLE = { ...TAB_NAMES } as const;
-
 /** คำอธิบายแท็บในภาษาไทย (แอป / เอกสาร) */
 export const TAB_LABEL_TH: Record<string, string> = {
   [TAB_NAMES.companies]: "บริษัทของเรา",

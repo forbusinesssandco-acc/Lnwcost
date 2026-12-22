@@ -172,10 +172,6 @@ export function formatDocNumberFromRule(rule: DocNumberRule, isoDate: string, se
   return expandTokens(rule.formula, rule, isoDate, sequence);
 }
 
-export function previewDocNumberFromRule(rule: DocNumberRule, isoDate: string, sequence = 1): string {
-  return formatDocNumberFromRule(rule, isoDate, sequence);
-}
-
 function sequenceHeadFromRule(rule: DocNumberRule, isoDate: string, pattern: string): string {
   const head = expandTokens(pattern.replace(SEQ_IN_FORMULA_GLOBAL, ""), rule, isoDate, null);
   return head;
@@ -253,15 +249,3 @@ export function formulaTokenSpans(formula: string): { start: number; end: number
   }
   return spans;
 }
-
-export const DOC_NUMBER_RULE_TOKENS = [
-  "[PREFIX]",
-  "[BEYY]",
-  "[BEYYYY]",
-  "[CEYY]",
-  "[YYYY]",
-  "[YY]",
-  "[MM]",
-  "[DD]",
-  "[SEQ]",
-] as const;

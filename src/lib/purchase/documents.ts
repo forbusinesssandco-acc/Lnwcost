@@ -1,8 +1,5 @@
 import { allocateCompanyDocNumber } from "@/lib/companies/issued-numbers";
 import type { CompanyRecord } from "@/lib/companies/store";
-import { companyIssuerNameForKind } from "@/lib/po/doc-number-rules";
-import { poCompanyForPdf } from "@/lib/po/po-company-for-pdf";
-import type { PoDocumentInput, PoLineInput } from "@/lib/po/types";
 
 export function defaultCompany(companies: CompanyRecord[]): CompanyRecord | null {
   return companies.find((row) => row.isDefault) ?? companies[0] ?? null;
@@ -14,48 +11,4 @@ export function reservePoNumber(
   company?: CompanyRecord | null,
 ): string {
   return allocateCompanyDocNumber(company ?? ({} as CompanyRecord), "po", existingNumbers, purchaseDate);
-}
-
-export function poDocumentInput(
-  company: CompanyRecord,
-  options: {
-    number: string;
-    docDate: string;
-    includeVat: boolean;
-    billDiscount: string;
-    sellerName: string;
-    sellerAddress: string;
-    sellerTaxId: string;
-    sellerPhone: string;
-    sellerEmail?: string;
-    sellerContact: string;
-    logo: Uint8Array | null;
-    signature?: Uint8Array | null;
-    lines: PoLineInput[];
-    paymentTerms?: string;
-    deliveryDate?: string;
-    buyerName?: string;
-    remarks?: string;
-  },
-): PoDocumentInput {
-  const buyerName = options.buyerName?.trim() || companyIssuerNameForKind(company, "po");
-  return {
-    company: poCompanyForPdf(company, buyerName),
-    logoPng: options.logo,
-    signaturePng: options.signature ?? null,
-    number: options.number,
-    docDate: options.docDate,
-    deliveryDate: options.deliveryDate ?? "",
-    paymentTerms: options.paymentTerms ?? company.paymentTerms,
-    sellerName: options.sellerName,
-    sellerAddress: options.sellerAddress,
-    sellerTaxId: options.sellerTaxId,
-    sellerPhone: options.sellerPhone,
-    sellerEmail: options.sellerEmail?.trim() ?? "",
-    sellerContact: options.sellerContact,
-    lines: options.lines,
-    billDiscount: options.billDiscount,
-    includeVat: options.includeVat,
-    remarks: options.remarks,
-  };
 }

@@ -15,7 +15,6 @@ describe("plannedHeaderOrder", () => {
 
 describe("reorderTabGrid", () => {
   it("remaps data rows by header name and keeps thai label row aligned", () => {
-    const headers = ["company_id", "name", "custom_extra"];
     const canonical = companiesHeaders;
     const grid = [
       ["custom_extra", "company_id", "name"],

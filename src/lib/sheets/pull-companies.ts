@@ -51,20 +51,6 @@ export async function pullCompaniesFromSheet(spreadsheetId: string): Promise<num
   });
 }
 
-export async function removeThaiLabelRowsOnSheet(spreadsheetId: string): Promise<{ removedTabs: string[] }> {
-  const id = spreadsheetId.trim();
-  if (!id) return { removedTabs: [] };
-  const response = await fetch("/api/sheets/remove-thai-label-rows", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ spreadsheetId: id }),
-  });
-  const data = (await response.json().catch(() => ({}))) as { removedTabs?: string[]; error?: string };
-  if (!response.ok) throw new Error(data.error ?? "ลบแถวหัวภาษาไทยบนชีตไม่สำเร็จ");
-  invalidateSpreadsheetClientCache(id);
-  return { removedTabs: data.removedTabs ?? [] };
-}
-
 export async function reorderColumnsOnSheet(
   spreadsheetId: string,
 ): Promise<{ spreadsheets: Record<string, { tabs: string[]; skipped: string[] }> }> {

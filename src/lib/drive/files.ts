@@ -417,12 +417,6 @@ export async function findIssuedDocPdfInFolder(
   }
 }
 
-export async function findIssuedKindDriveFolderId(token: string, kind: string): Promise<string | null> {
-  const trimmed = kind.trim();
-  if (!trimmed) return null;
-  return findFolder(token, `appProperties has { key='lnwcostKind' and value='${trimmed}' }`);
-}
-
 /** โฟลเดอร์ที่ประทับ lnwcostKind — ค้นครั้งเดียวแทนการหาทีละชนิด */
 export async function listLnwcostFolderIdsByKind(token: string): Promise<Map<string, string>> {
   const params = new URLSearchParams({
@@ -442,14 +436,6 @@ export async function listLnwcostFolderIdsByKind(token: string): Promise<Map<str
     if (id && kind && !byKind.has(kind)) byKind.set(kind, id);
   }
   return byKind;
-}
-
-export async function listPdfFilesInFolder(
-  token: string,
-  folderId: string,
-): Promise<{ id: string; name: string; url: string }[]> {
-  const rows = await listPdfFilesInFolderDetailed(token, folderId);
-  return rows.map((row) => ({ id: row.id, name: row.name, url: row.url }));
 }
 
 export async function listPdfFilesInFolderDetailed(

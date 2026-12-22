@@ -35,7 +35,6 @@ const QuickPriceCompare = dynamic(
 import { UiIcons } from "@/components/icons";
 import { HomeWorkspacePanelLive } from "@/components/home-workspace-panel";
 import { BentoTile, Card, EmptyState, IconActionButton, SectionHead } from "@/components/ui-surface";
-import { publishHomeWorkspaceLive } from "@/lib/home-workspace-live";
 import {
   blankBillingLaunch,
   blankInvoiceLaunch,
@@ -134,22 +133,6 @@ export function HomeScreen() {
     if (!importQueueReady) return;
     writeHomeImportSession(app.accountId, { stacks: importStacks, hiddenQueueIds });
   }, [importStacks, hiddenQueueIds, importQueueReady, app.accountId]);
-
-  useEffect(() => {
-    publishHomeWorkspaceLive({
-      accountId: app.accountId,
-      stackCount: importStacks.length,
-      importJobCount: importJobs.length,
-      uploadMessage,
-      quickCompareOpen: quickCompare.open,
-    });
-  }, [
-    app.accountId,
-    importStacks.length,
-    importJobs.length,
-    uploadMessage,
-    quickCompare.open,
-  ]);
 
   const hideQueueIdsFromHome = useCallback((ids: string[]) => {
     if (ids.length === 0) return;

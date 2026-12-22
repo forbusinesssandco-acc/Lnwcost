@@ -1,5 +1,5 @@
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
-import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
+import { detachOwnCompany } from "@/lib/companies/own-party";
 import { resolveImportSaveTarget, type ImportSaveTargetDeps } from "@/lib/import-save-target";
 import { getQueueItems, putQueueItems, type QueueRecord } from "@/lib/offline/db";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
@@ -137,9 +137,4 @@ export async function syncCapturedQueueToSheet(options: {
     processed,
     allAlreadySaved: false,
   };
-}
-
-/** Detach own-company rows before editing draft in UI flows */
-export function detachDraftFromCompanies(draft: QueueRecord["draft"], companies: CompanyIdentity[]) {
-  return detachOwnCompany(draft, companies);
 }

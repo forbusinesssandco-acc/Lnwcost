@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUOTE_HEADERS, SUPPLIER_HEADERS } from "@/constants/sheets";
+import { QUOTE_HEADERS } from "@/constants/sheets";
 import { addressColumns } from "@/lib/geo/structured-address";
 import { readDocumentFacts } from "@/lib/parse/document-facts";
 import { priceBill } from "@/lib/pricing-engine";

@@ -2,7 +2,6 @@ import { composeAddress, sheetAddressColumns } from "@/lib/geo/structured-addres
 import { createHash } from "node:crypto";
 import { BANK_HEADERS, HISTORY_HEADERS, LINE_HEADERS, QUOTE_HEADERS, SUPPLIER_HEADERS } from "@/constants/sheets";
 import type { MapSection } from "@/lib/import/column-map";
-import { quoteBusinessKey } from "@/lib/quote-data-key";
 import type { SyncRecords } from "@/lib/sheets/rows";
 
 export type MappedCell = { field: string; section: MapSection; value: string };
@@ -170,8 +169,4 @@ export function assembleSyncRecords(
     documents.push({ quote, lines, supplier, history, payments });
   }
   return documents;
-}
-
-export function syncRecordsFingerprint(records: SyncRecords): string {
-  return quoteBusinessKey(records.quote, records.lines, records.payments);
 }

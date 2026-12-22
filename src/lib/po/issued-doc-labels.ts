@@ -77,10 +77,6 @@ export const ISSUED_DOC_SIGNATURE_LABELS: Record<IssuedDocKind, IssuedDocSignatu
   rcpt: ["ผู้จ่ายเงิน", "ผู้รับเงิน", "ผู้อนุมัติใบเสร็จรับเงิน"],
 };
 
-export function issuedDocSignatureSlotCount(kind: IssuedDocKind): 2 | 3 {
-  return kind === "inv" ? 2 : 3;
-}
-
 export function issuedDocKindFromTitle(docTitle?: string): IssuedDocKind | undefined {
   const title = docTitle?.trim() ?? "";
   if (!title) return undefined;

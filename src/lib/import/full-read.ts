@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { convertDocumentBytes, type DocumentConvertResult } from "@/lib/anydoc/convert";
 import { extractBillFromImage } from "@/lib/ai/provider";
 import { assignDocumentFacts, emptyDraft } from "@/lib/draft";
-import { groupHeaderPages, mappedFieldIndexes, mappingReady, type MapSection } from "@/lib/import/column-map";
+import { type MapSection } from "@/lib/import/column-map";
 import { commitGoogleSheetImport, commitXlsxImport } from "@/lib/import/commit-source";
-import { readSpreadsheetHeaderRows, syncRecords } from "@/lib/sheets/google";
+import { syncRecords } from "@/lib/sheets/google";
 import { preflightCapturedDraft } from "@/lib/sheets/captured-draft-preflight";
 import { type SyncRecords } from "@/lib/sheets/rows";
 import type { DraftDocument, SourceKind } from "@/types/procurement";
@@ -169,44 +169,5 @@ export async function importXlsxMapped(options: {
   if (!used) {
     return { written: 0, skipped: 0, failed: 0, blocked: ["เลือกชื่อซัพพลายเออร์หรือเลขที่ใบอย่างน้อยหนึ่งช่อง"] };
   }
-  return { written, skipped, failed, blocked: [] };
-}
-
-/** Sheet link: map headers with the dictionary only, then read every mapped column. */
-export async function importSheetWithoutPrompt(options: {
-  token: string;
-  sourceSpreadsheetId: string;
-  destSpreadsheetId: string;
-  createdBy: string;
-}): Promise<{ written: number; skipped: number; failed: number; blocked: string[] }> {
-  const headers = await readSpreadsheetHeaderRows(options.token, options.sourceSpreadsheetId);
-  const groups = groupHeaderPages(
-    headers.tabs
-      .filter((tab) => tab.headers.some((cell) => cell.trim()))
-      .map((tab) => ({ id: tab.title, title: tab.title, headers: tab.headers })),
-  );
-  let written = 0;
-  let skipped = 0;
-  let failed = 0;
-  let used = false;
-  for (const group of groups) {
-    if (!mappingReady(group.pairs)) continue;
-    used = true;
-    const result = await commitGoogleSheetImport({
-      token: options.token,
-      sourceSpreadsheetId: options.sourceSpreadsheetId,
-      destSpreadsheetId: options.destSpreadsheetId,
-      createdBy: options.createdBy,
-      mapping: {
-        pageIds: group.pages.map((page) => page.id),
-        pageTitles: group.pages.map((page) => page.title),
-        fields: mappedFieldIndexes(group.pairs),
-      },
-    });
-    written += result.written;
-    skipped += result.skipped;
-    failed += result.failed;
-  }
-  if (!used) return { written: 0, skipped: 0, failed: 0, blocked: ["อ่านชื่อคอลัมน์ไม่ตรงกับใบหรือรายการสินค้า"] };
   return { written, skipped, failed, blocked: [] };
 }

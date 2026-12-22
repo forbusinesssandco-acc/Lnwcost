@@ -1,5 +1,3 @@
-import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
-
 export const GOOGLE_DRIVE_HOME = "https://drive.google.com/drive/my-drive";
 
 /** Google Sheets home — recent spreadsheets for the signed-in account (authuser via chooser). */
@@ -42,11 +40,6 @@ export function googleExternalAccountOpenUrl(url: string, email: string): string
   chooser.searchParams.set("Email", trimmed);
   chooser.searchParams.set("continue", continueUrl);
   return chooser.toString();
-}
-
-export function googleSpreadsheetEditUrl(spreadsheetId: string): string | null {
-  const id = parseSpreadsheetId(spreadsheetId);
-  return id ? `https://docs.google.com/spreadsheets/d/${id}/edit` : null;
 }
 
 export function preferredLnwcostDriveBaseUrl(

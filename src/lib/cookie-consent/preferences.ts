@@ -36,11 +36,6 @@ export function isCookieConsentCurrent(record: CookieConsentRecord | null | unde
   return record?.version === COOKIE_CONSENT_VERSION && record.necessary === true;
 }
 
-export function readCookieConsentRaw(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
-}
-
 export function parseCookieConsentRaw(raw: string | null): CookieConsentRecord | null {
   if (!raw) return null;
   try {
@@ -50,10 +45,6 @@ export function parseCookieConsentRaw(raw: string | null): CookieConsentRecord |
   } catch {
     return null;
   }
-}
-
-export function readCookieConsent(): CookieConsentRecord | null {
-  return parseCookieConsentRaw(readCookieConsentRaw());
 }
 
 export function writeCookieConsent(record: CookieConsentRecord): void {

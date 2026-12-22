@@ -135,19 +135,6 @@ export function xlsxHeaderPages(bytes: Uint8Array): HeaderPage[] {
   }).filter((page) => page.headers.some((header) => header.trim()));
 }
 
-export async function previewXlsx(bytes: Uint8Array, fileName: string, allowAi: boolean): Promise<ImportPreview> {
-  const pages = xlsxHeaderPages(bytes);
-  const grouped = groupHeaderPages(pages);
-  const { groups, usedAi } = await enrichGroupsWithAi(grouped, allowAi);
-  return {
-    sourceKind: "xlsx",
-    sourceLabel: fileName,
-    groups,
-    usedAi,
-    usedVision: false,
-  };
-}
-
 export async function collectDocumentHeaderPages(
   bytes: Uint8Array,
   fileName: string,
@@ -249,23 +236,4 @@ async function headersFromVision(bytes: Uint8Array, fileName: string): Promise<{
     }
   }
   return { pages: [], usedVision: true, note: "Vision อ่านหัวตารางไม่ได้" };
-}
-
-export async function previewPdfOrImage(
-  bytes: Uint8Array,
-  fileName: string,
-  kind: "pdf" | "image",
-  allowAi: boolean,
-): Promise<ImportPreview> {
-  const { pages, usedVision, note } = await collectDocumentHeaderPages(bytes, fileName);
-  const grouped = groupHeaderPages(pages);
-  const { groups, usedAi } = await enrichGroupsWithAi(grouped, allowAi);
-  return {
-    sourceKind: kind,
-    sourceLabel: fileName,
-    groups,
-    usedAi,
-    usedVision,
-    note: groups.length === 0 ? note || "ไม่พบหัวตาราง" : note,
-  };
 }

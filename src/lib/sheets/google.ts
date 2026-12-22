@@ -39,7 +39,6 @@ import {
 } from "@/lib/drive/files";
 import type { SyncRecords } from "@/lib/sheets/rows";
 import {
-  DRIVE_V3,
   SHEETS_V4,
   SheetsError,
   batchGetRanges,
@@ -107,7 +106,6 @@ export { readPurchasePoRows, type PurchasePoRow } from "@/lib/sheets/google-purc
 export { spreadsheetMatchesIssuedKindSchema } from "@/lib/sheets/google-issued-kind-schema";
 
 const SHEETS = SHEETS_V4;
-const DRIVE = DRIVE_V3;
 
 /** First rows of one tab. Read-only; used to skip a Thai label row on import. */
 export async function readSheetPrefix(
@@ -201,30 +199,6 @@ export { uniqueSheetTitle };
 /** ชื่อชีตที่ยังอยู่ใน Drive (ไม่รวมถังขยะ) — ใช้ตัดสินเลขกำกับ */
 export async function activeSpreadsheetTitleNames(token: string): Promise<string[]> {
   return (await listAppSpreadsheets(token, false)).map((file) => file.title);
-}
-
-export async function listSpreadsheetTitles(token: string, nameContains: string): Promise<string[]> {
-  const titles: string[] = [];
-  let pageToken = "";
-  const escaped = nameContains.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-  for (let page = 0; page < 5; page += 1) {
-    const params = new URLSearchParams({
-      q: `mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and name contains '${escaped}'`,
-      fields: "nextPageToken,files(name)",
-      pageSize: "100",
-    });
-    if (pageToken) params.set("pageToken", pageToken);
-    const data = await googleFetch<{ files?: { name?: string }[]; nextPageToken?: string }>(
-      token,
-      `${DRIVE}?${params.toString()}`,
-    );
-    for (const file of data.files ?? []) {
-      if (file.name) titles.push(file.name);
-    }
-    pageToken = data.nextPageToken ?? "";
-    if (!pageToken) break;
-  }
-  return titles;
 }
 
 export async function healSpreadsheet(token: string, spreadsheetId: string): Promise<{
@@ -374,16 +348,6 @@ export async function syncRecords(
   return results;
 }
 
-export async function upsertDocument(
-  token: string,
-  spreadsheetId: string,
-  records: SyncRecords,
-  createdBy: string,
-): Promise<void> {
-  const [result] = await syncRecords(token, spreadsheetId, [records], createdBy);
-  if (!result?.ok) throw new SheetsError(result?.status ?? 502);
-}
-
 export async function recordPurchase(
   token: string,
   spreadsheetId: string,
@@ -446,23 +410,6 @@ export async function revertPurchaseRecord(
   }
   await flushGrids(token, spreadsheetId, prepared.sheetIds, before, prepared.grids, PURCHASE_TABS);
   return { lineCount: applied.lineCount };
-}
-
-export async function recordWholeDocPurchase(
-  token: string,
-  spreadsheetId: string,
-  options: { sourceDocId: string; createdBy: string; purchasedAt: string; note?: string },
-): Promise<{ purchaseId: string; unchanged: boolean; scope: string; lineCount: number }> {
-  return recordPurchase(token, spreadsheetId, { ...options, itemRowIds: null });
-}
-
-export async function listPurchasedSourceDocIds(
-  token: string,
-  spreadsheetId: string,
-  createdBy: string,
-): Promise<string[]> {
-  const prepared = await prepareWorkbook(token, spreadsheetId);
-  return listWholeDocPurchasedSourceIds(prepared.grids[TAB_NAMES.purchases], createdBy);
 }
 
 /** Presence on the home screen. A healthy workbook reads two tabs; heal only when headers are missing. */
