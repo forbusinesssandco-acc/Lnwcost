@@ -296,7 +296,7 @@ export function HomeScreen() {
               onClick={() => openBlankSalesDoc(() => salesDocs.setDeliveryNoteLaunch(blankDeliveryNoteLaunch()))}
             />
             <IconActionButton
-              icon={UiIcons.issueDoc}
+              icon={UiIcons.fileQuote}
               iconClassName="home-doc-icon home-doc-icon--ivi"
               label="ใบแจ้งหนี้"
               className="home-doc-action-btn"

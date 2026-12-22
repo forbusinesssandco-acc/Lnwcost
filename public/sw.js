@@ -1,4 +1,4 @@
-const CACHE = "lnwcost-shell-v8";
+const CACHE = "lnwcost-shell-v9";
 const SHELL = ["/", "/review", "/history", "/settings", "/privacy", "/terms"];
 const PRECACHE = [
   ...SHELL,
@@ -38,6 +38,9 @@ self.addEventListener("fetch", (event) => {
   if (request.headers.has("Range")) return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // shortcut: localhost dev / next dev — never intercept; SW must not cache Turbopack HMR chunks
+  const host = self.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") return;
   if (url.pathname.startsWith("/api/")) return;
   if (
     url.pathname.startsWith("/_next/static/") ||

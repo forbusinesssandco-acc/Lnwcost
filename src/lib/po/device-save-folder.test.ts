@@ -3,6 +3,7 @@ import {
   deviceFolderFromPickedFiles,
   deviceSaveFolderCaption,
   deviceSaveFolderDisplay,
+  deviceWriteFolderPath,
 } from "@/lib/po/device-save-folder";
 
 describe("deviceSaveFolderCaption", () => {
@@ -25,6 +26,21 @@ describe("deviceSaveFolderDisplay", () => {
         "C:\\Users\\chach\\Downloads",
       ),
     ).toBe("C:\\Users\\chach\\OneDrive\\Documents\\ชัช");
+  });
+
+  it("shows the machine download path when the folder name matches", () => {
+    expect(deviceSaveFolderDisplay("", "Downloads", "C:\\Users\\chach\\Downloads")).toBe(
+      "C:\\Users\\chach\\Downloads",
+    );
+  });
+});
+
+describe("deviceWriteFolderPath", () => {
+  it("uses the shown download folder when no folder was picked", () => {
+    expect(deviceWriteFolderPath("", "C:\\Users\\chach\\Downloads")).toBe("C:\\Users\\chach\\Downloads");
+    expect(deviceWriteFolderPath("C:\\Users\\chach\\.grok", "C:\\Users\\chach\\Downloads")).toBe(
+      "C:\\Users\\chach\\.grok",
+    );
   });
 });
 

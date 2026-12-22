@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   const file = form.get("file");
   if (!(file instanceof Blob) || file.size === 0) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ไม่มีไฟล์ PDF" }, { status: 400 });
+    return NextResponse.json({ error: "ไม่มีไฟล์" }, { status: 400 });
   }
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -34,6 +34,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ path });
   } catch {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "บันทึก PDF ลงโฟลเดอร์ไม่ได้" }, { status: 400 });
+    return NextResponse.json({ error: "บันทึกลงโฟลเดอร์ไม่ได้" }, { status: 400 });
   }
 }

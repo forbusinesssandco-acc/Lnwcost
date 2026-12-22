@@ -1,6 +1,6 @@
 import {
   AlertTriangle,
-  BadgeDollarSign,
+  TicketPercent,
   Building2,
   CalendarDays,
   Calculator,
@@ -26,6 +26,7 @@ import {
   Delete,
   Eraser,
   FilePlus,
+  FilePlusCorner,
   Files,
   FileSpreadsheet,
   FileText,
@@ -45,9 +46,9 @@ import {
   Pencil,
   PencilLine,
   Plus,
-  PackageCheck,
   Paperclip,
-  ReceiptText,
+  Percent,
+  HandCoins,
   RefreshCw,
   RotateCcw,
   Scale,
@@ -273,9 +274,9 @@ export const UiIcons = {
   docPo: ClipboardPen,
   /** รูปแบบเอกสาร (เลขที่/สูตร) */
   docNumber: CaseSensitive,
-  docQuote: BadgeDollarSign,
-  docReceipt: ReceiptText,
-  docTaxInvoice: PackageCheck,
+  docQuote: TicketPercent,
+  docReceipt: HandCoins,
+  docTaxInvoice: Percent,
   docDeliveryNote: Truck,
   /** ไอคอนหลักของ route — ตรงกับ `NAV_ICONS` */
   home: LayoutGridPlus,
@@ -283,7 +284,7 @@ export const UiIcons = {
   documents: Files,
   importFromFiles: Paperclip,
   /** ออกเอกสารจากใบที่จับในกลุ่มนำเข้า */
-  issueDoc: ScrollText,
+  issueDoc: FilePlusCorner,
   /** แปลงเอกสารออกเป็นขั้นถัดไป (เมนูเอกสาร) */
   convertIssuedDoc: IssuedDocConvertIcon,
   pendingStacks: Layers,

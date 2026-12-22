@@ -295,6 +295,13 @@ export function issuedDocPdfFileName(docNumber: string): string {
   return /\.pdf$/i.test(trimmed) ? trimmed : `${trimmed}.pdf`;
 }
 
+export function issuedDocPngFileNames(docNumber: string, pageCount: number): string[] {
+  const base = issuedDocPdfFileName(docNumber).replace(/\.pdf$/i, "");
+  const pages = Math.max(1, Math.floor(pageCount));
+  if (pages <= 1) return [`${base}.png`];
+  return Array.from({ length: pages }, (_, i) => `${base}-p${i + 1}.png`);
+}
+
 export async function buildPurchaseOrderPdf(
   rawInput: PoDocumentInput,
   fontBytes: Uint8Array,

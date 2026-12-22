@@ -101,8 +101,8 @@ export function loadDeviceSaveFolderPath(): string {
 export function storeDeviceSaveFolderPath(path: string): void {
   try {
     const trimmed = path.trim();
-    if (trimmed) localStorage.setItem(PATH_KEY, trimmed);
-    else localStorage.removeItem(PATH_KEY);
+    if (!trimmed) return;
+    localStorage.setItem(PATH_KEY, trimmed);
   } catch {
     /* ignore quota / private mode */
   }
@@ -140,6 +140,7 @@ function pickDirectoryWithFileInput(): Promise<PickedDeviceFolder | null> {
     input.style.position = "fixed";
     input.style.left = "-9999px";
     let settled = false;
+    let pickedOnChange = false;
     const finish = (value: PickedDeviceFolder | null) => {
       if (settled) return;
       settled = true;
@@ -147,9 +148,14 @@ function pickDirectoryWithFileInput(): Promise<PickedDeviceFolder | null> {
       resolve(value);
     };
     input.addEventListener("change", () => {
+      pickedOnChange = true;
       finish(deviceFolderFromPickedFiles([...(input.files ?? [])] as ElectronFile[]));
     });
-    input.addEventListener("cancel", () => finish(null));
+    input.addEventListener("cancel", () => {
+      window.setTimeout(() => {
+        if (!pickedOnChange) finish(null);
+      }, 0);
+    });
     document.body.appendChild(input);
     input.click();
   });
@@ -166,11 +172,26 @@ export function deviceSaveFolderCaption(folderName: string, machinePath = ""): s
   return path || "โฟลเดอร์ดาวน์โหลดของเบราว์เซอร์";
 }
 
-/** พาธเต็มสำหรับแสดงในหน้าต่างยืนยัน */
+function isAbsoluteFolderPath(path: string): boolean {
+  const trimmed = path.trim();
+  return /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith("\\\\") || trimmed.startsWith("/");
+}
+
+/** พาธเต็มสำหรับแสดงในหน้าต่างยืนยัน — ไม่โชว์แค่ชื่อโฟลเดอร์ */
 export function deviceSaveFolderDisplay(savedPath: string, folderName: string, machinePath = ""): string {
   const path = savedPath.trim();
+  if (isAbsoluteFolderPath(path)) return path;
+  const machine = machinePath.trim();
+  const name = folderName.trim();
+  const leaf = machine.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  if (machine && (!name || leaf === name)) return machine;
   if (path) return path;
-  return deviceSaveFolderCaption(folderName, machinePath);
+  return deviceSaveFolderCaption(name, machine);
+}
+
+/** พาธที่เขียนไฟล์จริง — ตรงกับที่โชว์ในหน้าต่างยืนยัน */
+export function deviceWriteFolderPath(savedPath: string, downloadPath: string): string {
+  return savedPath.trim() || downloadPath.trim();
 }
 
 export async function loadDeviceSaveFolder(): Promise<FileSystemDirectoryHandle | null> {
@@ -181,16 +202,49 @@ export async function loadDeviceSaveFolder(): Promise<FileSystemDirectoryHandle 
   }
 }
 
-async function pickLocalMachineFolder(): Promise<PickedDeviceFolder | null> {
-  const response = await fetch("/api/device/pick-folder", { method: "POST" });
-  if (!response.ok) return pickDirectoryWithFileInput();
-  const data = (await response.json()) as { path?: string | null };
-  const path = data.path?.trim() ?? "";
-  if (!path) return null;
-  const name = path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
-  await idbClear().catch(() => {});
-  storeDeviceSaveFolderPath(path);
-  return { name, handle: null, path };
+async function withFullFolderPath(picked: PickedDeviceFolder): Promise<PickedDeviceFolder> {
+  if (isAbsoluteFolderPath(picked.path)) return picked;
+  const resolved = picked.name.trim() ? await resolveFolderDisplayPath(picked.name) : "";
+  return resolved ? { ...picked, path: resolved } : picked;
+}
+
+type LocalMachineFolderPick =
+  | { status: "picked"; folder: PickedDeviceFolder }
+  | { status: "cancelled" }
+  | { status: "invalid_path" }
+  | { status: "fallback" }
+  | { status: "skipped" };
+
+export type DeviceFolderPickFailureReason = "cancelled" | "invalid_path" | "failed";
+
+export type DeviceFolderPickResult =
+  | { ok: true; folder: PickedDeviceFolder }
+  | { ok: false; reason: DeviceFolderPickFailureReason };
+
+async function pickLocalMachineFolder(): Promise<LocalMachineFolderPick> {
+  if (!isLocalDevHost()) return { status: "skipped" };
+  try {
+    const response = await fetch("/api/device/pick-folder", { method: "POST" });
+    const data = (await response.json()) as {
+      path?: string | null;
+      cancelled?: boolean;
+      invalidPath?: boolean;
+    };
+    if (response.ok) {
+      const path = data.path?.trim() ?? "";
+      if (path) {
+        const name = path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+        await idbClear().catch(() => {});
+        return { status: "picked", folder: { name, handle: null, path } };
+      }
+      if (data.invalidPath) return { status: "invalid_path" };
+      return { status: "cancelled" };
+    }
+    if (response.status === 422 && data.invalidPath) return { status: "invalid_path" };
+  } catch {
+    /* เครือข่ายหรือเซิร์ฟเวอร์ล้ม */
+  }
+  return { status: "fallback" };
 }
 
 export async function resolveFolderDisplayPath(folderName: string): Promise<string> {
@@ -204,28 +258,68 @@ export async function resolveFolderDisplayPath(folderName: string): Promise<stri
   }
 }
 
-export async function pickDeviceSaveFolder(): Promise<PickedDeviceFolder | null> {
-  if (shouldUseLocalMachineFolderPicker()) {
-    const picked = await pickLocalMachineFolder();
-    if (picked) return picked;
-    if (usesEmbeddedDirectoryInput()) return pickDirectoryWithFileInput();
-    return null;
-  }
+async function finalizePickedFolder(picked: PickedDeviceFolder | null): Promise<PickedDeviceFolder | null> {
+  if (!picked) return null;
+  const full = await withFullFolderPath(picked);
+  if (full.path) storeDeviceSaveFolderPath(full.path);
+  return full;
+}
+
+async function pickBrowserDeviceFolder(): Promise<PickedDeviceFolder | null> {
   const picker = (window as DirectoryPickerWindow).showDirectoryPicker;
-  if (!picker) return pickDirectoryWithFileInput();
-  try {
-    const handle = await picker({ mode: "readwrite" });
-    await idbSet(handle);
-    const path = await resolveFolderDisplayPath(handle.name);
-    storeDeviceSaveFolderPath(path);
-    return { name: handle.name, handle, path };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return null;
-    if (error instanceof DOMException && error.name === "NotAllowedError") {
-      return pickDirectoryWithFileInput();
+  if (picker) {
+    try {
+      const handle = await picker({ mode: "readwrite" });
+      await idbSet(handle);
+      return { name: handle.name, handle, path: "" };
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return null;
+      if (!(error instanceof DOMException && error.name === "NotAllowedError")) throw error;
     }
-    throw error;
   }
+  return pickDirectoryWithFileInput();
+}
+
+async function finalizePickResult(
+  picked: PickedDeviceFolder | null,
+  reasonOnNull: DeviceFolderPickFailureReason,
+): Promise<DeviceFolderPickResult> {
+  const folder = await finalizePickedFolder(picked);
+  return folder ? { ok: true, folder } : { ok: false, reason: reasonOnNull };
+}
+
+async function pickFromBrowserOrFileInput(): Promise<DeviceFolderPickResult> {
+  const picked = await finalizePickedFolder(await pickBrowserDeviceFolder());
+  return picked ? { ok: true, folder: picked } : { ok: false, reason: "cancelled" };
+}
+
+async function pickFromFileInputOnly(): Promise<DeviceFolderPickResult> {
+  return finalizePickResult(await pickDirectoryWithFileInput(), "cancelled");
+}
+
+export async function pickDeviceSaveFolder(): Promise<DeviceFolderPickResult> {
+  const machine = await pickLocalMachineFolder();
+  if (machine.status === "picked") {
+    return finalizePickResult(machine.folder, "failed");
+  }
+  if (machine.status === "invalid_path") return { ok: false, reason: "invalid_path" };
+
+  if (shouldUseLocalMachineFolderPicker()) {
+    if (machine.status === "cancelled") {
+      const filePick = await pickFromFileInputOnly();
+      return filePick.ok ? filePick : { ok: false, reason: "cancelled" };
+    }
+    if (machine.status === "fallback") {
+      return pickFromFileInputOnly();
+    }
+    return pickFromBrowserOrFileInput();
+  }
+
+  if (machine.status === "cancelled") return { ok: false, reason: "cancelled" };
+  if (machine.status === "fallback" || machine.status === "skipped") {
+    return pickFromBrowserOrFileInput();
+  }
+  return { ok: false, reason: "failed" };
 }
 
 export async function writePdfToLocalDevicePath(

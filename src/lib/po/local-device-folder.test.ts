@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,5 +21,23 @@ describe("local device folder write", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("compiles the Windows folder picker on Windows PowerShell", () => {
+    if (process.platform !== "win32") return;
+    const stdout = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-STA",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        join(process.cwd(), "scripts", "pick-windows-folder.ps1"),
+        "-CompileOnly",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(stdout.trim()).toBe("ok:2");
   });
 });

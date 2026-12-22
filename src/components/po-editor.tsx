@@ -83,15 +83,20 @@ import {
   serializeBillingIncludedInvoices,
 } from "@/lib/po/billing-note";
 import { issuedDocPdfFileName } from "@/lib/po/pdf";
+import {
+  buildIssuedPngDownloads,
+  type IssuedDeviceExportFormat,
+} from "@/lib/po/issued-doc-device-export";
 import { buildIssuedDocPreviewPdf } from "@/lib/po/issued-doc-preview-pdf";
 import { buildIssuedDocSheetPayload } from "@/lib/po/issued-doc-sheet-payload";
 import { issuedDocPdfFile } from "@/lib/po/issued-doc-pdf-file";
 import { persistIssuedDocPdfAndSheet } from "@/lib/po/issued-doc-persist";
 import {
   canPickDeviceSaveFolder,
-  deviceSaveFolderCaption,
   deviceSaveFolderDisplay,
+  deviceWriteFolderPath,
   ensureDeviceSaveFolderWrite,
+  isLocalDevHost,
   loadDeviceSaveFolder,
   loadDeviceSaveFolderPath,
   pickDeviceSaveFolder,
@@ -150,6 +155,8 @@ const issuedSaveBlockClass =
 function IssuedSaveChoice({
   name,
   checked,
+  checkedTone = "positive",
+  dense = false,
   disabled,
   onPick,
   icon,
@@ -157,16 +164,22 @@ function IssuedSaveChoice({
 }: {
   name: string;
   checked: boolean;
+  checkedTone?: "positive" | "danger";
+  dense?: boolean;
   disabled?: boolean;
   onPick: () => void;
   icon: LucideIcon;
   label: string;
 }) {
+  const checkedClass =
+    checkedTone === "danger"
+      ? "tone-surface tone-surface--danger text-[var(--color-destructive)]"
+      : "tone-surface tone-surface--positive text-emerald";
   return (
     <label
-      className={`glass-chip flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-sm touch-manipulation ${
-        checked ? "tone-surface tone-surface--positive text-emerald" : "text-ink"
-      } ${disabled ? "opacity-50" : ""} ${focusRing}`}
+      className={`glass-chip flex min-w-0 flex-1 cursor-pointer items-center justify-center rounded-xl touch-manipulation ${
+        dense ? "min-h-10 gap-1 px-1.5 text-xs" : "min-h-11 gap-1.5 px-2 text-sm"
+      } ${checked ? checkedClass : "text-ink"} ${disabled ? "opacity-50" : ""} ${focusRing}`}
     >
       <input
         type="radio"
@@ -176,8 +189,8 @@ function IssuedSaveChoice({
         disabled={disabled}
         onChange={onPick}
       />
-      <LucideGlyph icon={icon} size={18} className="shrink-0" />
-      <span className="truncate">{label}</span>
+      <LucideGlyph icon={icon} size={dense ? 16 : 18} className="shrink-0" />
+      <span className="whitespace-nowrap ps-0.5">{label}</span>
     </label>
   );
 }
@@ -256,12 +269,14 @@ export function PoForm({
   const [confirmSpreadsheetId, setConfirmSpreadsheetId] = useState("");
   const [createSaveMode, setCreateSaveMode] = useState<"auto" | "manual">("auto");
   const [createDownloadToDevice, setCreateDownloadToDevice] = useState(true);
+  const [createDeviceExport, setCreateDeviceExport] = useState<IssuedDeviceExportFormat>("pdf");
   const [deviceSaveFolderName, setDeviceSaveFolderName] = useState("");
   const [deviceSaveFolderPath, setDeviceSaveFolderPath] = useState("");
   const [deviceFolderNote, setDeviceFolderNote] = useState("");
   const [deviceDownloadPath, setDeviceDownloadPath] = useState("");
   const deviceSaveFolderRef = useRef<FileSystemDirectoryHandle | null>(null);
   const deviceSaveFolderPathRef = useRef("");
+  const deviceDownloadPathRef = useRef("");
   const [manualFolderId, setManualFolderId] = useState("");
   const [manualSheetId, setManualSheetId] = useState("");
   const [createManualKindSheets, setCreateManualKindSheets] = useState<KindSpreadsheetPick[] | null>(null);
@@ -1039,30 +1054,55 @@ export function PoForm({
     void fetch("/api/device/download-dir")
       .then((response) => response.json())
       .then((data: { path?: string | null }) => {
-        setDeviceDownloadPath(data.path?.trim() ?? "");
+        const path = data.path?.trim() ?? "";
+        deviceDownloadPathRef.current = path;
+        setDeviceDownloadPath(path);
       })
-      .catch(() => setDeviceDownloadPath(""));
+      .catch(() => {
+        deviceDownloadPathRef.current = "";
+        setDeviceDownloadPath("");
+      });
   }
 
   async function chooseDeviceSaveFolder() {
     setDeviceFolderNote("");
     try {
-      const picked = await pickDeviceSaveFolder();
-      if (!picked) return;
+      const result = await pickDeviceSaveFolder();
+      if (!result.ok) {
+        if (result.reason === "invalid_path") {
+          setDeviceFolderNote("โฟลเดอร์นี้ใช้บันทึกไม่ได้ ลองโฟลเดอร์อื่น");
+        } else if (result.reason === "cancelled") {
+          setDeviceFolderNote("ยกเลิกการเลือกโฟลเดอร์แล้ว");
+        } else {
+          setDeviceFolderNote("เลือกโฟลเดอร์บนเครื่องไม่ได้ ลองอีกครั้ง");
+        }
+        return;
+      }
+      const picked = result.folder;
+      let path = picked.path.trim();
+      if (!path && picked.name.trim()) path = await resolveFolderDisplayPath(picked.name);
       deviceSaveFolderRef.current = picked.handle;
-      deviceSaveFolderPathRef.current = picked.path;
+      deviceSaveFolderPathRef.current = path;
       setDeviceSaveFolderName(picked.name);
-      setDeviceSaveFolderPath(picked.path);
-      storeDeviceSaveFolderPath(picked.path);
+      setDeviceSaveFolderPath(path);
+      if (path) storeDeviceSaveFolderPath(path);
+      if (!path) setDeviceFolderNote("หาพาธเต็มของโฟลเดอร์ไม่ได้ ลองเลือกอีกครั้ง");
     } catch {
       setDeviceFolderNote("เลือกโฟลเดอร์บนเครื่องไม่ได้ ลองอีกครั้ง");
     }
   }
 
-  async function downloadIssuedPdfToDevice() {
-    const bytes = bytesRef.current;
-    if (!bytes) return;
-    const fileName = issuedDocPdfFileName(number);
+  async function writeIssuedDeviceFile(fileName: string, payload: Uint8Array | Blob, mime: string) {
+    const bytes =
+      payload instanceof Blob ? new Uint8Array(await payload.arrayBuffer()) : payload;
+    const localPath = deviceWriteFolderPath(
+      deviceSaveFolderPathRef.current,
+      deviceDownloadPathRef.current,
+    );
+    if (localPath && isLocalDevHost()) {
+      await writePdfToLocalDevicePath(localPath, fileName, bytes);
+      return;
+    }
     const folder = deviceSaveFolderRef.current;
     if (folder) {
       try {
@@ -1072,21 +1112,38 @@ export function PoForm({
         /* fallback: ดาวน์โหลดของเบราว์เซอร์ */
       }
     }
-    const localPath = deviceSaveFolderPathRef.current.trim();
     if (localPath) {
-      try {
-        await writePdfToLocalDevicePath(localPath, fileName, bytes);
-        return;
-      } catch {
-        /* fallback: ดาวน์โหลดของเบราว์เซอร์ */
-      }
+      await writePdfToLocalDevicePath(localPath, fileName, bytes);
+      return;
     }
-    const url = URL.createObjectURL(issuedDocPdfFile(bytes, fileName));
+    const blob = payload instanceof Blob ? payload : new Blob([bytes.slice()], { type: mime });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
     link.download = fileName;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  async function downloadIssuedToDevice(format: IssuedDeviceExportFormat): Promise<boolean> {
+    const bytes = bytesRef.current;
+    if (!bytes) return false;
+    const pdfName = issuedDocPdfFileName(number);
+    try {
+      if (format === "pdf" || format === "both") {
+        await writeIssuedDeviceFile(pdfName, bytes, "application/pdf");
+      }
+      if (format === "png" || format === "both") {
+        const pngs = await buildIssuedPngDownloads(bytes, number);
+        for (const png of pngs) {
+          await writeIssuedDeviceFile(png.fileName, png.blob, "image/png");
+        }
+      }
+      return true;
+    } catch {
+      setNote("บันทึกลงคอมพิวเตอร์ไม่สำเร็จ ตรวจโฟลเดอร์แล้วลองอีกครั้ง");
+      return false;
+    }
   }
 
   function openSheetBootstrap(action: "order" | "create") {
@@ -1132,6 +1189,7 @@ export function PoForm({
       folderId?: string;
       sheetId?: string;
       downloadToDevice?: boolean;
+      deviceExport?: IssuedDeviceExportFormat;
     } = { mode: "auto" },
   ) {
     if (!app.signedIn) {
@@ -1220,9 +1278,14 @@ export function PoForm({
       setBusy("");
       if (orderSucceeded) {
         finishOrderProgress("บันทึกครบแล้ว", () => {
-          if (save.downloadToDevice) void downloadIssuedPdfToDevice();
-          setNote(orderSuccessNote);
-          onClose();
+          void (async () => {
+            if (save.downloadToDevice) {
+              const saved = await downloadIssuedToDevice(save.deviceExport ?? "pdf");
+              if (!saved) return;
+            }
+            setNote(orderSuccessNote);
+            onClose();
+          })();
         });
       } else if (orderProgressReversingRef.current) {
         window.setTimeout(() => closeOrderProgress(), 450);
@@ -1382,6 +1445,7 @@ export function PoForm({
       folderId?: string;
       sheetId?: string;
       downloadToDevice?: boolean;
+      deviceExport?: IssuedDeviceExportFormat;
     } = { mode: "auto" },
   ) {
     if (!canCreateDocument()) return;
@@ -1425,9 +1489,14 @@ export function PoForm({
       setBusy("");
       if (created) {
         finishOrderProgress("บันทึกครบแล้ว", () => {
-          if (save.downloadToDevice) void downloadIssuedPdfToDevice();
-          setNote(createSuccessNote);
-          onClose();
+          void (async () => {
+            if (save.downloadToDevice) {
+              const saved = await downloadIssuedToDevice(save.deviceExport ?? "pdf");
+              if (!saved) return;
+            }
+            setNote(createSuccessNote);
+            onClose();
+          })();
         });
       } else {
         closeOrderProgress();
@@ -2081,8 +2150,8 @@ export function PoForm({
       }}
       title={`สร้าง${modeConfig.title}?`}
       description={
-        <div className="flex w-full flex-col gap-2 text-start text-sm">
-          <p className="leading-snug text-ink">
+        <div className="issued-save-dialog flex w-full flex-col gap-2 text-start text-xs">
+          <p className="text-sm leading-snug text-ink">
             <span className="break-words">{number.trim()}</span>
             {sellerName.trim() ? (
               <span className="text-muted">
@@ -2101,7 +2170,7 @@ export function PoForm({
             ) : (
               <GlassSelect
                 aria-label="โฟลเดอร์ PDF ใน Drive"
-                className="glass-select-sm !h-11 !min-h-11 min-w-0 !py-0 rounded-xl text-sm"
+                className="glass-select-sm !h-10 !min-h-10 min-w-0 !py-0 !text-xs rounded-xl [&>span]:text-xs [&>span]:leading-snug"
                 value={manualFolderId}
                 placeholder={saveFolderLabel || issuedKindDriveFolderTitle(modeConfig.issuedDocKind)}
                 options={folders.map((folder) => ({ value: folder.id, label: folder.name }))}
@@ -2115,6 +2184,7 @@ export function PoForm({
               <IssuedSaveChoice
                 name="issued-save-target"
                 checked={createSaveMode === "auto"}
+                dense
                 onPick={() => setCreateSaveMode("auto")}
                 icon={UiIcons.syncSheet}
                 label="อัตโนมัติ"
@@ -2122,6 +2192,7 @@ export function PoForm({
               <IssuedSaveChoice
                 name="issued-save-target"
                 checked={createSaveMode === "manual"}
+                dense
                 disabled={manualKindPickUnavailable}
                 onPick={() => setCreateSaveMode("manual")}
                 icon={UiIcons.pencilLine}
@@ -2141,7 +2212,7 @@ export function PoForm({
             ) : (
               <GlassSelect
                 aria-label="ชีตตามชนิดเอกสาร"
-                className="glass-select-sm !h-11 !min-h-11 min-w-0 !py-0 rounded-xl text-sm"
+                className="glass-select-sm !h-10 !min-h-10 min-w-0 !py-0 !text-xs rounded-xl [&>span]:text-xs [&>span]:leading-snug"
                 value={manualSheetId}
                 placeholder={issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
                 options={manualKindSheetOptions}
@@ -2149,12 +2220,13 @@ export function PoForm({
               />
             )}
           </section>
-          <section className={issuedSaveBlockClass} aria-label="ไฟล์ PDF ลงเครื่อง">
-            <IssuedSaveDestHead icon={UiIcons.download} label="เครื่อง" />
+          <section className={issuedSaveBlockClass} aria-label="บันทึกลงคอมพิวเตอร์">
+            <IssuedSaveDestHead icon={UiIcons.download} label="คอมพิวเตอร์" />
             <div className="flex gap-1.5">
               <IssuedSaveChoice
                 name="issued-save-device"
                 checked={createDownloadToDevice}
+                dense
                 onPick={() => setCreateDownloadToDevice(true)}
                 icon={UiIcons.download}
                 label="บันทึก"
@@ -2162,11 +2234,43 @@ export function PoForm({
               <IssuedSaveChoice
                 name="issued-save-device"
                 checked={!createDownloadToDevice}
+                checkedTone="danger"
+                dense
                 onPick={() => setCreateDownloadToDevice(false)}
                 icon={UiIcons.close}
                 label="ไม่บันทึก"
               />
             </div>
+            {createDownloadToDevice ? (
+              <div className="flex flex-col gap-1.5" role="group" aria-label="รูปแบบไฟล์ลงคอมพิวเตอร์">
+                <div className="flex gap-1.5">
+                  <IssuedSaveChoice
+                    name="issued-save-device-format"
+                    checked={createDeviceExport === "pdf"}
+                    dense
+                    onPick={() => setCreateDeviceExport("pdf")}
+                    icon={UiIcons.filePdf}
+                    label="PDF"
+                  />
+                  <IssuedSaveChoice
+                    name="issued-save-device-format"
+                    checked={createDeviceExport === "png"}
+                    dense
+                    onPick={() => setCreateDeviceExport("png")}
+                    icon={UiIcons.image}
+                    label="PNG"
+                  />
+                  <IssuedSaveChoice
+                    name="issued-save-device-format"
+                    checked={createDeviceExport === "both"}
+                    dense
+                    onPick={() => setCreateDeviceExport("both")}
+                    icon={UiIcons.documents}
+                    label="PDF & PNG"
+                  />
+                </div>
+              </div>
+            ) : null}
             {createDownloadToDevice ? (
               <div className="flex min-h-11 items-center gap-2">
                 <LucideGlyph icon={UiIcons.folder} size={16} className="shrink-0 text-ink" />
@@ -2212,6 +2316,7 @@ export function PoForm({
           folderId: manualFolderId,
           sheetId: manualSheetId,
           downloadToDevice: createDownloadToDevice,
+          deviceExport: createDeviceExport,
         };
         const folder = deviceSaveFolderRef.current;
         if (createDownloadToDevice && folder) void ensureDeviceSaveFolderWrite(folder);
