@@ -9,6 +9,7 @@ export async function finishPlaceOrderIssuedWrite(options: {
   issuedDocument: IssuedDocSheetInput | null;
   scope: string;
   lineCount: number;
+  kindTarget?: { once?: boolean; sheetId?: string };
 }): Promise<string> {
   const issued = options.poDriveUrl
     ? options.issuedDocument
@@ -17,6 +18,7 @@ export async function finishPlaceOrderIssuedWrite(options: {
           options.issuedDocument,
           options.accountId,
           options.signedIn,
+          options.kindTarget,
         )
       : { ok: false as const, error: "ข้อมูลบริษัทไม่ครบ" }
     : null;

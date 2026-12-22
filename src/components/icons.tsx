@@ -29,6 +29,7 @@ import {
   Files,
   FileSpreadsheet,
   FileText,
+  Folder,
   FolderKanban,
   LayoutGridPlus,
   Image,
@@ -305,6 +306,8 @@ export const UiIcons = {
   fileQuote: ScrollText,
   fileSheet: Sheet,
   fileSpreadsheet: FileSpreadsheet,
+  /** โฟลเดอร์บนเครื่อง — Lucide Folder นิ่ง */
+  folder: Folder,
   history: FileSpreadsheet,
   image: Image,
   info: Info,

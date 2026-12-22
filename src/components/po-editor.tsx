@@ -12,7 +12,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import { PageFeedback } from "@/components/page-feedback";
-import { DeleteTrashGlyph, DownloadToDeviceGlyph, LucideGlyph, UiIcons } from "@/components/icons";
+import { DeleteTrashGlyph, DownloadToDeviceGlyph, LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { SheetSuggest, sheetSuggestAreaClass } from "@/components/sheet-suggest";
 import {
@@ -87,6 +87,19 @@ import { buildIssuedDocPreviewPdf } from "@/lib/po/issued-doc-preview-pdf";
 import { buildIssuedDocSheetPayload } from "@/lib/po/issued-doc-sheet-payload";
 import { issuedDocPdfFile } from "@/lib/po/issued-doc-pdf-file";
 import { persistIssuedDocPdfAndSheet } from "@/lib/po/issued-doc-persist";
+import {
+  canPickDeviceSaveFolder,
+  deviceSaveFolderCaption,
+  deviceSaveFolderDisplay,
+  ensureDeviceSaveFolderWrite,
+  loadDeviceSaveFolder,
+  loadDeviceSaveFolderPath,
+  pickDeviceSaveFolder,
+  resolveFolderDisplayPath,
+  storeDeviceSaveFolderPath,
+  writePdfToDeviceFolder,
+  writePdfToLocalDevicePath,
+} from "@/lib/po/device-save-folder";
 import { finishPlaceOrderIssuedWrite } from "@/lib/po/issued-doc-write";
 import {
   consumeNextSeqOnceRule,
@@ -95,8 +108,8 @@ import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
 import { companyDefaultsForIssuedDoc } from "@/lib/po/company-defaults-for-issued-doc";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import {
-  issuedDocAutoSaveTargetLines,
   issuedDocKindLabel,
+  issuedKindDriveFolderTitle,
   issuedKindSpreadsheetTitle,
 } from "@/lib/po/issued-doc-labels";
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
@@ -110,15 +123,14 @@ import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
 import { ensureIssuedKindFolder } from "@/lib/drive/issued-kind-folder";
 import { placePurchaseFromPo } from "@/lib/purchase/place-order";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
-import { forgetSheet, readLinkedSheets, rememberSheet } from "@/lib/linked-sheets";
-import { importSheetDisplayTitle, resolveIssuedDocSpreadsheetId } from "@/lib/import-save-target";
+import { forgetSheet, rememberSheet } from "@/lib/linked-sheets";
+import { resolveIssuedDocSpreadsheetId } from "@/lib/import-save-target";
 import {
   fetchKindSpreadsheetPicks,
   resolveDefaultKindSpreadsheetPick,
   type KindSpreadsheetPick,
 } from "@/lib/sheets/kind-spreadsheet-picks";
 import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
-import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { createLinkedSpreadsheet } from "@/lib/sheets/bootstrap-spreadsheet";
 import { createSmoothPercent } from "@/lib/smooth-percent";
 import { SheetBootstrapConfirm } from "@/components/sheet-bootstrap-confirm";
@@ -130,6 +142,53 @@ export type IssuedDocEditorHostProps = {
   embedInHostOverlay?: boolean;
   onHostDismissBlockedChange?: (blocked: boolean) => void;
 };
+
+const issuedSaveBlockClass =
+  "space-y-1.5 rounded-2xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-3 py-2";
+
+function IssuedSaveChoice({
+  name,
+  checked,
+  disabled,
+  onPick,
+  icon,
+  label,
+}: {
+  name: string;
+  checked: boolean;
+  disabled?: boolean;
+  onPick: () => void;
+  icon: LucideIcon;
+  label: string;
+}) {
+  return (
+    <label
+      className={`glass-chip flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-sm touch-manipulation ${
+        checked ? "tone-surface tone-surface--positive text-emerald" : "text-ink"
+      } ${disabled ? "opacity-50" : ""} ${focusRing}`}
+    >
+      <input
+        type="radio"
+        name={name}
+        className="sr-only"
+        checked={checked}
+        disabled={disabled}
+        onChange={onPick}
+      />
+      <LucideGlyph icon={icon} size={18} className="shrink-0" />
+      <span className="truncate">{label}</span>
+    </label>
+  );
+}
+
+function IssuedSaveDestHead({ icon, label }: { icon: LucideIcon; label: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <LucideGlyph icon={icon} size={17} className="shrink-0 text-[var(--emerald)]" />
+      <p className="text-xs leading-snug text-muted">{label}</p>
+    </div>
+  );
+}
 
 export function PoForm({
   launch,
@@ -191,7 +250,16 @@ export function PoForm({
   const [documentCopyLabel, setDocumentCopyLabel] = useState(() => launch.documentCopyLabel?.trim() ?? "");
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
+  const [confirmCreateAction, setConfirmCreateAction] = useState<"order" | "create" | null>(null);
+  const [confirmSpreadsheetId, setConfirmSpreadsheetId] = useState("");
   const [createSaveMode, setCreateSaveMode] = useState<"auto" | "manual">("auto");
+  const [createDownloadToDevice, setCreateDownloadToDevice] = useState(true);
+  const [deviceSaveFolderName, setDeviceSaveFolderName] = useState("");
+  const [deviceSaveFolderPath, setDeviceSaveFolderPath] = useState("");
+  const [deviceFolderNote, setDeviceFolderNote] = useState("");
+  const [deviceDownloadPath, setDeviceDownloadPath] = useState("");
+  const deviceSaveFolderRef = useRef<FileSystemDirectoryHandle | null>(null);
+  const deviceSaveFolderPathRef = useRef("");
   const [manualFolderId, setManualFolderId] = useState("");
   const [manualSheetId, setManualSheetId] = useState("");
   const [createManualKindSheets, setCreateManualKindSheets] = useState<KindSpreadsheetPick[] | null>(null);
@@ -928,11 +996,90 @@ export function PoForm({
       if (!spreadsheetId) return;
       setSheetBootstrapOpen(false);
       setSheetBootstrapAction(null);
-      if (action === "order") await placeOrder(spreadsheetId);
-      else await createDocument(spreadsheetId);
+      openIssuedSaveConfirm(action, spreadsheetId);
     } finally {
       setSheetBootstrapPending(false);
     }
+  }
+
+  function openIssuedSaveConfirm(action: "order" | "create", spreadsheetId: string) {
+    setConfirmCreateAction(action);
+    setConfirmSpreadsheetId(spreadsheetId);
+    setCreateSaveMode("auto");
+    setManualFolderId("");
+    setManualSheetId("");
+    setCreateManualKindSheets(null);
+    setCreateDownloadToDevice(true);
+    setConfirmCreateOpen(true);
+    setDeviceFolderNote("");
+    const storedPath = loadDeviceSaveFolderPath();
+    deviceSaveFolderPathRef.current = storedPath;
+    setDeviceSaveFolderPath(storedPath);
+    setDeviceSaveFolderName(storedPath.split(/[\\/]/).filter(Boolean).pop() ?? "");
+    void loadDeviceSaveFolder().then((handle) => {
+      deviceSaveFolderRef.current = handle;
+      if (storedPath) return;
+      const name = handle?.name ?? "";
+      setDeviceSaveFolderName(name);
+      if (!name) return;
+      void resolveFolderDisplayPath(name).then((path) => {
+        if (!path) return;
+        deviceSaveFolderPathRef.current = path;
+        setDeviceSaveFolderPath(path);
+        storeDeviceSaveFolderPath(path);
+      });
+    });
+    void fetch("/api/device/download-dir")
+      .then((response) => response.json())
+      .then((data: { path?: string | null }) => {
+        setDeviceDownloadPath(data.path?.trim() ?? "");
+      })
+      .catch(() => setDeviceDownloadPath(""));
+  }
+
+  async function chooseDeviceSaveFolder() {
+    setDeviceFolderNote("");
+    try {
+      const picked = await pickDeviceSaveFolder();
+      if (!picked) return;
+      deviceSaveFolderRef.current = picked.handle;
+      deviceSaveFolderPathRef.current = picked.path;
+      setDeviceSaveFolderName(picked.name);
+      setDeviceSaveFolderPath(picked.path);
+      storeDeviceSaveFolderPath(picked.path);
+    } catch {
+      setDeviceFolderNote("เลือกโฟลเดอร์บนเครื่องไม่ได้ ลองอีกครั้ง");
+    }
+  }
+
+  async function downloadIssuedPdfToDevice() {
+    const bytes = bytesRef.current;
+    if (!bytes) return;
+    const fileName = issuedDocPdfFileName(number);
+    const folder = deviceSaveFolderRef.current;
+    if (folder) {
+      try {
+        await writePdfToDeviceFolder(folder, fileName, bytes);
+        return;
+      } catch {
+        /* fallback: ดาวน์โหลดของเบราว์เซอร์ */
+      }
+    }
+    const localPath = deviceSaveFolderPathRef.current.trim();
+    if (localPath) {
+      try {
+        await writePdfToLocalDevicePath(localPath, fileName, bytes);
+        return;
+      } catch {
+        /* fallback: ดาวน์โหลดของเบราว์เซอร์ */
+      }
+    }
+    const url = URL.createObjectURL(issuedDocPdfFile(bytes, fileName));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   function openSheetBootstrap(action: "order" | "create") {
@@ -967,11 +1114,19 @@ export function PoForm({
         openSheetBootstrap("order");
         return;
       }
-      await placeOrder(spreadsheetId);
+      openIssuedSaveConfirm("order", spreadsheetId);
     })();
   }
 
-  async function placeOrder(spreadsheetId = app.spreadsheetId) {
+  async function placeOrder(
+    spreadsheetId = app.spreadsheetId,
+    save: {
+      mode: "auto" | "manual";
+      folderId?: string;
+      sheetId?: string;
+      downloadToDevice?: boolean;
+    } = { mode: "auto" },
+  ) {
     if (!app.signedIn) {
       setNote("ล็อกอินก่อนสั่งซื้อ");
       return;
@@ -997,12 +1152,17 @@ export function PoForm({
       setNote("ตัวอย่างยังไม่พร้อม");
       return;
     }
+    setConfirmCreateOpen(false);
+    setConfirmCreateAction(null);
+    setConfirmSpreadsheetId("");
     const controller = new AbortController();
     orderAbortRef.current = controller;
     beginOrderProgress("สร้างโฟลเดอร์และเอกสาร", "กำลังสั่งซื้อ");
     setBusy("order");
     let orderSucceeded = false;
     let orderSuccessNote = "";
+    const manual = save.mode === "manual";
+    const poFolderId = save.folderId?.trim() ?? "";
     try {
       const result = await placePurchaseFromPo({
         spreadsheetId,
@@ -1020,6 +1180,7 @@ export function PoForm({
         sourceQtyByRowId: launch.sourceQtyByRowId ?? {},
         purchaseState: launch.purchaseState ?? "none",
         pdfBytes: bytes,
+        poFolder: poFolderId ? { id: poFolderId } : undefined,
         hooks: {
           onProgress: aimOrderProgress,
           signal: controller.signal,
@@ -1043,6 +1204,7 @@ export function PoForm({
         issuedDocument: poDriveUrl ? issuedSheetDocument(poDriveUrl) : null,
         scope: result.scope,
         lineCount: result.lineCount,
+        kindTarget: manual && save.sheetId ? { once: true, sheetId: save.sheetId } : undefined,
       });
       onOrdered?.();
       orderSucceeded = true;
@@ -1051,6 +1213,7 @@ export function PoForm({
       setBusy("");
       if (orderSucceeded) {
         finishOrderProgress("บันทึกครบแล้ว", () => {
+          if (save.downloadToDevice) void downloadIssuedPdfToDevice();
           setNote(orderSuccessNote);
           onClose();
         });
@@ -1094,14 +1257,30 @@ export function PoForm({
         openSheetBootstrap("create");
         return;
       }
-      setCreateSaveMode("auto");
-      setManualFolderId("");
-      setManualSheetId("");
-      setConfirmCreateOpen(true);
+      openIssuedSaveConfirm("create", spreadsheetId);
     })();
   }
 
   const createConfirmLineCount = useMemo(() => usablePoLaunchLineCount(lines), [lines]);
+
+  const saveFolderLabel = useMemo(() => {
+    const hit = folders.find((row) => row.id === manualFolderId);
+    return hit?.name.trim() ?? "";
+  }, [folders, manualFolderId]);
+
+  useEffect(() => {
+    if (!confirmCreateOpen || folders.length === 0 || !app.accountId) return;
+    queueMicrotask(() => {
+      setManualFolderId((prev) => {
+        if (prev && folders.some((row) => row.id === prev)) return prev;
+        const kind = modeConfig.issuedDocKind;
+        const stored = localStorage.getItem(`lnwcost:issued-folder:${app.accountId}:${kind}`);
+        if (stored && folders.some((row) => row.id === stored)) return stored;
+        const title = issuedKindDriveFolderTitle(kind);
+        return folders.find((row) => row.name === title)?.id ?? "";
+      });
+    });
+  }, [confirmCreateOpen, folders, app.accountId, modeConfig.issuedDocKind]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1158,13 +1337,6 @@ export function PoForm({
   const manualKindPickUnavailable =
     createManualKindSheets !== null && createManualKindSheets.length === 0;
 
-  const createConfirmSheetLabel = useMemo(() => {
-    const id = app.spreadsheetId.trim();
-    if (!id) return DATABASE_SHEET_TITLE;
-    const linked = readLinkedSheets(app.accountId).find((row) => row.id === id);
-    return importSheetDisplayTitle(linked ?? { id, title: "" });
-  }, [app.accountId, app.spreadsheetId]);
-
   async function uploadPdfToDrive(
     parent: string,
     spreadsheetId = app.spreadsheetId,
@@ -1200,7 +1372,12 @@ export function PoForm({
 
   async function createDocument(
     spreadsheetId = app.spreadsheetId,
-    save: { mode: "auto" | "manual"; folderId?: string; sheetId?: string } = { mode: "auto" },
+    save: {
+      mode: "auto" | "manual";
+      folderId?: string;
+      sheetId?: string;
+      downloadToDevice?: boolean;
+    } = { mode: "auto" },
   ) {
     if (!canCreateDocument()) return;
     if (!spreadsheetId) {
@@ -1219,9 +1396,11 @@ export function PoForm({
     try {
       const manual = save.mode === "manual";
       let parent = save.folderId?.trim() ?? "";
-      if (!manual) {
+      if (!parent) {
         aimOrderProgress(15, "สร้างโฟลเดอร์ใน Drive");
         parent = (await ensureIssuedKindFolder(app.accountId, modeConfig.issuedDocKind)).id;
+      } else {
+        aimOrderProgress(15, "เตรียมอัปโหลด PDF");
       }
       if (!parent) {
         setNote("เลือกโฟลเดอร์ก่อนสร้าง");
@@ -1241,6 +1420,7 @@ export function PoForm({
       setBusy("");
       if (created) {
         finishOrderProgress("บันทึกครบแล้ว", () => {
+          if (save.downloadToDevice) void downloadIssuedPdfToDevice();
           setNote(createSuccessNote);
           onClose();
         });
@@ -1878,94 +2058,122 @@ export function PoForm({
     />
     <ConfirmDialog
       open={confirmCreateOpen}
-      onDismiss={() => setConfirmCreateOpen(false)}
+      onDismiss={() => {
+        setConfirmCreateOpen(false);
+        setConfirmCreateAction(null);
+        setConfirmSpreadsheetId("");
+      }}
       title={`สร้าง${modeConfig.title}?`}
       description={
-        <div className="w-full space-y-2 text-start text-sm">
-          <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 leading-snug text-ink">
-            <span className="shrink-0">{modeConfig.title}</span>
-            <span className="min-w-0 break-words">{number.trim()}</span>
+        <div className="flex w-full flex-col gap-2 text-start text-sm">
+          <p className="leading-snug text-ink">
+            <span className="break-words">{number.trim()}</span>
             {sellerName.trim() ? (
-              <>
-                <span className="shrink-0">{modeConfig.partySectionTitle}</span>
-                <span className="min-w-0 break-words">{sellerName.trim()}</span>
-              </>
+              <span className="text-muted">
+                {" "}
+                · {sellerName.trim()}
+              </span>
             ) : null}
+            <span className="text-muted"> · {createConfirmLineCount} รายการ</span>
           </p>
-          <SyncTargetSummary sheetName={createConfirmSheetLabel} showFolder={false}>
-            <p className="text-muted">
-              {createConfirmLineCount} รายการ · บันทึกในชีต {createConfirmSheetLabel}
-            </p>
-          </SyncTargetSummary>
-          <fieldset className="space-y-2">
-            <legend className="text-ink">ที่เก็บ{issuedDocKindLabel(modeConfig.issuedDocKind)}</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  ["auto", "อัตโนมัติ"],
-                  ["manual", "เลือกเอง"],
-                ] as const
-              ).map(([value, label]) => (
-                <label
-                  key={value}
-                  className={`glass-chip flex min-h-11 items-center gap-2 rounded-xl px-3 text-ink ${value === "manual" && manualKindPickUnavailable ? "opacity-50" : ""}`}
-                >
-                  <input
-                    type="radio"
-                    name="issued-save-target"
-                    checked={createSaveMode === value}
-                    disabled={value === "manual" && manualKindPickUnavailable}
-                    onChange={() => setCreateSaveMode(value)}
-                  />
-                  {label}
-                </label>
-              ))}
+          <section className={issuedSaveBlockClass} aria-label={`ไฟล์ PDF ${issuedDocKindLabel(modeConfig.issuedDocKind)} ใน Drive`}>
+            <IssuedSaveDestHead icon={UiIcons.driveFolder} label="PDF · Drive" />
+            {folders.length === 0 ? (
+              <p className="text-muted">
+                {issuedKindDriveFolderTitle(modeConfig.issuedDocKind)}
+              </p>
+            ) : (
+              <GlassSelect
+                aria-label="โฟลเดอร์ PDF ใน Drive"
+                className="glass-select-sm !h-11 !min-h-11 min-w-0 !py-0 rounded-xl text-sm"
+                value={manualFolderId}
+                placeholder={saveFolderLabel || issuedKindDriveFolderTitle(modeConfig.issuedDocKind)}
+                options={folders.map((folder) => ({ value: folder.id, label: folder.name }))}
+                onChange={setManualFolderId}
+              />
+            )}
+          </section>
+          <section className={issuedSaveBlockClass} aria-label="บันทึกข้อมูลลงชีต">
+            <IssuedSaveDestHead icon={UiIcons.fileSpreadsheet} label="ชีต" />
+            <div className="flex gap-1.5">
+              <IssuedSaveChoice
+                name="issued-save-target"
+                checked={createSaveMode === "auto"}
+                onPick={() => setCreateSaveMode("auto")}
+                icon={UiIcons.syncSheet}
+                label="อัตโนมัติ"
+              />
+              <IssuedSaveChoice
+                name="issued-save-target"
+                checked={createSaveMode === "manual"}
+                disabled={manualKindPickUnavailable}
+                onPick={() => setCreateSaveMode("manual")}
+                icon={UiIcons.pencilLine}
+                label="เลือก"
+              />
             </div>
             {createSaveMode === "auto" ? (
-              <div className="space-y-1 text-pretty text-muted">
-                {issuedDocAutoSaveTargetLines(modeConfig.issuedDocKind).map((line) => (
-                  <p key={line}>{line}</p>
-                ))}
-              </div>
+              <p className="truncate text-muted">
+                {issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)} · {DATABASE_SHEET_TITLE}
+              </p>
+            ) : createManualKindSheets === null ? (
+              <p className="text-muted">กำลังอ่านชีต</p>
+            ) : !manualKindPickReady ? (
+              <p className="text-muted">
+                ยังไม่มีชีต {issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
+              </p>
             ) : (
-              <div className="space-y-2">
-                <p className="text-muted">
-                  ครั้งเดียว: โฟลเดอร์ PDF และชีต {issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {folders.length === 0 ? (
-                    <p className="col-span-2 text-muted">ยังไม่มีโฟลเดอร์ใน Drive</p>
-                  ) : (
-                    <GlassSelect
-                      aria-label="โฟลเดอร์"
-                      className="glass-select-sm !h-11 !min-h-11 min-w-0 !py-0 rounded-xl text-sm"
-                      value={manualFolderId}
-                      placeholder="โฟลเดอร์"
-                      options={folders.map((folder) => ({ value: folder.id, label: folder.name }))}
-                      onChange={setManualFolderId}
-                    />
-                  )}
-                  {createManualKindSheets === null ? (
-                    <p className="text-muted">กำลังอ่านชีต</p>
-                  ) : !manualKindPickReady ? (
-                    <p className="text-muted">
-                      ยังไม่มีชีตใน Drive ที่มีแท็บและคอลัมน์ตรงกับ{" "}
-                      {issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
-                    </p>
-                  ) : (
-                    <GlassSelect
-                      aria-label="ชีตตามชนิดเอกสาร"
-                      className="glass-select-sm !h-11 !min-h-11 min-w-0 !py-0 rounded-xl text-sm"
-                      value={manualSheetId}
-                      placeholder={issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
-                      options={manualKindSheetOptions}
-                      onChange={setManualSheetId}
-                    />
-                  )}
-                </div>
-              </div>
+              <GlassSelect
+                aria-label="ชีตตามชนิดเอกสาร"
+                className="glass-select-sm !h-11 !min-h-11 min-w-0 !py-0 rounded-xl text-sm"
+                value={manualSheetId}
+                placeholder={issuedKindSpreadsheetTitle(modeConfig.issuedDocKind)}
+                options={manualKindSheetOptions}
+                onChange={setManualSheetId}
+              />
             )}
-          </fieldset>
+          </section>
+          <section className={issuedSaveBlockClass} aria-label="ไฟล์ PDF ลงเครื่อง">
+            <IssuedSaveDestHead icon={UiIcons.download} label="เครื่อง" />
+            <div className="flex gap-1.5">
+              <IssuedSaveChoice
+                name="issued-save-device"
+                checked={createDownloadToDevice}
+                onPick={() => setCreateDownloadToDevice(true)}
+                icon={UiIcons.download}
+                label="บันทึก"
+              />
+              <IssuedSaveChoice
+                name="issued-save-device"
+                checked={!createDownloadToDevice}
+                onPick={() => setCreateDownloadToDevice(false)}
+                icon={UiIcons.close}
+                label="ไม่บันทึก"
+              />
+            </div>
+            {createDownloadToDevice ? (
+              <div className="flex min-h-11 items-center gap-2">
+                <LucideGlyph icon={UiIcons.folder} size={16} className="shrink-0 text-ink" />
+                <p className="min-w-0 flex-1 break-all text-ink">
+                  {deviceSaveFolderDisplay(deviceSaveFolderPath, deviceSaveFolderName, deviceDownloadPath)}
+                </p>
+                {canPickDeviceSaveFolder() ? (
+                  <GlassHintIconButton
+                    hint={deviceSaveFolderName || deviceSaveFolderPath ? "เปลี่ยนโฟลเดอร์" : "เลือกโฟลเดอร์"}
+                    ariaLabel={
+                      deviceSaveFolderName || deviceSaveFolderPath
+                        ? "เปลี่ยนโฟลเดอร์บนเครื่อง"
+                        : "เลือกโฟลเดอร์บนเครื่อง"
+                    }
+                    onClick={() => void chooseDeviceSaveFolder()}
+                  >
+                    <LucideGlyph icon={UiIcons.pencilLine} size={18} />
+                  </GlassHintIconButton>
+                ) : null}
+              </div>
+            ) : null}
+            {deviceFolderNote ? <p className="text-[var(--amber-ink)]">{deviceFolderNote}</p> : null}
+          </section>
         </div>
       }
       descriptionClassName="w-full max-w-none"
@@ -1973,23 +2181,30 @@ export function PoForm({
       confirmLabel={`สร้าง${modeConfig.title}`}
       tone="neutral"
       intent="save"
-      pending={busy === "create"}
+      pending={busy === "create" || busy === "order"}
       confirmDisabled={
         busy !== "" ||
+        !confirmCreateAction ||
         (createSaveMode === "manual" &&
-          (!manualFolderId ||
-            !manualSheetId ||
-            folders.length === 0 ||
-            createManualKindSheets === null ||
-            !manualKindPickReady))
+          (!manualSheetId || createManualKindSheets === null || !manualKindPickReady))
       }
-      onConfirm={() =>
-        void createDocument(app.spreadsheetId, {
+      onConfirm={() => {
+        const spreadsheetId = confirmSpreadsheetId.trim() || app.spreadsheetId.trim();
+        if (!spreadsheetId || !confirmCreateAction) return;
+        const save = {
           mode: createSaveMode,
           folderId: manualFolderId,
           sheetId: manualSheetId,
-        })
-      }
+          downloadToDevice: createDownloadToDevice,
+        };
+        const folder = deviceSaveFolderRef.current;
+        if (createDownloadToDevice && folder) void ensureDeviceSaveFolderWrite(folder);
+        if (confirmCreateAction === "order") {
+          void placeOrder(spreadsheetId, save);
+          return;
+        }
+        void createDocument(spreadsheetId, save);
+      }}
     />
     <SheetBootstrapConfirm
       open={sheetBootstrapOpen}

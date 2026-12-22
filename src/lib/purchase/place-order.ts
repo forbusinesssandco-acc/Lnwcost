@@ -31,6 +31,8 @@ export type PlacePurchaseInput = {
   /** ซื้อครบทั้งใบและจำนวนตรงกับใบเสนอ — ไม่ส่ง itemRowIds */
   purchaseState: "none" | "partial" | "full";
   sourceQtyByRowId: Record<string, string>;
+  /** โฟลเดอร์ใบสั่งซื้อเมื่อผู้ใช้เลือกเอง (ข้าม ensure) */
+  poFolder?: { id: string; url?: string };
   hooks?: PlaceProgressHooks;
 };
 
@@ -164,11 +166,22 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
     progress(18, "สร้างโฟลเดอร์ใน Drive");
     throwIfAborted(signal);
     let folder: { id: string; url: string; name: string };
-    try {
-      folder = await ensureIssuedKindFolder(input.accountId ?? "", "po", signal);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") throw error;
-      return { ok: false, error: error instanceof Error ? error.message : "สร้างโฟลเดอร์ไม่สำเร็จ" };
+    const pickedFolder = input.poFolder?.id?.trim();
+    if (pickedFolder) {
+      folder = {
+        id: pickedFolder,
+        url:
+          input.poFolder?.url?.trim() ||
+          `https://drive.google.com/drive/folders/${pickedFolder}`,
+        name: "",
+      };
+    } else {
+      try {
+        folder = await ensureIssuedKindFolder(input.accountId ?? "", "po", signal);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") throw error;
+        return { ok: false, error: error instanceof Error ? error.message : "สร้างโฟลเดอร์ไม่สำเร็จ" };
+      }
     }
     const kindFolderUrl = folder.url;
     const folderName = folder.name;
