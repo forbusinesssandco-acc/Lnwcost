@@ -1,3 +1,4 @@
+import { rememberIssuedDocsFromSnapshot } from "@/lib/companies/store";
 import { listQueue, putQueueItem } from "@/lib/offline/db";
 import {
   deleteSheetTrash,
@@ -47,6 +48,7 @@ export async function restoreSheetTrashRecord({
   }
 
   invalidateSpreadsheetClientCache(record.spreadsheetId);
+  await rememberIssuedDocsFromSnapshot(record.snapshot, record.driveFileIds);
 
   onProgress?.(55);
   onStep?.("คืนสถานะคิวหน้าหลัก");

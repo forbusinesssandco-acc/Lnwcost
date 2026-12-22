@@ -31,7 +31,11 @@ import { useFieldInlineError } from "@/hooks/use-field-inline-error";
 import { validateHomeImportGroupName } from "@/lib/home-import/group-name-validation";
 import { IconActionButton } from "@/components/ui-surface";
 import { pageShouldScrollForWheel } from "@/lib/page-scroll";
-import { scrollDetailsOnToggle, verticalScrollOwner } from "@/components/home-import-seller-scroll";
+import {
+  runAfterLayout,
+  scrollDetailsOnToggle,
+  verticalScrollOwner,
+} from "@/components/home-import-seller-scroll";
 import { QuoteLinesTable } from "@/components/home-import-quote-lines";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
@@ -330,26 +334,16 @@ export function HomeImportStack({
 
   const openStack = useCallback(() => setExpanded(true), []);
 
-  useEffect(() => {
-    if (!expanded) return;
+  const scrollExpandedStackIntoView = useCallback(() => {
     const node = stackTileRef.current;
     if (!node) return;
-
-    const scrollToStack = () => {
+    runAfterLayout(() => {
       node.scrollIntoView({
         behavior: reduceMotion ? "instant" : "smooth",
         block: "start",
       });
-    };
-
-    if (reduceMotion) {
-      scrollToStack();
-      return;
-    }
-
-    const timer = window.setTimeout(scrollToStack, 120);
-    return () => window.clearTimeout(timer);
-  }, [expanded, reduceMotion]);
+    });
+  }, [reduceMotion]);
 
   useEffect(() => {
     const root = stackTileRef.current;
@@ -1306,6 +1300,9 @@ export function HomeImportStack({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
+            onAnimationComplete={() => {
+              if (expanded) scrollExpandedStackIntoView();
+            }}
             className="overflow-clip"
           >
       <div className="space-y-4 pt-4">

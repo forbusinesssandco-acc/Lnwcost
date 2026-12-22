@@ -1,3 +1,4 @@
+import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { dataUrlToBlob, isUsableImageBlob, keptCompanyImageBlob } from "@/lib/companies/blob-data-url";
 import { companySheetRowPatch, type CompanySheetRowPatch } from "@/lib/companies/sheet-row";
 import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
@@ -7,6 +8,7 @@ import { defaultCompanyDocNumberRules } from "@/lib/po/doc-number-rules";
 import { storedCompanyIdentifierScalars } from "@/lib/format/stored-identifiers";
 import { normalizeIssuedDocLayoutId, type IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import type { IssuedDocKind } from "@/lib/po/sales-doc-mode";
+import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
 
 export type CompanyRecord = {
   id: string;
@@ -389,6 +391,56 @@ export async function forgetIssuedQuote(id: string): Promise<void> {
   const tx = db.transaction(ISSUED_QUOTE_STORE, "readwrite");
   tx.objectStore(ISSUED_QUOTE_STORE).delete(id);
   await txDone(tx);
+}
+
+/** ยกเลิกเอกสารแล้วต้องลบเลขที่ในเครื่อง เพื่อให้ลำดับถัดไปใช้เลขที่ว่างได้ */
+export async function forgetIssuedDocLocal(kind: string, salesDocId: string): Promise<void> {
+  const id = salesDocId.trim();
+  if (!id || id.startsWith("drive:") || id.startsWith("purchase:")) return;
+  if (kind === "po") await forgetIssuedPo(id);
+  else await forgetIssuedQuote(id);
+}
+
+export async function rememberIssuedDocsFromSnapshot(
+  snapshot: { tabs: Record<string, Record<string, string>[]> },
+  driveFileIds: string[],
+): Promise<void> {
+  const driveFileId = driveFileIds[0]?.trim() ?? "";
+  for (const kind of ISSUED_DOC_KINDS) {
+    const tab = issuedDocTabTitle(kind);
+    if (!tab) continue;
+    for (const row of snapshot.tabs[tab] ?? []) {
+      const id = (row.doc_id ?? "").trim();
+      const number = (row.doc_number ?? "").trim();
+      const companyId = id.includes(":") ? id.slice(0, id.indexOf(":")) : "";
+      if (!id || !number || !companyId) continue;
+      const driveUrl = (row.drive_url ?? "").trim() || undefined;
+      if (kind === "po") {
+        await rememberIssuedPo({
+          id,
+          companyId,
+          number,
+          docDate: (row.doc_date ?? "").trim(),
+          supplierName: (row.counterparty_name ?? "").trim(),
+          driveUrl,
+          driveFileId: driveFileId || undefined,
+          createdAt: (row.created_at ?? "").trim() || new Date().toISOString(),
+        });
+      } else {
+        await rememberIssuedQuote({
+          id,
+          companyId,
+          kind,
+          number,
+          docDate: (row.doc_date ?? "").trim(),
+          customerName: (row.counterparty_name ?? "").trim(),
+          driveUrl,
+          driveFileId: driveFileId || undefined,
+          createdAt: (row.created_at ?? "").trim() || new Date().toISOString(),
+        });
+      }
+    }
+  }
 }
 
 /** ดาวน์โหลดอย่างเดียวไม่นับเลข — ล้างคิวเลขที่ร่างในเครื่อง */

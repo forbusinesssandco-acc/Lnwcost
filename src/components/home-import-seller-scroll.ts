@@ -18,7 +18,7 @@ export function verticalScrollOwner(target: EventTarget | null, boundary: HTMLEl
   return false;
 }
 
-function runAfterLayout(fn: () => void) {
+export function runAfterLayout(fn: () => void) {
   requestAnimationFrame(() => {
     requestAnimationFrame(fn);
   });

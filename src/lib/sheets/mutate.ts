@@ -687,6 +687,19 @@ export type SheetDeleteSnapshot = {
   purchaseFolderIds: string[];
 };
 
+/** คีย์กันแถวซ้ำตอนกู้คืน — บรรทัดต้องไม่ใช้แค่ doc_id / purchase_id */
+export function restoredSheetRowKey(tab: string, record: Record<string, string>): string {
+  if (tab === TAB_NAMES.purchaseLines) {
+    const purchaseId = (record.purchase_id ?? "").trim();
+    const lineId = (record.line_id ?? record.source_item_row_id ?? "").trim();
+    return purchaseId && lineId ? `${purchaseId}:${lineId}` : purchaseId;
+  }
+  if (tab === TAB_NAMES.purchases) return (record.purchase_id ?? "").trim();
+  const docId = (record.doc_id ?? record.sales_doc_id ?? "").trim();
+  const itemRowId = (record.item_row_id ?? "").trim();
+  return itemRowId && docId ? `${docId}:${itemRowId}` : docId;
+}
+
 /** Row objects captured before delete — keyed by tab title. */
 export function snapshotRowsForDeletion(
   sheets: Record<string, string[][]>,

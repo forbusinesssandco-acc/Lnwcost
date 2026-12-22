@@ -23,12 +23,15 @@ import { cancelIssuedDocument, readIssuedSalesDocumentsCatalog, readPurchasePoRo
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
+const driveIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/);
+
 const cancelBodySchema = z.object({
   spreadsheetId: z.string().min(8).max(120),
   salesDocId: z.string().max(300).optional(),
-  kind: z.enum(["po", "pqt", "inv", "ivi", "bn", "rcpt"]),
+  kind: z.enum(ISSUED_DOC_KINDS),
   docNumber: z.string().min(1).max(80),
-  driveFileId: z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/),
+  driveFileId: driveIdSchema,
+  attachmentDriveFileIds: z.array(driveIdSchema).max(50).optional(),
 });
 
 function driveFailure(error: unknown): { status: number; error: string } {
@@ -143,7 +146,7 @@ export async function GET(request: Request) {
       for (const file of pdfs) {
         if (knownDriveIds.has(file.id)) continue;
         const number = issuedDocNumberFromDrivePdfFileName(file.name);
-        if (!number) continue;
+        if (!number || knownNumbers.has(number)) continue;
         knownDriveIds.add(file.id);
         knownNumbers.add(number);
         documents.push({
@@ -263,12 +266,21 @@ export async function DELETE(request: Request) {
   const purchaseId = salesDocId.startsWith("purchase:")
     ? salesDocId.slice("purchase:".length).trim()
     : "";
+  const attachmentDriveFileIds = [
+    ...new Set(
+      (parsed.data.attachmentDriveFileIds ?? [])
+        .map((id) => id.trim())
+        .filter((id) => id && id !== parsed.data.driveFileId),
+    ),
+  ];
+  const driveFileIdsForTrash = [parsed.data.driveFileId, ...attachmentDriveFileIds];
   try {
     const { snapshot } = await cancelIssuedDocument(session.accessToken, spreadsheetId, {
       createdBy: session.sub,
       docNumber: parsed.data.docNumber,
       kind: parsed.data.kind,
       driveFileId: parsed.data.driveFileId,
+      attachmentDriveFileIds,
       salesDocId: salesDocId || undefined,
       purchaseId: purchaseId || undefined,
     });
@@ -278,7 +290,7 @@ export async function DELETE(request: Request) {
         googleSub: session.sub,
         spreadsheetId,
         snapshot,
-        driveFileIds: [parsed.data.driveFileId],
+        driveFileIds: driveFileIdsForTrash,
       });
     } catch {
       trashId = null;

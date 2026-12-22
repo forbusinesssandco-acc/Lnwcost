@@ -52,6 +52,7 @@
 - **ให้ผู้ใช้เลือกชีตชนิดตอนสร้างเอกสาร:** `GET /api/sheets/kind-spreadsheet-picks` คืนชีตที่หัวคอลัมน์ตรงชนิดนั้น (`spreadsheetMatchesIssuedKindSchema` ตรวจอย่างเดียว ไม่ heal)
 - **แคตตาล็อกรวม (UI `/documents`):** `readIssuedSalesDocumentsCatalog` — อ่านชีตหลัก + ทุก kind sheet แล้ว dedupe ตาม Drive file id (`google-issued-sales.ts`)
 - **สร้างหรือ mirror แถวไปชีตชนิด:** `mirrorIssuedKindSpreadsheet`, `createIssuedKindSpreadsheet` (`google-workbook-core.ts` ผ่าน seam `google-workbook-internals.ts`)
+- **ยกเลิกบันทึกใบเสนอราคาที่ลบแถว PO บนชีตหลัก:** `deleteOwnedDocuments` ลบแถวเดียวกันบนชีตชนิดใบสั่งซื้อด้วย
 - **ติด/ซ่อมเครื่องหมายบนไฟล์ Drive:** `stampKindSpreadsheet`, `healKindSpreadsheetMarks` — API `POST /api/sheets/stamp-kind-marks` (เครื่องมือภายนอกที่ PATCH `appProperties` ไม่ได้ต้องเรียก route นี้)
 - **เครื่องหมาย reconcile บริษัทบนชีตหลัก:** `appProperties.lnwcostReconcile` = `1` หมายความว่า migrate ที่อยู่ไทยและซ่อมแท็บซ้ำของบริษัททำแล้ว (`reconcile-mark.ts`) คนละคีย์กับ `lnwcostSheetKind`
 

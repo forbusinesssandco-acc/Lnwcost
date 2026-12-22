@@ -20,6 +20,10 @@ vi.mock("@/lib/sheets/client-fetch-cache", () => ({
   invalidateSpreadsheetClientCache: vi.fn(),
 }));
 
+vi.mock("@/lib/companies/store", () => ({
+  rememberIssuedDocsFromSnapshot: vi.fn().mockResolvedValue(undefined),
+}));
+
 const record: SheetTrashRecord = {
   id: "a1b2c3d4-e5f6-4178-9abc-def012345678",
   accountId: "acct",

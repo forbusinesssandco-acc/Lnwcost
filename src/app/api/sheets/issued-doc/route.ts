@@ -138,12 +138,15 @@ export async function POST(request: Request) {
         ? `บันทึก${kindLabel}ลงชีตที่เลือกไม่สำเร็จ ลองบันทึกอีกครั้ง`
         : `บันทึก${kindLabel}ลงชีต ${kindSheetName} ไม่สำเร็จ ลองบันทึกอีกครั้ง`;
     }
+    if (kindError) {
+      logDone(guard.requestId, route, 502);
+      return NextResponse.json({ error: kindError }, { status: 502 });
+    }
     logDone(guard.requestId, route, 200);
     return NextResponse.json({
       ok: true,
       salesDocId: records.document.doc_id ?? records.document.sales_doc_id,
       kindSpreadsheetId: parsed.data.kindSheetOnce ? undefined : kindSpreadsheetId,
-      kindError,
     });
   } catch (error) {
     const failure = sheetsFailure(error);

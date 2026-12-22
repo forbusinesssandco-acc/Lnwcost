@@ -101,17 +101,38 @@ export async function cancelIssuedDocument(
     docNumber: string;
     kind: string;
     driveFileId: string;
+    attachmentDriveFileIds?: string[];
     salesDocId?: string;
     purchaseId?: string;
   },
 ): Promise<{ ok: true; snapshot: SheetDeleteSnapshot }> {
+  const attachmentDriveFileIds = [
+    ...new Set(
+      (options.attachmentDriveFileIds ?? [])
+        .map((id) => id.trim())
+        .filter((id) => id && id !== options.driveFileId),
+    ),
+  ];
+  const trashAttachmentPdfs = async () => {
+    for (const fileId of attachmentDriveFileIds) {
+      await trashDriveFile(token, fileId);
+    }
+  };
+  const salesDocIdRaw = options.salesDocId?.trim() ?? "";
+  if (salesDocIdRaw.startsWith("drive:")) {
+    await trashDriveFile(token, options.driveFileId);
+    await trashAttachmentPdfs();
+    return {
+      ok: true,
+      snapshot: { docIds: [salesDocIdRaw], tabs: {}, purchaseFolderIds: [] },
+    };
+  }
   const prepared = await prepareWorkbook(token, spreadsheetId, true);
   const before = cloneGrids(prepared.grids);
   let touched = false;
   const tabs = new Set<string>(ISSUED_SALES_SYNC_TABS);
 
   const purchaseId = options.purchaseId?.trim() ?? "";
-  const salesDocIdRaw = options.salesDocId?.trim() ?? "";
   const docId =
     salesDocIdRaw &&
     !salesDocIdRaw.startsWith("purchase:") &&
@@ -205,6 +226,7 @@ export async function cancelIssuedDocument(
   }
 
   await trashDriveFile(token, options.driveFileId);
+  await trashAttachmentPdfs();
   return { ok: true, snapshot };
 }
 

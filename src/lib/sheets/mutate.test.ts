@@ -9,6 +9,7 @@ import {
   snapshotIssuedCancel,
   applySupplierRecords,
   planOwnedRemoval,
+  restoredSheetRowKey,
   snapshotRowsForDeletion,
   planTabFlush,
   sameRows,
@@ -337,6 +338,27 @@ describe("planOwnedRemoval", () => {
     expect(plan.indexes[TAB_NAMES.purchaseLines]).toEqual([1]);
   });
 
+  it("removes issued PO rows tied to the deleted quote purchase", () => {
+    const withPo = {
+      ...sheets,
+      [TAB_NAMES.purchases]: [
+        ["purchase_id", "created_by", "source_doc_id", "po_number"],
+        ["buy-1", "user-a", "doc-1", "PO-1"],
+      ],
+      po_documents: [
+        ["doc_id", "created_by", "doc_number"],
+        ["co:PO-1", "user-a", "PO-1"],
+      ],
+      po_document_lines: [
+        ["doc_id", "item_row_id"],
+        ["co:PO-1", "l1"],
+      ],
+    };
+    const plan = planOwnedRemoval(withPo, ["doc-1"], "user-a");
+    expect(plan.indexes.po_documents).toEqual([1]);
+    expect(plan.indexes.po_document_lines).toEqual([1]);
+  });
+
   it("keeps a supplier that another quote still uses", () => {
     const shared = {
       ...sheets,
@@ -382,5 +404,22 @@ describe("planOwnedRemoval", () => {
     };
     const plan = planOwnedRemoval(withIssued, ["doc-1"], "user-a");
     expect(plan.indexes[TAB_NAMES.customers]).toBeUndefined();
+  });
+});
+
+describe("restoredSheetRowKey", () => {
+  it("keys issued lines by doc and item so every line can return", () => {
+    expect(restoredSheetRowKey("po_document_lines", { doc_id: "co:PO-1", item_row_id: "l1" })).toBe(
+      "co:PO-1:l1",
+    );
+    expect(restoredSheetRowKey("po_document_lines", { doc_id: "co:PO-1", item_row_id: "l2" })).toBe(
+      "co:PO-1:l2",
+    );
+  });
+
+  it("keys purchase lines by purchase and line id", () => {
+    expect(
+      restoredSheetRowKey(TAB_NAMES.purchaseLines, { purchase_id: "buy-1", line_id: "pipe-1" }),
+    ).toBe("buy-1:pipe-1");
   });
 });

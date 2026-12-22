@@ -27,6 +27,11 @@ import {
 import { BentoTile, SectionHead } from "@/components/ui-surface";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { issuedDocConvertTargets } from "@/lib/po/issued-doc-chain";
+import { issuedDocCancelDriveFileIds } from "@/lib/po/issued-doc-cancel-drive";
+import {
+  rollbackIssuedDocCancelDelete,
+  type IssuedDocCancelRollbackInput,
+} from "@/lib/po/issued-doc-cancel-rollback";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import {
   launchFromIssuedDoc,
@@ -35,7 +40,8 @@ import {
 import type { SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import type { PoLaunch } from "@/lib/po/types";
 import { formatDisplayDate } from "@/lib/dates";
-import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
+import { forgetIssuedDocLocal } from "@/lib/companies/store";
+import { newSheetTrashId, saveTrashFromDelete } from "@/lib/offline/sheet-trash";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { formatBaht } from "@/utils/format";
 import { safeGoogleHref } from "@/lib/google-external-links";
@@ -60,11 +66,14 @@ type IssuedDocRow = {
   attachments?: { driveFileId: string; name: string; driveUrl: string }[];
 };
 
-type AttachmentDeleteTarget = {
-  poNumber: string;
-  name: string;
-  driveFileId: string;
-};
+function issuedDocCancelDescription(row: IssuedDocRow): string {
+  const attachmentCount = row.attachments?.length ?? 0;
+  const scope =
+    attachmentCount > 0
+      ? `ย้าย PDF ข้อมูลในชีตและไฟล์แนบ ${attachmentCount} ไฟล์`
+      : "ย้าย PDF และข้อมูลในชีต";
+  return `${scope} ไปถังขยะ กู้คืนได้ภายใน 30 วัน`;
+}
 
 function issuedDocCreatedDisplay(createdAt: string): string {
   const raw = createdAt.trim();
@@ -270,9 +279,6 @@ export function IssuedDocumentsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingId, setDownloadingId] = useState("");
   const [cancelTarget, setCancelTarget] = useState<IssuedDocRow | null>(null);
-  const [attachmentDeleteTarget, setAttachmentDeleteTarget] =
-    useState<AttachmentDeleteTarget | null>(null);
-  const [attachmentDeleting, setAttachmentDeleting] = useState(false);
   const [cancelProgressOpen, setCancelProgressOpen] = useState(false);
   const [cancelProgressStep, setCancelProgressStep] = useState("");
   const cancelSmooth = useSmoothPercent();
@@ -291,6 +297,7 @@ export function IssuedDocumentsScreen() {
   }, []);
 
   const loadGen = useRef(0);
+  const cancelRequestedRef = useRef(false);
 
   const load = useCallback(
     async (force = false) => {
@@ -393,51 +400,30 @@ export function IssuedDocumentsScreen() {
     }
   }
 
-  async function confirmDeleteAttachment() {
-    const target = attachmentDeleteTarget;
-    if (!target || attachmentDeleting) return;
-    setAttachmentDeleting(true);
-    setMessage("");
-    try {
-      const response = await fetch("/api/drive/file", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileIds: [target.driveFileId] }),
-      });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) {
-        setMessage(data.error ?? "ลบไฟล์แนบไม่สำเร็จ");
-        return;
-      }
-      setAttachmentDeleteTarget(null);
-      setRows((current) => {
-        const next = current.map((row) => {
-          if (row.kind !== "po" || row.number !== target.poNumber || !row.attachments?.length) {
-            return row;
-          }
-          const attachments = row.attachments.filter(
-            (file) => file.driveFileId !== target.driveFileId,
-          );
-          return attachments.length > 0 ? { ...row, attachments } : { ...row, attachments: undefined };
-        });
-        if (sheets.spreadsheetId) rememberIssuedDocs(sheets.spreadsheetId, next, "");
-        return next;
-      });
-    } finally {
-      setAttachmentDeleting(false);
-    }
+  async function rollbackCancelIfRequested(rollback: IssuedDocCancelRollbackInput): Promise<boolean> {
+    if (!cancelRequestedRef.current) return false;
+    setCancelProgressStep("กำลังคืนข้อมูลในชีต");
+    cancelSmooth.aim(60);
+    const result = await rollbackIssuedDocCancelDelete(rollback);
+    setMessage(result.message);
+    await load(true);
+    return true;
   }
 
   async function confirmCancel() {
     const row = cancelTarget;
     if (!row || !sheets.spreadsheetId || cancelProgressOpen) return;
+    cancelRequestedRef.current = false;
     setCancelTarget(null);
     setCancelProgressOpen(true);
     cancelSmooth.start();
     setCancelProgressStep("ย้ายไปถังขยะ");
     cancelSmooth.aim(12);
     setMessage("");
+    const driveFileIds = issuedDocCancelDriveFileIds(row.driveFileId, row.attachments);
+    const attachmentDriveFileIds = driveFileIds.filter((id) => id !== row.driveFileId);
     let succeeded = false;
+    let closeDelay = 200;
     try {
       cancelSmooth.aim(28);
       const response = await fetch("/api/sheets/issued-docs", {
@@ -449,6 +435,7 @@ export function IssuedDocumentsScreen() {
           kind: row.kind,
           docNumber: row.number,
           driveFileId: row.driveFileId,
+          attachmentDriveFileIds,
         }),
       });
       const data = (await response.json().catch(() => ({}))) as {
@@ -460,14 +447,35 @@ export function IssuedDocumentsScreen() {
         setMessage(data.error ?? "ยกเลิกเอกสารไม่สำเร็จ");
         return;
       }
-      if (data.snapshot && !data.trashId) {
+      if (!data.snapshot) {
+        if (cancelRequestedRef.current) {
+          setMessage("ยกเลิกแล้ว");
+        }
+        return;
+      }
+      const rollback: IssuedDocCancelRollbackInput = {
+        spreadsheetId: sheets.spreadsheetId,
+        snapshot: data.snapshot,
+        driveFileIds,
+        trashId: data.trashId ?? null,
+      };
+      if (await rollbackCancelIfRequested(rollback)) return;
+
+      let localTrashId: string | undefined;
+      if (!data.trashId) {
         await saveTrashFromDelete({
           accountId: sheets.accountId,
           spreadsheetId: sheets.spreadsheetId,
           snapshot: data.snapshot,
-          driveFileIds: [row.driveFileId],
+          driveFileIds,
         });
+        localTrashId = newSheetTrashId(sheets.accountId, data.snapshot.docIds);
       }
+      if (await rollbackCancelIfRequested({ ...rollback, localTrashId })) return;
+
+      await forgetIssuedDocLocal(row.kind, row.salesDocId);
+      if (await rollbackCancelIfRequested({ ...rollback, localTrashId })) return;
+
       setCancelProgressStep("ย้ายไฟล์ PDF ไปถังขยะ Drive");
       cancelSmooth.aim(72);
       setRows((current) => {
@@ -478,12 +486,14 @@ export function IssuedDocumentsScreen() {
       setCancelProgressStep("ยกเลิกเอกสารแล้ว");
       cancelSmooth.aim(100);
       succeeded = true;
+      closeDelay = 350;
     } finally {
+      cancelRequestedRef.current = false;
       window.setTimeout(() => {
         cancelSmooth.clear();
         setCancelProgressOpen(false);
         setCancelProgressStep("");
-      }, succeeded ? 350 : 200);
+      }, closeDelay);
     }
   }
 
@@ -553,8 +563,7 @@ export function IssuedDocumentsScreen() {
                 downloadingId !== "" ||
                 cancelProgressOpen ||
                 convertLoading ||
-                convertPrompt !== null ||
-                attachmentDeleting;
+                convertPrompt !== null;
               return (
               <li key={row.salesDocId || row.driveFileId} className={issuedDocRowClass}>
                 <IssuedDocPreviewButton row={row} disabled={rowBusy} />
@@ -576,7 +585,7 @@ export function IssuedDocumentsScreen() {
                         className="inline-flex max-w-full flex-wrap items-center gap-1.5"
                       >
                         <span className="min-w-0 truncate text-xs text-muted">
-                          แนบ · {shortName}
+                          ไฟล์แนบ · {shortName}
                         </span>
                         {safeGoogleHref(file.driveUrl) ? (
                         <a
@@ -588,22 +597,6 @@ export function IssuedDocumentsScreen() {
                           <span className="glass-btn-label">เปิด</span>
                         </a>
                         ) : null}
-                        <Button
-                          type="button"
-                          variant="danger"
-                          className="min-h-9 shrink-0 rounded-[1rem] px-3 text-xs"
-                          disabled={rowBusy}
-                          onClick={() =>
-                            setAttachmentDeleteTarget({
-                              poNumber: row.number,
-                              name: file.name,
-                              driveFileId: file.driveFileId,
-                            })
-                          }
-                        >
-                          <DeleteTrashGlyph size={14} />
-                          ลบแนบ
-                        </Button>
                       </span>
                     );
                   })}
@@ -658,13 +651,13 @@ export function IssuedDocumentsScreen() {
                     )}
                   </GlassHintIconButton>
                   <GlassHintIconButton
-                    hint="ยกเลิกเอกสาร"
-                    ariaLabel="ยกเลิกเอกสาร"
+                    hint="ลบเอกสารและข้อมูล"
+                    ariaLabel="ลบเอกสารและข้อมูล"
                     className="glass-btn-danger !size-9 rounded-xl"
                     disabled={rowBusy}
                     onClick={() => setCancelTarget(row)}
                   >
-                    <LucideGlyph icon={UiIcons.close} size={18} className="text-[var(--color-destructive)]" />
+                    <DeleteTrashGlyph size={18} />
                   </GlassHintIconButton>
                   </div>
                 </div>
@@ -696,30 +689,15 @@ export function IssuedDocumentsScreen() {
         onConfirm={() => void confirmConvert()}
       />
       <ConfirmDialog
-        open={attachmentDeleteTarget !== null}
-        onDismiss={() => {
-          if (!attachmentDeleting) setAttachmentDeleteTarget(null);
-        }}
-        title="ลบไฟล์แนบใบเสนอราคา?"
-        description={
-          attachmentDeleteTarget
-            ? `${attachmentDeleteTarget.poNumber} · ${attachmentDeleteTarget.name} · ลบเฉพาะไฟล์ใน Drive ไม่ยกเลิกใบสั่งซื้อ`
-            : undefined
-        }
-        confirmLabel="ลบ"
-        onConfirm={() => void confirmDeleteAttachment()}
-        pending={attachmentDeleting}
-      />
-      <ConfirmDialog
         open={cancelTarget !== null}
         onDismiss={() => setCancelTarget(null)}
         title={
           cancelTarget
-            ? `ยกเลิก${issuedDocKindLabel(cancelTarget.kind)} ${cancelTarget.number}?`
+            ? `ลบ${issuedDocKindLabel(cancelTarget.kind)} ${cancelTarget.number}?`
             : ""
         }
-        description="ย้ายไปถังขยะ กู้คืนได้ภายใน 30 วัน"
-        confirmLabel="ยกเลิกเอกสาร"
+        description={cancelTarget ? issuedDocCancelDescription(cancelTarget) : undefined}
+        confirmLabel="ลบ"
         onConfirm={() => void confirmCancel()}
       />
       <OperationProgressDialog
@@ -728,6 +706,9 @@ export function IssuedDocumentsScreen() {
         percent={cancelSmooth.display ?? 0}
         step={cancelProgressStep}
         reversing
+        onCancel={() => {
+          cancelRequestedRef.current = true;
+        }}
       />
       <HomeSalesDocHost
         poLaunch={salesDocs.poLaunch}

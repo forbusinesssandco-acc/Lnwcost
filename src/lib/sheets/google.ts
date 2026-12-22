@@ -15,6 +15,8 @@ import {
   applySupplierRecords,
   cloneGrids,
   planOwnedRemoval,
+  removeIssuedSalesDoc,
+  restoredSheetRowKey,
   snapshotRowsForDeletion,
   type SheetDeleteSnapshot,
   sameRows,
@@ -71,6 +73,7 @@ import {
   findKindSpreadsheet,
   flushGrids,
   prepareCompaniesTab,
+  prepareKindWorkbookUnlocked,
   prepareWorkbook,
   tableRows,
   toGrid,
@@ -602,7 +605,38 @@ export async function deleteOwnedDocuments(
       await trashDriveFolder(token, folderId).catch(() => undefined);
     }
   }
+  if (snapshot) await removeDeletedPosFromKindSheet(token, spreadsheetId, snapshot, createdBy);
   return { removed, snapshot };
+}
+
+/** ยกเลิกบันทึกใบเสนอราคาแล้วต้องลบแถว PO ชุดเดียวกันบนชีตชนิดใบสั่งซื้อ */
+async function removeDeletedPosFromKindSheet(
+  token: string,
+  mainSpreadsheetId: string,
+  snapshot: SheetDeleteSnapshot,
+  createdBy: string,
+): Promise<void> {
+  const poRows = snapshot.tabs.po_documents ?? [];
+  if (poRows.length === 0) return;
+  const kindSheetId = await findKindSpreadsheet(token, "po");
+  if (!kindSheetId || kindSheetId === mainSpreadsheetId) return;
+  const prepared = await prepareKindWorkbookUnlocked(token, kindSheetId, "po");
+  const before = cloneGrids(prepared.grids);
+  let touched = false;
+  for (const row of poRows) {
+    const removed = removeIssuedSalesDoc(prepared.grids, {
+      docId: (row.doc_id ?? "").trim() || undefined,
+      docNumber: (row.doc_number ?? "").trim() || undefined,
+      kind: "po",
+      createdBy,
+    });
+    if (removed.ok) touched = true;
+  }
+  if (!touched) return;
+  await flushGrids(token, kindSheetId, prepared.sheetIds, before, prepared.grids, [
+    "po_documents",
+    "po_document_lines",
+  ]);
 }
 
 export type RestoreOwnedDocumentsResult = { driveMissed: number };
@@ -629,7 +663,7 @@ export async function restoreOwnedDocuments(
     const present = restoredRowKeys(tab, tableRows(existing));
     const missing = present
       ? records.filter((record) => {
-          const key = restoredRowKey(tab, record);
+          const key = restoredSheetRowKey(tab, record);
           return !key || !present.has(key);
         })
       : records;
@@ -658,19 +692,12 @@ export async function restoreOwnedDocuments(
   return { driveMissed };
 }
 
-function restoredRowKey(tab: string, record: Record<string, string>): string {
-  if (tab === TAB_NAMES.purchases || tab === TAB_NAMES.purchaseLines) {
-    return (record.purchase_id ?? "").trim();
-  }
-  return (record.doc_id ?? record.sales_doc_id ?? "").trim();
-}
-
 function restoredRowKeys(tab: string, rows: Record<string, string>[]): Set<string> | null {
   const issued = ISSUED_DOC_KINDS.some(
     (kind) => tab === issuedDocTabTitle(kind) || tab === issuedDocLineTabTitle(kind),
   );
   if (!issued && tab !== TAB_NAMES.purchases && tab !== TAB_NAMES.purchaseLines) return null;
-  return new Set(rows.map((row) => restoredRowKey(tab, row)).filter(Boolean));
+  return new Set(rows.map((row) => restoredSheetRowKey(tab, row)).filter(Boolean));
 }
 
 async function restoreIssuedKindSnapshot(
@@ -699,9 +726,9 @@ async function restoreIssuedKindSnapshot(
     const existing = await readValues(token, kindSheetId, tab);
     const headers = existing[0] ?? [];
     if (!headers.length) continue;
-    const present = new Set(tableRows(existing).map((row) => restoredRowKey(tab, row)).filter(Boolean));
+    const present = new Set(tableRows(existing).map((row) => restoredSheetRowKey(tab, row)).filter(Boolean));
     const missing = records.filter((record) => {
-      const key = restoredRowKey(tab, record);
+      const key = restoredSheetRowKey(tab, record);
       return !key || !present.has(key);
     });
     if (missing.length === 0) continue;
