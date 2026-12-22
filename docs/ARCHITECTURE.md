@@ -6,14 +6,14 @@
 
 | Path | บทบาท | ในแถบนำทาง (`shell.tsx` `links`) |
 |------|--------|-------------------------------------|
-| `/` | จับเอกสาร, import stacks, quick compare, เปิด blank PO/PQT/inv/bn/rcpt | ใช่ |
+| `/` | จับเอกสาร, import stacks, quick compare, เปิดเอกสารออกเปล่าครบ 7 ชนิด (`ISSUED_DOC_KINDS`) | ใช่ |
 | `/projects` | รายการแท็บงานในชีต — `ProjectsScreen` | ใช่ |
 | `/projects/[title]` | กริดค่าใช้จ่ายงาน (กรอกมือเท่านั้น) — `ProjectExpenseGrid` | ไม่ |
 | `/documents` | รายการเอกสารที่ออกเอง (ชีต + Drive) — `IssuedDocumentsScreen` | ใช่ |
 | `/calendar` | ตามของถึงจากใบสั่งซื้อหรือรายการที่พิมพ์เอง — `GoodsWatchScreen` | ใช่ |
 | `/suppliers` | เอกสารที่จับจากซัพพลายเออร์ — `CapturedScreen` | ใช่ |
 | `/trash` | กู้คืนรายการที่ยกเลิกภายใน 30 วัน — `TrashScreen` | ใช่ |
-| `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท | ใช่ |
+| `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท, ดาวน์โหลด `.xlsx`, ความยินยอม AI | ใช่ |
 | `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว / upload) | ไม่ |
 | `/history` | ประวัติราคาต่อหน่วยจากชีต — `HistoryScreen` | ไม่ |
 | `/captured` | redirect → `/suppliers` | ไม่ |
@@ -48,13 +48,14 @@
 | Layer | ที่อยู่ | เก็บอะไร |
 |-------|---------|----------|
 | `useApp()` | `src/components/app-state.tsx` | session Google, spreadsheetId, consent, online |
-| IndexedDB | `src/lib/offline/db.ts` | คิวซิงก์, companies (+ blob), issued PO/quote meta, ถังขยะชีต |
+| IndexedDB | `src/lib/offline/db.ts` (`lnwcost` v5) | คิวซิงก์, companies (+ blob), issued PO/quote meta, ถังขยะชีต, แคชตัวอย่างรูปแบบเอกสาร (`issued_format_previews`) |
+| IndexedDB | `src/lib/po/device-save-folder.ts` (`lnwcost-device-save`) | handle โฟลเดอร์บันทึก PDF/PNG เอกสารออกลงเครื่อง |
 | sessionStorage | `src/lib/home-import-session.ts` (`lnwcost:home-import-queue`) | import stacks หน้าหลัก |
 | localStorage | `lnwcost:sheets:${accountId}`, `lnwcost:consent:${accountId}` | รายชื่อชีตที่เชื่อม, consent |
 
 **Source of truth ของข้อมูลจัดซื้อ:** Google Sheet — รายละเอียดแท็บและคีย์: `docs/DATA_MODEL.md`. แท็บระบบ: `REQUIRED_TABS` ใน `src/constants/sheets.ts`. ใบที่ออกอยู่ `{kind}_documents` / `{kind}_document_lines` (`src/lib/sheets/issued-doc-tabs.ts`). `sales_documents` เป็นแท็บเดิมที่ migrate แล้ว.
 
-**Postgres (Neon, optional `DATABASE_URL`):** ตาราง `users` (ชีตเริ่มต้น, ยอมรับข้อกำหนด, ban), `activity`, `sheet_trash` (ถังขยะข้ามอุปกรณ์), `rate_limits` (โควตา OCR ต่อบัญชี) ใน `src/lib/db/` และ `src/lib/security/shared-rate-limit.ts`. ไม่มี URL แล้วถังขยะอยู่ IndexedDB และโควตาใช้ตัวนับในหน่วยความจำ. ไม่แทนที่ชีตสำหรับ line items.
+**Postgres (Neon, optional `DATABASE_URL`):** ตาราง `users` (ชีตเริ่มต้น, ยอมรับข้อกำหนด, ban), `activity`, `sheet_trash` (ถังขยะข้ามอุปกรณ์), `rate_limits` (โควตา OCR ต่อบัญชี) ใน `src/lib/db/` และ `src/lib/security/shared-rate-limit.ts`. ไม่มี URL แล้วถังขยะอยู่ IndexedDB; โควตา OCR ต่อบัญชียังไม่ทำงาน (`checkSharedRateLimit` คืน `null`) เหลือแค่ตัวจำกัดต่อ IP ใน `guardRequest(..., "extract")`. ไม่แทนที่ชีตสำหรับ line items.
 
 ## Google Sheets modules
 
@@ -121,11 +122,12 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 
 - **Auth:** `iron-session` + Google OAuth (`src/lib/security/`, `src/app/api/auth/*`). ทุก route ผ่าน `guardRequest` (rate limit ต่อ IP, same-origin เมื่อ mutate); route ข้อมูลผ่าน `requireSessionForApp` (session + ยอมรับข้อกำหนด). ตารางต่อ route: `docs/API_ROUTE_AUDIT.md`
 - **Google HTTP:** เรียก Google ฝั่งเซิร์ฟเวอร์ผ่าน `fetchGoogle` (`src/lib/google-http.ts`) ซึ่งรับเฉพาะโฮสต์ Google API แบบ https และมี timeout. ลิงก์ Google ที่มาจากเซลล์ชีตผ่าน `safeGoogleHref` (`src/lib/google-external-links.ts`) ก่อนใส่ `href`
-- **โควตา OCR:** `extractQuotaBlocked` (`src/lib/security/extract-quota.ts`) 8 ครั้งต่อนาทีต่อบัญชี บน `/api/extract`, `/api/ocr/vision`, `/api/ocr/paddle`
+- **โควตา OCR:** `extractQuotaBlocked` (`src/lib/security/extract-quota.ts`) 8 ครั้งต่อนาทีต่อบัญชี เมื่อมี `DATABASE_URL` บน `/api/extract`, `/api/ocr/vision`, `/api/ocr/paddle`. ไม่มี DB แล้วยังมีตัวจำกัดต่อ IP 8/นาทีจาก `guardRequest`
 - **Sheets API:** เลเยอร์ด้านบน + `heal.ts`, `rows.ts`, `mutate.ts` — self-heal แท็บ/คอลัมน์ตาม `REQUIRED_TABS`
 - **Ingest:** `POST /api/extract` (รูป+consent), `POST /api/convert/document` (anydoc), client `parseTabular` สำหรับ xlsx/csv
 - **OCR:** Vision/Paddle/Tesseract ตาม env และ consent — ไม่เก็บรูปถาวรบนเซิร์ฟเวอร์
-- **Drive:** อัปโหลด/คัดลอก/ดาวน์โหลด PDF (`src/app/api/drive/*`)
+- **Drive:** อัปโหลด/คัดลอก/ดาวน์โหลด PDF (`src/app/api/drive/*`); ดาวน์โหลดชีตเป็น `.xlsx` (`GET /api/sheets/export-xlsx` → `exportSpreadsheetAsXlsx` ใน `src/lib/drive/files.ts`) จากหน้าตั้งค่า — สำเนาชั่วคราว ชีตยังเป็นแหล่งความจริง
+- **บันทึกลงเครื่อง (loopback):** `/api/device/*` เลือกโฟลเดอร์ Windows, หาพาธ, อ่านโฟลเดอร์ดาวน์โหลด, เขียน PDF/PNG (`src/lib/po/device-save-folder.ts`, `local-device-folder.ts`). โฮสต์ที่ไม่ใช่ localhost ได้ 403 หรือ `path: null`. `guardRequest` บนเส้นทางเหล่านี้ใช้ `mutate: false`
 - **Import:** `POST /api/import/preview` และ `POST /api/import/full` — นำเข้าคอลัมน์จากชีต/ไฟล์ใน settings (`commitGoogleSheetImport` อยู่ใน `full` ไม่มี route `commit`)
 - **Sync:** `POST /api/sheets/sync` และ endpoints เฉพาะด้านล่าง
 - **User meta (optional Postgres):** `PUT /api/user/spreadsheet` — ชีตเริ่มต้นต่อ user; `GET/POST /api/user/terms` — สถานะและการยอมรับข้อกำหนด
@@ -150,11 +152,13 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `/api/sheets/projects`, `projects/expense`, `projects/item` | แท็บงาน Project — สร้าง/เปลี่ยนชื่อ/ลบแท็บ และแถวกรอกมือ |
 | `/api/sheets/trash`, `restore` | ถังขยะ (Postgres เมื่อมี `DATABASE_URL`) และกู้คืนแถว |
 | `/api/sheets/repair` | รวมแท็บซ้ำในเวิร์กบุ๊ก |
-| `/api/sheets/reconcile-mark` | `GET` ว่าชีตหลักมี `appProperties.lnwcostReconcile=1` แล้วหรือยัง; `POST` ประทับหลัง migrate ที่อยู่ + ซ่อมบริษัทสำเร็จ (`pull-companies.ts`) |
+| `/api/sheets/reconcile-mark` | `GET` ว่าชีตหลักมี `appProperties.lnwcostReconcile` เท่ากับ `RECONCILE_MARK_VALUE` (`"2"`) แล้วหรือยัง; `POST` ประทับหลัง migrate ที่อยู่ + ซ่อมบริษัทสำเร็จ (`pull-companies.ts`) |
+| `/api/sheets/export-xlsx` | `GET` ดาวน์โหลดสเปรดชีตเป็น `.xlsx` ผ่าน Drive export (ตั้งค่า) |
 | `/api/sheets/reorder-columns`, `migrate-thai-addresses`, `migrate-identifier-digits`, `remove-thai-label-rows` | ซ่อมเวิร์กบุ๊กเก่า เรียกจาก reconcile บริษัท ไม่ใช่งานผู้ใช้รายวัน |
 | `/api/sheets/catalog` | catalog สำหรับ PO/PQT |
 | `/api/sheets/connect`, `create`, `rename`, `schema`, `delete`, `files`, `file` | จัดการสเปรดชีต |
 | `/api/drive/*` | โฟลเดอร์, อัปโหลด, คัดลอก, ดาวน์โหลด, ไฟล์, แนบ quote ซัพพลายเออร์ (`supplier-quote-attachment`) |
+| `/api/device/*` | `pick-folder` POST, `save-pdf` POST, `folder-path` GET, `download-dir` GET — บันทึกเอกสารออกลงเครื่องเมื่อเปิดแอปบน localhost |
 | `/api/import/*` | column import preview/full |
 | `/api/extract` | server OCR/AI extract (consent) |
 | `/api/ocr/vision`, `/api/ocr/paddle` | OCR backends |
@@ -172,6 +176,8 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | แบบร่างเอกสาร | `src/types/procurement.ts`, `src/lib/draft-schema.ts` |
 | จับไฟล์ | `src/lib/capture-ingest.ts`, `home-import-stack.tsx` |
 | ออก PO/PQT/ใบกำกับ/ใบส่งของ/ใบแจ้งหนี้/ใบวางบิล/ใบเสร็จ | `src/lib/po/*` (`buildIssuedDocSheetPayload`, `catalogItemPickerGroups`, `usablePoLaunchLineCount`), `src/lib/issued-doc/index.ts`, `po-editor-entry.tsx` เปิด `PoForm` ใน `po-editor.tsx`, บรรทัด `po-editor-lines.tsx`, `sheets/build-issued-doc.ts`, `/documents` → `issued-documents-screen.tsx` |
+| บันทึก PDF/PNG เอกสารออกลงเครื่อง | `src/lib/po/device-save-folder.ts`, `local-device-folder.ts`, `/api/device/*` |
+| ดาวน์โหลดชีตเป็น xlsx | `GET /api/sheets/export-xlsx`, ปุ่มใน `settings-screen.tsx` |
 | นำเข้า/parse | `src/lib/capture-ingest.ts`, `src/lib/parse/*`, `src/lib/anydoc/*` |
 | OCR pipeline | `src/lib/ocr/*`, `docs/OCR.md`, rule `ocr-pipeline.mdc` |
 | บริษัทเรา | `src/lib/companies/*`, `company-settings.tsx` |
@@ -197,6 +203,7 @@ npx eslint src/ --max-warnings 0
 npx tsc --noEmit
 npm run build
 npm run check:thai-areas        # CI รันด้วย
+npm run check:merge-markers     # CI รันด้วย
 npm run impeccable:detect       # แก้ UI ใน src/
 npm run impeccable:detect:live  # หลัง npm run build; next start พอร์ต 3010 (ดู scripts/impeccable-detect-live.mjs)
 ```

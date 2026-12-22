@@ -16,6 +16,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Architecture map:** `docs/ARCHITECTURE.md` — routes, client stores, API groups, invariants, module index.
 - **Sheet + client data:** `docs/DATA_MODEL.md` — `REQUIRED_TABS`, `DraftDocument`, project tabs, authority layers.
 - **Issued doc format (PDF layout, settings panel, preview cache):** `docs/ISSUED_DOC_FORMAT.md`
+- **API auth/privacy audit:** `docs/API_ROUTE_AUDIT.md` (ทุก `src/app/api/**/route.ts`); ที่เก็บข้อมูลส่วนบุคคล `docs/PRIVACY_INVENTORY.md`
 - **Product contract:** `PRODUCT.md` (agents + Impeccable) + `docs/SPEC.md` (implementation; `[^g*]` grill footnotes override main text).
 - **Scaffold renames:** `docs/ROUTE_MAP.md`.
 - **Pilot:** 4 Engineering Solution flows; all features free during pilot (`docs/SPEC.md` `[^g21]`–`[^g22]`).
@@ -37,8 +38,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 |------|----------|
 | `src/app/` | App Router pages (`page.tsx`) + `api/**/route.ts` |
 | `src/components/` | `*-screen.tsx`, `shell.tsx`, `ui.tsx`, overlays, editors |
-| `src/lib/` | Domain logic: `pricing-engine`, `sheets/` (เลเยอร์ client/core/issued-sales + barrel `google.ts`), `issued-doc/`, `po/`, `home-import/`, `parse/`, `ocr/`, `offline/`, `import/`, `security/`, `db/` |
-| `src/hooks/` | Client hooks: sheets session, `use-sales-doc-launches.ts` (สถานะเปิดตัวแก้ไขเอกสารออก) |
+| `src/lib/` | Domain logic: `pricing-engine`, `sheets/` (เลเยอร์ client/core/issued-sales + barrel `google.ts`), `issued-doc/`, `po/` (รวมบันทึกลงเครื่อง), `home-import/`, `parse/`, `ocr/`, `anydoc/`, `offline/`, `import/`, `drive/`, `companies/`, `projects/`, `purchase/`, `geo/`, `ai/`, `pdf/`, `security/`, `db/`, `legal/`, `cookie-consent/` |
+| `src/hooks/` | Client hooks ทั้งโฟลเดอร์ — ชีต `useGoogleSheets.ts`, แคตตาล็อก, บริษัทในตั้งค่า, โปรเจกต์ที่เปิด, ตัวอย่างเอกสารออก, `use-sales-doc-launches.ts` |
 | `src/types/` | `procurement.ts`, shared types |
 | `src/constants/` | `sheets.ts` tab/column names, `supplier-display.ts` |
 | `design-system/lnwcost/` | Tokens + `MASTER.md` |
@@ -64,6 +65,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - `po-editor.tsx` คือ `PoForm` ของเอกสารออกทุกชนิด (PO, PQT, ใบกำกับ, ใบส่งของ, ใบแจ้งหนี้, ใบวางบิล, ใบเสร็จ) ชื่อไฟล์ยังเป็น PO เพราะเคยเริ่มจากใบสั่งซื้อ จุดเปิดอยู่ `po-editor-entry.tsx` บรรทัดอยู่ `po-editor-lines.tsx` อย่าย้าย `createDocument` / `placeOrder` ออกโดยไม่เทสบันทึก
 - ชีต `lnwcostSheetKind` แยกต่อชนิด PO/PQT/… — ไม่สับกับชีตหลักที่เก็บ quote/bill จับ (`docs/DATA_MODEL.md`)
 - เปิดตั้งค่าครั้งแรกของเซสชัน: ถ้า Drive `appProperties.lnwcostReconcile` เป็น `2` จะข้าม migrate ที่อยู่ + ซ่อมแท็บบริษัท (`src/lib/sheets/reconcile-mark.ts`, `GET/POST /api/sheets/reconcile-mark`) ธง `sessionStorage` กันซ้ำในแท็บเดียวกัน
+- `/api/device/*` ทำงานเฉพาะเมื่อโฮสต์เป็น loopback — บันทึก PDF/PNG เอกสารออกลงโฟลเดอร์เครื่อง; บน Vercel ไม่ใช้
+- ดาวน์โหลดชีตเป็น `.xlsx` (`GET /api/sheets/export-xlsx`) เป็นสำเนา ชีตยังเป็นแหล่งความจริง
 
 **Cursor rules** (`.cursor/rules/`)
 
@@ -82,12 +85,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `hallmark-lnwcost.mdc` | audit/sloplint (ไม่แทน Impeccable บน Operate) |
 | `stageshow-lnwcost.mdc` | marketing art เท่านั้น |
 | `project-expense-manual-only.mdc` | แท็บ Project / sync — ห้ามเติมจากเอกสารจับ |
+| `plain-end-summary.mdc` | สรุปท้ายงานภาษาไทยสั้น |
 
 **Ponytail skills** (optional prompts): `.agents/skills/ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-gain`, `ponytail-help`.
 
-**Env** (see `.env.example`): `GOOGLE_*`, `SESSION_SECRET` required; `DATABASE_URL` optional (ไม่มีแล้วถังขยะอยู่ในเครื่องและโควตา OCR นับในหน่วยความจำ); `ADMIN_EMAILS` เปิด `/api/admin/abuse`; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` optional for OCR/AI.
+**Env** (see `.env.example`): `GOOGLE_*`, `SESSION_SECRET` required; `DATABASE_URL` optional (ไม่มีแล้วถังขยะอยู่ในเครื่อง; โควตา OCR ต่อบัญชีไม่ทำงาน เหลือตัวจำกัดต่อ IP); `ADMIN_EMAILS` เปิด `/api/admin/abuse`; `BANNED_GOOGLE_SUBS` ระงับบัญชีโดยไม่พึ่ง DB; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` optional for OCR/AI
 
-**Quality before done:** `npm test`, `npx eslint src/ --max-warnings 0`, `npx tsc --noEmit`, `npm run build`, `npm run check:thai-areas`, `npm run impeccable:detect` (UI changes). URL gate: `npm run impeccable:detect:live` (`next start` on `3010`; needs `npm run build` first).
+**Quality before done:** `npm test`, `npx eslint src/ --max-warnings 0`, `npx tsc --noEmit`, `npm run build`, `npm run check:thai-areas`, `npm run check:merge-markers`, `npm run impeccable:detect` (UI changes). URL gate: `npm run impeccable:detect:live` (`next start` on `3010`; needs `npm run build` first).
 
 ## Agent skills
 

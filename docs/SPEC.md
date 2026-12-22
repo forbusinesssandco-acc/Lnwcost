@@ -27,7 +27,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 `[^g2]` Block sheet sync when totals do not match the bill (`canSync` / `total_mismatch`).
 
-`[^g3]` Consent is stored per account (`ocr`, `match`, `future`). The settings screen does not show the switch.
+`[^g3]` Consent is stored per account (`ocr`, `match`, `future`). Settings shows one master switch (`ConsentSwitches` → `applyAiConsentMaster` in `src/types/procurement.ts`).
 
 ---
 
@@ -44,7 +44,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 
 `[^g5]` Pricing: 100% TypeScript, never AI.
 
-`[^g6]` Do not persist bill images on server disk; in-memory processing.
+`[^g6]` Do not persist bill images on server disk; in-memory processing. Issued-doc PDF/PNG save to a user-chosen folder is loopback-only (`/api/device/save-pdf`).
 
 ---
 
@@ -112,7 +112,7 @@ Implementation map and file index: [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md
 
 - Optional layers; no interference with pricing; pluggable providers; minimal data to AI.
 
-`[^g16]` Granular consent switches.
+`[^g16]` Consent flags remain `ocr` / `match` / `future`. The settings UI is one master switch (`isAiConsentOn` / `applyAiConsentMaster`).
 
 `[^g17]` No match-AI call. Image OCR still requires `consent.ocr` and sends the image only.
 
@@ -135,7 +135,7 @@ Implementation map and file index: [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md
 - Sheet tabs, `DraftDocument`, project tabs: `docs/DATA_MODEL.md`
 - Issued-doc format, PDF layout, preview cache: `docs/ISSUED_DOC_FORMAT.md`
 
-Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, `src/lib/issued-doc/index.ts` (เอกสารออก), เลเยอร์ชีต `src/lib/sheets/*` (ดู `ARCHITECTURE.md` § Google Sheets modules), hook `useGoogleSheets` (queue state via `useApp` / `app-state.tsx`).
+Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, `src/lib/issued-doc/index.ts` (เอกสารออก), เลเยอร์ชีต `src/lib/sheets/*` (ดู `ARCHITECTURE.md` § Google Sheets modules). `useGoogleSheets` binds the primary spreadsheet; queue state lives on `useApp` / `app-state.tsx`.
 
 ---
 

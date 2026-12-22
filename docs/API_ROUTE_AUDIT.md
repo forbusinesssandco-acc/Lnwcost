@@ -1,6 +1,6 @@
 # API route audit (auth, ข้อมูล, production)
 
-ตาราง route ตรวจกับโค้ดเมื่อ 21 ธ.ค. 2569 — ครอบทุกไฟล์ใต้ `src/app/api/**/route.ts`. ส่วน Production env และโปรบ live เป็นผลตรวจครั้งก่อน ให้รันคำสั่งท้ายส่วนนั้นซ้ำก่อนอ้าง
+ตาราง route ตรวจกับโค้ดเมื่อ 23 ธ.ค. 2569 — ครอบทุกไฟล์ใต้ `src/app/api/**/route.ts`. ส่วน Production env และโปรบ live เป็นผลตรวจครั้งก่อน ให้รันคำสั่งท้ายส่วนนั้นซ้ำก่อนอ้าง
 
 อ้างอิงควบคุม: `src/lib/security/guard.ts` (rate limit + same-origin บน mutate), `src/lib/security/session.ts`, `src/lib/security/require-legal.ts`
 
@@ -73,6 +73,7 @@
 | `stamp-kind-marks` | POST | ติด/ heal `lnwcostSheetKind` บน Drive | — |
 | `purchase` | GET, POST, DELETE | purchases | — |
 | `projects`, `projects/item`, `projects/expense` | CRUD | แท็บโปรเจกต์ | — |
+| `export-xlsx` | GET | ดาวน์โหลดชีตเป็น `.xlsx` ผ่าน Drive export | สตรีมในหน่วยความจำ ไม่เขียนดิสก์เซิร์ฟเวอร์ |
 | `trash`, `restore`, `delete` | GET, DELETE, POST | ถังขยะ (DB หรือ client) | Postgres trash ถ้ามี DB |
 
 ข้อมูลจัดซื้อไปที่ **Google Sheet** ด้วย OAuth token ของผู้ใช้ — ไม่มีตาราง line items บนเซิร์ฟเวอร์
@@ -87,6 +88,17 @@
 | `file` | POST | ใช่ | **ใช่** | ย้าย/ถังขยะไฟล์ |
 | `copy` | POST | ใช่ | **ใช่** | คัดลอกไฟล์ |
 | `supplier-quote-attachment` | POST | ใช่ | **ใช่** | แนบไฟล์ quote ซัพพลายเออร์ใน Drive |
+
+## บันทึกลงเครื่อง (`/api/device/*`)
+
+ทุก route: **Session ใช่**, **Legal ใช่**, **Limit** standard. `guardRequest(..., mutate: false)` แม้บางเส้นเป็น POST — ไม่บังคับ same-origin. โฮสต์ต้องเป็น loopback (`isLoopbackHost`); บน production ได้ 403 หรือ `path: null`.
+
+| Route | Methods | บทบาท | Persist |
+|-------|---------|--------|---------|
+| `pick-folder` | POST | เปิดหน้าต่างเลือกโฟลเดอร์ Windows | พาธในเครื่องผู้ใช้ |
+| `save-pdf` | POST | เขียน PDF/PNG ลงโฟลเดอร์ที่เลือก (`writePdfToLocalFolder`) | ไฟล์บนดิสก์เครื่องที่รันเซิร์ฟเวอร์ (loopback) |
+| `folder-path` | GET | หาพาธโฟลเดอร์ตามชื่อ | — |
+| `download-dir` | GET | พาธโฟลเดอร์ดาวน์โหลดของเบราว์เซอร์ | — |
 
 ## Production env (Vercel `forbusinesssandco/lnwcost`)
 

@@ -6,11 +6,12 @@
 
 | ชั้น | ที่อยู่ | เก็บอะไร | หมายเหตุ |
 |------|---------|----------|----------|
-| **Google Sheet** | สเปรดชีตที่ผู้ใช้เชื่อม | เอกสารจับ, บรรทัด, suppliers, history, เอกสารออก, purchases, companies | source of truth สำหรับข้อมูลจัดซื้อ |
+| **Google Sheet** | สเปรดชีตที่ผู้ใช้เชื่อม | เอกสารจับ, บรรทัด, suppliers, history, เอกสารออก, purchases, companies | source of truth สำหรับข้อมูลจัดซื้อ. ดาวน์โหลด `.xlsx` (`GET /api/sheets/export-xlsx`) เป็นสำเนา |
 | **IndexedDB** | `src/lib/offline/db.ts` (`lnwcost` v5) | สโตร์ `queue`, `companies`, `issued_pos`, `issued_quotes`, `sheet_trash`, `issued_format_previews` | `accountId` มีเฉพาะ `queue` และ `sheet_trash` |
+| **IndexedDB** | `src/lib/po/device-save-folder.ts` (`lnwcost-device-save`) | handle โฟลเดอร์บันทึกเอกสารออกลงเครื่อง | คนละฐานกับคิวซิงก์ |
 | **sessionStorage** | `lnwcost:home-import-queue` | กลุ่ม import บนหน้าหลัก | ไม่ใช่คิวซิงก์เต็มรูป |
-| **localStorage** | `lnwcost:sheets:${accountId}`, consent | รายชื่อชีตที่ลิงก์, consent AI | |
-| **Postgres (optional)** | `DATABASE_URL` → `src/lib/db/` | `users` (ชีตเริ่มต้น, ข้อกำหนด, ban), `activity`, `sheet_trash` (สแนปช็อตแถวที่ยกเลิก 30 วัน), `rate_limits` (โควตา OCR) | ไม่ใช่สมุดบัญชีที่สอง: แถวที่ยังใช้งานอยู่อยู่บนชีตเท่านั้น |
+| **localStorage** | `lnwcost:sheets:${accountId}`, `lnwcost:consent:${accountId}`, คีย์ `lnwcost:*` อื่น | รายชื่อชีตที่ลิงก์, consent AI, แคชตัวอย่างรูปแบบ, โฟลเดอร์เอกสารออก, ร่างค่าใช้จ่ายโปรเจกต์ | รายการเต็มใน `docs/PRIVACY_INVENTORY.md` § เบราว์เซอร์ |
+| **Postgres (optional)** | `DATABASE_URL` → `src/lib/db/` | `users` (ชีตเริ่มต้น, ข้อกำหนด, ban), `activity`, `sheet_trash` (สแนปช็อตแถวที่ยกเลิก 30 วัน), `rate_limits` (โควตา OCR ต่อบัญชี) | ไม่ใช่สมุดบัญชีที่สอง: แถวที่ยังใช้งานอยู่อยู่บนชีตเท่านั้น. ไม่มี URL แล้วโควตาต่อบัญชีไม่ทำงาน |
 
 ## แท็บระบบในชีต (`REQUIRED_TABS`)
 
@@ -24,7 +25,7 @@
 |------|-------------------------------|--------|
 | `companies` | companies | บริษัทของเรา (ที่อยู่ ธนาคาร/พร้อมเพย์/เงื่อนไข PQT เริ่มต้น กฎเลขที่ — โลโก้·ลายเซ็นยังเฉพาะเครื่อง) |
 | `suppliers` | suppliers | ซัพพลายเออร์ / ผู้ขาย |
-| `customers` | customers | ลูกค้า (เอกสารออก PQT/inv/bn/rcpt) |
+| `customers` | customers | ลูกค้า (เอกสารออกที่ไม่ใช่ PO: `pqt` `inv` `dn` `ivi` `bn` `rcpt`) |
 | `quotes_and_bills` | quotes | หัวเอกสาร**จับ** — `doc_type`: `quote` \| `bill` |
 | `line_items` | lines | บรรทัดของเอกสารจับ + ราคาต่อหน่วยที่คำนวณแล้ว |
 | `price_history` | history | ประวัติราคาต่อหน่วย (จากซิงก์) |

@@ -11,7 +11,7 @@
 | รหัสผ่าน Google / รหัสผ่านแอป | ไม่มีฟอร์มรหัสผ่าน — ล็อกอินผ่าน OAuth เท่านั้น (`src/app/api/auth/google/route.ts`, `callback/route.ts`) |
 | บัตรเครดิต | ไม่มีฟอร์มรับบัตร |
 | เลขประจำตัวในเอกสารจัดซื้อ | เลขผู้เสียภาษีของบริษัทเราและซัพพลายเออร์อยู่บนชีตและโปรไฟล์บริษัท ไม่มีฟอร์ม “บัตรประชาชน” แยก |
-| สำเนาไฟล์จัดซื้อถาวรบนดิสก์เซิร์ฟเวอร์ | คำขออ่านเอกสารประมวลผลในหน่วยความจำ; Paddle OCR เขียนชั่วคราวใน `tmpdir` แล้วลบใน `finally` (`src/app/api/ocr/paddle/route.ts`) |
+| สำเนาไฟล์จัดซื้อถาวรบนดิสก์เซิร์ฟเวอร์ | คำขออ่านเอกสารประมวลผลในหน่วยความจำ; Paddle OCR เขียนชั่วคราวใน `tmpdir` แล้วลบใน `finally` (`src/app/api/ocr/paddle/route.ts`). ข้อยกเว้นเมื่อเปิดแอปบนเครื่องตัวเอง: `POST /api/device/save-pdf` เขียน PDF/PNG ลงโฟลเดอร์ที่ผู้ใช้เลือก (`writePdfToLocalFolder`) |
 | เนื้อหาบรรทัด/ราคาใน log มาตรฐาน | `logDone` บันทึกแค่ `requestId`, `route`, `status` (`src/lib/security/guard.ts`) |
 
 ## ข้อมูลที่เก็บ (จำเป็นต่อบริการ)
@@ -55,14 +55,16 @@
 | ที่เก็บ | ไฟล์อ้างอิง | หมายเหตุ |
 |---------|-------------|----------|
 | IndexedDB `lnwcost` | `src/lib/offline/db.ts` | คิวเอกสาร, บริษัท, เมตาเอกสารออก, ถังขยะชีต, แคชตัวอย่างรูปแบบเอกสาร |
-| `localStorage` | `src/components/app-state.tsx`, `src/lib/cookie-consent/`, `src/lib/linked-sheets.ts` | consent, รายชื่อชีตที่เชื่อม, preference คุกกี้ |
-| `sessionStorage` | `src/lib/home-import-session.ts`, `quick-price-compare-session.tsx`, `pull-companies.ts` | คิวนำเข้าบนแท็บ, เปรียบราคา, ธงว่า reconcile บริษัทในแท็บนี้ทำแล้ว |
+| IndexedDB `lnwcost-device-save` | `src/lib/po/device-save-folder.ts` | handle โฟลเดอร์บันทึกเอกสารออกลงเครื่อง |
+| `localStorage` | `src/components/app-state.tsx`, `src/lib/cookie-consent/`, `src/lib/linked-sheets.ts` และคีย์ `lnwcost:*` อื่นใน client | consent, ชีตที่เชื่อม/ชีตหลัก, preference คุกกี้, แคชตัวอย่างรูปแบบ, โฟลเดอร์เอกสารออก, ร่างค่าใช้จ่ายโปรเจกต์ ฯลฯ |
+| `sessionStorage` | `src/lib/home-import-session.ts`, `src/components/quick-price-compare-session.tsx`, `src/lib/sheets/pull-companies.ts` | คิวนำเข้าบนแท็บ, เปรียบราคา, ธงว่า reconcile บริษัทในแท็บนี้ทำแล้ว |
 
 ### 5. ผู้ให้บริการภายนอก (ตามการกระทำของผู้ใช้)
 
-- **Google** — Sheet, Drive, OAuth (นโยบาย Google)
+- **Google** — Sheet, Drive, OAuth (นโยบาย Google). ดาวน์โหลดชีตเป็น `.xlsx` ผ่าน Drive export (`GET /api/sheets/export-xlsx`) สตรีมผ่านเซิร์ฟเวอร์แอปแล้วส่งให้เบราว์เซอร์ ไม่เก็บไฟล์บนดิสก์เซิร์ฟเวอร์
 - **Vercel** — โฮสต์
 - **OCR/AI** — เฉพาะเมื่อผู้ใช้เปิดความยินยอม AI; รายละเอียดท่อ: `docs/OCR.md`
+- **เครื่องที่รันแอป (localhost)** — `/api/device/*` อ่านพาธและเขียน PDF/PNG ลงโฟลเดอร์ที่ผู้ใช้เลือก; บนโฮสต์ที่ไม่ใช่ loopback เส้นทางเหล่านี้ไม่ทำงาน
 
 ## API ที่เปิดเผยข้อมูลบัญชี
 
@@ -76,11 +78,12 @@
 1. อ่าน `src/lib/security/session.ts` — โครงสร้าง `SessionData` / คุกกี้
 2. อ่าน `src/lib/db/users.ts` — ตารางและ `recordActivity`
 3. อ่าน `src/lib/security/guard.ts` — รูปแบบ log คำขอ
-4. ค้น `writeFile` / `fs.` ใน `src/app/api/` — ควรมีเฉพาะ OCR ชั่วคราว
+4. ค้น `writeFile` / `fs.` / `writeFileSync` ใน `src/app/api/` และ `src/lib/po/local-device-folder.ts` — OCR ชั่วคราว และบันทึกเอกสารออกลงเครื่องเมื่อ loopback
 5. เปรียบเทียบกับ `src/components/legal/privacy-prose.tsx` และ UI แถบคุกกี้ (`src/components/cookie-consent-host.tsx`)
 
 ## ความเสี่ยงที่ยังต้องรับทราบ (ไม่ใช่ “เก็บสุ่มเสี่ยง” แต่เป็นข้อมูลจำเป็น)
 
 - โทเคน Google ในคุกกี้เข้ารหัส — จำเป็นต่อซิงก์ชีต; ปกป้องด้วย `SESSION_SECRET`, HttpOnly, HTTPS บน production
 - คิว/ไฟล์บนอุปกรณ์ผู้ใช้ — ผู้ใช้ควบคุมผ่านเบราว์เซอร์หรือออกจากระบบพร้อมยืนยัน
+- บันทึก PDF/PNG ลงโฟลเดอร์เครื่อง — เกิดเมื่อเปิดแอปที่ localhost และผู้ใช้เลือกโฟลเดอร์
 - เมื่อเปิด DB — อีเมลใน `activity` สำหรับการสืบ abuse; จำกัดการอ่านด้วย `ADMIN_EMAILS`

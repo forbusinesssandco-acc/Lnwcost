@@ -167,7 +167,7 @@ PoDocumentInput (+ gate + poCompanyForPdf)
 | หน้าที่ | Path |
 |--------|------|
 | วาด PDF | `src/lib/po/pdf.ts` |
-| ตัวอย่าง settings | `src/lib/po/blank-preview-pdf.ts`, `build-issued-doc-format-preview-blob.ts` |
+| ตัวอย่าง settings | `src/lib/po/blank-preview-pdf.ts`, `src/lib/po/build-issued-doc-format-preview-blob.ts` |
 | Flags ต่อชนิด | `src/lib/po/issued-doc-fields.ts` |
 | กรองฟิลด์ต่อใบ | `src/lib/po/issued-doc-document-fields.ts` |
 | โหมด editor + ป้าย | `src/lib/po/sales-doc-mode.ts`, `issued-doc-labels.ts` |

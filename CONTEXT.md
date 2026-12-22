@@ -46,7 +46,7 @@ _Avoid_: Unit price ดิบบนเอกสาร (printed unit price)
 คู่ค้าที่เราขายให้ — แท็บ `customers` สำหรับเอกสารออกที่ไม่ใช่ PO (`pqt` | `inv` | `dn` | `ivi` | `bn` | `rcpt`)
 
 **Company (บริษัทของเรา)**:
-นิติบุคคลผู้ซื้อที่ใช้ตั้งค่าในแอป (โลโก้ ลายเซ็น ที่อยู่) สำหรับออก PO/PQT/inv/bn/rcpt — IndexedDB + แท็บ `companies`
+นิติบุคคลผู้ซื้อที่ใช้ตั้งค่าในแอป (โลโก้ ลายเซ็น ที่อยู่) สำหรับออกเอกสารครบ `ISSUED_DOC_KINDS` — IndexedDB + แท็บ `companies`
 _Avoid_: Account (หมายถึงบัญชี Google), Organization
 
 ## Issued documents (ออกเอง)
@@ -69,6 +69,9 @@ _Avoid_: `sales_documents` / `sales_document_lines`
 
 **Issued documents screen (`/documents`)**:
 รายการเอกสารที่ออกเองจากชีต + ลิงก์ Google Drive; ยกเลิกผ่าน `ConfirmDialog` + API `issued-docs`
+
+**Device save (บันทึกลงเครื่อง)**:
+บันทึก PDF/PNG ของเอกสารออกลงโฟลเดอร์บนเครื่อง เมื่อเปิดแอปที่ localhost — `/api/device/*`
 
 ## Workflow on home
 
@@ -98,7 +101,10 @@ _Avoid_: เติมแถวอัตโนมัติเมื่อบั�
 
 **Sheet (ชีตหลัก)**:
 Google Spreadsheet ที่ผู้ใช้เชื่อม — แหล่งความจริงของ quotes, lines, suppliers, history, ฯลฯ
-_Avoid_: Excel export (เป็นสำเนาชั่วคราว)
+ดาวน์โหลดสำเนา `.xlsx` ได้จากตั้งค่า (`GET /api/sheets/export-xlsx`) — ไฟล์นั้นเป็นสำเนา ไม่ใช่แหล่งความจริง
+
+**Goods watch (ตามของถึง)**:
+รายการบนแท็บ `goods_watch` แสดงที่ `/calendar` — จากใบสั่งซื้อหรือแถวที่พิมพ์เอง
 
 **Linked sheets**:
 ผู้ใช้หนึ่งบัญชี Google ผูกได้หลายสเปรดชีต เลือกตัวที่ active สำหรับซิงก์ (ชีตหลัก — มัก `ฐานข้อมูลรวม`)

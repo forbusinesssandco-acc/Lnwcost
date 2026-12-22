@@ -55,7 +55,7 @@ Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; la
 | `/trash` | Restore cancelled sheet rows within 30 days |
 | `/review` | Edit lines and VAT before sheet sync (not in shell; `?id=`) |
 | `/history` | Unit-price history from the sheet (not in shell) |
-| `/settings` | Account, linked sheets, Drive folders, companies, column import |
+| `/settings` | Account, linked sheets, Drive folders, companies, column import, spreadsheet `.xlsx` download, AI consent |
 
 Domain vocabulary: `CONTEXT.md`. Doc index: `docs/README.md`. Code map: `docs/ARCHITECTURE.md`. Sheet and queue model: `docs/DATA_MODEL.md`.
 

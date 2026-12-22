@@ -15,6 +15,16 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 
 จุดเริ่มสั้น ๆ ใน repo: [`AGENTS.md`](../AGENTS.md) (อ้างอิงตารางนี้ + pitfalls + Cursor rules)
 
+## แผนที่ระบบ (สั้น)
+
+| งาน | เส้นทางหลัก | ความจริงอยู่ที่ |
+|-----|-------------|----------------|
+| จับใบเสนอราคา/บิล → ตรวจยอด → ซิงก์ | `/` → `/review` → `POST /api/sheets/sync` | ชีตหลัก (`quotes_and_bills`, `line_items`) |
+| ออกเอกสาร 7 ชนิด | `PoForm` จาก `/` หรือ `/documents` | PDF บน Drive + แท็บ `{kind}_documents` (ชีตหลักและ/หรือชีต `lnwcostSheetKind`) |
+| ค่าใช้จ่ายโปรเจกต์ | `/projects/[title]` กรอกมือ | ชีตแยก `โปรเจกต์` |
+| ตามของถึง | `/calendar` | แท็บ `goods_watch` |
+| ดาวน์โหลดชีต / บันทึก PDF ลงเครื่อง | ตั้งค่า / ตัวแก้ไขเอกสารออก | สำเนา `.xlsx`; ไฟล์บนเครื่องเมื่อ localhost |
+
 ## ดัชนีไฟล์
 
 | ไฟล์ | เนื้อหา |
@@ -48,6 +58,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 |-------------|--------|
 | แท็บ/คอลัมน์ชีต, `REQUIRED_TABS` | `src/constants/sheets.ts`, `docs/DATA_MODEL.md`, อาจ `CONTEXT.md` |
 | route หรือ API ใหม่ | `docs/ARCHITECTURE.md`, `docs/API_ROUTE_AUDIT.md`, อาจ `PRODUCT.md` § Surfaces |
+| บันทึกลงเครื่อง (`/api/device/*`) หรือดาวน์โหลด xlsx | `docs/ARCHITECTURE.md`, `docs/API_ROUTE_AUDIT.md`, `docs/PRIVACY_INVENTORY.md` |
 | แตะเลเยอร์ชีต / issued sync / kind sheet | `docs/ARCHITECTURE.md` § Google Sheets modules, `docs/DATA_MODEL.md` § ชีตชนิดเอกสารออก |
 | ย้ายตรรกะออกจาก component / เพิ่มโมดูล workflow | `docs/ARCHITECTURE.md` § Workflow modules |
 | ตาราง Postgres, คุกกี้, หรือที่เก็บในเบราว์เซอร์ | `docs/PRIVACY_INVENTORY.md`, `docs/DATA_MODEL.md` § ชั้นความจริง |
