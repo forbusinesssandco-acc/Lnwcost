@@ -354,7 +354,7 @@ export function ImportQuoteDocumentPreview({
     setExpanded(true);
   }, [pdf, pdfBytes, startPage, url]);
 
-  const thumbChrome = sheetSynced || onSync || createDocument || (onRemove && url) ? (
+  const thumbChrome = sheetSynced || onSync || createDocument || onRemove ? (
     <div className="relative z-10 mb-1 flex h-8 items-center justify-end gap-0.5 overflow-visible">
       {createDocument ? (
         <GlassHint hint="สร้างเอกสาร">
@@ -415,7 +415,7 @@ export function ImportQuoteDocumentPreview({
           </button>
         </GlassHint>
       ) : null}
-      {onRemove && url ? (
+      {onRemove ? (
         <GlassHint hint="ลบไฟล์นี้">
           <button
             type="button"

@@ -106,17 +106,17 @@ export async function syncCapturedQueueToSheet(options: {
       const error = result?.error ?? data.error;
       written.push({
         ...item,
-        status: sameData ? item.status : succeeded ? "synced" : "failed",
+        status: succeeded ? "synced" : "failed",
         blob: item.blob,
         previewBlob: item.previewBlob ?? item.blob,
         error,
         updatedAt: new Date().toISOString(),
       });
+      if (succeeded) syncedDocIds.push(item.draft.docId);
       if (sameData) {
         skippedFileNames.push(item.fileName || item.draft.docNumber || item.draft.docId);
       } else if (succeeded) {
         ok += 1;
-        syncedDocIds.push(item.draft.docId);
       } else {
         failed += 1;
         if (error) lastError = error;

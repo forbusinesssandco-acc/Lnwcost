@@ -26,16 +26,16 @@ const patch = {
 
 describe("deleted-from-sheet", () => {
   beforeEach(() => {
+    const store: Record<string, string> = {};
     vi.stubGlobal("localStorage", {
-      store: {} as Record<string, string>,
       getItem(key: string) {
-        return this.store[key] ?? null;
+        return store[key] ?? null;
       },
       setItem(key: string, value: string) {
-        this.store[key] = value;
+        store[key] = value;
       },
       clear() {
-        this.store = {};
+        for (const key of Object.keys(store)) delete store[key];
       },
     });
   });

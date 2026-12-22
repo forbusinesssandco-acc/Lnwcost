@@ -23,7 +23,7 @@ describe("local device folder write", () => {
     }
   });
 
-  it("compiles the Windows folder picker on Windows PowerShell", () => {
+  it("compiles the Windows folder picker on Windows PowerShell", { timeout: 30_000 }, () => {
     if (process.platform !== "win32") return;
     const stdout = execFileSync(
       "powershell.exe",

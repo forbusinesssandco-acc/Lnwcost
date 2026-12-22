@@ -1,7 +1,6 @@
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { dataUrlToBlob, isUsableImageBlob, keptCompanyImageBlob } from "@/lib/companies/blob-data-url";
 import {
-  forgetDeletedCompany,
   rememberDeletedCompany,
   sheetCompanyDeletionBlocked,
 } from "@/lib/companies/deleted-from-sheet";

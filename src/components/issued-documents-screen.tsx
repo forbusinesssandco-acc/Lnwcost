@@ -422,7 +422,6 @@ export function IssuedDocumentsScreen() {
     setMessage("");
     const driveFileIds = issuedDocCancelDriveFileIds(row.driveFileId, row.attachments);
     const attachmentDriveFileIds = driveFileIds.filter((id) => id !== row.driveFileId);
-    let succeeded = false;
     let closeDelay = 200;
     try {
       cancelSmooth.aim(28);
@@ -485,7 +484,6 @@ export function IssuedDocumentsScreen() {
       });
       setCancelProgressStep("ยกเลิกเอกสารแล้ว");
       cancelSmooth.aim(100);
-      succeeded = true;
       closeDelay = 350;
     } finally {
       cancelRequestedRef.current = false;

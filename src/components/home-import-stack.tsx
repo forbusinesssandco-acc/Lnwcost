@@ -589,9 +589,9 @@ export function HomeImportStack({
   }, [app.signedIn, app.spreadsheetId]);
 
   useEffect(() => {
-    if (source !== "upload" || syncing || !expanded) return;
+    if (source !== "upload" || syncing) return;
     queueMicrotask(() => { void refreshSheetPresence(); });
-  }, [expanded, refreshSheetPresence, syncing, queueIds.length, source]);
+  }, [refreshSheetPresence, syncing, queueIds.length, source]);
 
   useEffect(() => {
     if (source !== "upload" || sheetDocIds === null || syncing || !app.signedIn || !expanded) return;
@@ -656,6 +656,31 @@ export function HomeImportStack({
       cancelled = true;
     };
   }, [app, expanded, queueIds, sheetDocIds, syncing, source]);
+
+  useEffect(() => {
+    if (source !== "upload" || sheetDocIds === null || syncing) return;
+    let cancelled = false;
+    void (async () => {
+      const loaded = await getQueueItems(queueIds);
+      const next: QueueRecord[] = [];
+      for (const id of queueIds) {
+        const item = loaded.get(id);
+        if (!item || item.status === "synced" || !sheetDocIds.has(item.draft.docId)) continue;
+        next.push({
+          ...item,
+          status: "synced",
+          error: undefined,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      if (cancelled || next.length === 0) return;
+      await putQueueItems(next);
+      if (!cancelled) await app.refreshQueue();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [app, queueIds, sheetDocIds, source, syncing]);
 
   const onSheetByQueueId = useMemo(() => {
     const map = new Map<string, boolean>();
