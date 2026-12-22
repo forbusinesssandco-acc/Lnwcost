@@ -1,5 +1,7 @@
 import {
+  areaUsesLatin,
   areasForPostalCode,
+  englishAreaNames,
   isBangkokProvince,
   matchThaiArea,
   tryResolveThaiArea,
@@ -7,6 +9,7 @@ import {
 } from "@/lib/geo/thai-area";
 import {
   districtLabel,
+  formatEnglishAreaSummary,
   formatThaiAreaSummary,
   legacyDistrictLabels,
   legacyProvinceLabels,
@@ -29,11 +32,20 @@ export type ThaiAddressParts = {
 };
 
 export {
+  formatEnglishAreaSummary,
   formatThaiAreaSummary,
   stripDistrictPrefix,
   stripProvincePrefix,
   stripSubdistrictPrefix,
 };
+
+export function partsUseEnglishArea(parts: Pick<ThaiAddressParts, "subdistrict" | "district" | "province">): boolean {
+  return areaUsesLatin(`${parts.subdistrict} ${parts.district} ${parts.province}`);
+}
+
+function areaFieldNames(area: ThaiArea, english: boolean) {
+  return english ? englishAreaNames(area) : area;
+}
 
 export const emptyThaiAddressParts = (): ThaiAddressParts => ({
   houseNo: "",
@@ -99,6 +111,31 @@ export function parseThaiAddressString(address: string): ThaiAddressParts {
   const { body, postalCode } = stripPostalSuffix(trimmed);
   const matched = matchThaiArea(trimmed) ?? matchThaiArea(body);
 
+  if (!matched && /[a-z]/i.test(body) && postalCode) {
+    const english = areasForPostalCode(postalCode)
+      .map((area) => ({ area, names: englishAreaNames(area) }))
+      .filter(({ names }) =>
+        [names.subdistrict, names.district, names.province].every(
+          (name) => name && body.toLowerCase().includes(name.toLowerCase()),
+        ),
+      );
+    const specific = english.filter(({ names }) => names.subdistrict.toLowerCase() !== names.district.toLowerCase());
+    const hit = english.length === 1 ? english[0] : specific.length === 1 ? specific[0] : undefined;
+    if (hit) {
+      let streetLine = body;
+      for (const name of [hit.names.subdistrict, hit.names.district, hit.names.province, "Khwaeng", "Tambon", "Khet", "Amphoe", "Changwat"]) {
+        streetLine = streetLine.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig"), " ");
+      }
+      return {
+        ...splitStreetLine(streetLine.replace(/\s+/g, " ").trim()),
+        subdistrict: hit.names.subdistrict,
+        district: hit.names.district,
+        province: hit.names.province,
+        postalCode,
+      };
+    }
+  }
+
   if (matched) {
     let streetLine = stripAreaSegment(body, [
       ...legacySubdistrictLabels(matched.province, matched.subdistrict),
@@ -136,9 +173,19 @@ export function parseThaiAddressString(address: string): ThaiAddressParts {
 }
 
 export function composeThaiAddressString(parts: ThaiAddressParts): string {
-  const sub = parts.subdistrict.trim() ? subdistrictLabel(parts.province, parts.subdistrict) : "";
-  const dist = parts.district.trim() ? districtLabel(parts.province, parts.district) : "";
-  const province = provinceLabel(parts.province);
+  const english = partsUseEnglishArea(parts);
+  const bangkok = isBangkokProvince(parts.province);
+  const sub = parts.subdistrict.trim()
+    ? english
+      ? `${bangkok ? "Khwaeng" : "Tambon"} ${parts.subdistrict.trim()}`
+      : subdistrictLabel(parts.province, parts.subdistrict)
+    : "";
+  const dist = parts.district.trim()
+    ? english
+      ? `${bangkok ? "Khet" : "Amphoe"} ${parts.district.trim()}`
+      : districtLabel(parts.province, parts.district)
+    : "";
+  const province = english ? parts.province.trim() : provinceLabel(parts.province);
   const postal = parts.postalCode.replace(/\D/g, "").slice(0, 5);
   return [joinStreetParts(parts.houseNo, parts.moo, parts.street), sub, dist, province, postal]
     .filter(Boolean)
@@ -179,12 +226,13 @@ export function normalizeStoredThaiAddress(address: string): string {
   return next === trimmed ? trimmed : next;
 }
 
-export function applyThaiAreaToParts(parts: ThaiAddressParts, area: ThaiArea): ThaiAddressParts {
+export function applyThaiAreaToParts(parts: ThaiAddressParts, area: ThaiArea, english = false): ThaiAddressParts {
+  const names = areaFieldNames(area, english);
   return {
     ...parts,
-    subdistrict: area.subdistrict,
-    district: area.district,
-    province: area.province,
+    subdistrict: names.subdistrict,
+    district: names.district,
+    province: names.province,
     postalCode: area.postalCode > 0 ? String(area.postalCode) : parts.postalCode,
   };
 }
@@ -195,7 +243,7 @@ export function resolvePartsFromSubdistrictInput(parts: ThaiAddressParts): ThaiA
     return { ...parts, subdistrict: "", district: "", province: "", postalCode: "" };
   }
   const area = tryResolveThaiArea(subdistrict, parts.district, parts.province);
-  if (area) return applyThaiAreaToParts({ ...parts, subdistrict }, area);
+  if (area) return applyThaiAreaToParts({ ...parts, subdistrict }, area, areaUsesLatin(subdistrict));
   return { ...parts, subdistrict, district: "", province: "", postalCode: "" };
 }
 
@@ -210,14 +258,22 @@ export function partsFromPostalDigits(parts: ThaiAddressParts, rawDigits: string
   if (rows.length === 0) {
     return { ...base, subdistrict: "", district: "", province: "" };
   }
-  const district = rows[0]!.district;
-  const province = rows[0]!.province;
-  const keepSub = parts.subdistrict.trim()
-    ? rows.find((row) => row.subdistrict === parts.subdistrict.trim())
+  const english = partsUseEnglishArea(parts);
+  const names = areaFieldNames(rows[0]!, english);
+  const typed = parts.subdistrict.trim();
+  const keepSub = typed
+    ? rows.find((row) => {
+        const rowNames = areaFieldNames(row, english);
+        return row.subdistrict === typed || rowNames.subdistrict.toLowerCase() === typed.toLowerCase();
+      })
     : undefined;
-  const subdistrict =
-    rows.length === 1 ? rows[0]!.subdistrict : keepSub ? keepSub.subdistrict : "";
-  return { ...base, district, province, subdistrict };
+  const filled = rows.length === 1 ? rows[0]! : keepSub;
+  return {
+    ...base,
+    district: names.district,
+    province: names.province,
+    subdistrict: filled ? areaFieldNames(filled, english).subdistrict : "",
+  };
 }
 
 /** พิมพ์ตำบลใหม่ — อำเภอ/จังหวัด/รหัสไปรษณีย์ตั้งเมื่อผู้ใช้เลือกจากรายการเท่านั้น */

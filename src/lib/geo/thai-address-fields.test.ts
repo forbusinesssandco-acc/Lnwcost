@@ -7,6 +7,7 @@ import {
   partsFromPostalDigits,
   partsFromSubdistrictTyping,
   resolvePartsFromSubdistrictInput,
+  applyThaiAreaToParts,
 } from "@/lib/geo/thai-address-fields";
 import {
   areasForExactSubdistrict,
@@ -56,12 +57,40 @@ describe("parseThaiAddressString", () => {
     expect(text).toContain("จ.ตรัง");
     expect(composeThaiAddressString(parseThaiAddressString(text))).toBe(text);
   });
+
+  it("round-trips an English admin area without switching to Thai", () => {
+    const text = composeThaiAddressString({
+      houseNo: "856/17",
+      moo: "",
+      street: "หลวงแพ่ง",
+      subdistrict: "Thap Yao",
+      district: "Lat Krabang",
+      province: "Bangkok",
+      postalCode: "10520",
+    });
+    expect(text).toContain("Khwaeng Thap Yao");
+    expect(text).toContain("Khet Lat Krabang");
+    expect(text).toContain("Bangkok");
+    expect(parseThaiAddressString(text)).toMatchObject({
+      subdistrict: "Thap Yao",
+      district: "Lat Krabang",
+      province: "Bangkok",
+      postalCode: "10520",
+    });
+    expect(composeThaiAddressString(parseThaiAddressString(text))).toBe(text);
+  });
 });
 
 describe("searchSubdistrictAreas", () => {
   it("lists every Bangkok บางมด when the name is complete", () => {
     expect(areasForExactSubdistrict("บางมด").length).toBeGreaterThanOrEqual(2);
     expect(searchSubdistrictAreas("บางมด", 12, "").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("does not treat a consonant-only prefix as an exact subdistrict", () => {
+    expect(areasForExactSubdistrict("ลำล").some((row) => row.subdistrict === "ลาโละ")).toBe(false);
+    expect(areasForExactSubdistrict("ลาโละ").some((row) => row.subdistrict === "ลาโละ")).toBe(true);
+    expect(searchSubdistrictAreas("ลำล", 12, "").some((row) => row.subdistrict === "ลำลูกกา")).toBe(true);
   });
 
   it("filters by postal without crashing", () => {
@@ -72,6 +101,12 @@ describe("searchSubdistrictAreas", () => {
   it("lists subdistricts when postal is complete and query is empty", () => {
     const hits = searchSubdistrictAreas("", 12, "10520");
     expect(hits.length).toBeGreaterThan(1);
+  });
+
+  it("finds a subdistrict from its English name and spelling variants", () => {
+    expect(searchSubdistrictAreas("Thap Yao", 12, "").some((row) => row.subdistrict === "ทับยาว")).toBe(true);
+    expect(searchSubdistrictAreas("Klong Song", 12, "").some((row) => row.subdistrict === "คลองสอง")).toBe(true);
+    expect(areasForExactSubdistrict("Klong Song Ton Nun").some((row) => row.subdistrict === "คลองสองต้นนุ่น")).toBe(true);
   });
 });
 
@@ -109,6 +144,18 @@ describe("partsFromPostalDigits", () => {
     const next = partsFromPostalDigits(filled, "10110");
     expect(next.district).not.toBe("");
     expect(next.subdistrict).toBe("");
+  });
+
+  it("keeps English names when the postal code still matches", () => {
+    const filled = applyThaiAreaToParts(
+      { houseNo: "1", moo: "", street: "", subdistrict: "", district: "", province: "", postalCode: "" },
+      { subdistrict: "ทับยาว", district: "ลาดกระบัง", province: "กรุงเทพมหานคร", postalCode: 10520 },
+      true,
+    );
+    const next = partsFromPostalDigits(filled, "10520");
+    expect(next.subdistrict).toBe("Thap Yao");
+    expect(next.district).toBe("Lat Krabang");
+    expect(next.province).toBe("Bangkok");
   });
 });
 
@@ -157,6 +204,22 @@ describe("resolvePartsFromSubdistrictInput", () => {
       postalCode: "",
     });
     expect(next.district).toBe("ลาดกระบัง");
+    expect(next.postalCode).toBe("10520");
+  });
+
+  it("fills English admin names when the subdistrict is English", () => {
+    const next = resolvePartsFromSubdistrictInput({
+      houseNo: "1/2",
+      moo: "",
+      street: "",
+      subdistrict: "Thap Yao",
+      district: "",
+      province: "",
+      postalCode: "",
+    });
+    expect(next.subdistrict).toBe("Thap Yao");
+    expect(next.district).toBe("Lat Krabang");
+    expect(next.province).toBe("Bangkok");
     expect(next.postalCode).toBe("10520");
   });
 

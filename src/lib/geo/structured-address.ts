@@ -31,8 +31,7 @@ function columnsFromParts(
   return Object.fromEntries(ADDRESS_HEADERS.map((key, i) => [prefix + key, values[i] ?? ""]));
 }
 
-function matchExact(body: string, postal: string, prefix: string): Record<string, string> {
-  const thai = /[ก-๙]/u.test(body);
+function matchExactNames(body: string, postal: string, prefix: string, thai: boolean): Record<string, string> {
   const labels = thai
     ? ["(?:แขวง|ตำบล|ต\\.)?", "(?:เขต|อำเภอ|อ\\.)?", "(?:จังหวัด|จ\\.)?"]
     : ["(?:(?:Khwaeng|Tambon)\\s+)?", "(?:(?:Khet|Amphoe)\\s+)?", "(?:Changwat\\s+)?"];
@@ -54,6 +53,14 @@ function matchExact(body: string, postal: string, prefix: string): Record<string
     result = columnsFromParts(first ?? "", rest.join("\n"), parts[1] ?? "", parts[2] ?? "", parts[3] ?? "", postal, prefix);
   }
   return result;
+}
+
+function matchExact(body: string, postal: string, prefix: string): Record<string, string> {
+  if (/[ก-๙]/u.test(body)) {
+    const thai = matchExactNames(body, postal, prefix, true);
+    if (Object.keys(thai).length) return thai;
+  }
+  return matchExactNames(body, postal, prefix, false);
 }
 
 function matchThaiFallback(raw: string, prefix: string): Record<string, string> {
@@ -110,7 +117,10 @@ export function addressColumns(raw: string, prefix = ""): Record<string, string>
   const [, body, postal] = match;
   const exact = matchExact(body, postal, prefix);
   if (Object.keys(exact).length) return exact;
-  if (/[ก-๙]/u.test(body)) return matchThaiFallback(raw, prefix);
+  if (/[ก-๙]/u.test(body)) {
+    const thai = matchThaiFallback(raw, prefix);
+    if (Object.keys(thai).length) return thai;
+  }
   return matchEnglishFallback(body, postal, prefix);
 }
 

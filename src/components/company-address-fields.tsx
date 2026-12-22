@@ -6,10 +6,12 @@ import { Field, TextInput } from "@/components/ui";
 import {
   applyThaiAreaToParts,
   composeThaiAddressString,
+  formatEnglishAreaSummary,
   formatThaiAreaSummary,
   parseThaiAddressString,
   partsFromPostalDigits,
   partsFromSubdistrictTyping,
+  partsUseEnglishArea,
   stripDistrictPrefix,
   stripProvincePrefix,
   stripMooPrefix,
@@ -17,7 +19,10 @@ import {
   type ThaiAddressParts,
 } from "@/lib/geo/thai-address-fields";
 import {
+  areaUsesLatin,
   areasForExactSubdistrict,
+  englishAreaNames,
+  englishSubdistrictName,
   searchPostalCodeOptions,
   searchSubdistrictAreas,
   type PostalCodeOption,
@@ -71,12 +76,13 @@ export function CompanyAddressFields({
     commit({ ...parts, ...partial });
   }
 
+  const englishArea = partsUseEnglishArea(parts);
   const subdistrictOptions = useMemo((): SubdistrictOption[] => {
     const ambiguous = areasForExactSubdistrict(parts.subdistrict).length > 1;
     const postalFilter =
       !ambiguous && parts.postalCode.replace(/\D/g, "").length === 5 ? parts.postalCode : "";
     return searchSubdistrictAreas(parts.subdistrict, 12, postalFilter).map((area) => ({
-      name: area.subdistrict,
+      name: areaUsesLatin(parts.subdistrict) ? englishSubdistrictName(area) || area.subdistrict : area.subdistrict,
       area,
     }));
   }, [parts.postalCode, parts.subdistrict]);
@@ -85,6 +91,10 @@ export function CompanyAddressFields({
     (): PostalCodeOption[] => searchPostalCodeOptions(parts.postalCode, 12),
     [parts.postalCode],
   );
+
+  function areaDetail(area: ThaiArea) {
+    return englishArea ? formatEnglishAreaSummary(englishAreaNames(area)) : formatThaiAreaSummary(area);
+  }
 
   return (
     <div className="company-address-fields space-y-2">
@@ -97,13 +107,19 @@ export function CompanyAddressFields({
             optionKey={(option) => thaiAreaOptionKey(option.area)}
             comboboxCaret
             inputClassName={comboboxInputClass(shortInputClass)}
-            optionDetail={(option) => formatThaiAreaSummary(option.area)}
-            onChange={(subdistrict) => commit(partsFromSubdistrictTyping(parts, subdistrict))}
+            optionDetail={(option) => areaDetail(option.area)}
+            optionSearchText={() => parts.subdistrict}
+            onChange={(subdistrict) => {
+              const next = partsFromSubdistrictTyping(parts, subdistrict);
+              const hits = areasForExactSubdistrict(next.subdistrict);
+              commit(hits.length === 1 ? applyThaiAreaToParts(next, hits[0]!, areaUsesLatin(next.subdistrict)) : next);
+            }}
             onPick={(option) =>
               commit(
                 applyThaiAreaToParts(
                   { ...parts, subdistrict: "", district: "", province: "", postalCode: "" },
                   option.area,
+                  areaUsesLatin(parts.subdistrict),
                 ),
               )
             }
@@ -120,7 +136,7 @@ export function CompanyAddressFields({
             autoComplete="postal-code"
             maxLength={5}
             inputClassName={`${comboboxInputClass(shortInputClass)} tabular-nums`}
-            optionDetail={(option) => formatThaiAreaSummary(option.area)}
+            optionDetail={(option) => areaDetail(option.area)}
             onChange={(raw) => {
               const digits = raw.replace(/\D/g, "").slice(0, 5);
               commit(partsFromPostalDigits(parts, digits));

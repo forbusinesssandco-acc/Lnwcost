@@ -31,6 +31,17 @@ export function formatThaiAreaSummary(area: ThaiArea): string {
     .join(" · ");
 }
 
+export function formatEnglishAreaSummary(names: Pick<ThaiArea, "subdistrict" | "district" | "province">): string {
+  const bangkok = isBangkokProvince(names.province);
+  return [
+    names.subdistrict && `${bangkok ? "Khwaeng" : "Tambon"} ${names.subdistrict}`,
+    names.district && `${bangkok ? "Khet" : "Amphoe"} ${names.district}`,
+    names.province,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 const SUB_PREFIX_RE = /^(?:แขวง|ตำบล|ต\.)\s*/u;
 const DIST_PREFIX_RE = /^(?:เขต|อำเภอ|อ\.)\s*/u;
 const PROV_PREFIX_RE = /^(?:จังหวัด|จ\.)\s*/u;
