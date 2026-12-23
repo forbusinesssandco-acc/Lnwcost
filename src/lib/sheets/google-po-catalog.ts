@@ -1,6 +1,7 @@
 import { composeAddress } from "@/lib/geo/structured-address";
 import { TAB_NAMES } from "@/constants/sheets";
 import { matchesCompany } from "@/lib/companies/own-party";
+import { mergeCatalogParty } from "@/lib/parties/catalog-party";
 import {
   companyIdentitiesFromRows,
   filterOwnCompaniesFromVendors,
@@ -52,6 +53,10 @@ type PoCatalogBundle = {
   suppliers: PoCatalogSupplier[];
   items: PoCatalogItem[];
   customers: PoCatalogCustomer[];
+  /** หนึ่งแถวต่อแถวชีต suppliers — รองรับหลายสาขาชื่อเดียวกัน */
+  supplierTabParties: PoCatalogSupplier[];
+  /** หนึ่งแถวต่อแถวชีต customers */
+  customerTabParties: PoCatalogCustomer[];
 };
 
 const CATALOG_CACHE_MS = 20_000;
@@ -84,7 +89,7 @@ function pickCatalogContact(current: string, ...candidates: string[]): string {
 export function readPoCatalog(
   token: string,
   spreadsheetId: string,
-): Promise<{ suppliers: PoCatalogSupplier[]; items: PoCatalogItem[]; customers: PoCatalogCustomer[] }> {
+): Promise<PoCatalogBundle> {
   const key = poCatalogCacheKey(token, spreadsheetId);
   const cached = catalogCache.get(key);
   if (cached && Date.now() - cached.at < CATALOG_CACHE_MS) return Promise.resolve(cached.value);
@@ -125,11 +130,12 @@ async function loadPoCatalog(
   const ownCompanies = companyIdentitiesFromRows(companyRows);
   const isBuyerCompany = (name: string, taxId = "") =>
     ownCompanies.length > 0 && matchesCompany(name, taxId, ownCompanies);
+  const supplierTabParties: PoCatalogSupplier[] = [];
   const byName = new Map<string, PoCatalogSupplier>();
   for (const row of suppliers) {
     const name = (row.supplier_name ?? "").trim();
     if (!name || isBuyerCompany(name, row.tax_id ?? "")) continue;
-    byName.set(name, {
+    const party: PoCatalogSupplier = {
       id: row.supplier_id ?? "",
       name,
       address: composeAddress(row),
@@ -138,7 +144,10 @@ async function loadPoCatalog(
       email: (row.email ?? "").trim(),
       contact: "",
       ...catalogBranch(row),
-    });
+    };
+    supplierTabParties.push(party);
+    const current = byName.get(name);
+    byName.set(name, current ? mergeCatalogParty(current, party) : party);
   }
   for (const row of quotes) {
     const name = (row.supplier_name ?? "").trim();
@@ -198,11 +207,12 @@ async function loadPoCatalog(
     if (!docId) continue;
     docSupplier.set(docId, { id: (row.supplier_id ?? "").trim(), name: (row.supplier_name ?? "").trim() });
   }
+  const customerTabParties: PoCatalogCustomer[] = [];
   const byCustomer = new Map<string, PoCatalogCustomer>();
   for (const row of customerRows) {
     const name = (row.customer_name ?? "").trim();
     if (!name) continue;
-    byCustomer.set(name, {
+    const party: PoCatalogCustomer = {
       id: (row.customer_id ?? "").trim() || name,
       name,
       address: composeAddress(row),
@@ -211,7 +221,10 @@ async function loadPoCatalog(
       email: (row.email ?? "").trim(),
       contact: "",
       ...catalogBranch(row),
-    });
+    };
+    customerTabParties.push(party);
+    const current = byCustomer.get(name);
+    byCustomer.set(name, current ? mergeCatalogParty(current, party) : party);
   }
   for (const row of salesDocs) {
     if ((row.counterparty_role ?? "").trim() !== "customer") continue;
@@ -288,11 +301,25 @@ async function loadPoCatalog(
       spec: (row.spec ?? "").trim() || prev?.spec || "",
     });
   }
+  const supplierList = filterOwnCompaniesFromVendors([...byName.values()], ownCompanies).sort((a, b) =>
+    a.name.localeCompare(b.name, "th"),
+  );
+  const supplierTabList = filterOwnCompaniesFromVendors(supplierTabParties, ownCompanies).sort((a, b) =>
+    a.name.localeCompare(b.name, "th") || branchVariantSortKey(a).localeCompare(branchVariantSortKey(b), "th"),
+  );
+  const customerList = [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name, "th"));
+  const customerTabList = [...customerTabParties].sort(
+    (a, b) => a.name.localeCompare(b.name, "th") || branchVariantSortKey(a).localeCompare(branchVariantSortKey(b), "th"),
+  );
   return {
-    suppliers: filterOwnCompaniesFromVendors([...byName.values()], ownCompanies).sort((a, b) =>
-      a.name.localeCompare(b.name, "th"),
-    ),
+    suppliers: supplierList,
     items: [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
-    customers: [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name, "th")),
+    customers: customerList,
+    supplierTabParties: supplierTabList,
+    customerTabParties: customerTabList,
   };
+}
+
+function branchVariantSortKey(row: { branch?: string; branchCode?: string; branchName?: string }): string {
+  return `${(row.branch ?? "").trim()}|${(row.branchCode ?? "").trim()}|${(row.branchName ?? "").trim()}`;
 }

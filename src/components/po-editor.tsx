@@ -44,7 +44,14 @@ import {
 } from "@/components/po-editor-lines";
 import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { matchesCompany } from "@/lib/companies/own-party";
-import { catalogPartyByName, unifiedSheetParties } from "@/lib/parties/catalog-party";
+import {
+  catalogPartyByName,
+  partyBranchCodeOptionLabel,
+  partyBranchOptions,
+  type PartyBranchOption,
+  unifiedSheetParties,
+} from "@/lib/parties/catalog-party";
+import { padBranchCode } from "@/lib/party-branch";
 import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google-po-catalog";
@@ -320,7 +327,10 @@ export function PoForm({
   const [sheetCapturedQuotes, setSheetCapturedQuotes] = useState<Record<string, string>[]>([]);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
-  const { suppliers, customers, items } = useSheetCatalog(app.signedIn, app.spreadsheetId);
+  const { suppliers, customers, items, supplierTabParties, customerTabParties } = useSheetCatalog(
+    app.signedIn,
+    app.spreadsheetId,
+  );
   const itemDetailKey = items
     .map((item) => `${item.name}\t${item.sku ?? ""}\t${item.spec ?? ""}`)
     .join("\n");
@@ -363,13 +373,42 @@ export function PoForm({
     );
   }, [suppliers, ownCompanyIdentities]);
 
+  const counterpartyTabParties = useMemo(() => {
+    const rows = customerParty ? customerTabParties : supplierTabParties;
+    return customerParty
+      ? rows.filter((row) => !matchesCompany(row.name, row.taxId, ownCompanyIdentities))
+      : filterOwnCompaniesFromVendors(rows, ownCompanyIdentities);
+  }, [customerParty, customerTabParties, ownCompanyIdentities, supplierTabParties]);
+
+  const counterpartyBranchOptions = useMemo(
+    () => partyBranchOptions(sellerName, counterpartyTabParties),
+    [counterpartyTabParties, sellerName],
+  );
+
+  const counterpartyBranchCodeOptions = useMemo(
+    () =>
+      counterpartyBranchOptions
+        .map((option) => {
+          const codeLabel = partyBranchCodeOptionLabel(option);
+          return codeLabel ? { ...option, name: codeLabel } : null;
+        })
+        .filter((option): option is PartyBranchOption => option !== null),
+    [counterpartyBranchOptions],
+  );
+
   /** ฝ่ายคู่เดียวกันทุกบริบท — รวมแท็บ customers + suppliers; UI เรียก ซัพพลายเออร์ */
   const partyOptions = useMemo(
     () => unifiedSheetParties(catalogCustomers, catalogSuppliers),
     [catalogCustomers, catalogSuppliers],
   );
 
-  const applyCatalogParty = useCallback((party: PoCatalogSupplier, fillAll: boolean) => {
+  const applyCounterpartyBranchOption = useCallback((option: PartyBranchOption) => {
+    setCounterpartyBranch(option.branch);
+    setCounterpartyBranchCode(padBranchCode(option.branchCode) || option.branchCode);
+    setCounterpartyBranchName(option.branchName);
+  }, []);
+
+  const applyCatalogParty = useCallback((party: PoCatalogSupplier, fillAll: boolean, fromNamePick = false) => {
     setSellerName(party.name);
     setSellerAddress((current) => (fillAll ? party.address : current.trim() || party.address));
     setSellerTaxId((current) =>
@@ -387,19 +426,30 @@ export function PoForm({
       const next = contactPersonOnly(party.contact);
       return fillAll ? next : current.trim() || next;
     });
-    setCounterpartyBranch((current) => {
-      const next = (party.branch ?? "").trim();
-      return fillAll ? next : current.trim() || next;
-    });
-    setCounterpartyBranchCode((current) => {
-      const next = (party.branchCode ?? "").trim();
-      return fillAll ? next : current.trim() || next;
-    });
-    setCounterpartyBranchName((current) => {
-      const next = (party.branchName ?? "").trim();
-      return fillAll ? next : current.trim() || next;
-    });
-  }, []);
+    const branchChoices = partyBranchOptions(party.name, counterpartyTabParties);
+    if (branchChoices.length > 1) {
+      if (fromNamePick) {
+        setCounterpartyBranch("");
+        setCounterpartyBranchCode("");
+        setCounterpartyBranchName("");
+      }
+    } else if (branchChoices.length === 1) {
+      applyCounterpartyBranchOption(branchChoices[0]!);
+    } else {
+      setCounterpartyBranch((current) => {
+        const next = (party.branch ?? "").trim();
+        return fillAll ? next : current.trim() || next;
+      });
+      setCounterpartyBranchCode((current) => {
+        const next = (party.branchCode ?? "").trim();
+        return fillAll ? next : current.trim() || next;
+      });
+      setCounterpartyBranchName((current) => {
+        const next = (party.branchName ?? "").trim();
+        return fillAll ? next : current.trim() || next;
+      });
+    }
+  }, [applyCounterpartyBranchOption, counterpartyTabParties]);
 
   const syncPartyFieldsFromSheet = useCallback(
     (fillAll: boolean) => {
@@ -585,7 +635,7 @@ export function PoForm({
       const key = supplierName.trim();
       if (!key) return;
       const party = catalogPartyByName(key, partyOptions);
-      if (party) applyCatalogParty(party, true);
+      if (party) applyCatalogParty(party, true, true);
       else setSellerName(key);
     },
     [applyCatalogParty, partyOptions],
@@ -1941,7 +1991,7 @@ export function PoForm({
                 value={sellerName}
                 options={sellerPartyOptions}
                 onChange={setSellerName}
-                onPick={(party) => applyCatalogParty(party, true)}
+                onPick={(party) => applyCatalogParty(party, true, true)}
                 onBlur={() => syncPartyFieldsFromSheet(true)}
                 optionDetail={(party) =>
                   [
@@ -1966,18 +2016,49 @@ export function PoForm({
               />
             </Field>
             <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
-              <Field label="สาขา">
-                <TextInput
+              <Field label="สาขา" htmlFor="po-counterparty-branch">
+                <SheetSuggest
+                  inputId="po-counterparty-branch"
+                  autoComplete="off"
+                  comboboxCaret={counterpartyBranchOptions.length > 0}
                   placeholder="สำนักงานใหญ่ / สาขาที่ 00001"
                   value={counterpartyBranch}
-                  onChange={(event) => setCounterpartyBranch(event.target.value)}
+                  options={counterpartyBranchOptions}
+                  optionKey={(option) =>
+                    `${option.branch}|${option.branchCode}|${option.branchName}`
+                  }
+                  optionDetail={(option) =>
+                    [partyBranchCodeOptionLabel(option), option.branchName]
+                      .filter((part) => part?.trim())
+                      .join(" · ")
+                  }
+                  optionSearchText={(option) =>
+                    [option.name, option.branchName, partyBranchCodeOptionLabel(option)]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
+                  onChange={setCounterpartyBranch}
+                  onPick={applyCounterpartyBranchOption}
                 />
               </Field>
-              <Field label="รหัสสาขา">
-                <TextInput
+              <Field label="รหัสสาขา" htmlFor="po-counterparty-branch-code">
+                <SheetSuggest
+                  inputId="po-counterparty-branch-code"
+                  autoComplete="off"
+                  comboboxCaret={counterpartyBranchCodeOptions.length > 0}
                   placeholder="00000"
+                  inputMode="numeric"
+                  maxLength={5}
                   value={counterpartyBranchCode}
-                  onChange={(event) => setCounterpartyBranchCode(event.target.value)}
+                  options={counterpartyBranchCodeOptions}
+                  optionKey={(option) =>
+                    `${option.branchCode}|${option.branch}|${option.branchName}`
+                  }
+                  optionDetail={(option) =>
+                    [option.name, option.branchName].filter((part) => part?.trim()).join(" · ")
+                  }
+                  onChange={setCounterpartyBranchCode}
+                  onPick={applyCounterpartyBranchOption}
                 />
               </Field>
               <div className="sm:col-span-2">
