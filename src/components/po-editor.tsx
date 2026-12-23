@@ -1671,7 +1671,7 @@ export function PoForm({
         </header>
         <div className="po-editor-scroll po-editor-body mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain lg:overflow-hidden">
         <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:flex-1 lg:items-stretch [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm [&_button.glass-combobox-field>span]:text-sm [&_button.glass-combobox-field>span]:leading-normal">
-          <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col">
+          <div className="po-editor-section po-editor-meta po-editor-scroll flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
             </div>
@@ -1978,7 +1978,7 @@ export function PoForm({
               <p className="text-xs text-muted">ย้ายไฟล์ใบเสนอราคาไปโฟลเดอร์ใบเสนอราคาซัพพลายเออร์และผูกเป็นไฟล์แนบ</p>
             ) : null}
           </div>
-          <div className="po-editor-section flex w-full min-w-0 flex-col">
+          <div className="po-editor-section po-editor-scroll flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.suppliers} title={modeConfig.partySectionTitle} />
             </div>
@@ -2136,7 +2136,7 @@ export function PoForm({
                 ) : null}
               </Field>
             ) : null}
-            <ul className="po-editor-line-list min-h-0 flex-1 overflow-y-auto overscroll-contain lnw-scrollbar-v [&_input.po-line-metric-input]:!h-[1.125rem] [&_input.po-line-metric-input]:!min-h-0 [&_input.po-line-metric-input]:!text-[0.6875rem] [&_input.po-line-metric-input]:!leading-none">
+            <ul className="po-editor-line-list po-editor-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain [&_input.po-line-metric-input]:!h-[1.125rem] [&_input.po-line-metric-input]:!min-h-0 [&_input.po-line-metric-input]:!text-[0.6875rem] [&_input.po-line-metric-input]:!leading-none">
               {lines.map((line, index) => (
                 <PoLineEditorRow
                   key={line.id}

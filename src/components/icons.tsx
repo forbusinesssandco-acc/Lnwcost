@@ -6,7 +6,7 @@ import {
   Calculator,
   Camera,
   CaseSensitive,
-  ChartNoAxesColumn,
+  ListOrdered,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -292,7 +292,7 @@ export const UiIcons = {
   /** เลือก/แนบไฟล์จากเครื่อง — คลิปหนีบกระดาษ */
   recordBill: Paperclip,
   capture: Paperclip,
-  chart: ChartNoAxesColumn,
+  chart: ListOrdered,
   check: Check,
   chevron: ChevronRight,
   chevronDown: ChevronDown,
