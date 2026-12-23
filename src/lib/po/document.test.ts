@@ -317,7 +317,6 @@ describe("buildBlankIssuedDocPreviewPdf", () => {
     legalName: "บริษัท ทดสอบ จำกัด",
     branch: "",
     branchCode: "",
-    branchName: "",
     address: "ที่อยู่",
     phone: "",
     taxId: "",

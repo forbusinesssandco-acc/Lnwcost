@@ -13,7 +13,6 @@ const company = {
   legalName: "ทดสอบ",
   branch: "",
   branchCode: "",
-  branchName: "",
   address: "",
   phone: "",
   taxId: "",

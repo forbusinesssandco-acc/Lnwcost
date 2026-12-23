@@ -61,7 +61,6 @@ describe("companySheetRowPatch", () => {
         legalName: "บริษัท ทดสอบ",
         branch: "",
         branchCode: "",
-        branchName: "",
         address,
         phone: "",
         taxId: "",

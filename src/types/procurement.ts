@@ -47,7 +47,6 @@ export interface DraftDocument {
   sellerAddress?: string;
   sellerBranch?: string;
   sellerBranchCode?: string;
-  sellerBranchName?: string;
   sellerBranchExtra?: string;
   sellerTaxId?: string;
   sellerPhone?: string;
@@ -58,7 +57,6 @@ export interface DraftDocument {
   customerName?: string;
   customerBranch?: string;
   customerBranchCode?: string;
-  customerBranchName?: string;
   customerAddress?: string;
   customerTaxId?: string;
   customerPhone?: string;

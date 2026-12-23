@@ -50,7 +50,6 @@ const companySchema = z.object({
   legalName: cleaned(200),
   branch: cleaned(80),
   branchCode: cleaned(10).optional().default(""),
-  branchName: cleaned(80).optional().default(""),
   address: cleaned(500),
   phone: cleaned(40).transform((value) => storedThaiPhone(value)),
   taxId: cleaned(20).transform((value) => storedThaiTaxId(value)),

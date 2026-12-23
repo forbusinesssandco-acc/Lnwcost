@@ -12,6 +12,7 @@ import { defaultCompanyDocNumberRules } from "@/lib/po/doc-number-rules";
 import { storedCompanyIdentifierScalars } from "@/lib/format/stored-identifiers";
 import { normalizeIssuedDocLayoutId, type IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import type { IssuedDocKind } from "@/lib/po/sales-doc-mode";
+import { foldBranchNameIntoBranch } from "@/lib/party-branch";
 import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
 
 export type CompanyRecord = {
@@ -19,7 +20,6 @@ export type CompanyRecord = {
   legalName: string;
   branch: string;
   branchCode: string;
-  branchName: string;
   address: string;
   phone: string;
   taxId: string;
@@ -92,11 +92,11 @@ function byName(left: CompanyRecord, right: CompanyRecord): number {
 }
 
 function hydrateCompany(record: CompanyRecord): CompanyRecord {
+  const legacyName = (record as CompanyRecord & { branchName?: string }).branchName ?? "";
   return storedCompanyIdentifierScalars({
     ...record,
-    branch: record.branch ?? "",
+    branch: foldBranchNameIntoBranch(record.branch ?? "", legacyName),
     branchCode: record.branchCode ?? "",
-    branchName: record.branchName ?? "",
     bankName: record.bankName ?? "",
     bankAccountNumber: record.bankAccountNumber ?? "",
     bankAccountName: record.bankAccountName ?? "",
@@ -257,7 +257,6 @@ function applyNonemptyScalars(local: CompanyRecord, patch: CompanySheetRowPatch)
     email: patch.email.trim() || local.email,
     branch: patch.branch.trim() || local.branch,
     branchCode: patch.branchCode.trim() || local.branchCode,
-    branchName: patch.branchName.trim() || local.branchName,
     buyerName: patch.buyerName.trim() || local.buyerName,
     paymentTerms: patch.paymentTerms.trim() || local.paymentTerms,
     bankName: patch.bankName.trim() || local.bankName,
@@ -321,7 +320,6 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
       email: patch.email,
       branch: patch.branch || "สำนักงานใหญ่",
       branchCode: patch.branchCode || (patch.branch === "สำนักงานใหญ่" || !patch.branch ? "00000" : ""),
-      branchName: patch.branchName,
       buyerName: patch.buyerName,
       paymentTerms: patch.paymentTerms,
       bankName: patch.bankName,
@@ -354,7 +352,6 @@ export function emptyCompany(): CompanyRecord {
     legalName: "",
     branch: "สำนักงานใหญ่",
     branchCode: "00000",
-    branchName: "",
     address: "",
     phone: "",
     taxId: "",

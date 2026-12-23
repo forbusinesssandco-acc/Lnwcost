@@ -25,7 +25,6 @@ export type CompanyDraftSnapshot = {
   legalName: string;
   branch: string;
   branchCode: string;
-  branchName: string;
   address: string;
   phone: string;
   taxId: string;
@@ -129,7 +128,6 @@ export function snapshotFromCompany(record: CompanyRecord): CompanyDraftSnapshot
     legalName: record.legalName.trim(),
     branch: record.branch.trim(),
     branchCode: record.branchCode.trim(),
-    branchName: record.branchName.trim(),
     address: record.address.trim(),
     phone: record.phone.trim(),
     taxId: record.taxId.trim(),

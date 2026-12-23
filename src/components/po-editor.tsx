@@ -267,13 +267,9 @@ export function PoForm({
     () => launch.counterpartyBranch?.trim() ?? "",
   );
   const [issuerBranch, setIssuerBranch] = useState(() => launch.issuerBranch?.trim() ?? "");
-  const [issuerBranchName, setIssuerBranchName] = useState(() => launch.issuerBranchName?.trim() ?? "");
   const [issuerBranchCode, setIssuerBranchCode] = useState(() => launch.issuerBranchCode?.trim() ?? "");
   const [counterpartyBranchCode, setCounterpartyBranchCode] = useState(
     () => launch.counterpartyBranchCode?.trim() ?? "",
-  );
-  const [counterpartyBranchName, setCounterpartyBranchName] = useState(
-    () => launch.counterpartyBranchName?.trim() ?? "",
   );
   const [documentCopyLabel, setDocumentCopyLabel] = useState(() => launch.documentCopyLabel?.trim() ?? "");
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
@@ -405,7 +401,6 @@ export function PoForm({
   const applyCounterpartyBranchOption = useCallback((option: PartyBranchOption) => {
     setCounterpartyBranch(option.branch);
     setCounterpartyBranchCode(padBranchCode(option.branchCode) || option.branchCode);
-    setCounterpartyBranchName(option.branchName);
   }, []);
 
   const applyCatalogParty = useCallback((party: PoCatalogSupplier, fillAll: boolean, fromNamePick = false) => {
@@ -431,7 +426,6 @@ export function PoForm({
       if (fromNamePick) {
         setCounterpartyBranch("");
         setCounterpartyBranchCode("");
-        setCounterpartyBranchName("");
       }
     } else if (branchChoices.length === 1) {
       applyCounterpartyBranchOption(branchChoices[0]!);
@@ -442,10 +436,6 @@ export function PoForm({
       });
       setCounterpartyBranchCode((current) => {
         const next = (party.branchCode ?? "").trim();
-        return fillAll ? next : current.trim() || next;
-      });
-      setCounterpartyBranchName((current) => {
-        const next = (party.branchName ?? "").trim();
         return fillAll ? next : current.trim() || next;
       });
     }
@@ -741,13 +731,12 @@ export function PoForm({
 
   useEffect(() => {
     if (!company) return;
-    if (launch.issuerBranch?.trim() || launch.issuerBranchCode?.trim() || launch.issuerBranchName?.trim()) return;
+    if (launch.issuerBranch?.trim() || launch.issuerBranchCode?.trim()) return;
     queueMicrotask(() => {
       setIssuerBranch((current) => current.trim() || company.branch.trim());
       setIssuerBranchCode((current) => current.trim() || company.branchCode.trim());
-      setIssuerBranchName((current) => current.trim() || company.branchName.trim());
     });
-  }, [company, launch.issuerBranch, launch.issuerBranchCode, launch.issuerBranchName]);
+  }, [company, launch.issuerBranch, launch.issuerBranchCode]);
 
   function patchSignatureSlot(index: number, partial: Partial<SignatureSlotEditorDraft>) {
     setSignatureSlots((current) => {
@@ -883,10 +872,8 @@ export function PoForm({
             taxInvoiceBookNo,
             counterpartyBranch,
             issuerBranch: issuerBranchForDoc,
-            issuerBranchName,
             issuerBranchCode,
             counterpartyBranchCode,
-            counterpartyBranchName,
           });
           if (cancelled) return;
           bytesRef.current = bytes;
@@ -970,10 +957,8 @@ export function PoForm({
     taxInvoiceBookNo,
     counterpartyBranch,
     issuerBranchForDoc,
-    issuerBranchName,
     issuerBranchCode,
     counterpartyBranchCode,
-    counterpartyBranchName,
     documentCopyLabel,
     docFields,
   ]);
@@ -1041,10 +1026,8 @@ export function PoForm({
       taxInvoiceBookNo,
       counterpartyBranch,
       issuerBranch: issuerBranchForDoc,
-      issuerBranchName,
       issuerBranchCode,
       counterpartyBranchCode,
-      counterpartyBranchName,
       signatureSlots,
       companySignatureIndex: modeConfig.companySignatureIndex,
       remarks,
@@ -1673,7 +1656,7 @@ export function PoForm({
         <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:flex-1 lg:items-stretch [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm [&_button.glass-combobox-field>span]:text-sm [&_button.glass-combobox-field>span]:leading-normal">
           <div className="po-editor-section po-editor-meta po-editor-scroll flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
-              <SectionHead icon={UiIcons.fileSheet} title="ข้อมูลเอกสาร" />
+              <SectionHead icon={UiIcons.buildingComplex} title="ข้อมูลเอกสาร" />
             </div>
             {!companiesFieldReady ? (
               <Field label="บริษัท" htmlFor="po-company">
@@ -1705,7 +1688,6 @@ export function PoForm({
                       }
                       setIssuerBranch(next.branch.trim());
                       setIssuerBranchCode(next.branchCode.trim());
-                      setIssuerBranchName(next.branchName.trim());
                     }
                   }}
                 />
@@ -1730,15 +1712,6 @@ export function PoForm({
                   onChange={(event) => setIssuerBranchCode(event.target.value)}
                 />
               </Field>
-              <div className="sm:col-span-2">
-                <Field label="ชื่อสาขา">
-                  <TextInput
-                    placeholder="ลาดกระบัง"
-                    value={issuerBranchName}
-                    onChange={(event) => setIssuerBranchName(event.target.value)}
-                  />
-                </Field>
-              </div>
             </div>
             <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
               <Field label="เลขที่เอกสาร">
@@ -2024,18 +1997,10 @@ export function PoForm({
                   placeholder="สำนักงานใหญ่ / สาขาที่ 00001"
                   value={counterpartyBranch}
                   options={counterpartyBranchOptions}
-                  optionKey={(option) =>
-                    `${option.branch}|${option.branchCode}|${option.branchName}`
-                  }
-                  optionDetail={(option) =>
-                    [partyBranchCodeOptionLabel(option), option.branchName]
-                      .filter((part) => part?.trim())
-                      .join(" · ")
-                  }
+                  optionKey={(option) => `${option.branch}|${option.branchCode}`}
+                  optionDetail={(option) => partyBranchCodeOptionLabel(option)}
                   optionSearchText={(option) =>
-                    [option.name, option.branchName, partyBranchCodeOptionLabel(option)]
-                      .filter(Boolean)
-                      .join(" ")
+                    [option.name, partyBranchCodeOptionLabel(option)].filter(Boolean).join(" ")
                   }
                   onChange={setCounterpartyBranch}
                   onPick={applyCounterpartyBranchOption}
@@ -2051,25 +2016,12 @@ export function PoForm({
                   maxLength={5}
                   value={counterpartyBranchCode}
                   options={counterpartyBranchCodeOptions}
-                  optionKey={(option) =>
-                    `${option.branchCode}|${option.branch}|${option.branchName}`
-                  }
-                  optionDetail={(option) =>
-                    [option.name, option.branchName].filter((part) => part?.trim()).join(" · ")
-                  }
+                  optionKey={(option) => `${option.branchCode}|${option.branch}`}
+                  optionDetail={(option) => option.name}
                   onChange={setCounterpartyBranchCode}
                   onPick={applyCounterpartyBranchOption}
                 />
               </Field>
-              <div className="sm:col-span-2">
-                <Field label="ชื่อสาขา">
-                  <TextInput
-                    placeholder="ลาดกระบัง"
-                    value={counterpartyBranchName}
-                    onChange={(event) => setCounterpartyBranchName(event.target.value)}
-                  />
-                </Field>
-              </div>
               <Field label="เลขประจำตัวผู้เสียภาษี">
                 <TextInput
                   value={sellerTaxId}

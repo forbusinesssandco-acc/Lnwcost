@@ -1,4 +1,5 @@
 import { composeAddress } from "@/lib/geo/structured-address";
+import { foldBranchNameIntoBranch } from "@/lib/party-branch";
 import type { IssuedDocKind } from "@/constants/sheets";
 import { todayIsoDate } from "@/lib/dates";
 import { parseBillingIncludedInvoicesJson } from "@/lib/po/billing-note";
@@ -28,10 +29,8 @@ export type IssuedDocDetailPayload = {
   taxInvoiceBookNo: string;
   counterpartyBranch: string;
   issuerBranch: string;
-  issuerBranchName: string;
   issuerBranchCode: string;
   counterpartyBranchCode: string;
-  counterpartyBranchName: string;
   documentCopyLabel: string;
   signatureDates: [string, string, string];
   remarks: string;
@@ -110,12 +109,13 @@ export function issuedDocDetailFromSheetRows(
     billingReceivedDate: text(document.billing_received_date),
     creditTerms: text(document.credit_terms),
     taxInvoiceBookNo: text(document.tax_invoice_book_no),
-    counterpartyBranch: text(document.counterparty_branch),
-    issuerBranch: text(document.issuer_branch),
-    issuerBranchName: text(document.issuer_branch_name),
+    issuerBranch: foldBranchNameIntoBranch(text(document.issuer_branch), text(document.issuer_branch_name)),
     issuerBranchCode: text(document.issuer_branch_code),
+    counterpartyBranch: foldBranchNameIntoBranch(
+      text(document.counterparty_branch),
+      text(document.counterparty_branch_name),
+    ),
     counterpartyBranchCode: text(document.counterparty_branch_code),
-    counterpartyBranchName: text(document.counterparty_branch_name),
     documentCopyLabel: text(document.document_copy_label),
     signatureDates: [
       text(document.signature_date_1),
@@ -204,10 +204,8 @@ export function launchFromIssuedDoc(
     taxInvoiceBookNo: target && !taxTarget ? "" : source.taxInvoiceBookNo,
     counterpartyBranch: source.counterpartyBranch,
     issuerBranch: source.issuerBranch,
-    issuerBranchName: source.issuerBranchName,
     issuerBranchCode: source.issuerBranchCode,
     counterpartyBranchCode: source.counterpartyBranchCode,
-    counterpartyBranchName: source.counterpartyBranchName,
     documentCopyLabel: !flags || flags.documentCopyLabel ? source.documentCopyLabel : "",
     signatureDates: target ? undefined : source.signatureDates,
     remarks: target ? "" : mergeRemarks(source.kind, source.docNumber, source.remarks),

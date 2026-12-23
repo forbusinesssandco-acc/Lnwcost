@@ -33,7 +33,6 @@ export function poCompanyForPdf(company: CompanyRecord, buyerName = company.buye
     branch: formatBranchDisplay({
       branch: company.branch,
       branchCode: company.branchCode,
-      branchName: company.branchName,
     }),
     address: company.address,
     phone: formatPartyPhoneDisplay(company.phone),

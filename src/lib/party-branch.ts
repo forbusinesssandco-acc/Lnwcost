@@ -4,8 +4,17 @@ export const HQ_BRANCH_CODE = "00000";
 export type PartyBranchFields = {
   branch: string;
   branchCode: string;
-  branchName: string;
 };
+
+/** รวมค่าคอลัมน์ branch_name เก่าเข้า branch ก่อนลบคอลัมน์ */
+export function foldBranchNameIntoBranch(branch: string, branchName: string): string {
+  const status = branch.trim();
+  const name = branchName.trim();
+  if (!name) return status;
+  if (!status) return name;
+  if (status.includes(name)) return status;
+  return `${status} ${name}`.trim();
+}
 
 export function padBranchCode(raw: string | undefined): string {
   const digits = (raw ?? "").replace(/\D/g, "");
@@ -23,11 +32,9 @@ export function storedBranchCode(branch: string | undefined, code: string | unde
 export function formatBranchDisplay(fields: Partial<PartyBranchFields> | undefined): string {
   const branch = (fields?.branch ?? "").trim();
   const code = padBranchCode(fields?.branchCode);
-  const name = (fields?.branchName ?? "").trim();
-  if (!branch && !code && !name) return "";
+  if (!branch && !code) return "";
   if (branch === HQ_BRANCH || code === HQ_BRANCH_CODE) return HQ_BRANCH;
-  const status = branch || (code ? `สาขาที่ ${code}` : "");
-  return [status, name].filter(Boolean).join(" ");
+  return branch || (code ? `สาขาที่ ${code}` : "");
 }
 
 /** ว่างได้ — เตือนเมื่อมีข้อความแต่ไม่ใช่สำนักงานใหญ่หรือสาขาที่ตามด้วยเลข */
@@ -45,14 +52,14 @@ export function parseBranchFromText(text: string): PartyBranchFields & { extra: 
   const extraParts: string[] = [];
   let branch = "";
   let branchCode = "";
-  let branchName = "";
 
   const hq = /สำนักงานใหญ่/.test(source);
   const numbered = source.match(/สาขาที่\s*(\d{1,5})(?:\s+([^\d\n,]{2,40}))?/);
   if (numbered) {
     branchCode = padBranchCode(numbered[1] ?? "");
     branch = `สาขาที่ ${branchCode}`;
-    branchName = (numbered[2] ?? "").trim();
+    const tail = (numbered[2] ?? "").trim();
+    if (tail) branch = foldBranchNameIntoBranch(branch, tail);
     if (hq) extraParts.push(HQ_BRANCH);
   } else if (hq) {
     branch = HQ_BRANCH;
@@ -67,7 +74,6 @@ export function parseBranchFromText(text: string): PartyBranchFields & { extra: 
   return {
     branch,
     branchCode,
-    branchName,
     extra: [...new Set(extraParts)].join(" · "),
   };
 }

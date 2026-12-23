@@ -485,7 +485,6 @@ export async function buildPurchaseOrderPdf(
     const issuerBranchLabel = formatBranchDisplay({
       branch: input.issuerBranch?.trim() || input.company.branch,
       branchCode: input.issuerBranchCode ?? "",
-      branchName: input.issuerBranchName ?? "",
     });
     const taxBlock = [
       input.company.taxId ? `เลขประจำตัวผู้เสียภาษี ${input.company.taxId}` : "",

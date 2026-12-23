@@ -14,7 +14,6 @@ const patch = {
   email: "",
   branch: "",
   branchCode: "",
-  branchName: "",
   buyerName: "",
   paymentTerms: "",
   bankName: "",

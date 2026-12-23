@@ -43,7 +43,6 @@ describe("partyBranchOptions", () => {
       contact: "",
       branch: "สำนักงานใหญ่",
       branchCode: "00000",
-      branchName: "",
     },
     {
       id: "b",
@@ -55,7 +54,6 @@ describe("partyBranchOptions", () => {
       contact: "",
       branch: "สาขาที่ 00001",
       branchCode: "00001",
-      branchName: "ลาดกระบัง",
     },
   ];
 

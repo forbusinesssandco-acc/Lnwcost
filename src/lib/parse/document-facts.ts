@@ -7,7 +7,6 @@ export interface DocumentFacts {
   sellerAddress: string;
   sellerBranch: string;
   sellerBranchCode: string;
-  sellerBranchName: string;
   sellerBranchExtra: string;
   sellerTaxId: string;
   sellerPhone: string;
@@ -18,7 +17,6 @@ export interface DocumentFacts {
   customerName: string;
   customerBranch: string;
   customerBranchCode: string;
-  customerBranchName: string;
   customerAddress: string;
   customerTaxId: string;
   customerPhone: string;
@@ -40,7 +38,6 @@ export const EMPTY_FACTS: DocumentFacts = {
   sellerAddress: "",
   sellerBranch: "",
   sellerBranchCode: "",
-  sellerBranchName: "",
   sellerBranchExtra: "",
   sellerTaxId: "",
   sellerPhone: "",
@@ -51,7 +48,6 @@ export const EMPTY_FACTS: DocumentFacts = {
   customerName: "",
   customerBranch: "",
   customerBranchCode: "",
-  customerBranchName: "",
   customerAddress: "",
   customerTaxId: "",
   customerPhone: "",
@@ -672,12 +668,10 @@ export function readDocumentFacts(
   const parsedBranch = parseBranchFromText(vendorMd);
   facts.sellerBranch = parsedBranch.branch;
   facts.sellerBranchCode = parsedBranch.branchCode;
-  facts.sellerBranchName = parsedBranch.branchName;
   facts.sellerBranchExtra = parsedBranch.extra;
   const buyerBranch = parseBranchFromText(buyerMd);
   facts.customerBranch = buyerBranch.branch;
   facts.customerBranchCode = buyerBranch.branchCode;
-  facts.customerBranchName = buyerBranch.branchName;
   const hqAddress = vendorMd.match(/สำนักงานใหญ่\s+([^\n]+?\d{5})/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   if (sellerLabel && !sellerEnglish.includes("\n")) facts.sellerAddress = sellerLabel;
   else if (sellerEnAddr) facts.sellerAddress = sellerEnAddr;

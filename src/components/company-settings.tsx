@@ -392,7 +392,6 @@ export function CompanySettings({
         legalName,
         branch: draft.branch.trim(),
         branchCode: draft.branchCode.trim(),
-        branchName: draft.branchName.trim(),
         address: draft.address.trim(),
         phone: storedThaiPhone(draft.phone),
         taxId: storedThaiTaxId(draft.taxId),
@@ -579,14 +578,6 @@ export function CompanySettings({
                       placeholder="00000"
                       value={draft.branchCode}
                       onChange={(event) => patch({ branchCode: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="ชื่อสาขา">
-                    <TextInput
-                      className={companyTextInputClass}
-                      placeholder="ลาดกระบัง"
-                      value={draft.branchName}
-                      onChange={(event) => patch({ branchName: event.target.value })}
                     />
                   </Field>
                   <Field label="เลขประจำตัวผู้เสียภาษี" error={taxIdError} errorId={taxIdA11y.errorId}>

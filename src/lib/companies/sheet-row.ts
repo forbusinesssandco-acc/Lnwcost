@@ -1,4 +1,5 @@
 import { composeAddress } from "@/lib/geo/structured-address";
+import { foldBranchNameIntoBranch } from "@/lib/party-branch";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { storedCompanyIdentifierScalars } from "@/lib/format/stored-identifiers";
 import { parseCompanyDocNumberRulesJson, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
@@ -35,7 +36,6 @@ export type CompanySheetRowPatch = Pick<
   | "email"
   | "branch"
   | "branchCode"
-  | "branchName"
   | "buyerName"
   | "paymentTerms"
   | "bankName"
@@ -56,7 +56,7 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
   if (!legalName) return null;
 
   const fromNote = parseCompanySheetNote(textField(row.note));
-  const branch = textField(row.branch) || fromNote.branch;
+  const branch = foldBranchNameIntoBranch(textField(row.branch) || fromNote.branch, textField(row.branch_name));
   const buyerName = fromNote.buyerName;
   const rulesRaw = textField(row.doc_number_rules);
   const parsedRules = rulesRaw ? parseCompanyDocNumberRulesJson(rulesRaw) : null;
@@ -71,7 +71,6 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
     email: textField(row.email),
     branch,
     branchCode: textField(row.branch_code),
-    branchName: textField(row.branch_name),
     buyerName,
     paymentTerms: textField(row.payment_terms),
     bankName: textField(row.bank_name),

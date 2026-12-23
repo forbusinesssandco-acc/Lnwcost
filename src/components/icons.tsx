@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   TicketPercent,
   Building2,
+  BuildingComplex,
   CalendarDays,
   Calculator,
   Camera,
@@ -266,6 +267,8 @@ export const UiIcons = {
   backspace: Delete,
   blankDoc: FilePlus,
   building: Building2,
+  /** อาคารหลายชั้น — Lucide BuildingComplex นิ่ง ไม่แอนิเมต */
+  buildingComplex: BuildingComplex,
   landmark: Landmark,
   calculator: Calculator,
   camera: Camera,

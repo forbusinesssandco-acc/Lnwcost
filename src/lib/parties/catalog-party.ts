@@ -6,7 +6,6 @@ export type PartyBranchOption = {
   name: string;
   branch: string;
   branchCode: string;
-  branchName: string;
 };
 
 function partyNameMatches(partyName: string, rowName: string): boolean {
@@ -21,18 +20,13 @@ function branchVariantKey(branch: string, branchCode: string): string {
   return `${branch.trim().toLowerCase()}|${padBranchCode(branchCode)}`;
 }
 
-export function partyBranchOptionLabel(fields: {
-  branch?: string;
-  branchCode?: string;
-  branchName?: string;
-}): string {
+export function partyBranchOptionLabel(fields: { branch?: string; branchCode?: string }): string {
   const branch = (fields.branch ?? "").trim();
   const code = padBranchCode(fields.branchCode);
-  const name = (fields.branchName ?? "").trim();
   if (branch) return branch;
   if (code === HQ_BRANCH_CODE) return HQ_BRANCH;
   if (code) return `สาขาที่ ${code}`;
-  return name;
+  return "";
 }
 
 export function partyBranchCodeOptionLabel(fields: { branch?: string; branchCode?: string }): string {
@@ -44,12 +38,10 @@ export function partyBranchCodeOptionLabel(fields: { branch?: string; branchCode
 export function toPartyBranchOption(row: PoCatalogSupplier): PartyBranchOption {
   const branch = (row.branch ?? "").trim();
   const branchCode = (row.branchCode ?? "").trim();
-  const branchName = (row.branchName ?? "").trim();
-  const fields = { branch, branchCode, branchName };
+  const fields = { branch, branchCode };
   return {
     branch,
     branchCode,
-    branchName,
     name: partyBranchOptionLabel(fields),
   };
 }
@@ -67,8 +59,7 @@ export function partyBranchOptions(
     if (!partyNameMatches(key, row.name)) continue;
     const branch = (row.branch ?? "").trim();
     const branchCode = (row.branchCode ?? "").trim();
-    const branchName = (row.branchName ?? "").trim();
-    if (!branch && !branchCode && !branchName) continue;
+    if (!branch && !branchCode) continue;
     const variant = branchVariantKey(branch, branchCode);
     if (seen.has(variant)) continue;
     seen.add(variant);
@@ -97,7 +88,6 @@ export function mergeCatalogParty(a: PoCatalogSupplier, b: PoCatalogSupplier): P
     contact: a.contact.trim() || b.contact.trim(),
     branch: (a.branch ?? "").trim() || (b.branch ?? "").trim(),
     branchCode: (a.branchCode ?? "").trim() || (b.branchCode ?? "").trim(),
-    branchName: (a.branchName ?? "").trim() || (b.branchName ?? "").trim(),
   };
 }
 

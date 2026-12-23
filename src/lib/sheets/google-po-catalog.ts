@@ -2,6 +2,7 @@ import { composeAddress } from "@/lib/geo/structured-address";
 import { TAB_NAMES } from "@/constants/sheets";
 import { matchesCompany } from "@/lib/companies/own-party";
 import { mergeCatalogParty } from "@/lib/parties/catalog-party";
+import { foldBranchNameIntoBranch } from "@/lib/party-branch";
 import {
   companyIdentitiesFromRows,
   filterOwnCompaniesFromVendors,
@@ -23,7 +24,6 @@ export type PoCatalogSupplier = {
   contact: string;
   branch?: string;
   branchCode?: string;
-  branchName?: string;
 };
 
 export type PoCatalogItem = {
@@ -46,7 +46,6 @@ export type PoCatalogCustomer = {
   contact: string;
   branch?: string;
   branchCode?: string;
-  branchName?: string;
 };
 
 type PoCatalogBundle = {
@@ -67,11 +66,14 @@ function poCatalogCacheKey(token: string, spreadsheetId: string): string {
   return `${tokenKey(token)}:${spreadsheetId}:catalog`;
 }
 
-function catalogBranch(row: Record<string, string>, prefix = ""): Pick<PoCatalogSupplier, "branch" | "branchCode" | "branchName"> {
+function catalogBranch(row: Record<string, string>, prefix = ""): Pick<PoCatalogSupplier, "branch" | "branchCode"> {
+  const branch = foldBranchNameIntoBranch(
+    (row[`${prefix}branch`] ?? "").trim(),
+    (row[`${prefix}branch_name`] ?? "").trim(),
+  );
   return {
-    branch: (row[`${prefix}branch`] ?? "").trim(),
+    branch,
     branchCode: (row[`${prefix}branch_code`] ?? "").trim(),
-    branchName: (row[`${prefix}branch_name`] ?? "").trim(),
   };
 }
 
@@ -162,7 +164,6 @@ async function loadPoCatalog(
       contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
       branch: current.branch || catalogBranch(row, "seller_").branch,
       branchCode: current.branchCode || catalogBranch(row, "seller_").branchCode,
-      branchName: current.branchName || catalogBranch(row, "seller_").branchName,
     });
   }
   for (const row of salesDocs) {
@@ -187,7 +188,6 @@ async function loadPoCatalog(
       contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
       branch: current.branch || catalogBranch(row, "counterparty_").branch,
       branchCode: current.branchCode || catalogBranch(row, "counterparty_").branchCode,
-      branchName: current.branchName || catalogBranch(row, "counterparty_").branchName,
     });
   }
   const supplierNameById = new Map<string, string>();
@@ -248,7 +248,6 @@ async function loadPoCatalog(
       contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
       branch: current.branch || catalogBranch(row, "counterparty_").branch,
       branchCode: current.branchCode || catalogBranch(row, "counterparty_").branchCode,
-      branchName: current.branchName || catalogBranch(row, "counterparty_").branchName,
     });
   }
   for (const row of companyRows) {
@@ -278,7 +277,6 @@ async function loadPoCatalog(
       contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
       branch: current.branch || catalogBranch(row, "customer_").branch,
       branchCode: current.branchCode || catalogBranch(row, "customer_").branchCode,
-      branchName: current.branchName || catalogBranch(row, "customer_").branchName,
     });
   }
 
@@ -320,6 +318,6 @@ async function loadPoCatalog(
   };
 }
 
-function branchVariantSortKey(row: { branch?: string; branchCode?: string; branchName?: string }): string {
-  return `${(row.branch ?? "").trim()}|${(row.branchCode ?? "").trim()}|${(row.branchName ?? "").trim()}`;
+function branchVariantSortKey(row: { branch?: string; branchCode?: string }): string {
+  return `${(row.branch ?? "").trim()}|${(row.branchCode ?? "").trim()}`;
 }

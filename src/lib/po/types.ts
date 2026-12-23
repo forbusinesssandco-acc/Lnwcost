@@ -105,10 +105,8 @@ export type PoDocumentInput = {
   counterpartyBranch?: string;
   /** สาขาผู้ขาย — จุดขาย/ให้บริการตาม ภ.พ.20 (ว่างแล้วใช้สาขาในตั้งค่าบริษัท) */
   issuerBranch?: string;
-  issuerBranchName?: string;
   /** รหัสสาขาผู้ขาย — กรอกเอง (เช่น 00000 / สนญ.) */
   issuerBranchCode?: string;
-  counterpartyBranchName?: string;
   /** รหัสสาขาลูกค้า — กรอกเอง */
   counterpartyBranchCode?: string;
   /** ต้นฉบับ / สำเนา หรือข้อความที่กำหนดเอง */
@@ -153,10 +151,8 @@ export type PoLaunch = {
   taxInvoiceBookNo?: string;
   counterpartyBranch?: string;
   issuerBranch?: string;
-  issuerBranchName?: string;
   issuerBranchCode?: string;
   counterpartyBranchCode?: string;
-  counterpartyBranchName?: string;
   documentCopyLabel?: string;
   /** วันที่ลายเซ็นท้ายใบ 3 ช่อง — โหลดจากชีตเมื่อเปิดใบเดิม */
   signatureDates?: [string, string, string];

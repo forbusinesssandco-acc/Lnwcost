@@ -28,10 +28,8 @@ describe("party-branch", () => {
   });
 
   it("formats HQ and numbered branches", () => {
-    expect(formatBranchDisplay({ branch: HQ_BRANCH, branchCode: HQ_BRANCH_CODE, branchName: "ลาดกระบัง" })).toBe(
-      HQ_BRANCH,
-    );
-    expect(formatBranchDisplay({ branch: "สาขาที่ 00001", branchCode: "00001", branchName: "ลาดกระบัง" })).toBe(
+    expect(formatBranchDisplay({ branch: HQ_BRANCH, branchCode: HQ_BRANCH_CODE })).toBe(HQ_BRANCH);
+    expect(formatBranchDisplay({ branch: "สาขาที่ 00001 ลาดกระบัง", branchCode: "00001" })).toBe(
       "สาขาที่ 00001 ลาดกระบัง",
     );
   });

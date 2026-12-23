@@ -15,7 +15,7 @@ describe("plannedHeaderOrder", () => {
   it("inserts missing issued-doc branch columns in canonical order", () => {
     const canonical = schemaHeadersForTab("po_documents")!;
     const current = canonical.filter(
-      (header) => header !== "issuer_branch" && header !== "issuer_branch_name" && header !== "counterparty_branch_name",
+      (header) => header !== "issuer_branch" && header !== "counterparty_branch",
     );
     expect(plannedHeaderOrder(current, canonical)).toEqual([...canonical]);
   });
@@ -42,5 +42,17 @@ describe("reorderTabGrid", () => {
     const { changed, grid: next } = reorderTabGrid(grid, companiesHeaders);
     expect(changed).toBe(false);
     expect(next).toBe(grid);
+  });
+
+  it("merges legacy branch_name into branch and drops the obsolete column", () => {
+    const canonical = ["company_id", "branch", "branch_code"] as const;
+    const grid = [
+      ["company_id", "branch", "branch_code", "branch_name"],
+      ["c1", "สาขาที่ 00001", "00001", "ลาดกระบัง"],
+    ];
+    const { changed, grid: next } = reorderTabGrid(grid, canonical);
+    expect(changed).toBe(true);
+    expect(next[0]).toEqual([...canonical]);
+    expect(next[1]![1]).toBe("สาขาที่ 00001 ลาดกระบัง");
   });
 });

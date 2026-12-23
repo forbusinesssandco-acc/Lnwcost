@@ -51,10 +51,8 @@ export type IssuedDocPreviewInput = {
   taxInvoiceBookNo?: string;
   counterpartyBranch?: string;
   issuerBranch?: string;
-  issuerBranchName?: string;
   issuerBranchCode?: string;
   counterpartyBranchCode?: string;
-  counterpartyBranchName?: string;
 };
 
 export async function buildIssuedDocPreviewPdf(input: IssuedDocPreviewInput): Promise<Uint8Array> {
@@ -113,10 +111,8 @@ export async function buildIssuedDocPreviewPdf(input: IssuedDocPreviewInput): Pr
       taxInvoiceBookNo: input.taxInvoiceDoc ? input.taxInvoiceBookNo?.trim() || undefined : undefined,
       counterpartyBranch: input.counterpartyBranch?.trim() || undefined,
       issuerBranch: input.issuerBranch?.trim() || undefined,
-      issuerBranchName: input.issuerBranchName?.trim() || undefined,
       issuerBranchCode: input.issuerBranchCode?.trim() || undefined,
       counterpartyBranchCode: input.counterpartyBranchCode?.trim() || undefined,
-      counterpartyBranchName: input.counterpartyBranchName?.trim() || undefined,
       documentCopyLabel: gated.documentCopyLabel,
       promptPayQrPng: input.docFields.paymentBlockPdf ? input.promptPayQrPng : null,
     },

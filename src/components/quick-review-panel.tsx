@@ -279,13 +279,6 @@ export function QuickReviewPanel({
               onChange={(event) => setDraft({ ...draft, sellerBranchCode: event.target.value })}
             />
           </Field>
-          <Field label="ชื่อสาขาผู้ขาย">
-            <TextInput
-              placeholder="ลาดกระบัง"
-              value={draft.sellerBranchName ?? ""}
-              onChange={(event) => setDraft({ ...draft, sellerBranchName: event.target.value })}
-            />
-          </Field>
           <Field label="สาขาหรือที่อยู่อื่นบนใบ">
             <textarea
               className={addressClass}
@@ -341,13 +334,6 @@ export function QuickReviewPanel({
               placeholder="00000"
               value={draft.customerBranchCode ?? ""}
               onChange={(event) => setDraft({ ...draft, customerBranchCode: event.target.value })}
-            />
-          </Field>
-          <Field label="ชื่อสาขาผู้ซื้อ">
-            <TextInput
-              placeholder="ลาดกระบัง"
-              value={draft.customerBranchName ?? ""}
-              onChange={(event) => setDraft({ ...draft, customerBranchName: event.target.value })}
             />
           </Field>
           <Field label={headerLabelTh("customer_address")} error={customerWarning}>

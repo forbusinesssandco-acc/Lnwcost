@@ -79,7 +79,6 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     ...sheetAddressColumns(text(doc.sellerAddress), "seller_"),
     seller_branch: text(doc.sellerBranch),
     seller_branch_code: storedBranchCode(doc.sellerBranch, doc.sellerBranchCode),
-    seller_branch_name: text(doc.sellerBranchName),
     seller_branch_extra: text(doc.sellerBranchExtra),
     seller_tax_id: storedThaiTaxId(text(doc.sellerTaxId)),
     seller_phone: storedThaiPhone(text(doc.sellerPhone)),
@@ -90,7 +89,6 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     customer_name: text(doc.customerName),
     customer_branch: text(doc.customerBranch),
     customer_branch_code: storedBranchCode(doc.customerBranch, doc.customerBranchCode),
-    customer_branch_name: text(doc.customerBranchName),
     ...sheetAddressColumns(text(doc.customerAddress), "customer_"),
     customer_tax_id: storedThaiTaxId(text(doc.customerTaxId)),
     customer_phone: storedThaiPhone(text(doc.customerPhone)),
@@ -146,7 +144,6 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
       supplier_name: doc.supplierName,
       supplier_branch: text(doc.sellerBranch),
       supplier_branch_code: storedBranchCode(doc.sellerBranch, doc.sellerBranchCode),
-      supplier_branch_name: text(doc.sellerBranchName),
       item_name: line.item_name ?? "",
       match_key: line.match_key ?? "",
       standard_unit: line.standard_unit ?? "",
@@ -162,7 +159,6 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     tax_id: storedThaiTaxId(text(doc.sellerTaxId)),
     branch: text(doc.sellerBranch),
     branch_code: storedBranchCode(doc.sellerBranch, doc.sellerBranchCode),
-    branch_name: text(doc.sellerBranchName),
     note: "",
     created_at: meta.now,
     ...sheetAddressColumns(text(doc.sellerAddress)),
@@ -196,7 +192,6 @@ export type CompanySyncInput = Pick<
   | "legalName"
   | "branch"
   | "branchCode"
-  | "branchName"
   | "address"
   | "phone"
   | "taxId"
@@ -222,7 +217,6 @@ export function buildCompanySyncRow(company: CompanySyncInput, now: string): Rec
     tax_id: storedThaiTaxId(company.taxId.trim()),
     branch: company.branch.trim(),
     branch_code: storedBranchCode(company.branch, company.branchCode),
-    branch_name: company.branchName.trim(),
     note: "",
     created_at: company.createdAt || now,
     ...sheetAddressColumns(company.address.trim()),

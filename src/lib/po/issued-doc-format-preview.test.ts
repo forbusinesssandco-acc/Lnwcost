@@ -13,7 +13,6 @@ function sampleCompany(docNumberRules?: CompanyRecord["docNumberRules"]): Compan
     legalName: "ทดสอบ",
     branch: "สำนักงานใหญ่",
     branchCode: "00000",
-    branchName: "",
     address: "กรุงเทพ",
     phone: "0",
     taxId: "1",
