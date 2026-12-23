@@ -6,9 +6,32 @@ import type { GoodsWatchItem, GoodsWatchSource } from "@/lib/goods-watch";
 import { appendTabValues, ensureWorkbookTabs, readTabValues } from "@/lib/sheets/google";
 import { columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
 import { cellsFor } from "@/lib/sheets/rows";
+import { blankDocId } from "@/lib/sheets/blank-doc-schema";
+import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
+import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { headerRowsForSchema } from "@/lib/sheets/sheet-header-rows";
 
 const TAB = TAB_NAMES.goodsWatch;
+
+export function poRecordIdsFromDeleteSnapshot(snapshot: SheetDeleteSnapshot): string[] {
+  const tab = issuedDocTabTitle("po") ?? "po_documents";
+  const rows = snapshot.tabs[tab] ?? [];
+  return [...new Set(rows.map((row) => blankDocId(row)).filter(Boolean))];
+}
+
+async function rewriteGoodsWatchRows(token: string, spreadsheetId: string, rows: string[][]): Promise<void> {
+  const width = Math.max(rows[0]?.length ?? 0, 1);
+  const pad = (row: string[]) => {
+    const next = row.slice(0, width);
+    while (next.length < width) next.push("");
+    return next;
+  };
+  const values = rows.map(pad);
+  await writeRanges(token, spreadsheetId, [{
+    range: `${quotedSheet(TAB)}!A1:${columnLetter(width - 1)}${values.length}`,
+    values,
+  }]);
+}
 
 function cell(row: string[], index: number): string {
   return (row[index] ?? "").trim();
@@ -155,19 +178,34 @@ export async function removeGoodsWatch(
     cell(row, idCol) === watchId && cell(row, header.indexOf("source")) === "po")) {
     return updateGoodsWatchDate(token, spreadsheetId, watchId, "", createdBy);
   }
-  const width = Math.max(header.length, 1);
   const kept = rows.filter((row, index) => index === 0 || cell(row, idCol) !== watchId);
   if (kept.length === rows.length) return false;
-  const pad = (row: string[]) => {
-    const next = row.slice(0, width);
-    while (next.length < width) next.push("");
-    return next;
-  };
-  const values = kept.map(pad);
+  const width = Math.max(header.length, 1);
+  const values = kept.map((row) => row.slice());
   if (values.length < rows.length) values.push(Array.from({ length: width }, () => ""));
-  await writeRanges(token, spreadsheetId, [{
-    range: `${quotedSheet(TAB)}!A1:${columnLetter(width - 1)}${values.length}`,
-    values,
-  }]);
+  await rewriteGoodsWatchRows(token, spreadsheetId, values);
   return true;
+}
+
+/** ลบแถวปฏิทินที่ผูก PO ที่ถูกลบแล้ว (po_record_id ตรงกับรหัสใบสั่งซื้อ) */
+export async function purgeGoodsWatchPoRecords(
+  token: string,
+  spreadsheetId: string,
+  poRecordIds: string[],
+): Promise<void> {
+  const wanted = new Set(poRecordIds.map((id) => id.trim()).filter(Boolean));
+  if (wanted.size === 0) return;
+  const rows = await ensureTab(token, spreadsheetId);
+  const header = rows[0] ?? [];
+  const poCol = header.indexOf("po_record_id");
+  const sourceCol = header.indexOf("source");
+  if (poCol < 0) return;
+  const kept = rows.filter((row, index) => {
+    if (index === 0) return true;
+    if (cell(row, sourceCol) !== "po") return true;
+    const po = cell(row, poCol);
+    return !po || !wanted.has(po);
+  });
+  if (kept.length === rows.length) return;
+  await rewriteGoodsWatchRows(token, spreadsheetId, kept);
 }

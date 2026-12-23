@@ -30,6 +30,10 @@ describe("launchFromQuote", () => {
       sellerMobile: "",
       sellerEmail: "",
       sellerContact: "",
+      sellerBranch: "ลาดกระบัง",
+      sellerBranchCode: "00001",
+      customerBranch: "",
+      customerBranchCode: "",
       billDiscount: "88.03",
       vatMode: "exclusive",
       docNumber: "E261022/01",
@@ -67,6 +71,8 @@ describe("launchFromQuote", () => {
       totalLabel: "4,615.31",
     };
     const launch = launchFromQuote(quote, ["inline-1", "inline-2"], {}, {}, []);
+    expect(launch.counterpartyBranch).toBe("ลาดกระบัง");
+    expect(launch.counterpartyBranchCode).toBe("00001");
     expect(launch.lines.map((line) => line.unitPrice)).toEqual(["1775.70", "850.00"]);
     expect(launch.billDiscount).toBe("88.03");
     const totals = poTotals(
@@ -79,5 +85,50 @@ describe("launchFromQuote", () => {
       launch.includeVat,
     );
     expect(totals.net).toBe("4615.31");
+  });
+
+  it("defaults HQ branch code to 00000", () => {
+    const quote: QuoteView = {
+      id: "q2",
+      docId: "d2",
+      docType: "quote",
+      seller: "หจก.ทดสอบ",
+      sellerAddress: "",
+      sellerTaxId: "",
+      sellerPhone: "",
+      sellerMobile: "",
+      sellerEmail: "",
+      sellerContact: "",
+      sellerBranch: "สำนักงานใหญ่",
+      sellerBranchCode: "",
+      customerBranch: "",
+      customerBranchCode: "",
+      billDiscount: "0",
+      vatMode: "exclusive",
+      docNumber: "QT-HQ",
+      referenceNo: "",
+      note: "",
+      fileName: "qt.pdf",
+      mimeType: "application/pdf",
+      lines: [
+        {
+          rowId: "1",
+          name: "item",
+          sku: "",
+          spec: "",
+          quantity: "1",
+          unit: "ชิ้น",
+          lineAmount: "100",
+          unitPrice: "100",
+          printedUnitPrice: "100",
+          discount: "0",
+        },
+      ],
+      total: 100,
+      totalLabel: "100",
+    };
+    const launch = launchFromQuote(quote, ["1"], {}, {}, []);
+    expect(launch.counterpartyBranch).toBe("สำนักงานใหญ่");
+    expect(launch.counterpartyBranchCode).toBe("00000");
   });
 });

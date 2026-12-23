@@ -22,6 +22,10 @@ export type QuoteView = {
   sellerMobile: string;
   sellerEmail: string;
   sellerContact: string;
+  sellerBranch: string;
+  sellerBranchCode: string;
+  customerBranch: string;
+  customerBranchCode: string;
   billDiscount: string;
   vatMode: VatMode;
   docNumber: string;
@@ -121,6 +125,10 @@ export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIden
     sellerMobile: party.phoneAlt,
     sellerEmail: detached.sellerEmail?.trim() || detached.customerEmail?.trim() || "",
     sellerContact: party.contact,
+    sellerBranch: detached.sellerBranch?.trim() ?? "",
+    sellerBranchCode: detached.sellerBranchCode?.trim() ?? "",
+    customerBranch: detached.customerBranch?.trim() ?? "",
+    customerBranchCode: detached.customerBranchCode?.trim() ?? "",
     billDiscount: item.draft.billDiscount?.trim() || "0",
     vatMode,
     docNumber: item.draft.docNumber.trim(),

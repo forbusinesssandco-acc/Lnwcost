@@ -746,6 +746,10 @@ export function HomeImportStack({
       sellerPhone: party.phone,
       sellerMobile: party.phoneAlt,
       sellerContact: party.contact,
+      sellerBranch: draft.sellerBranch?.trim() || quote.sellerBranch,
+      sellerBranchCode: draft.sellerBranchCode?.trim() || quote.sellerBranchCode,
+      customerBranch: draft.customerBranch?.trim() || quote.customerBranch,
+      customerBranchCode: draft.customerBranchCode?.trim() || quote.customerBranchCode,
     };
   }
 

@@ -10,7 +10,8 @@ export async function refillMissingVendor(
   spreadsheetId: string,
 ): Promise<QueueRecord> {
   const current = resolveSellerParty(detachOwnCompany(item.draft, companies), item.fileName, companies);
-  if (current.name) return item;
+  const missingBranch = !(item.draft.sellerBranch ?? "").trim();
+  if (current.name && !missingBranch) return item;
   const file = item.blob ?? item.previewBlob;
   if (!file) return item;
   const bytes = await file.arrayBuffer();
@@ -24,17 +25,28 @@ export async function refillMissingVendor(
         lines: draft.lines,
         warnings: [],
         note: draft.note,
-        supplierName: parsed.meta.supplierName,
-        sellerAddress: parsed.meta.sellerAddress,
-        sellerTaxId: parsed.meta.sellerTaxId,
-        sellerPhone: parsed.meta.sellerPhone,
-        sellerMobile: parsed.meta.sellerMobile,
-        sellerEmail: parsed.meta.sellerEmail,
-        salesperson: parsed.meta.salesperson,
+        supplierName: current.name ? undefined : parsed.meta.supplierName,
+        sellerAddress: current.name ? undefined : parsed.meta.sellerAddress,
+        sellerBranch: parsed.meta.sellerBranch,
+        sellerBranchCode: parsed.meta.sellerBranchCode,
+        sellerBranchExtra: parsed.meta.sellerBranchExtra,
+        customerBranch: parsed.meta.customerBranch,
+        customerBranchCode: parsed.meta.customerBranchCode,
+        sellerTaxId: current.name ? undefined : parsed.meta.sellerTaxId,
+        sellerPhone: current.name ? undefined : parsed.meta.sellerPhone,
+        sellerMobile: current.name ? undefined : parsed.meta.sellerMobile,
+        sellerEmail: current.name ? undefined : parsed.meta.sellerEmail,
+        salesperson: current.name ? undefined : parsed.meta.salesperson,
       }),
       companies,
     );
   }
+  if (current.name && (draft.sellerBranch ?? "").trim()) {
+    const next = { ...item, draft, updatedAt: new Date().toISOString() };
+    await putQueueItem(next);
+    return next;
+  }
+  if (current.name) return item;
   let party = resolveSellerParty(draft, item.fileName, companies);
   if (!party.name && spreadsheetId) {
     const taxIds = [...plain.matchAll(/(?<!\d)(\d{13})(?!\d)/g)].map((match) => match[1] ?? "");

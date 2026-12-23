@@ -3,6 +3,7 @@ import { lineItemDisplayFromParts } from "@/lib/line-item-display";
 import { todayIsoDate } from "@/lib/dates";
 import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
+import { branchFieldsForForm, foldBranchNameIntoBranch, parseBranchFromText } from "@/lib/party-branch";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import type { PoLaunch } from "@/lib/po/types";
 import { parsePurchaseQty, type QuoteView } from "@/lib/home-import/quote-view";
@@ -43,6 +44,21 @@ export function billDiscountForIssuedLines(
   return amount;
 }
 
+function counterpartyBranchFromQuote(quote: QuoteView): { branch: string; branchCode: string } {
+  let branch = foldBranchNameIntoBranch(quote.sellerBranch, "");
+  let branchCode = quote.sellerBranchCode.trim();
+  if (!branch && !branchCode) {
+    branch = foldBranchNameIntoBranch(quote.customerBranch, "");
+    branchCode = quote.customerBranchCode.trim();
+  }
+  if (!branch && !branchCode) {
+    const parsed = parseBranchFromText([quote.seller, quote.sellerAddress].filter(Boolean).join(" "));
+    branch = parsed.branch;
+    branchCode = parsed.branchCode;
+  }
+  return branchFieldsForForm(branch, branchCode);
+}
+
 export function referenceDocsForGroup(quotes: QuoteView[]): PoLaunch["referenceDocs"] {
   return quotes.map((row) => ({
     id: row.id,
@@ -50,6 +66,8 @@ export function referenceDocsForGroup(quotes: QuoteView[]): PoLaunch["referenceD
     mimeType: row.mimeType,
     docNumber: row.docNumber,
     seller: row.seller,
+    sellerBranch: row.sellerBranch,
+    sellerBranchCode: row.sellerBranchCode,
     docType: row.docType,
     driveFileId: row.driveFileId,
   }));
@@ -68,6 +86,7 @@ export function launchFromQuote(
     if (!line.rowId) continue;
     sourceQtyByRowId[line.rowId] = line.quantity.trim() || "1";
   }
+  const { branch: counterpartyBranch, branchCode: counterpartyBranchCode } = counterpartyBranchFromQuote(quote);
   const lines = quote.lines
     .filter((line) => picked.has(line.rowId) && parsePurchaseQty(qtyMap[line.rowId] ?? line.quantity) > 0)
     .map((line) => {
@@ -100,6 +119,8 @@ export function launchFromQuote(
     sellerMobile: formatThaiPhone(quote.sellerMobile ?? ""),
     sellerEmail: quote.sellerEmail,
     sellerContact: contactPersonOnly(quote.sellerContact),
+    counterpartyBranch,
+    counterpartyBranchCode,
     driveFileId: quote.driveFileId,
     sourceDocId: quote.docId,
     quoteNumber: quote.docNumber,

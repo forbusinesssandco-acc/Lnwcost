@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   HQ_BRANCH,
   HQ_BRANCH_CODE,
+  branchFieldsForForm,
   branchFormatWarning,
   formatBranchDisplay,
   padBranchCode,
@@ -14,6 +15,10 @@ describe("party-branch", () => {
   it("pads branch codes to 5 digits", () => {
     expect(padBranchCode("1")).toBe("00001");
     expect(padBranchCode("00000")).toBe(HQ_BRANCH_CODE);
+  });
+
+  it("fills HQ branch code for form display", () => {
+    expect(branchFieldsForForm(HQ_BRANCH, "")).toEqual({ branch: HQ_BRANCH, branchCode: HQ_BRANCH_CODE });
   });
 
   it("stores HQ with a blank code as 00000", () => {

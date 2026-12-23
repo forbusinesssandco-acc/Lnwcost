@@ -41,6 +41,9 @@ export type DocumentConvertResult = {
   billDiscount?: string;
   payments?: DraftPayment[];
   sellerAddress?: string;
+  sellerBranch?: string;
+  sellerBranchCode?: string;
+  sellerBranchExtra?: string;
   sellerTaxId?: string;
   sellerPhone?: string;
   sellerMobile?: string;
@@ -48,6 +51,8 @@ export type DocumentConvertResult = {
   sellerWebsite?: string;
   salesperson?: string;
   customerName?: string;
+  customerBranch?: string;
+  customerBranchCode?: string;
   customerAddress?: string;
   customerTaxId?: string;
   customerPhone?: string;

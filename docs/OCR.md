@@ -100,7 +100,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 | กฎ | ฟังก์ชัน |
 |----|----------|
-| เลเยอร์ PDF: `ํา`→`ำ`, `É`/`Ê`/`Í` → วรรณยุกต์ไทย | `normalizePdfThaiText` |
+| เลเยอร์ PDF: `ํา`→`ำ`, `ำา`→`ำ`, สลับวรรณยุกต์หลังสระ/` )`, `É`/`Ê`/`Í` → วรรณยุกต์ไทย | `normalizePdfThaiText` |
 | คำเพี้ยนซ้ำจาก PaddleOCR บนใบไทย (ถนน/จังหวัด/ชื่อที่อยู่) | `repairThaiQuoteOcr` |
 | คำ **`จำกัด`** มีช่องว่างหน้าเสมอ ไม่ติดคำก่อนหน้า (มาตรฐาน DBD) | `normalizeThaiCompanySuffix` |
 | แก้ OCR ชื่อนิติบุคคล (บริษัท / โซลูชั่นส์ / คัฟเวอร์ซายน์ ฯลฯ) | `normalizeThaiPartyOcr` |
@@ -186,9 +186,9 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 ## จาก draft ถึง UI / ชีต
 
-1. `fillDraftFromAnydoc` / `applyOcrText` / `capture-ingest` — ใส่ lines + facts + `payments` + `vatMode`
+1. `fillDraftFromAnydoc` / `applyOcrText` / `capture-ingest` — ใส่ lines + facts + `payments` + `vatMode` ผ่าน `presentDocumentFields` รวม `sellerBranch` / `customerBranch`
 2. `resolveSellerParty` (`seller-from-draft.ts`) — ที่อยู่ / โทร 2 ช่อง / ผู้ติดต่อ → `QuoteView` / `PoLaunch`
-   สาขาผู้ขายอ่านจาก `parseBranchFromText` (`party-branch.ts`) เป็นสำนักงานใหญ่หรือสาขาที่ตามด้วยเลข คำว่า สำนักงาน อย่างเดียวไม่ถือเป็นสำนักงานใหญ่
+   สาขาผู้ขายอ่านจาก `parseBranchFromText` (`party-branch.ts`) เป็นสำนักงานใหญ่หรือสาขาที่ตามด้วยเลข คำว่า สำนักงาน อย่างเดียวไม่ถือเป็นสำนักงานใหญ่ ใบในคิวที่ยังไม่มีสาขาจะอ่านไฟล์ซ้ำตอนเปิดสร้างเอกสาร (`refillMissingVendor`)
 3. `joinPartyPhones` — รวมโทรใน PDF/ชีตเมื่อต้องช่องเดียว
 4. บันทึกชีต — `buildSyncRecords` (quotes, lines, suppliers, **payments**, history)
 
@@ -202,10 +202,10 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 
 | ชุดเทสต์ | ครอบคลุม |
 |---------|-----------|
-| `procurement-markdown.test.ts` | Swift (อังกฤษ+D/E), สหรุ่ง (pipe ไทย), หลายใบในไฟล์เดียว, PO label, **`src/lib/parse/fixtures/oriental-motor-vision.txt`**, Cover Science PDF (เมื่อมีไฟล์แนบ) |
+| `procurement-markdown.test.ts` | Swift (อังกฤษ+D/E), สหรุ่ง (pipe ไทย, สาขาสำนักงานใหญ่), หลายใบในไฟล์เดียว, PO label, **`src/lib/parse/fixtures/oriental-motor-vision.txt`**, Cover Science PDF (เมื่อมีไฟล์แนบ) |
 | `thai-inline-quote.test.ts` | ใบศุฐิศาจากเลเยอร์ PDF (`fixtures/suthisa-grey-pvc-layer.txt`) — หลายสาขา, แถวบรรทัดเดียว, ส่วนลด |
 | `thai-stacked-quote.test.ts` | ใบศุฐิศาจากรูป PaddleOCR (`fixtures/suthisa-grey-pvc-paddle.txt` และ `suthisa-grey-pvc-paddle-live.txt`) — คอลัมน์ละบรรทัด, หัว `ลำคับ`, หน่วยหลุดระหว่างแถว |
-| `document-facts.test.ts` | ที่อยู่, suffix จำกัด, ชื่อบุคคล, ฝ่ายขาย, `normalizePdfThaiText` |
+| `document-facts.test.ts` | ที่อยู่, suffix จำกัด, ชื่อบุคคล, ฝ่ายขาย, `normalizePdfThaiText`, `presentDocumentFields` คงสาขา |
 | `vat-mode.test.ts` | logic VAT |
 | `choose-parse.test.ts` | merge plain + layout |
 | `extraction-quality.test.ts` | เกณฑ์ Vision |

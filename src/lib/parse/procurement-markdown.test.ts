@@ -57,6 +57,8 @@ describe("parseProcurementMarkdown", () => {
     expect(parsed.lines[0]).toMatchObject({ name: expect.stringMatching(/Shaft/i), quantity: "2", amount: "2600.00", unitPrice: "1300.00" });
     expect(parsed.lines[0]?.spec).toMatch(/SS400/i);
     expect(parsed.meta.sellerTaxId).toBe("0243556001142");
+    expect(parsed.meta.sellerBranch).toBe("สำนักงานใหญ่");
+    expect(parsed.meta.sellerBranchCode).toBe("00000");
     expect(parsed.meta.validityText).toBe("7 วัน");
     expect(parsed.lines.map((line) => line.amount)).toEqual(["2600.00", "2300.00", "1900.00", "1300.00", "900.00"]);
   });

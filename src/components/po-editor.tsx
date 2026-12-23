@@ -51,7 +51,8 @@ import {
   type PartyBranchOption,
   unifiedSheetParties,
 } from "@/lib/parties/catalog-party";
-import { padBranchCode } from "@/lib/party-branch";
+import { getQueueItem } from "@/lib/offline/db";
+import { branchFieldsForForm, foldBranchNameIntoBranch, padBranchCode, parseBranchFromText } from "@/lib/party-branch";
 import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google-po-catalog";
@@ -62,6 +63,7 @@ import { loadEditorCompanies } from "@/lib/sheets/pull-companies";
 import { cachedClientFetch } from "@/lib/sheets/client-fetch-cache";
 import {
   catalogItemsForReferenceSupplier,
+  referenceQuoteBranchForNumber,
   referenceQuoteSuggestOptions,
   referenceQuoteSupplierForNumber,
 } from "@/lib/po/reference-quote-suggest";
@@ -263,14 +265,16 @@ export function PoForm({
     () => launch.billingReceivedDate?.trim() ?? "",
   );
   const [taxInvoiceBookNo, setTaxInvoiceBookNo] = useState(() => launch.taxInvoiceBookNo?.trim() ?? "");
-  const [counterpartyBranch, setCounterpartyBranch] = useState(
-    () => launch.counterpartyBranch?.trim() ?? "",
-  );
+  const [counterpartyBranch, setCounterpartyBranch] = useState(() => {
+    const fields = branchFieldsForForm(launch.counterpartyBranch?.trim() ?? "", launch.counterpartyBranchCode?.trim() ?? "");
+    return fields.branch;
+  });
   const [issuerBranch, setIssuerBranch] = useState(() => launch.issuerBranch?.trim() ?? "");
   const [issuerBranchCode, setIssuerBranchCode] = useState(() => launch.issuerBranchCode?.trim() ?? "");
-  const [counterpartyBranchCode, setCounterpartyBranchCode] = useState(
-    () => launch.counterpartyBranchCode?.trim() ?? "",
-  );
+  const [counterpartyBranchCode, setCounterpartyBranchCode] = useState(() => {
+    const fields = branchFieldsForForm(launch.counterpartyBranch?.trim() ?? "", launch.counterpartyBranchCode?.trim() ?? "");
+    return fields.branchCode;
+  });
   const [documentCopyLabel, setDocumentCopyLabel] = useState(() => launch.documentCopyLabel?.trim() ?? "");
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
@@ -321,6 +325,7 @@ export function PoForm({
   const [itemPickerQuery, setItemPickerQuery] = useState("");
   const [folders, setFolders] = useState<{ id: string; name: string; kind?: string }[]>([]);
   const [sheetCapturedQuotes, setSheetCapturedQuotes] = useState<Record<string, string>[]>([]);
+  const [sheetCapturedSuppliers, setSheetCapturedSuppliers] = useState<Record<string, string>[]>([]);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const { suppliers, customers, items, supplierTabParties, customerTabParties } = useSheetCatalog(
@@ -577,23 +582,35 @@ export function PoForm({
 
   useEffect(() => {
     if (mode !== "po" || !docFields.customerReferenceNo || !app.signedIn || !app.spreadsheetId?.trim()) {
-      queueMicrotask(() => setSheetCapturedQuotes([]));
+      queueMicrotask(() => {
+        setSheetCapturedQuotes([]);
+        setSheetCapturedSuppliers([]);
+      });
       return;
     }
     let cancelled = false;
     const spreadsheetId = app.spreadsheetId.trim();
-    void cachedClientFetch(`sheet:${spreadsheetId}:captured-quotes`, async () => {
+    void cachedClientFetch(`sheet:${spreadsheetId}:captured-quotes-v2`, async () => {
       const response = await fetch(
         `/api/sheets/captured?spreadsheetId=${encodeURIComponent(spreadsheetId)}`,
       );
-      const data = (await response.json()) as { quotes?: Record<string, string>[] };
-      return data.quotes ?? [];
+      const data = (await response.json()) as {
+        quotes?: Record<string, string>[];
+        suppliers?: Record<string, string>[];
+      };
+      return { quotes: data.quotes ?? [], suppliers: data.suppliers ?? [] };
     })
-      .then((quotes) => {
-        if (!cancelled) setSheetCapturedQuotes(quotes);
+      .then((payload) => {
+        if (!cancelled) {
+          setSheetCapturedQuotes(payload.quotes);
+          setSheetCapturedSuppliers(payload.suppliers);
+        }
       })
       .catch(() => {
-        if (!cancelled) setSheetCapturedQuotes([]);
+        if (!cancelled) {
+          setSheetCapturedQuotes([]);
+          setSheetCapturedSuppliers([]);
+        }
       });
     return () => {
       cancelled = true;
@@ -620,15 +637,88 @@ export function PoForm({
     return partyOptions.filter((row) => row.name.trim() === referenceLockedSupplier);
   }, [partyOptions, referenceLockedSupplier]);
 
+  const applyBranchFromReferenceQuote = useCallback(
+    async (docNumber: string) => {
+      const ref = docNumber.trim();
+      if (!ref) return;
+
+      let queueBranch = { branch: "", branchCode: "" };
+      if (launch.queueId) {
+        const item = await getQueueItem(launch.queueId);
+        const draft = item?.draft;
+        if (draft) {
+          let branch = foldBranchNameIntoBranch(draft.sellerBranch ?? "", "");
+          let branchCode = (draft.sellerBranchCode ?? "").trim();
+          if (!branch && !branchCode) {
+            const parsed = parseBranchFromText(
+              [draft.supplierName ?? "", draft.sellerAddress ?? "", draft.sellerBranchExtra ?? ""]
+                .filter(Boolean)
+                .join(" "),
+            );
+            branch = parsed.branch;
+            branchCode = parsed.branchCode;
+          }
+          queueBranch = branchFieldsForForm(branch, branchCode);
+        }
+      }
+
+      const fields = referenceQuoteBranchForNumber(launch.referenceDocs, sheetCapturedQuotes, ref, {
+        altNumbers: [launch.quoteNumber ?? ""],
+        supplierRows: sheetCapturedSuppliers,
+        launchBranch: queueBranch.branch || queueBranch.branchCode
+          ? queueBranch
+          : {
+              branch: launch.counterpartyBranch,
+              branchCode: launch.counterpartyBranchCode,
+            },
+        sellerHint: { name: sellerName, address: sellerAddress },
+      });
+
+      if (fields.branch || fields.branchCode) {
+        setCounterpartyBranch(fields.branch);
+        setCounterpartyBranchCode(fields.branchCode);
+        return;
+      }
+
+      const branchChoices = partyBranchOptions(sellerName, counterpartyTabParties);
+      if (branchChoices.length === 1) {
+        applyCounterpartyBranchOption(branchChoices[0]!);
+        return;
+      }
+
+      const party = catalogPartyByName(sellerName, partyOptions);
+      if (!party) return;
+      const partyFields = branchFieldsForForm(party.branch ?? "", party.branchCode ?? "");
+      if (!partyFields.branch && !partyFields.branchCode) return;
+      setCounterpartyBranch(partyFields.branch);
+      setCounterpartyBranchCode(partyFields.branchCode);
+    },
+    [
+      applyCounterpartyBranchOption,
+      counterpartyTabParties,
+      launch.counterpartyBranch,
+      launch.counterpartyBranchCode,
+      launch.queueId,
+      launch.quoteNumber,
+      launch.referenceDocs,
+      partyOptions,
+      sellerAddress,
+      sellerName,
+      sheetCapturedQuotes,
+      sheetCapturedSuppliers,
+    ],
+  );
+
   const applyReferenceSupplier = useCallback(
-    (supplierName: string) => {
+    (supplierName: string, refDocNumber?: string) => {
       const key = supplierName.trim();
       if (!key) return;
       const party = catalogPartyByName(key, partyOptions);
-      if (party) applyCatalogParty(party, true, true);
+      if (party) applyCatalogParty(party, true, false);
       else setSellerName(key);
+      void applyBranchFromReferenceQuote(refDocNumber ?? customerReferenceNo);
     },
-    [applyCatalogParty, partyOptions],
+    [applyBranchFromReferenceQuote, applyCatalogParty, customerReferenceNo, partyOptions],
   );
 
   useEffect(() => {
@@ -640,6 +730,21 @@ export function PoForm({
     applyReferenceSupplier(referenceLockedSupplier);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [applyReferenceSupplier, partyOptions, referenceLockedSupplier, sellerName]);
+
+  useEffect(() => {
+    if (mode !== "po" || customerParty || !customerReferenceNo.trim()) return;
+    queueMicrotask(() => {
+      void applyBranchFromReferenceQuote(customerReferenceNo);
+    });
+  }, [
+    applyBranchFromReferenceQuote,
+    customerParty,
+    customerReferenceNo,
+    launch.referenceDocs,
+    mode,
+    sheetCapturedQuotes,
+    sheetCapturedSuppliers,
+  ]);
 
   useEffect(() => {
     if (!app.signedIn) return;
@@ -1758,7 +1863,7 @@ export function PoForm({
                         onChange={setCustomerReferenceNo}
                         onPick={(option) => {
                           setCustomerReferenceNo(option.docNumber);
-                          applyReferenceSupplier(option.supplierHint);
+                          applyReferenceSupplier(option.supplierHint, option.docNumber);
                         }}
                       />
                     ) : (

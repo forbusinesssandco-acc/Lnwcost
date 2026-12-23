@@ -20,6 +20,7 @@ import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
 import { cancelIssuedDocument, readIssuedSalesDocumentsCatalog, readPurchasePoRows } from "@/lib/issued-doc";
+import { poRecordIdsFromDeleteSnapshot, purgeGoodsWatchPoRecords } from "@/lib/sheets/goods-watch";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
@@ -284,6 +285,12 @@ export async function DELETE(request: Request) {
       salesDocId: salesDocId || undefined,
       purchaseId: purchaseId || undefined,
     });
+    if (parsed.data.kind === "po") {
+      const poIds = poRecordIdsFromDeleteSnapshot(snapshot);
+      if (poIds.length > 0) {
+        await purgeGoodsWatchPoRecords(session.accessToken, spreadsheetId, poIds).catch(() => undefined);
+      }
+    }
     let trashId: string | null = null;
     try {
       trashId = await insertSheetTrashEntry({

@@ -122,6 +122,8 @@ export type PoLaunchReferenceDoc = {
   mimeType: string;
   docNumber?: string;
   seller?: string;
+  sellerBranch?: string;
+  sellerBranchCode?: string;
   docType?: "quote" | "bill";
   driveFileId?: string;
 };

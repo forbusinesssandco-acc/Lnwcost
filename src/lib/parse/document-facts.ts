@@ -115,6 +115,9 @@ export function normalizePdfThaiText(text: string): string {
   return text
     .replace(/\u0E4D\u0E32/g, "ำ")
     .replace(/าํ/g, "ำ")
+    .replace(/ำา/g, "ำ")
+    .replace(/([าำ])([\u0E48-\u0E4B])/g, "$2$1")
+    .replace(/\)([\u0E48-\u0E4B])/g, "$1)")
     .replace(/\u00C9/g, "่")
     .replace(/\u00CA/g, "้")
     .replace(/\u00CD/g, "์");
@@ -747,6 +750,9 @@ export function readDocumentFacts(
 
 const FACT_KEYS = [
   "sellerAddress",
+  "sellerBranch",
+  "sellerBranchCode",
+  "sellerBranchExtra",
   "sellerTaxId",
   "sellerPhone",
   "sellerMobile",
@@ -754,6 +760,8 @@ const FACT_KEYS = [
   "sellerWebsite",
   "salesperson",
   "customerName",
+  "customerBranch",
+  "customerBranchCode",
   "customerAddress",
   "customerTaxId",
   "customerPhone",

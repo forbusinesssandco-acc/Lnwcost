@@ -9,6 +9,7 @@ import {
   normalizeThaiPartyOcr,
   normalizeThaiPersonOcr,
   stripSalesDepartmentLabel,
+  presentDocumentFields,
   readDocumentFacts,
 } from "@/lib/parse/document-facts";
 
@@ -32,6 +33,9 @@ describe("normalizePdfThaiText", () => {
     expect(normalizePdfThaiText("จํากัด")).toBe("จำกัด");
     expect(normalizePdfThaiText("เทีÉยว")).toBe("เที่ยว");
     expect(normalizePdfThaiText("ทัÊงสิÊน")).toBe("ทั้งสิ้น");
+    expect(normalizePdfThaiText("สำานักงานใหญ่")).toBe("สำนักงานใหญ่");
+    expect(normalizePdfThaiText("(สำานักงานใหญ)่")).toBe("(สำนักงานใหญ่)");
+    expect(normalizePdfThaiText("ลูกคา้")).toBe("ลูกค้า");
   });
 });
 
@@ -139,5 +143,23 @@ Bangkok Thailand 10520
     expect(facts.sellerAddress).toContain("10400");
     expect(facts.sellerAddress).not.toContain("10520");
     expect(facts.sellerAddress).not.toMatch(/ขนส่งโดย|TRANSFER BY/i);
+  });
+});
+
+describe("presentDocumentFields", () => {
+  it("keeps seller and customer branch fields", () => {
+    expect(
+      presentDocumentFields({
+        sellerBranch: "สำนักงานใหญ่",
+        sellerBranchCode: "00000",
+        customerBranch: "สำนักงานใหญ่",
+        customerBranchCode: "00000",
+      }),
+    ).toMatchObject({
+      sellerBranch: "สำนักงานใหญ่",
+      sellerBranchCode: "00000",
+      customerBranch: "สำนักงานใหญ่",
+      customerBranchCode: "00000",
+    });
   });
 });

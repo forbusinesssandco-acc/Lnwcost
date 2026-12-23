@@ -29,6 +29,13 @@ export function storedBranchCode(branch: string | undefined, code: string | unde
   return (branch ?? "").trim() === HQ_BRANCH ? HQ_BRANCH_CODE : "";
 }
 
+/** ค่าแสดงในฟอร์ม — สำนักงานใหญ่ที่ไม่มีรหัสจะได้ 00000 */
+export function branchFieldsForForm(branch: string, branchCode: string): PartyBranchFields {
+  const trimmed = branch.trim();
+  const code = storedBranchCode(trimmed, branchCode.trim());
+  return { branch: trimmed, branchCode: code };
+}
+
 export function formatBranchDisplay(fields: Partial<PartyBranchFields> | undefined): string {
   const branch = (fields?.branch ?? "").trim();
   const code = padBranchCode(fields?.branchCode);
