@@ -16,6 +16,7 @@ import {
   storedThaiTaxId,
 } from "@/lib/format/stored-identifiers";
 import { storedBranchCode } from "@/lib/party-branch";
+import { partyIdFromNameAndBranch } from "@/lib/sheets/ids";
 import { serializeCompanyDocNumberRules, withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 import type { PricingResult } from "@/lib/pricing-engine";
 import type { DraftDocument } from "@/types/procurement";
@@ -30,6 +31,7 @@ export interface SyncRecords {
   quote: Record<string, string>;
   lines: Record<string, string>[];
   supplier: Record<string, string>;
+  extraSuppliers?: Record<string, string>[];
   history: Record<string, string>[];
   payments: Record<string, string>[];
 }
@@ -153,21 +155,42 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
     }),
   );
 
-  const supplier = filled(SUPPLIER_HEADERS, {
-    supplier_id: meta.supplierId,
+  const supplierShared = {
     supplier_name: doc.supplierName,
     tax_id: storedThaiTaxId(text(doc.sellerTaxId)),
-    branch: text(doc.sellerBranch),
-    branch_code: storedBranchCode(doc.sellerBranch, doc.sellerBranchCode),
     note: "",
     created_at: meta.now,
-    ...sheetAddressColumns(text(doc.sellerAddress)),
     phone: [storedThaiPhone(text(doc.sellerPhone)), storedThaiPhone(text(doc.sellerMobile))]
       .filter(Boolean)
       .join(" / "),
     email: text(doc.sellerEmail),
     website: text(doc.sellerWebsite),
+  };
+
+  const supplier = filled(SUPPLIER_HEADERS, {
+    supplier_id: meta.supplierId,
+    ...supplierShared,
+    branch: text(doc.sellerBranch),
+    branch_code: storedBranchCode(doc.sellerBranch, doc.sellerBranchCode),
+    ...sheetAddressColumns(text(doc.sellerAddress)),
   });
+
+  const extraSuppliers =
+    doc.sellerListedOffices && doc.sellerListedOffices.length > 1
+      ? doc.sellerListedOffices
+          .map((office) => {
+            const supplierId = partyIdFromNameAndBranch(doc.supplierName, office.branch, office.branchCode);
+            if (supplierId === meta.supplierId) return null;
+            return filled(SUPPLIER_HEADERS, {
+              supplier_id: supplierId,
+              ...supplierShared,
+              branch: office.branch,
+              branch_code: storedBranchCode(office.branch, office.branchCode),
+              ...sheetAddressColumns(text(office.address)),
+            });
+          })
+          .filter((row): row is Record<string, string> => row !== null)
+      : [];
 
   const payments = (doc.payments ?? [])
     .filter((payment) => text(payment.accountNumber) || text(payment.bankName))
@@ -183,7 +206,14 @@ export function buildSyncRecords(doc: DraftDocument, pricing: PricingResult, met
       }),
     );
 
-  return { quote, lines, supplier, history, payments };
+  return {
+    quote,
+    lines,
+    supplier,
+    extraSuppliers: extraSuppliers.length > 0 ? extraSuppliers : undefined,
+    history,
+    payments,
+  };
 }
 
 export type CompanySyncInput = Pick<

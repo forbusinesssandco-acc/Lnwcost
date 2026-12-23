@@ -54,4 +54,17 @@ describe("draftSchema", () => {
     const parsed = draftSchema.safeParse(draft({ contentHash: "not-a-hash" }));
     expect(parsed.success).toBe(false);
   });
+
+  it("keeps listed seller offices for catalog sync", () => {
+    const parsed = draftSchema.safeParse(
+      draft({
+        sellerListedOffices: [
+          { branch: "สำนักงานใหญ่", branchCode: "00000", address: "29/45 ม.9 ต.คลองสาม" },
+          { branch: "สาขาศาลายา", branchCode: "", address: "46 ม.6 ต.บางกระทึก" },
+        ],
+      }),
+    );
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.sellerListedOffices).toHaveLength(2);
+  });
 });

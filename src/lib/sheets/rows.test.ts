@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { priceBill } from "@/lib/pricing-engine";
 import { QUOTE_HEADERS } from "@/constants/sheets";
+import { partyIdFromNameAndBranch } from "@/lib/sheets/ids";
 import { buildSyncRecords, cellsFor, mergeExistingRow } from "@/lib/sheets/rows";
 
 describe("cellsFor", () => {
@@ -123,6 +124,54 @@ describe("buildSyncRecords", () => {
     expect(records.supplier).toMatchObject({ tax_id: "0105562098511", phone: "0989953993" });
     expect(records.payments[0]).toMatchObject({ bank_name: "SCB", account_number: "4300382708" });
     expect(records.history[0]?.sku).toBe("P03221");
+  });
+
+  it("writes extra supplier rows for listed offices besides the quote branch", () => {
+    const pricing = priceBill({
+      vatMode: "none",
+      statedTotal: "100",
+      lines: [{ rowId: "r1", name: "แผ่นยาง", quantity: "1", unit: "ชิ้น", amount: "100" }],
+    });
+    const records = buildSyncRecords(
+      {
+        docId: "doc-1",
+        docType: "quote",
+        docNumber: "QO-1",
+        docDate: "2026-03-01",
+        supplierName: "บริษัท ศุฐิศา จำกัด",
+        vatMode: "none",
+        billDiscount: "0",
+        statedTotal: "100",
+        currency: "THB",
+        source: "pdf",
+        contentHash: "abc",
+        note: "",
+        sellerBranch: "สำนักงานใหญ่",
+        sellerBranchCode: "00000",
+        sellerAddress: "29/45 ม.9 ต.คลองสาม อ.คลองหลวง จ.ปทุมธานี 12120",
+        sellerListedOffices: [
+          { branch: "สำนักงานใหญ่", branchCode: "00000", address: "29/45 ม.9 ต.คลองสาม อ.คลองหลวง จ.ปทุมธานี 12120" },
+          { branch: "สาขาศาลายา", branchCode: "", address: "46 ม.6 ต.บางกระทึก อ.สามพราน จ.นครปฐม 73210" },
+        ],
+        lines: [{ rowId: "r1", name: "แผ่นยาง", quantity: "1", unit: "ชิ้น", amount: "100", freeQuantity: "0", isFreeGift: false }],
+      },
+      pricing,
+      {
+        createdBy: "sub-1",
+        supplierId: partyIdFromNameAndBranch("บริษัท ศุฐิศา จำกัด", "สำนักงานใหญ่", "00000"),
+        now: "2026-03-02T00:00:00.000Z",
+      },
+    );
+    expect(records.supplier.branch).toBe("สำนักงานใหญ่");
+    expect(records.extraSuppliers).toHaveLength(1);
+    expect(records.extraSuppliers?.[0]).toMatchObject({
+      supplier_name: "บริษัท ศุฐิศา จำกัด",
+      branch: "สาขาศาลายา",
+      branch_code: "",
+    });
+    expect(records.quote.supplier_id).toBe(
+      partyIdFromNameAndBranch("บริษัท ศุฐิศา จำกัด", "สำนักงานใหญ่", "00000"),
+    );
   });
 });
 

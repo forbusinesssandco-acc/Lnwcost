@@ -1,6 +1,6 @@
 import areas from "@/data/thai-areas.json";
 import { ADDRESS_HEADERS } from "@/constants/sheets";
-import { parseThaiAddressString } from "./thai-address-fields";
+import { normalizeStoredThaiAddress, parseThaiAddressString } from "./thai-address-fields";
 import { tryResolveThaiArea } from "./thai-area";
 import { districtLabel, provinceLabel, subdistrictLabel } from "./thai-address-labels";
 
@@ -106,19 +106,21 @@ function matchEnglishFallback(body: string, postal: string, prefix: string): Rec
 
 /** แยกที่อยู่ลงคอลัมน์ชีต ถ้าแยกเขตไม่ได้ให้เก็บข้อความเดิมใน address_line1 */
 export function sheetAddressColumns(raw: string, prefix = ""): Record<string, string> {
-  const parsed = addressColumns(raw, prefix);
-  if (Object.keys(parsed).length || !raw.trim()) return parsed;
-  return Object.fromEntries(ADDRESS_HEADERS.map((key) => [prefix + key, key === "address_line1" ? raw.trim() : ""]));
+  const canonical = normalizeStoredThaiAddress(raw);
+  const parsed = addressColumns(canonical, prefix);
+  if (Object.keys(parsed).length || !canonical.trim()) return parsed;
+  return Object.fromEntries(ADDRESS_HEADERS.map((key) => [prefix + key, key === "address_line1" ? canonical.trim() : ""]));
 }
 
 export function addressColumns(raw: string, prefix = ""): Record<string, string> {
-  const match = raw.trim().match(/^([\s\S]+?)(?:[,\s]+(?:Thailand|ประเทศไทย))?[,\s]+(\d{5})(?:[,\s]+(?:Thailand|ประเทศไทย))?$/i);
-  if (!match) return matchThaiFallback(raw, prefix);
+  const source = normalizeStoredThaiAddress(raw);
+  const match = source.trim().match(/^([\s\S]+?)(?:[,\s]+(?:Thailand|ประเทศไทย))?[,\s]+(\d{5})(?:[,\s]+(?:Thailand|ประเทศไทย))?$/i);
+  if (!match) return matchThaiFallback(source, prefix);
   const [, body, postal] = match;
   const exact = matchExact(body, postal, prefix);
   if (Object.keys(exact).length) return exact;
   if (/[ก-๙]/u.test(body)) {
-    const thai = matchThaiFallback(raw, prefix);
+    const thai = matchThaiFallback(source, prefix);
     if (Object.keys(thai).length) return thai;
   }
   return matchEnglishFallback(body, postal, prefix);
@@ -136,5 +138,6 @@ export function composeAddress(row: Record<string, string>, prefix = ""): string
         province,
         postal,
       ].filter(Boolean).join(" ");
-  return [first, second, area].filter(Boolean).join(" ") || row[prefix + "address"] || row.address || "";
+  const composed = [first, second, area].filter(Boolean).join(" ") || row[prefix + "address"] || row.address || "";
+  return composed ? normalizeStoredThaiAddress(composed) : "";
 }

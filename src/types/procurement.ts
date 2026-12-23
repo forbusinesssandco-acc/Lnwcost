@@ -1,3 +1,5 @@
+import type { ListedPartyOffice } from "@/lib/party-branch";
+
 export type VatMode = "inclusive" | "exclusive" | "none";
 
 export type DocType = "quote" | "bill";
@@ -48,6 +50,8 @@ export interface DraftDocument {
   sellerBranch?: string;
   sellerBranchCode?: string;
   sellerBranchExtra?: string;
+  /** หลายบรรทัดสำนักงานในหัวผู้ขาย — ใช้ซิงก์แถว suppliers เพิ่ม */
+  sellerListedOffices?: ListedPartyOffice[];
   sellerTaxId?: string;
   sellerPhone?: string;
   sellerMobile?: string;

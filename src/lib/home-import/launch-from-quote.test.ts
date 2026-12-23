@@ -131,4 +131,53 @@ describe("launchFromQuote", () => {
     expect(launch.counterpartyBranch).toBe("สำนักงานใหญ่");
     expect(launch.counterpartyBranchCode).toBe("00000");
   });
+
+  it("carries listed offices from the quote for branch picking in PO", () => {
+    const offices = [
+      { branch: "สำนักงานใหญ่", branchCode: "00000", address: "HQ addr" },
+      { branch: "สาขาชลบุรี", branchCode: "", address: "Chon addr" },
+    ];
+    const quote: QuoteView = {
+      id: "q2",
+      docId: "d2",
+      docType: "quote",
+      seller: "บริษัท ศุฐิศา จำกัด",
+      sellerAddress: "HQ addr",
+      sellerTaxId: "",
+      sellerPhone: "",
+      sellerMobile: "",
+      sellerEmail: "",
+      sellerContact: "",
+      sellerBranch: "สำนักงานใหญ่",
+      sellerBranchCode: "00000",
+      sellerListedOffices: offices,
+      customerBranch: "",
+      customerBranchCode: "",
+      billDiscount: "0",
+      vatMode: "exclusive",
+      docNumber: "QT-2",
+      referenceNo: "",
+      note: "",
+      fileName: "qt.pdf",
+      mimeType: "application/pdf",
+      lines: [
+        {
+          rowId: "1",
+          name: "item",
+          sku: "",
+          spec: "",
+          quantity: "1",
+          unit: "ชิ้น",
+          lineAmount: "100",
+          unitPrice: "100",
+          printedUnitPrice: "100",
+          discount: "0",
+        },
+      ],
+      total: 100,
+      totalLabel: "100",
+    };
+    const launch = launchFromQuote(quote, ["1"], {}, {}, []);
+    expect(launch.sellerListedOffices).toEqual(offices);
+  });
 });

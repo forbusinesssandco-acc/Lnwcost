@@ -398,6 +398,41 @@ export function areasForExactSubdistrict(subdistrict: string): ThaiArea[] {
   );
 }
 
+function areaAsThai(row: (typeof indexed)[number]): ThaiArea {
+  return {
+    subdistrict: row.subdistrict,
+    district: row.district,
+    province: row.province,
+    postalCode: row.postalCode,
+  };
+}
+
+function looseNameMatch(typed: string, thai: string, english: string): boolean {
+  const name = stripAreaPrefix(typed);
+  if (!name) return false;
+  if (name === thai || name.toLowerCase() === english.toLowerCase()) return true;
+  if (/[ก-๙]/u.test(name)) {
+    const key = thaiKey(name);
+    return Boolean(key) && key === thaiKey(thai);
+  }
+  const folded = foldLatin(name);
+  return folded.length >= 4 && folded === foldLatin(english);
+}
+
+function looseDistrictMatch(typed: string, row: (typeof indexed)[number]): boolean {
+  const dist = stripAreaPrefix(typed).replace(/^(?:เขต|อำเภอ|อ\.)\s*/u, "");
+  if (!dist) return true;
+  if (looseNameMatch(dist, row.district, row.enDistrict)) return true;
+  if (dist === "เมือง" && row.district.startsWith("เมือง")) return true;
+  return /^mueang$/i.test(dist) && /^mueang\b/i.test(row.enDistrict);
+}
+
+function looseProvinceMatch(typed: string, row: (typeof indexed)[number]): boolean {
+  const prov = stripAreaPrefix(typed).replace(/^(?:จังหวัด|จ\.)\s*/u, "");
+  if (!prov) return true;
+  return looseNameMatch(prov, row.province, row.enProvince);
+}
+
 /** คืนทำเนียบเมื่อระบุตำบลได้ชัดเจนข้อเดียว (หรือตัดด้วยอำเภอ/จังหวัด) */
 export function tryResolveThaiArea(subdistrict: string, district = "", province = ""): ThaiArea | null {
   const candidates = areasForExactSubdistrict(subdistrict);
@@ -413,6 +448,33 @@ export function tryResolveThaiArea(subdistrict: string, district = "", province 
     return true;
   });
   return narrowed.length === 1 ? narrowed[0]! : null;
+}
+
+/** จับชื่อเพี้ยนจาก OCR เมื่อรหัสไปรษณีย์หรืออำเภอ/จังหวัดตัดเหลือข้อเดียว */
+export function tryResolveThaiAreaLoose(
+  subdistrict: string,
+  district = "",
+  province = "",
+  postalCode = "",
+): ThaiArea | null {
+  const exact = tryResolveThaiArea(subdistrict, district, province);
+  if (exact) return exact;
+  const sub = stripAreaPrefix(subdistrict);
+  if (!sub) return null;
+  const postalRows = areasForPostalCode(postalCode);
+  const pool = postalRows.length > 0 ? postalRows : indexed.map(areaAsThai);
+  const hits = pool.filter((area) => {
+    const row = indexedArea(area);
+    if (!row) return false;
+    if (!looseNameMatch(sub, row.subdistrict, row.enSubdistrict)) return false;
+    if (!looseDistrictMatch(district, row)) return false;
+    if (!looseProvinceMatch(province, row)) return false;
+    return true;
+  });
+  const unique = dedupeAreas(hits, 8);
+  if (unique.length === 1) return unique[0]!;
+  if (postalRows.length === 0 && unique.length !== 1) return null;
+  return unique.length === 1 ? unique[0]! : null;
 }
 
 function provinceOf(token: string): string {

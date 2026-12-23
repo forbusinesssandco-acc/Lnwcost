@@ -6,6 +6,34 @@ export type PartyBranchFields = {
   branchCode: string;
 };
 
+export type ListedPartyOffice = PartyBranchFields & { address: string };
+
+/** หัวใบไทย: หลายบรรทัด สำนักงานใหญ่ / สำนักงานชื่อสถานที่ + ที่อยู่ลงท้ายรหัสไปรษณีย์ */
+export function branchLabelFromListedOfficeHeader(header: string, locationSuffix?: string): PartyBranchFields {
+  if (/สำนักงานใหญ่/.test(header)) {
+    return { branch: HQ_BRANCH, branchCode: HQ_BRANCH_CODE };
+  }
+  const name = (locationSuffix ?? "").replace(/^ใหญ่/, "").trim();
+  return { branch: name ? `สาขา${name}` : "สาขา", branchCode: "" };
+}
+
+export function parseListedVendorOffices(text: string): ListedPartyOffice[] {
+  const re = /(?:^|[\n\r])\s*(สำนักงานใหญ่|สำนักงาน([\u0E00-\u0E7F]+))\s+([^\n\r]+?\d{5})/g;
+  const offices: ListedPartyOffice[] = [];
+  const seen = new Set<string>();
+  for (const match of text.matchAll(re)) {
+    const header = (match[1] ?? "").trim();
+    const address = (match[3] ?? "").replace(/\s+/g, " ").trim();
+    if (!address) continue;
+    const { branch, branchCode } = branchLabelFromListedOfficeHeader(header, match[2]);
+    const key = `${branch}|${branchCode}|${address}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    offices.push({ branch, branchCode, address });
+  }
+  return offices;
+}
+
 /** รวมค่าคอลัมน์ branch_name เก่าเข้า branch ก่อนลบคอลัมน์ */
 export function foldBranchNameIntoBranch(branch: string, branchName: string): string {
   const status = branch.trim();
@@ -34,6 +62,24 @@ export function branchFieldsForForm(branch: string, branchCode: string): PartyBr
   const trimmed = branch.trim();
   const code = storedBranchCode(trimmed, branchCode.trim());
   return { branch: trimmed, branchCode: code };
+}
+
+/** ช่องสาขาบนแบบฟอร์ม — หัวข้อ «สาขา» อยู่แล้ว จึงไม่ซ้ำคำนำ */
+export function branchInputDisplay(storedBranch: string): string {
+  const value = storedBranch.trim();
+  if (!value || value === HQ_BRANCH) return value;
+  if (value.startsWith("สาขาที่")) return value.slice("สาขา".length).trim();
+  if (value.startsWith("สาขา")) return value.slice("สาขา".length).trim();
+  return value;
+}
+
+export function branchInputToStored(displayBranch: string): string {
+  const value = displayBranch.trim();
+  if (!value || value === HQ_BRANCH) return value;
+  if (value.startsWith("สาขา")) return value;
+  if (/^ที่\s*\d/.test(value)) return `สาขา${value}`;
+  if (value.startsWith("สำนักงาน")) return value;
+  return `สาขา${value}`;
 }
 
 export function formatBranchDisplay(fields: Partial<PartyBranchFields> | undefined): string {

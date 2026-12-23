@@ -82,6 +82,22 @@ describe("applyDocument", () => {
     };
     expect(applyDocument(grids, records("doc-1"), "user-a")).toEqual({ ok: false, status: 403 });
   });
+
+  it("upserts extra supplier office rows with the document", () => {
+    const grids: Record<string, TabGrid> = {
+      [TAB_NAMES.quotes]: grid(["doc_id", "created_by", "created_at", "supplier_id"]),
+      [TAB_NAMES.suppliers]: grid(["supplier_id", "supplier_name", "branch", "created_at"]),
+      [TAB_NAMES.lines]: grid(["doc_id", "item_row_id", "created_at"]),
+      [TAB_NAMES.history]: grid(["history_id", "doc_id", "item_row_id", "created_at"]),
+      [TAB_NAMES.banks]: grid(["doc_id", "account_row_id"]),
+    };
+    const payload = records("doc-1");
+    payload.extraSuppliers = [
+      { supplier_id: "sup-2", supplier_name: "ร้านเอ", branch: "สาขาศาลายา", created_at: "now" },
+    ];
+    expect(applyDocument(grids, payload, "user-a").ok).toBe(true);
+    expect(grids[TAB_NAMES.suppliers]?.rows.map((row) => row[0])).toEqual(["sup-1", "sup-2"]);
+  });
 });
 
 describe("applySupplierRecords", () => {

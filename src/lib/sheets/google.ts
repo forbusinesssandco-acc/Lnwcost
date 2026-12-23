@@ -332,6 +332,7 @@ export async function syncRecords(
   for (const records of documents) {
     const docId = records.quote.doc_id ?? "";
     if (matchesSavedQuote(prepared.grids, records)) {
+      applySupplierRecords(prepared.grids, [records.supplier, ...(records.extraSuppliers ?? [])]);
       results.push({ docId, ok: true, unchanged: true });
       continue;
     }

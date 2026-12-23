@@ -38,6 +38,7 @@ export async function convertWithGoogleVision(bytes: Uint8Array, fileName: strin
       statedTotal: parsed.meta.statedTotal !== "0" ? parsed.meta.statedTotal : undefined,
       docType: parsed.meta.docType,
       ...presentDocumentFields(parsed.meta, parsed.payments),
+      ...(parsed.meta.sellerListedOffices?.length ? { sellerListedOffices: parsed.meta.sellerListedOffices } : {}),
     };
   } catch (error) {
     if (error instanceof VisionNotConfiguredError) return null;

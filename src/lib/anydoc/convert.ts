@@ -44,6 +44,7 @@ export type DocumentConvertResult = {
   sellerBranch?: string;
   sellerBranchCode?: string;
   sellerBranchExtra?: string;
+  sellerListedOffices?: { branch: string; branchCode: string; address: string }[];
   sellerTaxId?: string;
   sellerPhone?: string;
   sellerMobile?: string;
@@ -94,6 +95,7 @@ function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[nu
     vatMode: parsed.meta.vatMode,
     billDiscount: parsed.meta.billDiscount !== "0" ? parsed.meta.billDiscount : undefined,
     ...presentDocumentFields(parsed.meta, parsed.payments),
+    ...(parsed.meta.sellerListedOffices?.length ? { sellerListedOffices: parsed.meta.sellerListedOffices } : {}),
   };
 }
 

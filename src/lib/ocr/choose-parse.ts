@@ -31,6 +31,13 @@ function mergeMeta(primary: ProcurementMeta, secondary: ProcurementMeta, lines: 
   for (const key of Object.keys(secondary) as (keyof ProcurementMeta)[]) {
     const value = secondary[key];
     const current = meta[key];
+    if (key === "sellerListedOffices") {
+      const next = secondary.sellerListedOffices;
+      if ((meta.sellerListedOffices?.length ?? 0) < 2 && (next?.length ?? 0) > 1) {
+        meta.sellerListedOffices = next;
+      }
+      continue;
+    }
     if (typeof value !== "string" || typeof current !== "string") continue;
     if (value.trim() && (current.trim() === "" || current === "0")) {
       (meta[key] as string) = value;

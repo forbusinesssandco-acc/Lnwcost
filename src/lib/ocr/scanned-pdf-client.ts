@@ -50,6 +50,9 @@ export async function fillScannedPdfInBrowser(
   if (parsed.meta.statedTotal && parsed.meta.statedTotal !== "0") draft.statedTotal = parsed.meta.statedTotal;
   if (parsed.meta.docType) draft.docType = parsed.meta.docType;
   if (parsed.meta.vatMode) draft.vatMode = parsed.meta.vatMode;
-  assignDocumentFacts(draft, presentDocumentFields(parsed.meta, parsed.payments));
+  assignDocumentFacts(draft, {
+    ...presentDocumentFields(parsed.meta, parsed.payments),
+    sellerListedOffices: parsed.meta.sellerListedOffices,
+  });
   return draftHasQuoteData(draft) || (draft.statedTotal.trim() !== "" && draft.statedTotal !== "0");
 }

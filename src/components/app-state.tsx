@@ -1,6 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { isAnydocFileName } from "@/lib/anydoc/formats-client";
+import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
+import { assignDocumentFacts, readLine } from "@/lib/draft";
 import { wipeClientDataOnLogout } from "@/lib/logged-out-client";
 import { bufferToBase64 } from "@/lib/hash";
 import { scheduleAfterPaint } from "@/lib/idle";
@@ -333,8 +336,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const run = () => void (async () => {
       const queued = visibleQueue.items;
       let changed = false;
-      const { isAnydocFileName } = await import("@/lib/anydoc/formats-client");
-      const { fillDraftFromAnydoc } = await import("@/lib/anydoc/ingest-document");
       for (const item of queued) {
         if (cancelled || !item.blob || item.draft.lines.length > 0) continue;
         if (!isAnydocFileName(item.fileName) || !item.draft.note.includes("ออฟไลน์")) continue;
@@ -356,7 +357,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!signedIn || !online || !prefs.consent.ocr || !queueHydrated) return;
     let cancelled = false;
     const run = () => void (async () => {
-      const { assignDocumentFacts, readLine } = await import("@/lib/draft");
       const queued = visibleQueue.items;
       let changed = false;
       for (const item of queued) {

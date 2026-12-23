@@ -99,6 +99,7 @@ export function assignDocumentFacts(draft: DraftDocument, source: Partial<DraftD
     if (value?.trim()) draft[key] = value;
   }
   if (source.payments?.length) draft.payments = source.payments;
+  if (source.sellerListedOffices?.length) draft.sellerListedOffices = source.sellerListedOffices;
 }
 
 export function readLine(line: Partial<DraftLine> & Pick<DraftLine, "name" | "quantity" | "unit" | "amount">, rowId: string): DraftLine {

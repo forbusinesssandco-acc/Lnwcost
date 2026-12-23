@@ -190,6 +190,21 @@ describe("normalizeStoredThaiAddress", () => {
     expect(next).toBe(composeThaiAddressString(parseThaiAddressString(next)));
     expect(next).toContain("ต.กันตัง");
   });
+
+  it("repairs OCR-garbled tambon and province from the Thai area table", () => {
+    expect(normalizeStoredThaiAddress("46 ม.6 ต.บางกระทีก อ.สามพราน จ.นครปฐม 73210")).toContain("บางกระทึก");
+    expect(normalizeStoredThaiAddress("91 ม.9 ต.พระลับ อ.เมือง จ.ขอนแกน 40000")).toContain("ขอนแก่น");
+    expect(normalizeStoredThaiAddress("91 ม.9 ต.พระลับ อ.เมือง จ.ขอนแกน 40000")).toContain("เมืองขอนแก่น");
+  });
+
+  it("keeps English admin names when the source address is English", () => {
+    const next = normalizeStoredThaiAddress(
+      "46 M.6 Tambon Bang Krathuek Amphoe Sam Phran Nakhon Pathom 73210",
+    );
+    expect(next).toContain("Bang Krathuek");
+    expect(next).toContain("Nakhon Pathom");
+    expect(next).not.toMatch(/[ก-๙]/u);
+  });
 });
 
 describe("resolvePartsFromSubdistrictInput", () => {

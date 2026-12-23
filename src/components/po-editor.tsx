@@ -45,15 +45,27 @@ import {
 import { UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { matchesCompany } from "@/lib/companies/own-party";
 import {
+  catalogPartyByBranchVariant,
   catalogPartyByName,
+  mergePartyBranchOptions,
   partyBranchCodeOptionLabel,
   partyBranchOptions,
+  partyBranchOptionsFromListedOffices,
   type PartyBranchOption,
   unifiedSheetParties,
 } from "@/lib/parties/catalog-party";
 import { getQueueItem } from "@/lib/offline/db";
-import { branchFieldsForForm, foldBranchNameIntoBranch, padBranchCode, parseBranchFromText } from "@/lib/party-branch";
+import {
+  branchFieldsForForm,
+  branchInputDisplay,
+  branchInputToStored,
+  foldBranchNameIntoBranch,
+  padBranchCode,
+  parseBranchFromText,
+  type ListedPartyOffice,
+} from "@/lib/party-branch";
 import { filterOwnCompaniesFromVendors } from "@/lib/parties/catalog-vendors";
+import { normalizeStoredThaiAddress } from "@/lib/geo/thai-address-fields";
 import { useSheetCatalog } from "@/hooks/use-sheet-catalog";
 import type { PoCatalogItem, PoCatalogSupplier } from "@/lib/sheets/google-po-catalog";
 import { billDiscountForIssuedLines } from "@/lib/home-import/launch-from-quote";
@@ -243,6 +255,7 @@ export function PoForm({
   const [number, setNumber] = useState("");
   const [numberTouched, setNumberTouched] = useState(false);
   const numberTouchedRef = useRef(false);
+  const counterpartyBranchPickedRef = useRef(false);
   const [docDate, setDocDate] = useState(launch.docDate);
   const [deliveryDate, setDeliveryDate] = useState(() => launch.dueDate?.trim() ?? "");
   const [paymentTerms, setPaymentTerms] = useState(() => launch.paymentTerms?.trim() ?? "");
@@ -267,7 +280,7 @@ export function PoForm({
   const [taxInvoiceBookNo, setTaxInvoiceBookNo] = useState(() => launch.taxInvoiceBookNo?.trim() ?? "");
   const [counterpartyBranch, setCounterpartyBranch] = useState(() => {
     const fields = branchFieldsForForm(launch.counterpartyBranch?.trim() ?? "", launch.counterpartyBranchCode?.trim() ?? "");
-    return fields.branch;
+    return branchInputDisplay(fields.branch);
   });
   const [issuerBranch, setIssuerBranch] = useState(() => launch.issuerBranch?.trim() ?? "");
   const [issuerBranchCode, setIssuerBranchCode] = useState(() => launch.issuerBranchCode?.trim() ?? "");
@@ -297,13 +310,16 @@ export function PoForm({
   const [sheetBootstrapAction, setSheetBootstrapAction] = useState<"order" | "create" | null>(null);
   const [sheetBootstrapPending, setSheetBootstrapPending] = useState(false);
   const [sellerName, setSellerName] = useState(launch.sellerName);
-  const [sellerAddress, setSellerAddress] = useState(launch.sellerAddress);
+  const [sellerAddress, setSellerAddress] = useState(() => normalizeStoredThaiAddress(launch.sellerAddress));
   const [sellerTaxId, setSellerTaxId] = useState(() => formatThaiTaxId(launch.sellerTaxId));
   const [sellerPhone, setSellerPhone] = useState(() => formatThaiPhone(launch.sellerPhone));
   const [sellerMobile, setSellerMobile] = useState(() => formatThaiPhone(launch.sellerMobile ?? ""));
   const [sellerEmail, setSellerEmail] = useState(() => launch.sellerEmail?.trim() ?? "");
   const sellerPhonesForDoc = useMemo(() => joinPartyPhones(sellerPhone, sellerMobile), [sellerPhone, sellerMobile]);
   const [sellerContact, setSellerContact] = useState(() => contactPersonOnly(launch.sellerContact));
+  const [docListedOffices, setDocListedOffices] = useState<ListedPartyOffice[]>(
+    () => launch.sellerListedOffices ?? [],
+  );
   const [signatureSlots, setSignatureSlots] = useState<SignatureSlotEditorDraft[] | null>(null);
   const [lines, setLines] = useState<PoLaunchLine[]>(() =>
     launch.lines.filter((line) => line.description.trim()).map(normalizePoLaunchLine),
@@ -381,10 +397,45 @@ export function PoForm({
       : filterOwnCompaniesFromVendors(rows, ownCompanyIdentities);
   }, [customerParty, customerTabParties, ownCompanyIdentities, supplierTabParties]);
 
-  const counterpartyBranchOptions = useMemo(
-    () => partyBranchOptions(sellerName, counterpartyTabParties),
-    [counterpartyTabParties, sellerName],
+  const branchOptionsForPartyName = useCallback(
+    (partyName: string) =>
+      mergePartyBranchOptions(
+        partyBranchOptionsFromListedOffices(partyName, launch.sellerName, docListedOffices),
+        partyBranchOptions(partyName, counterpartyTabParties),
+      ),
+    [counterpartyTabParties, docListedOffices, launch.sellerName],
   );
+
+  const counterpartyBranchOptions = useMemo(
+    () => branchOptionsForPartyName(sellerName),
+    [branchOptionsForPartyName, sellerName],
+  );
+
+  const counterpartyBranchStored = useMemo(
+    () => branchInputToStored(counterpartyBranch),
+    [counterpartyBranch],
+  );
+
+  useEffect(() => {
+    const fromLaunch = launch.sellerListedOffices;
+    if (fromLaunch?.length) {
+      queueMicrotask(() =>
+        setDocListedOffices(
+          fromLaunch.map((office) => ({ ...office, address: normalizeStoredThaiAddress(office.address) })),
+        ),
+      );
+      return;
+    }
+    if (!launch.queueId) return;
+    void getQueueItem(launch.queueId).then((item) => {
+      const offices = item?.draft.sellerListedOffices;
+      if (offices?.length) {
+        setDocListedOffices(
+          offices.map((office) => ({ ...office, address: normalizeStoredThaiAddress(office.address) })),
+        );
+      }
+    });
+  }, [launch.queueId, launch.sellerListedOffices]);
 
   const counterpartyBranchCodeOptions = useMemo(
     () =>
@@ -403,14 +454,36 @@ export function PoForm({
     [catalogCustomers, catalogSuppliers],
   );
 
-  const applyCounterpartyBranchOption = useCallback((option: PartyBranchOption) => {
-    setCounterpartyBranch(option.branch);
-    setCounterpartyBranchCode(padBranchCode(option.branchCode) || option.branchCode);
-  }, []);
+  const applyCounterpartyBranchOption = useCallback(
+    (option: PartyBranchOption) => {
+      counterpartyBranchPickedRef.current = true;
+      setCounterpartyBranch(branchInputDisplay(option.branch));
+      setCounterpartyBranchCode(padBranchCode(option.branchCode) || option.branchCode);
+      const sheetRow = catalogPartyByBranchVariant(
+        sellerName,
+        option.branch,
+        option.branchCode,
+        counterpartyTabParties,
+      );
+      if (sheetRow) {
+        setSellerAddress(normalizeStoredThaiAddress(sheetRow.address));
+        setSellerTaxId(formatThaiTaxId(sheetRow.taxId));
+        setSellerPhone(formatThaiPhone(sheetRow.phone));
+        setSellerEmail(sheetRow.email.trim());
+        setSellerContact(contactPersonOnly(sheetRow.contact));
+        return;
+      }
+      const nextAddress = option.address?.trim();
+      if (nextAddress) setSellerAddress(normalizeStoredThaiAddress(nextAddress));
+    },
+    [counterpartyTabParties, sellerName],
+  );
 
   const applyCatalogParty = useCallback((party: PoCatalogSupplier, fillAll: boolean, fromNamePick = false) => {
     setSellerName(party.name);
-    setSellerAddress((current) => (fillAll ? party.address : current.trim() || party.address));
+    setSellerAddress((current) =>
+      normalizeStoredThaiAddress(fillAll ? party.address : current.trim() || party.address),
+    );
     setSellerTaxId((current) =>
       fillAll ? formatThaiTaxId(party.taxId) : current.trim() || formatThaiTaxId(party.taxId),
     );
@@ -426,9 +499,10 @@ export function PoForm({
       const next = contactPersonOnly(party.contact);
       return fillAll ? next : current.trim() || next;
     });
-    const branchChoices = partyBranchOptions(party.name, counterpartyTabParties);
+    const branchChoices = branchOptionsForPartyName(party.name);
     if (branchChoices.length > 1) {
       if (fromNamePick) {
+        counterpartyBranchPickedRef.current = false;
         setCounterpartyBranch("");
         setCounterpartyBranchCode("");
       }
@@ -444,7 +518,7 @@ export function PoForm({
         return fillAll ? next : current.trim() || next;
       });
     }
-  }, [applyCounterpartyBranchOption, counterpartyTabParties]);
+  }, [applyCounterpartyBranchOption, branchOptionsForPartyName]);
 
   const syncPartyFieldsFromSheet = useCallback(
     (fillAll: boolean) => {
@@ -675,12 +749,22 @@ export function PoForm({
       });
 
       if (fields.branch || fields.branchCode) {
-        setCounterpartyBranch(fields.branch);
-        setCounterpartyBranchCode(fields.branchCode);
+        const normalized = branchFieldsForForm(fields.branch, fields.branchCode);
+        const hit = branchOptionsForPartyName(sellerName).find(
+          (option) =>
+            option.branch === normalized.branch &&
+            padBranchCode(option.branchCode) === padBranchCode(normalized.branchCode),
+        );
+        if (hit) {
+          applyCounterpartyBranchOption(hit);
+          return;
+        }
+        setCounterpartyBranch(branchInputDisplay(normalized.branch));
+        setCounterpartyBranchCode(normalized.branchCode);
         return;
       }
 
-      const branchChoices = partyBranchOptions(sellerName, counterpartyTabParties);
+      const branchChoices = branchOptionsForPartyName(sellerName);
       if (branchChoices.length === 1) {
         applyCounterpartyBranchOption(branchChoices[0]!);
         return;
@@ -690,12 +774,12 @@ export function PoForm({
       if (!party) return;
       const partyFields = branchFieldsForForm(party.branch ?? "", party.branchCode ?? "");
       if (!partyFields.branch && !partyFields.branchCode) return;
-      setCounterpartyBranch(partyFields.branch);
+      setCounterpartyBranch(branchInputDisplay(partyFields.branch));
       setCounterpartyBranchCode(partyFields.branchCode);
     },
     [
       applyCounterpartyBranchOption,
-      counterpartyTabParties,
+      branchOptionsForPartyName,
       launch.counterpartyBranch,
       launch.counterpartyBranchCode,
       launch.queueId,
@@ -708,6 +792,11 @@ export function PoForm({
       sheetCapturedSuppliers,
     ],
   );
+
+  const applyBranchFromReferenceQuoteRef = useRef(applyBranchFromReferenceQuote);
+  useEffect(() => {
+    applyBranchFromReferenceQuoteRef.current = applyBranchFromReferenceQuote;
+  }, [applyBranchFromReferenceQuote]);
 
   const applyReferenceSupplier = useCallback(
     (supplierName: string, refDocNumber?: string) => {
@@ -732,19 +821,17 @@ export function PoForm({
   }, [applyReferenceSupplier, partyOptions, referenceLockedSupplier, sellerName]);
 
   useEffect(() => {
+    counterpartyBranchPickedRef.current = false;
+  }, [customerReferenceNo]);
+
+  useEffect(() => {
     if (mode !== "po" || customerParty || !customerReferenceNo.trim()) return;
+    if (counterpartyBranchPickedRef.current) return;
     queueMicrotask(() => {
-      void applyBranchFromReferenceQuote(customerReferenceNo);
+      void applyBranchFromReferenceQuoteRef.current(customerReferenceNo);
     });
-  }, [
-    applyBranchFromReferenceQuote,
-    customerParty,
-    customerReferenceNo,
-    launch.referenceDocs,
-    mode,
-    sheetCapturedQuotes,
-    sheetCapturedSuppliers,
-  ]);
+    /* อย่าผูก applyBranchFromReferenceQuote — อัปเดตที่อยู่หลังเลือกสาขาจะดึงจาก QT ทับสาขาที่ผู้ใช้เลือก */
+  }, [customerParty, customerReferenceNo, launch.referenceDocs, mode, sheetCapturedQuotes, sheetCapturedSuppliers]);
 
   useEffect(() => {
     if (!app.signedIn) return;
@@ -975,7 +1062,7 @@ export function PoForm({
             billingReceivedDate,
             taxInvoiceDoc,
             taxInvoiceBookNo,
-            counterpartyBranch,
+            counterpartyBranch: counterpartyBranchStored,
             issuerBranch: issuerBranchForDoc,
             issuerBranchCode,
             counterpartyBranchCode,
@@ -1060,7 +1147,7 @@ export function PoForm({
     taxInvoiceDoc,
     deliveryDoc,
     taxInvoiceBookNo,
-    counterpartyBranch,
+    counterpartyBranchStored,
     issuerBranchForDoc,
     issuerBranchCode,
     counterpartyBranchCode,
@@ -1129,7 +1216,7 @@ export function PoForm({
       billingReceivedDate,
       creditTerms,
       taxInvoiceBookNo,
-      counterpartyBranch,
+      counterpartyBranch: counterpartyBranchStored,
       issuerBranch: issuerBranchForDoc,
       issuerBranchCode,
       counterpartyBranchCode,
@@ -2091,6 +2178,7 @@ export function PoForm({
                 rows={1}
                 value={sellerAddress}
                 onChange={(event) => setSellerAddress(event.target.value)}
+                onBlur={() => setSellerAddress((current) => normalizeStoredThaiAddress(current))}
               />
             </Field>
             <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
@@ -2099,7 +2187,7 @@ export function PoForm({
                   inputId="po-counterparty-branch"
                   autoComplete="off"
                   comboboxCaret={counterpartyBranchOptions.length > 0}
-                  placeholder="สำนักงานใหญ่ / สาขาที่ 00001"
+                  placeholder="สำนักงานใหญ่ / ที่ 00001 / ขอนแก่น"
                   value={counterpartyBranch}
                   options={counterpartyBranchOptions}
                   optionKey={(option) => `${option.branch}|${option.branchCode}`}
@@ -2107,7 +2195,10 @@ export function PoForm({
                   optionSearchText={(option) =>
                     [option.name, partyBranchCodeOptionLabel(option)].filter(Boolean).join(" ")
                   }
-                  onChange={setCounterpartyBranch}
+                  onChange={(value) => {
+                    counterpartyBranchPickedRef.current = true;
+                    setCounterpartyBranch(value);
+                  }}
                   onPick={applyCounterpartyBranchOption}
                 />
               </Field>
@@ -2123,7 +2214,10 @@ export function PoForm({
                   options={counterpartyBranchCodeOptions}
                   optionKey={(option) => `${option.branchCode}|${option.branch}`}
                   optionDetail={(option) => option.name}
-                  onChange={setCounterpartyBranchCode}
+                  onChange={(value) => {
+                    counterpartyBranchPickedRef.current = true;
+                    setCounterpartyBranchCode(value);
+                  }}
                   onPick={applyCounterpartyBranchOption}
                 />
               </Field>

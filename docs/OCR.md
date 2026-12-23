@@ -100,7 +100,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 | กฎ | ฟังก์ชัน |
 |----|----------|
-| เลเยอร์ PDF: `ํา`→`ำ`, `ำา`→`ำ`, สลับวรรณยุกต์หลังสระ/` )`, `É`/`Ê`/`Í` → วรรณยุกต์ไทย | `normalizePdfThaiText` |
+| เลเยอร์ PDF: `ํา`→`ำ`, `ำา`→`ำ`, `ํ`+วรรณยุกต์+`า`→วรรณยุกต์+`ำ`, สลับวรรณยุกต์หลังสระ/` )`, `É`/`Ê`/`Í` → วรรณยุกต์ไทย | `normalizePdfThaiText` |
 | คำเพี้ยนซ้ำจาก PaddleOCR บนใบไทย (ถนน/จังหวัด/ชื่อที่อยู่) | `repairThaiQuoteOcr` |
 | คำ **`จำกัด`** มีช่องว่างหน้าเสมอ ไม่ติดคำก่อนหน้า (มาตรฐาน DBD) | `normalizeThaiCompanySuffix` |
 | แก้ OCR ชื่อนิติบุคคล (บริษัท / โซลูชั่นส์ / คัฟเวอร์ซายน์ ฯลฯ) | `normalizeThaiPartyOcr` |
@@ -188,7 +188,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 1. `fillDraftFromAnydoc` / `applyOcrText` / `capture-ingest` — ใส่ lines + facts + `payments` + `vatMode` ผ่าน `presentDocumentFields` รวม `sellerBranch` / `customerBranch`
 2. `resolveSellerParty` (`seller-from-draft.ts`) — ที่อยู่ / โทร 2 ช่อง / ผู้ติดต่อ → `QuoteView` / `PoLaunch`
-   สาขาผู้ขายอ่านจาก `parseBranchFromText` (`party-branch.ts`) เป็นสำนักงานใหญ่หรือสาขาที่ตามด้วยเลข คำว่า สำนักงาน อย่างเดียวไม่ถือเป็นสำนักงานใหญ่ ใบในคิวที่ยังไม่มีสาขาจะอ่านไฟล์ซ้ำตอนเปิดสร้างเอกสาร (`refillMissingVendor`)
+   สาขาผู้ขายอ่านจาก `parseBranchFromText` (`party-branch.ts`) เป็นสำนักงานใหญ่หรือสาขาที่ตามด้วยเลข คำว่า สำนักงาน อย่างเดียวไม่ถือเป็นสำนักงานใหญ่ ใบในคิวที่ยังไม่มีสาขาจะอ่านไฟล์ซ้ำตอนเปิดสร้างเอกสาร (`refillMissingVendor`) หัวผู้ขายที่มีหลายบรรทัด `สำนักงาน…` + ที่อยู่ (`parseListedVendorOffices`) เก็บใน draft เป็น `sellerListedOffices` (`draftSchema` ต้องคงฟิลด์นี้ตอนซิงก์) และซิงก์ลงแท็บ `suppliers` หลายแถว (สาขาที่ไม่ใช่ใหญ่ใช้ป้าย `สาขา…` แทนคำว่าสำนักงาน) — quote ยังผูก `supplier_id` สาขาหลักของใบ ใบที่บันทึกซ้ำแล้วยังเติมแถวสาขาในแคตตาล็อกได้
 3. `joinPartyPhones` — รวมโทรใน PDF/ชีตเมื่อต้องช่องเดียว
 4. บันทึกชีต — `buildSyncRecords` (quotes, lines, suppliers, **payments**, history)
 

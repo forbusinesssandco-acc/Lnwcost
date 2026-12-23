@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { sheetAddressColumns } from "@/lib/geo/structured-address";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 
 const fixturePath = join(import.meta.dirname, "fixtures", "suthisa-grey-pvc-layer.txt");
@@ -27,6 +28,18 @@ describe("Thai inline quote rows (pdf text layer layout)", () => {
     expect(parsed.lines[1]!.name).toContain("ค่าบริการจัดส่ง");
     expect(parsed.lines[1]!.name).toContain("บ.เอ บี ไนน์");
     expect(parsed.meta.sellerWebsite).toBe("www.suthisamaterial.com");
+    expect(parsed.meta.sellerListedOffices).toHaveLength(5);
+    expect(parsed.meta.sellerListedOffices?.[0]?.branch).toBe("สำนักงานใหญ่");
+    expect(parsed.meta.sellerListedOffices?.[1]?.branch).toBe("สาขาศาลายา");
+    const chonburi = parsed.meta.sellerListedOffices?.find((office) => office.branch === "สาขาชลบุรี");
+    expect(chonburi?.address).toContain("หนองซ้ำซาก");
+    expect(sheetAddressColumns(chonburi?.address ?? "")).toMatchObject({
+      address_line1: "74 ม.1",
+      address_subdistrict: "หนองซ้ำซาก",
+      address_district: "บ้านบึง",
+      address_province: "ชลบุรี",
+      address_postal_code: "20170",
+    });
     expect(parsed.meta.salesperson).toBe("นางสาวฉัตรวิสา คงสมอรรถ");
     expect(parsed.lines[1]!.unit).toBe("เที่ยว");
     expect(parsed.lines[1]!.amount).toBe("850.00");

@@ -36,6 +36,7 @@ describe("normalizePdfThaiText", () => {
     expect(normalizePdfThaiText("สำานักงานใหญ่")).toBe("สำนักงานใหญ่");
     expect(normalizePdfThaiText("(สำานักงานใหญ)่")).toBe("(สำนักงานใหญ่)");
     expect(normalizePdfThaiText("ลูกคา้")).toBe("ลูกค้า");
+    expect(normalizePdfThaiText("หนองซํÊาซาก")).toBe("หนองซ้ำซาก");
   });
 });
 

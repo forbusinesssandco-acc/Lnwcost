@@ -7,6 +7,7 @@ import { branchFieldsForForm, foldBranchNameIntoBranch, parseBranchFromText } fr
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import type { PoLaunch } from "@/lib/po/types";
 import { parsePurchaseQty, type QuoteView } from "@/lib/home-import/quote-view";
+import { normalizeStoredThaiAddress } from "@/lib/geo/thai-address-fields";
 import { Decimal, money, tryDec, unitPrice } from "@/lib/money";
 import { quotePurchaseState } from "@/lib/home-import/purchase-state";
 
@@ -113,7 +114,11 @@ export function launchFromQuote(
       lines.map((row) => row.id),
     ),
     sellerName: isUnknownSupplierName(quote.seller) ? "" : quote.seller,
-    sellerAddress: quote.sellerAddress,
+    sellerAddress: normalizeStoredThaiAddress(quote.sellerAddress),
+    sellerListedOffices: quote.sellerListedOffices?.map((office) => ({
+      ...office,
+      address: normalizeStoredThaiAddress(office.address),
+    })),
     sellerTaxId: quote.sellerTaxId,
     sellerPhone: formatPartyPhoneDisplay(quote.sellerPhone),
     sellerMobile: formatThaiPhone(quote.sellerMobile ?? ""),

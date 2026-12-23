@@ -5,6 +5,7 @@ import {
   isBangkokProvince,
   matchThaiArea,
   tryResolveThaiArea,
+  tryResolveThaiAreaLoose,
   type ThaiArea,
 } from "@/lib/geo/thai-area";
 import {
@@ -194,33 +195,38 @@ export function composeThaiAddressString(parts: ThaiAddressParts): string {
 
 const THAI_ADMIN_IN_ADDRESS =
   /(?:แขวง|เขต|ตำบล|อำเภอ|จังหวัด|ต\.|อ\.|จ\.|กรุงเทพ)/u;
+const ENGLISH_ADMIN_IN_ADDRESS =
+  /(?:Khwaeng|Tambon|Khet|Amphoe|Changwat|Bangkok)\b/i;
 
-/** แปลงที่อยู่ในชีตให้ตรงรูปแบบฟอร์ม + ชื่อตำบล/อำเภอจากตารางทำเนียบท้องที่ */
+/** แปลงที่อยู่ให้ตรงทำเนียบท้องที่ — คงภาษาไทยหรืออังกฤษตามต้นฉบับ */
 export function normalizeStoredThaiAddress(address: string): string {
   const trimmed = address.trim();
-  if (!trimmed || !THAI_ADMIN_IN_ADDRESS.test(trimmed)) return trimmed;
+  if (!trimmed) return trimmed;
+  const thaiAdmin = THAI_ADMIN_IN_ADDRESS.test(trimmed);
+  const englishAdmin = ENGLISH_ADMIN_IN_ADDRESS.test(trimmed) || (/\d{5}\s*$/.test(trimmed) && /[a-z]/i.test(trimmed));
+  if (!thaiAdmin && !englishAdmin) return trimmed;
 
   const parts = parseThaiAddressString(trimmed);
   if (!parts.subdistrict && !parts.district && !parts.province && !parts.postalCode) return trimmed;
 
+  const english = partsUseEnglishArea(parts) || (!thaiAdmin && englishAdmin);
   let resolved: ThaiAddressParts = {
     ...parts,
     subdistrict: stripSubdistrictPrefix(parts.subdistrict),
     district: stripDistrictPrefix(parts.district),
     province: isBangkokProvince(parts.province)
-      ? "กรุงเทพมหานคร"
+      ? english
+        ? "Bangkok"
+        : "กรุงเทพมหานคร"
       : stripProvincePrefix(parts.province) || parts.province,
   };
 
-  const postalRows = resolved.postalCode.length === 5 ? areasForPostalCode(resolved.postalCode) : [];
   const area =
     matchThaiArea(trimmed) ??
     tryResolveThaiArea(resolved.subdistrict, resolved.district, resolved.province) ??
-    (resolved.subdistrict && resolved.postalCode.length === 5
-      ? postalRows.find((row) => row.subdistrict === resolved.subdistrict)
-      : undefined);
+    tryResolveThaiAreaLoose(resolved.subdistrict, resolved.district, resolved.province, resolved.postalCode);
 
-  if (area) resolved = applyThaiAreaToParts(resolved, area);
+  if (area) resolved = applyThaiAreaToParts(resolved, area, english);
 
   const next = composeThaiAddressString(resolved);
   return next === trimmed ? trimmed : next;

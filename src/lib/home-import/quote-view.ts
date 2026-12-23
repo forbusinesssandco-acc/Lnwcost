@@ -9,6 +9,8 @@ import { tryDec, money } from "@/lib/money";
 import { formatBaht } from "@/utils/format";
 import { parseQtyNumber } from "@/utils/format";
 import { vatModeFromAmounts } from "@/lib/parse/vat-mode";
+import { normalizeStoredThaiAddress } from "@/lib/geo/thai-address-fields";
+import type { ListedPartyOffice } from "@/lib/party-branch";
 import type { VatMode } from "@/types/procurement";
 
 export type QuoteView = {
@@ -24,6 +26,7 @@ export type QuoteView = {
   sellerContact: string;
   sellerBranch: string;
   sellerBranchCode: string;
+  sellerListedOffices?: ListedPartyOffice[];
   customerBranch: string;
   customerBranchCode: string;
   billDiscount: string;
@@ -119,7 +122,7 @@ export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIden
     docId: item.draft.docId,
     docType: item.draft.docType === "bill" ? "bill" : "quote",
     seller: displaySellerName(party),
-    sellerAddress: party.address,
+    sellerAddress: normalizeStoredThaiAddress(party.address),
     sellerTaxId: party.taxId,
     sellerPhone: party.phone,
     sellerMobile: party.phoneAlt,
@@ -127,6 +130,13 @@ export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIden
     sellerContact: party.contact,
     sellerBranch: detached.sellerBranch?.trim() ?? "",
     sellerBranchCode: detached.sellerBranchCode?.trim() ?? "",
+    sellerListedOffices:
+      item.draft.sellerListedOffices && item.draft.sellerListedOffices.length > 0
+        ? item.draft.sellerListedOffices.map((office) => ({
+            ...office,
+            address: normalizeStoredThaiAddress(office.address),
+          }))
+        : undefined,
     customerBranch: detached.customerBranch?.trim() ?? "",
     customerBranchCode: detached.customerBranchCode?.trim() ?? "",
     billDiscount: item.draft.billDiscount?.trim() || "0",

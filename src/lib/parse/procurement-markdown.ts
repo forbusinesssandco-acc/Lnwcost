@@ -18,6 +18,7 @@ import {
 import { parseMarkdownTables } from "@/lib/parse/markdown-tables";
 import { parseTabular } from "@/lib/parse/tabular";
 import { parseVisionBlockQuotation } from "@/lib/parse/vision-block-quote";
+import type { ListedPartyOffice } from "@/lib/party-branch";
 import type { DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 import { inferVatModeFromMarkdown } from "@/lib/parse/vat-mode";
 import { parseEnglishStackedQuoteLines } from "@/lib/parse/english-quote-stack";
@@ -32,7 +33,7 @@ export type ProcurementMeta = {
   docType: "quote" | "bill";
   vatMode: VatMode;
   billDiscount: string;
-} & DocumentFacts & { termsNote: string };
+} & DocumentFacts & { termsNote: string; sellerListedOffices?: ListedPartyOffice[] };
 
 function cleanMoney(value: string): string {
   return value.trim().replace(/,/g, "").replace(/[^\d.]/g, "") || "0";
@@ -240,8 +241,9 @@ function finishParse(
   meta: ProcurementMeta,
   warnings: string[],
 ): { lines: DraftLine[]; warnings: string[]; meta: ProcurementMeta; payments: DraftPayment[] } {
-  const { facts, payments, termsNote } = readDocumentFacts(markdown, meta.docDate, meta.supplierName);
+  const { facts, payments, termsNote, listedSellerOffices } = readDocumentFacts(markdown, meta.docDate, meta.supplierName);
   const filledFacts = Object.fromEntries(Object.entries(facts).filter(([, value]) => value.trim() !== ""));
+  const listedOffices = listedSellerOffices.length > 1 ? listedSellerOffices : undefined;
   const cleanedLines = lines.map((line) => {
     const named = splitProductSpec(stripProductLineNoise(line.name));
     const peeled = peelSku(named.name, line.sku);
@@ -264,7 +266,14 @@ function finishParse(
     lines: cleanedLines,
     warnings,
     payments,
-    meta: { ...meta, ...filledFacts, termsNote: termsNote || meta.termsNote, vatMode, billDiscount },
+    meta: {
+      ...meta,
+      ...filledFacts,
+      termsNote: termsNote || meta.termsNote,
+      vatMode,
+      billDiscount,
+      sellerListedOffices: listedOffices,
+    },
   };
 }
 

@@ -1,4 +1,10 @@
-import { HQ_BRANCH, HQ_BRANCH_CODE, padBranchCode } from "@/lib/party-branch";
+import {
+  HQ_BRANCH,
+  HQ_BRANCH_CODE,
+  branchInputDisplay,
+  padBranchCode,
+  type ListedPartyOffice,
+} from "@/lib/party-branch";
 import type { PoCatalogSupplier } from "@/lib/sheets/google";
 
 /** ตัวเลือกสาขาใน SheetSuggest — `name` เป็นข้อความแสดงหลัก */
@@ -6,6 +12,8 @@ export type PartyBranchOption = {
   name: string;
   branch: string;
   branchCode: string;
+  /** จากเอกสารจับหรือแถวชีต — ใช้เติมที่อยู่เมื่อเลือกสาขา */
+  address?: string;
 };
 
 function partyNameMatches(partyName: string, rowName: string): boolean {
@@ -29,6 +37,16 @@ export function partyBranchOptionLabel(fields: { branch?: string; branchCode?: s
   return "";
 }
 
+/** ป้ายใน SheetSuggest ช่องสาขา — ไม่ซ้ำคำว่า สาขา */
+export function partyBranchSuggestLabel(fields: { branch?: string; branchCode?: string }): string {
+  const branch = branchInputDisplay((fields.branch ?? "").trim());
+  const code = padBranchCode(fields.branchCode);
+  if (branch) return branch;
+  if (code === HQ_BRANCH_CODE) return HQ_BRANCH;
+  if (code) return `ที่ ${code}`;
+  return "";
+}
+
 export function partyBranchCodeOptionLabel(fields: { branch?: string; branchCode?: string }): string {
   const padded = padBranchCode(fields.branchCode);
   if (padded) return padded;
@@ -42,7 +60,8 @@ export function toPartyBranchOption(row: PoCatalogSupplier): PartyBranchOption {
   return {
     branch,
     branchCode,
-    name: partyBranchOptionLabel(fields),
+    name: partyBranchSuggestLabel(fields),
+    address: row.address?.trim() || undefined,
   };
 }
 
@@ -64,6 +83,51 @@ export function partyBranchOptions(
     if (seen.has(variant)) continue;
     seen.add(variant);
     out.push(toPartyBranchOption(row));
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, "th"));
+}
+
+/** สาขาจากหัวใบที่ยังไม่ขึ้นชีต — แสดงใน SheetSuggest ก่อนซิงก์ */
+export function partyBranchOptionsFromListedOffices(
+  partyName: string,
+  documentSellerName: string,
+  offices: readonly ListedPartyOffice[],
+): PartyBranchOption[] {
+  const key = partyName.trim();
+  const docSeller = documentSellerName.trim();
+  if (!key || !docSeller || !partyNameMatches(key, docSeller) || offices.length === 0) return [];
+  return offices.map((office) => ({
+    branch: office.branch.trim(),
+    branchCode: office.branchCode.trim(),
+    name: partyBranchSuggestLabel(office),
+    address: office.address.trim() || undefined,
+  }));
+}
+
+export function catalogPartyByBranchVariant(
+  partyName: string,
+  branch: string,
+  branchCode: string,
+  tabRows: readonly PoCatalogSupplier[],
+): PoCatalogSupplier | null {
+  const key = branchVariantKey(branch, branchCode);
+  for (const row of tabRows) {
+    if (!partyNameMatches(partyName, row.name)) continue;
+    if (branchVariantKey(row.branch ?? "", row.branchCode ?? "") === key) return row;
+  }
+  return null;
+}
+
+export function mergePartyBranchOptions(...groups: readonly PartyBranchOption[][]): PartyBranchOption[] {
+  const out: PartyBranchOption[] = [];
+  const seen = new Set<string>();
+  for (const group of groups) {
+    for (const option of group) {
+      const key = branchVariantKey(option.branch, option.branchCode);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(option);
+    }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, "th"));
 }

@@ -50,6 +50,16 @@ export const draftSchema = z.object({
   sellerBranch: cleaned(120).optional().default(""),
   sellerBranchCode: cleaned(10).optional().default(""),
   sellerBranchExtra: cleaned(500).optional().default(""),
+  sellerListedOffices: z
+    .array(
+      z.object({
+        branch: cleaned(120),
+        branchCode: cleaned(10),
+        address: cleaned(300),
+      }),
+    )
+    .max(20)
+    .optional(),
   sellerTaxId: storedTaxId(20).optional().default(""),
   sellerPhone: storedPhone(40).optional().default(""),
   sellerMobile: storedPhone(40).optional().default(""),

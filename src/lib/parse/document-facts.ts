@@ -1,5 +1,5 @@
 import { normalizeFlexibleDate } from "@/lib/dates";
-import { parseBranchFromText } from "@/lib/party-branch";
+import { parseBranchFromText, parseListedVendorOffices, type ListedPartyOffice } from "@/lib/party-branch";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import type { DraftPayment } from "@/types/procurement";
 
@@ -120,7 +120,8 @@ export function normalizePdfThaiText(text: string): string {
     .replace(/\)([\u0E48-\u0E4B])/g, "$1)")
     .replace(/\u00C9/g, "่")
     .replace(/\u00CA/g, "้")
-    .replace(/\u00CD/g, "์");
+    .replace(/\u00CD/g, "์")
+    .replace(/\u0E4D([\u0E48-\u0E4B])\u0E32/g, "$1ำ");
 }
 
 /** คำที่ PaddleOCR อ่านเพี้ยนซ้ำบนใบเสนอราคาไทย */
@@ -566,7 +567,7 @@ export function readDocumentFacts(
   markdown: string,
   docDate = "",
   supplierName = "",
-): { facts: DocumentFacts; payments: DraftPayment[]; termsNote: string } {
+): { facts: DocumentFacts; payments: DraftPayment[]; termsNote: string; listedSellerOffices: ListedPartyOffice[] } {
   markdown = repairThaiQuoteOcr(markdown);
   const facts: DocumentFacts = { ...EMPTY_FACTS };
   const taxIds = unique(
@@ -745,7 +746,12 @@ export function readDocumentFacts(
     accountName: supplierName,
   }));
 
-  return { facts, payments, termsNote };
+  const listedSellerOffices = parseListedVendorOffices(vendorMd).map((office) => ({
+    ...office,
+    address: cleanPartyAddress(office.address),
+  }));
+
+  return { facts, payments, termsNote, listedSellerOffices };
 }
 
 const FACT_KEYS = [

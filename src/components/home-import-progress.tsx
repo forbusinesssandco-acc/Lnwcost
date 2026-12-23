@@ -142,6 +142,12 @@ export function HomeImportProgress({
           {reversing ? "กำลังยกเลิก" : `${lead}: ${view.fileName}`}
         </p>
         <div className="flex shrink-0 items-center gap-1">
+          <p
+            className={`num shrink-0 tabular-nums ${reversing ? "op-progress-pct--destructive" : "op-progress-pct"}`}
+            aria-live="polite"
+          >
+            {percentShown}%
+          </p>
           {cancelable ? (
             <GlassHintIconButton
               hint="ยกเลิกการอัปโหลด"
@@ -152,12 +158,6 @@ export function HomeImportProgress({
               <LucideGlyph icon={UiIcons.close} size={16} className="text-[var(--color-destructive)]" />
             </GlassHintIconButton>
           ) : null}
-          <p
-            className={`num shrink-0 tabular-nums ${reversing ? "op-progress-pct--destructive" : "op-progress-pct"}`}
-            aria-live="polite"
-          >
-            {percentShown}%
-          </p>
         </div>
       </div>
       <div

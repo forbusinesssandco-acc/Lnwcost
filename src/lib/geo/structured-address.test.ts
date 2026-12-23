@@ -14,6 +14,7 @@ it("retains source spelling and rejects conflicting postcodes", () => {
   expect(addressColumns("53 Phathanachonnabot 4\nKlongsongtonnoon Ladkrabang\nBangkok Thailand 10520").address_subdistrict).toBe(
     "Khlong Song Ton Nun",
   );
+  expect(addressColumns("46 ม.6 ต.บางกระทีก อ.สามพราน จ.นครปฐม 73210").address_subdistrict).toBe("บางกระทึก");
   const mixed = addressColumns("856/17 ถนนหลวงแพ่ง Khwaeng Thap Yao Khet Lat Krabang Bangkok 10520");
   expect(mixed.address_subdistrict).toBe("Thap Yao");
   expect(mixed.address_district).toBe("Lat Krabang");

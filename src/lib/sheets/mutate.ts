@@ -112,17 +112,23 @@ export function applyDocument(
     .find((row) => row.doc_id === records.quote.doc_id);
   if (existing && (existing.created_by ?? "").trim() !== createdBy) return { ok: false, status: 403 };
 
-  const previousSupplier = suppliers.rows
-    .map((row) => rowObject(suppliers.headers, row))
-    .find((row) => row.supplier_id === records.supplier.supplier_id);
-  const supplier = { ...records.supplier };
-  if (previousSupplier) {
-    const keepAddress = !ADDRESS_HEADERS.some((key) => supplier[key]?.trim());
-    for (const key of ["tax_id", "phone", "email", "website", "note", "supplier_name", ...ADDRESS_HEADERS]) {
-      if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(key)) continue;
-      if (!supplier[key]?.trim() && previousSupplier[key]?.trim()) supplier[key] = previousSupplier[key] ?? "";
+  const mergeSupplierRow = (record: Record<string, string>): Record<string, string> => {
+    const previous = suppliers.rows
+      .map((row) => rowObject(suppliers.headers, row))
+      .find((row) => row.supplier_id === record.supplier_id);
+    const supplier = { ...record };
+    if (previous) {
+      const keepAddress = !ADDRESS_HEADERS.some((key) => supplier[key]?.trim());
+      for (const key of ["tax_id", "phone", "email", "website", "note", "supplier_name", ...ADDRESS_HEADERS]) {
+        if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(key)) continue;
+        if (!supplier[key]?.trim() && previous[key]?.trim()) supplier[key] = previous[key] ?? "";
+      }
     }
-  }
+    return supplier;
+  };
+
+  const supplier = mergeSupplierRow(records.supplier);
+  const extraSuppliers = (records.extraSuppliers ?? []).map(mergeSupplierRow);
 
   const docId = records.quote.doc_id ?? "";
   const keep = new Set(records.lines.map((line) => line.item_row_id));
@@ -130,7 +136,9 @@ export function applyDocument(
   const keepAccounts = new Set(payments.map((payment) => payment.account_row_id));
 
   upsert(quotes, [records.quote], (row) => row.doc_id ?? "");
-  if (supplier.supplier_name?.trim()) upsert(suppliers, [supplier], (row) => row.supplier_id ?? "");
+  for (const row of [supplier, ...extraSuppliers]) {
+    if (row.supplier_name?.trim()) upsert(suppliers, [row], (r) => r.supplier_id ?? "");
+  }
   upsert(lines, records.lines, (row) => `${row.doc_id ?? ""}:${row.item_row_id ?? ""}`);
   upsert(history, records.history, (row) => row.history_id ?? "");
   upsert(banks, payments, (row) => `${row.doc_id ?? ""}:${row.account_row_id ?? ""}`);

@@ -1,4 +1,5 @@
 import type { BillingIncludedInvoice } from "@/lib/po/billing-note";
+import type { ListedPartyOffice } from "@/lib/party-branch";
 
 export type PoCompany = {
   legalName: string;
@@ -171,6 +172,8 @@ export type PoLaunch = {
   driveFileId?: string;
   /** บริษัทผู้ออกใบต้นทาง — ใช้ตอนแปลงเอกสาร */
   companyId?: string;
+  /** สาขาจากหัวใบจับ — เลือกใน PO ก่อนขึ้นชีต */
+  sellerListedOffices?: ListedPartyOffice[];
   /** เปิดจากใบเสนอราคาในกลุ่มนำเข้า */
   sourceDocId?: string;
   quoteNumber?: string;
