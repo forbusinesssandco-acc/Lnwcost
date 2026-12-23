@@ -1,5 +1,6 @@
 import { ISSUED_DOC_KINDS, TAB_NAMES } from "@/constants/sheets";
 import { sheetAddressColumns } from "@/lib/geo/structured-address";
+import { splitSheetAddressLines } from "@/lib/geo/thai-address-fields";
 import { appendMissingHeaders, structuredAddressFields as fields } from "@/lib/sheets/heal";
 import { sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
@@ -15,6 +16,8 @@ import {
 } from "@/lib/sheets/google-sheets-client";
 
 const COMBINED_ADDRESS_HEADERS = new Set(["address", "seller_address", "customer_address", "counterparty_address"]);
+const ADMIN_IN_STREET_LINE =
+  /(?:แขวง|เขต|ตำบล|อำเภอ|จังหวัด|ต\.|อ\.|จ\.|Khwaeng|Khet|Tambon|Amphoe|Changwat)/iu;
 
 type TabMigrationSpec = {
   title: string;
@@ -89,6 +92,51 @@ export function planThaiAddressCellWrites(
   return writes;
 }
 
+function addressLinePrefixes(headers: Map<string, number>): string[] {
+  const prefixes: string[] = [];
+  for (const [key, index] of headers) {
+    if (index < 0 || !key.endsWith("address_line1")) continue;
+    prefixes.push(key.slice(0, -"address_line1".length));
+  }
+  return prefixes;
+}
+
+/** แยกเลขที่กับหมู่/ถนนในคอลัมน์ address_line1/2 ที่มีข้อมูลรวมอยู่แล้ว */
+export function planAddressStreetSplitWrites(
+  tab: string,
+  grid: string[][],
+): { range: string; values: string[][] }[] {
+  const headers = headerIndexByName([...(grid[0] ?? [])]);
+  const writes: { range: string; values: string[][] }[] = [];
+  for (const prefix of addressLinePrefixes(headers)) {
+    const line1Key = `${prefix}address_line1`;
+    const line2Key = `${prefix}address_line2`;
+    const i1 = headers.get(line1Key)!;
+    const i2 = headers.get(line2Key);
+    if (i1 === undefined || i1 < 0) continue;
+    for (let rowIndex = sheetDataRowOffset(grid); rowIndex < grid.length; rowIndex += 1) {
+      const row = grid[rowIndex] ?? [];
+      const line1 = String(row[i1] ?? "").trim();
+      if (!line1 || line1.startsWith("=") || ADMIN_IN_STREET_LINE.test(line1)) continue;
+      const line2 = i2 !== undefined && i2 >= 0 ? String(row[i2] ?? "").trim() : "";
+      if (line2) continue;
+      const split = splitSheetAddressLines(line1);
+      if (split.line1 === line1 && split.line2 === line2) continue;
+      writes.push({
+        range: `${quotedSheet(tab)}!${columnLetter(i1)}${rowIndex + 1}`,
+        values: [[split.line1]],
+      });
+      if (i2 !== undefined && i2 >= 0) {
+        writes.push({
+          range: `${quotedSheet(tab)}!${columnLetter(i2)}${rowIndex + 1}`,
+          values: [[split.line2]],
+        });
+      }
+    }
+  }
+  return writes;
+}
+
 const WRITE_CHUNK = 200;
 
 async function flushAddressWrites(
@@ -114,19 +162,25 @@ export async function migrateSpreadsheetThaiAddresses(
 
   const meta = await spreadsheetMeta(token, spreadsheetId);
   const existing = new Set(meta.sheets.map((sheet) => sheet.title));
-  const toRead = filteredSpecs.map((spec) => spec.title).filter((title) => existing.has(title));
-  const grids = await batchRead(token, spreadsheetId, toRead, "FORMULA");
+  const specTitles = filteredSpecs.map((spec) => spec.title).filter((title) => existing.has(title));
+  const allTitles = [...new Set([...specTitles, ...meta.sheets.map((sheet) => sheet.title)])];
+  const grids = await batchRead(token, spreadsheetId, allTitles, "FORMULA");
 
   const report: Record<string, number> = {};
   const allWrites: { range: string; values: string[][] }[] = [];
   for (const spec of filteredSpecs) {
     if (!existing.has(spec.title)) continue;
     const writes = planThaiAddressCellWrites(spec.title, grids.get(spec.title) ?? [], spec);
-    if (writes.length > 0) report[spec.title] = writes.length;
+    if (writes.length > 0) report[spec.title] = (report[spec.title] ?? 0) + writes.length;
     allWrites.push(...writes);
   }
+  for (const title of allTitles) {
+    const splitWrites = planAddressStreetSplitWrites(title, grids.get(title) ?? []);
+    if (splitWrites.length > 0) report[title] = (report[title] ?? 0) + splitWrites.length;
+    allWrites.push(...splitWrites);
+  }
   if (allWrites.length > 0) await flushAddressWrites(token, spreadsheetId, allWrites);
-  const dropped = await dropCombinedAddressColumns(token, spreadsheetId, toRead);
+  const dropped = await dropCombinedAddressColumns(token, spreadsheetId, specTitles);
   return { report, updated: allWrites.length + dropped };
 }
 

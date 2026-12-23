@@ -73,7 +73,13 @@ function mooSegment(moo: string): string {
 
 export function joinStreetParts(houseNo: string, moo: string, street: string): string {
   const roadRaw = street.trim();
-  const road = roadRaw ? (/^(ถนน|ถ\.)/u.test(roadRaw) ? roadRaw : `ถนน${roadRaw}`) : "";
+  const road = roadRaw
+    ? /^(ถนน|ถ\.)/u.test(roadRaw)
+      ? roadRaw
+      : /[ก-๙]/u.test(roadRaw)
+        ? `ถนน${roadRaw}`
+        : roadRaw
+    : "";
   return [houseNo.trim(), mooSegment(moo), road].filter(Boolean).join(" ");
 }
 
@@ -84,10 +90,48 @@ export function splitStreetLine(
   if (!trimmed) return { houseNo: "", moo: "", street: "" };
   const road = trimmed.match(/(?:ถนน|ถ\.)\s*\S+(?:\s+\S+)*/u)?.[0]?.trim() ?? "";
   let rest = road ? trimmed.replace(road, " ").replace(/\s+/g, " ").trim() : trimmed;
-  const mooMatch = rest.match(/หมู่(?:ที่)?\s*(\S+)/u);
-  const moo = mooMatch ? stripMooPrefix(mooMatch[0]) : "";
+  let mooMatch = rest.match(/หมู่(?:ที่)?\s*(\S+)/u);
+  if (!mooMatch) mooMatch = rest.match(/ม\.\s*(\S+)/u);
+  const moo = mooMatch
+    ? mooMatch[0].startsWith("ม.")
+      ? mooMatch[1]!
+      : stripMooPrefix(mooMatch[0])
+    : "";
   if (mooMatch) rest = rest.replace(mooMatch[0], " ").replace(/\s+/g, " ").trim();
+  if (!road && !moo) {
+    const houseLead = rest.match(/^(\d+(?:\/\d+)*(?:-\d+)?)(?:\s+(.+))?$/u);
+    const afterHouse = houseLead?.[2]?.trim() ?? "";
+    const streetStartsAdmin =
+      /^(?:แขวง|เขต|ตำบล|หมู่|ม\.|M\.|Khwaeng|Khet|Tambon|Amphoe|Changwat|จ\.|ต\.|อ\.)/iu.test(afterHouse);
+    if (houseLead && afterHouse && !streetStartsAdmin) {
+      return {
+        houseNo: houseLead[1]!,
+        moo: "",
+        street: afterHouse,
+      };
+    }
+  }
   return { houseNo: rest, moo, street: stripStreetPrefix(road) };
+}
+
+/** แยกเลขที่ (ชีต address_line1) กับหมู่/ถนน/ชื่ออาคาร (address_line2) */
+export function splitSheetAddressLines(streetLine: string): { line1: string; line2: string } {
+  const parts = splitStreetLine(streetLine);
+  const roadRaw = parts.street.trim().replace(/[,.\s]+$/u, "").trim();
+  let road = "";
+  if (roadRaw && !/^[,.\s]+$/u.test(roadRaw)) {
+    road = /^(ถนน|ถ\.)/u.test(roadRaw)
+      ? roadRaw
+      : /[ก-๙]/u.test(roadRaw)
+        ? `ถนน${roadRaw}`
+        : roadRaw;
+  }
+  if (road === "ถนน" || /^ถนน[,.\s]*$/u.test(road)) road = "";
+  const line1 = parts.houseNo.replace(/\s*ถนน[,.\s]*$/u, "").trim();
+  return {
+    line1,
+    line2: [mooSegment(parts.moo), road].filter(Boolean).join(" ").trim(),
+  };
 }
 
 function stripPostalSuffix(text: string): { body: string; postalCode: string } {

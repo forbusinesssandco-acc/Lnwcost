@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { TAB_NAMES } from "@/constants/sheets";
-import { migrateSpreadsheetThaiAddresses, planThaiAddressCellWrites } from "@/lib/sheets/migrate-thai-addresses";
+import {
+  migrateSpreadsheetThaiAddresses,
+  planAddressStreetSplitWrites,
+  planThaiAddressCellWrites,
+} from "@/lib/sheets/migrate-thai-addresses";
 import { thaiLabelsForHeaders } from "@/lib/sheets/sheet-header-rows";
 import { batchRead, googleFetch, spreadsheetMeta, writeRanges } from "@/lib/sheets/google-sheets-client";
 
@@ -49,6 +53,14 @@ describe("planThaiAddressCellWrites", () => {
     expect(grid[2]![grid[0]!.indexOf("custom")]).toBe("note");
     expect((await migrateSpreadsheetThaiAddresses("mock", "mock")).updated).toBe(0);
     expect(writeRanges).toHaveBeenCalledTimes(1);
+  });
+
+  it("splits combined address_line1 into line1 and line2", () => {
+    const headers = ["supplier_id", "address_line1", "address_line2"];
+    const grid = [headers, ["s1", "23/2 ม.5", ""], ["s2", "91", "ม.9"]];
+    const writes = planAddressStreetSplitWrites("suppliers", grid);
+    expect(writes).toContainEqual({ range: "'suppliers'!B2", values: [["23/2"]] });
+    expect(writes).toContainEqual({ range: "'suppliers'!C2", values: [["หมู่ 5"]] });
   });
 
   it("keeps seller and customer fields separate and protects formulas", () => {

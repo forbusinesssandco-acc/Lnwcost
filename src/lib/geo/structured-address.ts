@@ -1,6 +1,11 @@
 import areas from "@/data/thai-areas.json";
 import { ADDRESS_HEADERS } from "@/constants/sheets";
-import { normalizeStoredThaiAddress, parseThaiAddressString } from "./thai-address-fields";
+import {
+  joinStreetParts,
+  normalizeStoredThaiAddress,
+  parseThaiAddressString,
+  splitSheetAddressLines,
+} from "./thai-address-fields";
 import { tryResolveThaiArea } from "./thai-area";
 import { districtLabel, provinceLabel, subdistrictLabel } from "./thai-address-labels";
 
@@ -49,8 +54,11 @@ function matchExactNames(body: string, postal: string, prefix: string, thai: boo
     const parts = body.match(new RegExp(`(?:^|[,\\s]+)${suffix}$`, "iu"));
     if (!parts) continue;
     if (Object.keys(result).length) return {};
-    const [first, ...rest] = body.slice(0, parts.index).trim().split(/\r?\n/);
-    result = columnsFromParts(first ?? "", rest.join("\n"), parts[1] ?? "", parts[2] ?? "", parts[3] ?? "", postal, prefix);
+    const raw = body.slice(0, parts.index).trim();
+    const lines = raw.split(/\r?\n/);
+    const split = splitSheetAddressLines(lines[0] ?? "");
+    const line2 = [split.line2, lines.slice(1).join("\n").trim()].filter(Boolean).join("\n");
+    result = columnsFromParts(split.line1, line2, parts[1] ?? "", parts[2] ?? "", parts[3] ?? "", postal, prefix);
   }
   return result;
 }
@@ -70,12 +78,12 @@ function matchThaiFallback(raw: string, prefix: string): Record<string, string> 
   const area = tryResolveThaiArea(parts.subdistrict, district, parts.province);
   if (!area) return {};
   if (parts.postalCode && area.postalCode && String(area.postalCode) !== parts.postalCode) return {};
-  const line1 = [parts.houseNo, parts.moo ? `หมู่ ${parts.moo}` : "", parts.street ? `ถนน${parts.street}` : ""]
-    .filter(Boolean)
-    .join(" ");
+  const { line1, line2 } = splitSheetAddressLines(
+    joinStreetParts(parts.houseNo, parts.moo, parts.street),
+  );
   return columnsFromParts(
     line1,
-    "",
+    line2,
     area.subdistrict,
     area.district,
     area.province,
@@ -101,15 +109,22 @@ function matchEnglishFallback(body: string, postal: string, prefix: string): Rec
     .replace(/[,\s]+/g, " ")
     .trim();
   const leftover = body.includes("\n") ? body.split(/\r?\n/)[0]!.trim() : line || body.trim();
-  return columnsFromParts(leftover, "", hit[5]!, hit[6]!, hit[7]!, postal, prefix);
+  const { line1, line2 } = splitSheetAddressLines(leftover);
+  return columnsFromParts(line1, line2, hit[5]!, hit[6]!, hit[7]!, postal, prefix);
 }
 
-/** แยกที่อยู่ลงคอลัมน์ชีต ถ้าแยกเขตไม่ได้ให้เก็บข้อความเดิมใน address_line1 */
+/** แยกที่อยู่ลงคอลัมน์ชีต — address_line1 เลขที่, address_line2 หมู่/ถนน/ชื่ออาคาร */
 export function sheetAddressColumns(raw: string, prefix = ""): Record<string, string> {
   const canonical = normalizeStoredThaiAddress(raw);
   const parsed = addressColumns(canonical, prefix);
   if (Object.keys(parsed).length || !canonical.trim()) return parsed;
-  return Object.fromEntries(ADDRESS_HEADERS.map((key) => [prefix + key, key === "address_line1" ? canonical.trim() : ""]));
+  const { line1, line2 } = splitSheetAddressLines(canonical.trim());
+  return Object.fromEntries(
+    ADDRESS_HEADERS.map((key) => [
+      prefix + key,
+      key === "address_line1" ? line1 : key === "address_line2" ? line2 : "",
+    ]),
+  );
 }
 
 export function addressColumns(raw: string, prefix = ""): Record<string, string> {

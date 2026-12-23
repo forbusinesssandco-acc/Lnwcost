@@ -23,6 +23,12 @@ import {
   issuedDocTabTitle,
 } from "@/lib/sheets/issued-doc-tabs";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
+import { ensureContactsGrid, rewritePartyIdReferences } from "@/lib/sheets/party-id-rewrite";
+import {
+  applyPartyTabRecords as applyPartyTabRecordsToGrid,
+  findPartyRowByIdentity,
+  type PartyRowSpec,
+} from "@/lib/sheets/party-sheet-match";
 import { cellsFor, mergeExistingRow, type SyncRecords } from "@/lib/sheets/rows";
 import { dedupeTabGrid } from "@/lib/sheets/sheet-dedupe";
 
@@ -112,32 +118,27 @@ export function applyDocument(
     .find((row) => row.doc_id === records.quote.doc_id);
   if (existing && (existing.created_by ?? "").trim() !== createdBy) return { ok: false, status: 403 };
 
-  const mergeSupplierRow = (record: Record<string, string>): Record<string, string> => {
-    const previous = suppliers.rows
-      .map((row) => rowObject(suppliers.headers, row))
-      .find((row) => row.supplier_id === record.supplier_id);
-    const supplier = { ...record };
-    if (previous) {
-      const keepAddress = !ADDRESS_HEADERS.some((key) => supplier[key]?.trim());
-      for (const key of ["tax_id", "phone", "email", "website", "note", "supplier_name", ...ADDRESS_HEADERS]) {
-        if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(key)) continue;
-        if (!supplier[key]?.trim() && previous[key]?.trim()) supplier[key] = previous[key] ?? "";
-      }
-    }
-    return supplier;
-  };
-
-  const supplier = mergeSupplierRow(records.supplier);
-  const extraSuppliers = (records.extraSuppliers ?? []).map(mergeSupplierRow);
-
   const docId = records.quote.doc_id ?? "";
   const keep = new Set(records.lines.map((line) => line.item_row_id));
   const payments = records.payments ?? [];
   const keepAccounts = new Set(payments.map((payment) => payment.account_row_id));
 
   upsert(quotes, [records.quote], (row) => row.doc_id ?? "");
-  for (const row of [supplier, ...extraSuppliers]) {
-    if (row.supplier_name?.trim()) upsert(suppliers, [row], (r) => r.supplier_id ?? "");
+  const supplierBatch = [records.supplier, ...(records.extraSuppliers ?? [])].filter((row) =>
+    row.supplier_name?.trim(),
+  );
+  if (supplierBatch.length > 0) {
+    applyPartyTabRecords(grids, SUPPLIER_PARTY_SPEC, supplierBatch, "supplier");
+    const linked = findPartyRowByIdentity(
+      suppliers.rows.map((row) => rowObject(suppliers.headers, row)),
+      records.supplier,
+      "supplier_name",
+      "tax_id",
+    );
+    if (linked?.supplier_id && linked.supplier_id !== records.quote.supplier_id) {
+      records.quote.supplier_id = linked.supplier_id;
+      upsert(quotes, [records.quote], (row) => row.doc_id ?? "");
+    }
   }
   upsert(lines, records.lines, (row) => `${row.doc_id ?? ""}:${row.item_row_id ?? ""}`);
   upsert(history, records.history, (row) => row.history_id ?? "");
@@ -146,22 +147,6 @@ export function applyDocument(
   removeRows(history, (row) => row.doc_id === docId && !keep.has(row.item_row_id ?? ""));
   removeRows(banks, (row) => row.doc_id === docId && !keepAccounts.has(row.account_row_id ?? ""));
   return { ok: true };
-}
-
-function mergePartyFields(
-  merged: Record<string, string>,
-  previous: Record<string, string> | undefined,
-  fields: readonly string[],
-): Record<string, string> {
-  if (!previous) return merged;
-  const next = { ...merged };
-  const keepAddress = !ADDRESS_HEADERS.some((key) => next[key]?.trim());
-  for (const field of fields) {
-    if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(field)) continue;
-    if (!next[field]?.trim() && previous[field]?.trim()) next[field] = previous[field] ?? "";
-  }
-  if (!next.created_at?.trim() && previous.created_at?.trim()) next.created_at = previous.created_at;
-  return next;
 }
 
 function mergeBlankDocFromTab(
@@ -266,25 +251,10 @@ export function applyIssuedSalesDoc(
     return blankDocId(object) === docId && !keep.has((object.item_row_id ?? "").trim());
   });
 
-  const partyFields = ["tax_id", "phone", "email", "website", "note", ...ADDRESS_HEADERS] as const;
-  if (records.counterpartyRole === COUNTERPARTY_VENDOR) {
-    const id = records.counterparty.supplier_id?.trim() ?? "";
-    if (id && records.counterparty.supplier_name?.trim()) {
-      const previous = suppliers.rows
-        .map((row) => rowObject(suppliers.headers, row))
-        .find((row) => (row.supplier_id ?? "").trim() === id);
-      const merged = mergePartyFields(records.counterparty, previous, partyFields);
-      upsert(suppliers, [merged], (row) => row.supplier_id ?? "");
-    }
-  } else if (records.counterpartyRole === COUNTERPARTY_CUSTOMER) {
-    const id = records.counterparty.customer_id?.trim() ?? "";
-    if (id && records.counterparty.customer_name?.trim()) {
-      const previous = customers.rows
-        .map((row) => rowObject(customers.headers, row))
-        .find((row) => (row.customer_id ?? "").trim() === id);
-      const merged = mergePartyFields(records.counterparty, previous, [...partyFields, "customer_name"]);
-      upsert(customers, [merged], (row) => row.customer_id ?? "");
-    }
+  if (records.counterpartyRole === COUNTERPARTY_VENDOR && records.counterparty.supplier_name?.trim()) {
+    applyPartyTabRecords(grids, SUPPLIER_PARTY_SPEC, [records.counterparty], "supplier");
+  } else if (records.counterpartyRole === COUNTERPARTY_CUSTOMER && records.counterparty.customer_name?.trim()) {
+    applyPartyTabRecords(grids, CUSTOMER_PARTY_SPEC, [records.counterparty], "customer");
   }
   return { ok: true };
 }
@@ -448,58 +418,62 @@ export function mergeIssuedCancelSnapshot(
 
 const SUPPLIER_MERGE_FIELDS = ["tax_id", "phone", "email", "website", "note", "supplier_name", ...ADDRESS_HEADERS] as const;
 
-export function applySupplierRecords(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
-  const suppliers = grids[TAB_NAMES.suppliers] ?? { headers: [], rows: [] };
-  grids[TAB_NAMES.suppliers] = suppliers;
-  if (suppliers.headers.length === 0) return;
-  const existingRows = suppliers.rows.map((row) => rowObject(suppliers.headers, row));
-  for (const record of records) {
-    const key = record.supplier_id?.trim() ?? "";
-    if (!key || !record.supplier_name?.trim()) continue;
-    const previous = existingRows.find((row) => (row.supplier_id ?? "").trim() === key);
-    const merged = { ...record };
+const SUPPLIER_PARTY_SPEC: PartyRowSpec = {
+  idKey: "supplier_id",
+  nameKey: "supplier_name",
+  taxKey: "tax_id",
+  mergeFields: SUPPLIER_MERGE_FIELDS,
+  recalcId: true,
+};
+
+const CUSTOMER_PARTY_SPEC: PartyRowSpec = {
+  idKey: "customer_id",
+  nameKey: "customer_name",
+  taxKey: "tax_id",
+  mergeFields: ["tax_id", "phone", "email", "website", "note", "customer_name", ...ADDRESS_HEADERS],
+  recalcId: true,
+};
+
+const COMPANY_PARTY_SPEC: PartyRowSpec = {
+  idKey: "company_id",
+  nameKey: "company_name",
+  taxKey: "tax_id",
+  mergeFields: ["tax_id", "phone", "email", "website", "note", "company_name", ...ADDRESS_HEADERS],
+  recalcId: false,
+};
+
+function applyPartyTabRecords(
+  grids: Record<string, TabGrid>,
+  spec: PartyRowSpec,
+  records: Record<string, string>[],
+  kind: "supplier" | "customer" | "company",
+): void {
+  const tab =
+    kind === "supplier" ? TAB_NAMES.suppliers : kind === "customer" ? TAB_NAMES.customers : TAB_NAMES.companies;
+  const grid = grids[tab] ?? { headers: [], rows: [] };
+  grids[tab] = grid;
+  if (grid.headers.length === 0 || records.length === 0) return;
+  const idMap = applyPartyTabRecordsToGrid(grid, records, spec, (merged) => {
+    const existingRows = grid.rows.map((row) => rowObject(grid.headers, row));
+    const previous =
+      findPartyRowByIdentity(existingRows, merged, spec.nameKey, spec.taxKey) ??
+      existingRows.find((row) => (row[spec.idKey] ?? "").trim() === (merged[spec.idKey] ?? "").trim());
     if (previous) {
-      const keepAddress = !ADDRESS_HEADERS.some((key) => merged[key]?.trim());
-      for (const field of SUPPLIER_MERGE_FIELDS) {
-        if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(field)) continue;
-        if (!merged[field]?.trim() && previous[field]?.trim()) merged[field] = previous[field] ?? "";
-      }
-      if (!merged.created_at?.trim() && previous.created_at?.trim()) merged.created_at = previous.created_at;
+      const index = existingRows.indexOf(previous);
+      const cells = cellsFor(grid.headers, mergeAddressRow(previous, merged));
+      if (index >= 0) grid.rows[index] = cells;
+      return;
     }
-    upsert(suppliers, [merged], (row) => row.supplier_id ?? "");
-  }
-}
-
-function companySheetRowKey(row: Record<string, string>): string {
-  const id = (row.company_id ?? "").trim();
-  if (id) return id;
-  const tax = (row.tax_id ?? "").replace(/\D/g, "");
-  const branch = `${(row.branch ?? "").trim()}|${(row.branch_code ?? "").trim()}`;
-  if (tax.length === 13 && branch !== "|") return `tax:${tax}:${branch}`;
-  const name = (row.company_name ?? "").trim().toLowerCase();
-  return name && branch !== "|" ? `name:${name}:${branch}` : "";
-}
-
-function findCompanySheetRow(
-  rows: Record<string, string>[],
-  record: Record<string, string>,
-): Record<string, string> | undefined {
-  const id = record.company_id?.trim() ?? "";
-  if (id) {
-    const byId = rows.find((row) => (row.company_id ?? "").trim() === id);
-    if (byId) return byId;
-  }
-  const name = (record.company_name ?? "").trim().toLowerCase();
-  const tax = (record.tax_id ?? "").replace(/\D/g, "");
-  const branch = `${(record.branch ?? "").trim()}|${(record.branch_code ?? "").trim()}`;
-  if (branch === "|") return undefined;
-  return rows.find((row) => {
-    const rowBranch = `${(row.branch ?? "").trim()}|${(row.branch_code ?? "").trim()}`;
-    if (rowBranch !== branch) return false;
-    if (name && (row.company_name ?? "").trim().toLowerCase() === name) return true;
-    if (tax.length === 13 && (row.tax_id ?? "").replace(/\D/g, "") === tax) return true;
-    return false;
+    upsert(grid, [merged], (row) => row[spec.idKey] ?? "");
   });
+  if (kind === "company" || idMap.size === 0) return;
+  ensureContactsGrid(grids);
+  if (kind === "supplier") rewritePartyIdReferences(grids, idMap, new Map());
+  else rewritePartyIdReferences(grids, new Map(), idMap);
+}
+
+export function applySupplierRecords(grids: Record<string, TabGrid>, records: Record<string, string>[]): void {
+  applyPartyTabRecords(grids, SUPPLIER_PARTY_SPEC, records, "supplier");
 }
 
 export function dedupeCompaniesGrid(companies: TabGrid, preferIds?: Set<string>): number {
@@ -522,32 +496,8 @@ export function applyCompanies(grids: Record<string, TabGrid>, records: Record<s
   const companies = grids[TAB_NAMES.companies] ?? { headers: [], rows: [] };
   grids[TAB_NAMES.companies] = companies;
   if (companies.headers.length === 0) return;
-  for (let rowIndex = 0; rowIndex < records.length; rowIndex += 1) {
-    const record = records[rowIndex]!;
-    const key = record.company_id?.trim() ?? "";
-    if (!key) continue;
-    const existingRows = companies.rows.map((row) => rowObject(companies.headers, row));
-    const previous = findCompanySheetRow(existingRows, record);
-    const previousIndex = previous
-      ? existingRows.findIndex((row) => row === previous)
-      : existingRows.findIndex((row) => (row.company_id ?? "").trim() === key);
-    const merged = { ...record };
-    if (previous) {
-      const keepAddress = !ADDRESS_HEADERS.some((key) => merged[key]?.trim());
-      for (const field of ["tax_id", "phone", "email", "website", "note", "company_name", ...ADDRESS_HEADERS] as const) {
-        if (!keepAddress && (ADDRESS_HEADERS as readonly string[]).includes(field)) continue;
-        if (!merged[field]?.trim() && previous[field]?.trim()) merged[field] = previous[field] ?? "";
-      }
-      if (!merged.created_at?.trim() && previous.created_at?.trim()) merged.created_at = previous.created_at;
-    }
-    if (previousIndex >= 0) {
-      const current = existingRows[previousIndex] ?? {};
-      const cells = cellsFor(companies.headers, mergeAddressRow(current, merged));
-      companies.rows[previousIndex] = cells;
-      continue;
-    }
-    upsert(companies, [merged], companySheetRowKey);
-  }
+  const withId = records.filter((row) => row.company_id?.trim());
+  applyPartyTabRecords(grids, COMPANY_PARTY_SPEC, withId, "company");
   dedupeCompanySheetRows(companies, records);
 }
 

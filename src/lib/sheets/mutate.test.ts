@@ -15,6 +15,7 @@ import {
   sameRows,
   type TabGrid,
 } from "@/lib/sheets/mutate";
+import { partyIdFromNameAndBranch } from "@/lib/sheets/ids";
 import { cellsFor, type SyncRecords } from "@/lib/sheets/rows";
 
 function grid(headers: string[], rows: string[][] = []): TabGrid {
@@ -47,8 +48,9 @@ describe("applyDocument", () => {
       [TAB_NAMES.banks]: grid(["doc_id", "account_row_id"]),
     };
 
+    const supplierId = partyIdFromNameAndBranch("ร้านเอ", "", "");
     expect(applyDocument(grids, records("doc-1"), "user-a").ok).toBe(true);
-    expect(grids[TAB_NAMES.quotes]?.rows).toEqual([["doc-1", "user-a", "now", "sup-1"]]);
+    expect(grids[TAB_NAMES.quotes]?.rows).toEqual([["doc-1", "user-a", "now", supplierId]]);
     expect(grids[TAB_NAMES.suppliers]?.rows[0]?.[2]).toBe("010");
     expect(grids[TAB_NAMES.lines]?.rows).toEqual([["doc-1", "line-1", "old"]]);
     expect(grids[TAB_NAMES.history]?.rows.map((row) => row[0])).toEqual(["doc-1:line-1"]);
@@ -96,7 +98,10 @@ describe("applyDocument", () => {
       { supplier_id: "sup-2", supplier_name: "ร้านเอ", branch: "สาขาศาลายา", created_at: "now" },
     ];
     expect(applyDocument(grids, payload, "user-a").ok).toBe(true);
-    expect(grids[TAB_NAMES.suppliers]?.rows.map((row) => row[0])).toEqual(["sup-1", "sup-2"]);
+    expect(grids[TAB_NAMES.suppliers]?.rows.map((row) => row[0])).toEqual([
+      partyIdFromNameAndBranch("ร้านเอ", "", ""),
+      partyIdFromNameAndBranch("ร้านเอ", "สาขาศาลายา", ""),
+    ]);
   });
 });
 
@@ -111,7 +116,12 @@ describe("applySupplierRecords", () => {
     ]);
     expect(grids[TAB_NAMES.quotes]?.rows).toEqual([["doc-1"]]);
     expect(grids[TAB_NAMES.suppliers]?.rows).toHaveLength(2);
-    expect(grids[TAB_NAMES.suppliers]?.rows[1]).toEqual(["sup-new", "ร้านใหม่", "222", "now"]);
+    expect(grids[TAB_NAMES.suppliers]?.rows[1]).toEqual([
+      partyIdFromNameAndBranch("ร้านใหม่", "", ""),
+      "ร้านใหม่",
+      "222",
+      "now",
+    ]);
   });
 });
 

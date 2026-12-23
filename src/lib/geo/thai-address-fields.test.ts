@@ -29,6 +29,12 @@ describe("parseThaiAddressString", () => {
     expect(parts.postalCode).toBe("10520");
   });
 
+  it("splits abbreviated ม. into house number and moo", () => {
+    const parts = parseThaiAddressString("91 ม.9 ต.พระลับ อ.เมือง จ.ขอนแก่น 40000");
+    expect(parts.houseNo).toBe("91");
+    expect(parts.moo).toBe("9");
+  });
+
   it("reads and composes หมู่ between house number and street", () => {
     const text = "856/17 หมู่ 5 ถนนหลวงแพ่ง แขวงทับยาว เขตลาดกระบัง กรุงเทพมหานคร 10520";
     const parts = parseThaiAddressString(text);
@@ -56,6 +62,20 @@ describe("parseThaiAddressString", () => {
     expect(text).toContain("อ.กันตัง");
     expect(text).toContain("จ.ตรัง");
     expect(composeThaiAddressString(parseThaiAddressString(text))).toBe(text);
+  });
+
+  it("does not prefix ถนน onto an English street name", () => {
+    const text = composeThaiAddressString({
+      houseNo: "53",
+      moo: "",
+      street: "Phathanachonnabot 4",
+      subdistrict: "Khlong Song Ton Nun",
+      district: "Lat Krabang",
+      province: "Bangkok",
+      postalCode: "10520",
+    });
+    expect(text).toContain("53 Phathanachonnabot 4");
+    expect(text).not.toMatch(/ถนน/u);
   });
 
   it("round-trips an English admin area without switching to Thai", () => {

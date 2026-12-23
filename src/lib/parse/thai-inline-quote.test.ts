@@ -34,7 +34,8 @@ describe("Thai inline quote rows (pdf text layer layout)", () => {
     const chonburi = parsed.meta.sellerListedOffices?.find((office) => office.branch === "สาขาชลบุรี");
     expect(chonburi?.address).toContain("หนองซ้ำซาก");
     expect(sheetAddressColumns(chonburi?.address ?? "")).toMatchObject({
-      address_line1: "74 ม.1",
+      address_line1: "74",
+      address_line2: "หมู่ 1",
       address_subdistrict: "หนองซ้ำซาก",
       address_district: "บ้านบึง",
       address_province: "ชลบุรี",

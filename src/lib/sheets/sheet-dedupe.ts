@@ -2,6 +2,7 @@ import { isProjectCostTab } from "@/constants/projects";
 import { ISSUED_DOC_KINDS, REQUIRED_TABS, TAB_NAMES } from "@/constants/sheets";
 import { issuedDocLineTabTitle, issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
 import type { TabGrid } from "@/lib/sheets/mutate";
+import { partyRowMatchKey } from "@/lib/sheets/party-sheet-match";
 
 function rowObject(headers: string[], row: string[]): Record<string, string> {
   return Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""]));
@@ -49,10 +50,6 @@ function specForTab(title: string): TabDedupeSpec | null {
   return null;
 }
 
-function normTax(value: string): string {
-  return value.replace(/\D/g, "");
-}
-
 function rowScore(obj: Record<string, string>, preferIds: Set<string>, idField: string): number {
   const id = (obj[idField] ?? "").trim();
   if (preferIds.has(id)) return 2;
@@ -95,10 +92,8 @@ export function dedupeTabGrid(grid: TabGrid, title: string, preferIds?: Set<stri
     return dedupeRows(
       grid,
       (obj) => {
-        const tax = normTax(obj[spec.tax] ?? "");
-        if (tax.length === 13) return `tax:${tax}`;
-        const name = (obj[spec.name] ?? "").trim().toLowerCase();
-        if (name) return `name:${name}`;
+        const identity = partyRowMatchKey(obj, spec.name, spec.tax);
+        if (identity) return identity;
         const id = (obj[idField] ?? "").trim();
         return id ? `id:${id}` : "";
       },
