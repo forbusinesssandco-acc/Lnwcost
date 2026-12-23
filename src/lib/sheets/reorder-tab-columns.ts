@@ -4,15 +4,12 @@ import { headerRowsForSchema, sheetDataRowOffset, tabGridIsBlank } from "@/lib/s
 export function plannedHeaderOrder(currentHeaders: readonly string[], canonicalHeaders: readonly string[]): string[] {
   const canonicalSet = new Set(canonicalHeaders);
   const trimmed = currentHeaders.map((cell) => cell.trim());
-  const present = new Set(trimmed.filter(Boolean));
-  const orderedKnown = canonicalHeaders.filter((header) => present.has(header));
-  const missingKnown = canonicalHeaders.filter((header) => !present.has(header));
   const extras: string[] = [];
   for (const header of trimmed) {
     if (!header || canonicalSet.has(header) || extras.includes(header)) continue;
     extras.push(header);
   }
-  return [...orderedKnown, ...missingKnown, ...extras];
+  return [...canonicalHeaders, ...extras];
 }
 
 function headerRowMatches(current: readonly string[], target: readonly string[]): boolean {

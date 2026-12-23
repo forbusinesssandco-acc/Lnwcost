@@ -164,6 +164,11 @@ export async function reconcileCompaniesSheet(
   const id = spreadsheetId.trim();
   if (!id) return { removed: 0, pushed: false };
   if (!options?.migrateIdentifierDigits && (await workbookReconcileMarked(id))) {
+    try {
+      await reorderColumnsOnSheet(id);
+    } catch (error) {
+      if (error instanceof LinkedSheetNotFoundError) throw error;
+    }
     return { removed: 0, pushed: false };
   }
   let identifierCellsUpdated: number | undefined;

@@ -1,7 +1,7 @@
 import { draftToPricing } from "@/lib/draft";
 import { priceBill, type PricingResult } from "@/lib/pricing-engine";
 
-import { supplierIdFromName } from "@/lib/sheets/ids";
+import { partyIdFromNameAndBranch } from "@/lib/sheets/ids";
 import { buildSyncRecords, type SyncRecords } from "@/lib/sheets/rows";
 import { issueMessages } from "@/utils/pricing-copy";
 import type { DraftDocument } from "@/types/procurement";
@@ -64,9 +64,9 @@ export function preflightCapturedDraft(
       createdBy: meta.createdBy,
       supplierId:
         policy === "import"
-          ? supplierIdFromName(draft.supplierName)
+          ? partyIdFromNameAndBranch(draft.supplierName, draft.sellerBranch ?? "", draft.sellerBranchCode ?? "")
           : draft.supplierName.trim()
-            ? supplierIdFromName(draft.supplierName)
+            ? partyIdFromNameAndBranch(draft.supplierName, draft.sellerBranch ?? "", draft.sellerBranchCode ?? "")
             : "",
       now: meta.now,
     }),

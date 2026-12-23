@@ -9,6 +9,8 @@ import type { PoCompany } from "@/lib/po/types";
 export const COMPANY_PROFILE_FORM_TEXT_KEYS = [
   "legalName",
   "branch",
+  "branchCode",
+  "branchName",
   "address",
   "phone",
   "taxId",
@@ -29,6 +31,8 @@ export type CompanyProfileFormTextKey = (typeof COMPANY_PROFILE_FORM_TEXT_KEYS)[
 export const COMPANY_PROFILE_FORM_LABELS: Record<CompanyProfileFormTextKey, string> = {
   legalName: "ชื่อบริษัท",
   branch: "สาขา",
+  branchCode: "รหัสสาขา",
+  branchName: "ชื่อสาขา",
   buyerName: "ชื่อผู้ออกเอกสารหลัก",
   address: "ที่อยู่",
   phone: "โทรศัพท์",

@@ -188,6 +188,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 1. `fillDraftFromAnydoc` / `applyOcrText` / `capture-ingest` — ใส่ lines + facts + `payments` + `vatMode`
 2. `resolveSellerParty` (`seller-from-draft.ts`) — ที่อยู่ / โทร 2 ช่อง / ผู้ติดต่อ → `QuoteView` / `PoLaunch`
+   สาขาผู้ขายอ่านจาก `parseBranchFromText` (`party-branch.ts`) เป็นสำนักงานใหญ่หรือสาขาที่ตามด้วยเลข คำว่า สำนักงาน อย่างเดียวไม่ถือเป็นสำนักงานใหญ่
 3. `joinPartyPhones` — รวมโทรใน PDF/ชีตเมื่อต้องช่องเดียว
 4. บันทึกชีต — `buildSyncRecords` (quotes, lines, suppliers, **payments**, history)
 

@@ -3,50 +3,10 @@ import { findKindSpreadsheet } from "@/lib/sheets/google-workbook-core";
 import { canonicalHeadersForTabTitle, reorderTabGrid } from "@/lib/sheets/reorder-tab-columns";
 import {
   batchRead,
-  columnLetter,
   listAppSpreadsheets,
-  quotedSheet,
-  readValues,
   spreadsheetMeta,
-  writeRanges,
 } from "@/lib/sheets/google-sheets-client";
-
-async function replaceTabGridClearingWidth(
-  token: string,
-  spreadsheetId: string,
-  tab: string,
-  rows: string[][],
-): Promise<void> {
-  const existing = await readValues(token, spreadsheetId, tab);
-  const oldWidth = Math.max(...existing.map((row) => row.length), 0);
-  const width = Math.max(...rows.map((row) => row.length), 1);
-  await writeRanges(
-    token,
-    spreadsheetId,
-    [{ range: `${quotedSheet(tab)}!A1:${columnLetter(width - 1)}${rows.length}`, values: rows }],
-    "USER_ENTERED",
-  );
-  if (existing.length > rows.length) {
-    const blank = Array.from({ length: width }, () => "");
-    const clear = Array.from({ length: existing.length - rows.length }, () => [...blank]);
-    await writeRanges(token, spreadsheetId, [
-      {
-        range: `${quotedSheet(tab)}!A${rows.length + 1}:${columnLetter(width - 1)}${existing.length}`,
-        values: clear,
-      },
-    ]);
-  }
-  const newWidth = Math.max(...rows.map((row) => row.length), 1);
-  const rowCount = Math.max(existing.length, rows.length);
-  if (oldWidth <= newWidth || rowCount === 0) return;
-  const blankRow = Array.from({ length: oldWidth - newWidth }, () => "");
-  await writeRanges(token, spreadsheetId, [
-    {
-      range: `${quotedSheet(tab)}!${columnLetter(newWidth)}1:${columnLetter(oldWidth - 1)}${rowCount}`,
-      values: Array.from({ length: rowCount }, () => [...blankRow]),
-    },
-  ]);
-}
+import { writeTabGridClearingWidth } from "@/lib/sheets/write-tab-grid";
 
 export async function migrateSpreadsheetColumnOrder(
   token: string,
@@ -70,7 +30,7 @@ export async function migrateSpreadsheetColumnOrder(
       skipped.push(tab.title);
       continue;
     }
-    await replaceTabGridClearingWidth(token, spreadsheetId, tab.title, next.grid);
+    await writeTabGridClearingWidth(token, spreadsheetId, tab.title, next.grid);
     changedTabs.push(tab.title);
   }
   return { tabs: changedTabs, skipped };

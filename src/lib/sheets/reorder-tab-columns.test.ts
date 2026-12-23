@@ -6,10 +6,18 @@ import { thaiLabelsForHeaders } from "@/lib/sheets/sheet-header-rows";
 const companiesHeaders = schemaHeadersForTab(TAB_NAMES.companies)!;
 
 describe("plannedHeaderOrder", () => {
-  it("orders known headers canonically, appends missing schema cols, then user extras", () => {
+  it("orders schema headers canonically, inserts missing cols, then user extras", () => {
     const canonical = ["a", "b", "c"] as const;
     const current = ["c", "x", "a"];
-    expect(plannedHeaderOrder(current, canonical)).toEqual(["a", "c", "b", "x"]);
+    expect(plannedHeaderOrder(current, canonical)).toEqual(["a", "b", "c", "x"]);
+  });
+
+  it("inserts missing issued-doc branch columns in canonical order", () => {
+    const canonical = schemaHeadersForTab("po_documents")!;
+    const current = canonical.filter(
+      (header) => header !== "issuer_branch" && header !== "issuer_branch_name" && header !== "counterparty_branch_name",
+    );
+    expect(plannedHeaderOrder(current, canonical)).toEqual([...canonical]);
   });
 });
 

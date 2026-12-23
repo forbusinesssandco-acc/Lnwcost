@@ -12,6 +12,8 @@ function sampleCompany(docNumberRules?: CompanyRecord["docNumberRules"]): Compan
     id: "co-1",
     legalName: "ทดสอบ",
     branch: "สำนักงานใหญ่",
+    branchCode: "00000",
+    branchName: "",
     address: "กรุงเทพ",
     phone: "0",
     taxId: "1",
@@ -50,6 +52,7 @@ describe("issuedDocFormatPreviewRevision", () => {
 
   it("ends with layout rev so PDF template bumps invalidate thumbnails", () => {
     const parts = issuedDocFormatPreviewRevision(sampleCompany()).split("\u0001");
+    expect(parts).toContain("สำนักงานใหญ่");
     expect(parts.at(-1)).toBe(ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV);
   });
 

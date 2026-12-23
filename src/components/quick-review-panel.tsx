@@ -264,6 +264,36 @@ export function QuickReviewPanel({
           <ChevronEnd className="transition-transform group-open/fold:rotate-90" />
         </summary>
         <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
+          <Field label="สาขาผู้ขาย">
+            <TextInput
+              placeholder="สำนักงานใหญ่ หรือ สาขาที่ 00001"
+              value={draft.sellerBranch ?? ""}
+              onChange={(event) => setDraft({ ...draft, sellerBranch: event.target.value })}
+            />
+          </Field>
+          <Field label="รหัสสาขาผู้ขาย">
+            <TextInput
+              className="num"
+              placeholder="00000"
+              value={draft.sellerBranchCode ?? ""}
+              onChange={(event) => setDraft({ ...draft, sellerBranchCode: event.target.value })}
+            />
+          </Field>
+          <Field label="ชื่อสาขาผู้ขาย">
+            <TextInput
+              placeholder="ลาดกระบัง"
+              value={draft.sellerBranchName ?? ""}
+              onChange={(event) => setDraft({ ...draft, sellerBranchName: event.target.value })}
+            />
+          </Field>
+          <Field label="สาขาหรือที่อยู่อื่นบนใบ">
+            <textarea
+              className={addressClass}
+              rows={2}
+              value={draft.sellerBranchExtra ?? ""}
+              onChange={(event) => setDraft({ ...draft, sellerBranchExtra: event.target.value })}
+            />
+          </Field>
           <Field label={headerLabelTh("seller_address")} error={sellerWarning}>
             <textarea className={addressClass} rows={3} value={draft.sellerAddress ?? ""} onChange={(event) => setDraft({ ...draft, sellerAddress: event.target.value })} />
           </Field>
@@ -297,6 +327,28 @@ export function QuickReviewPanel({
           </Field>
           <Field label={headerLabelTh("customer_name")}>
             <TextInput value={draft.customerName ?? ""} onChange={(event) => setDraft({ ...draft, customerName: event.target.value })} />
+          </Field>
+          <Field label="สาขาผู้ซื้อ">
+            <TextInput
+              placeholder="สำนักงานใหญ่ หรือ สาขาที่ 00001"
+              value={draft.customerBranch ?? ""}
+              onChange={(event) => setDraft({ ...draft, customerBranch: event.target.value })}
+            />
+          </Field>
+          <Field label="รหัสสาขาผู้ซื้อ">
+            <TextInput
+              className="num"
+              placeholder="00000"
+              value={draft.customerBranchCode ?? ""}
+              onChange={(event) => setDraft({ ...draft, customerBranchCode: event.target.value })}
+            />
+          </Field>
+          <Field label="ชื่อสาขาผู้ซื้อ">
+            <TextInput
+              placeholder="ลาดกระบัง"
+              value={draft.customerBranchName ?? ""}
+              onChange={(event) => setDraft({ ...draft, customerBranchName: event.target.value })}
+            />
           </Field>
           <Field label={headerLabelTh("customer_address")} error={customerWarning}>
             <textarea className={addressClass} rows={3} value={draft.customerAddress ?? ""} onChange={(event) => setDraft({ ...draft, customerAddress: event.target.value })} />

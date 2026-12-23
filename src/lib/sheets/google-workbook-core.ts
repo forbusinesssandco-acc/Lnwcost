@@ -9,6 +9,8 @@ import {
   TAB_NAMES,
 } from "@/constants/sheets";
 import { alignBlankDocGridToSchema } from "@/lib/sheets/blank-doc-schema";
+import { canonicalHeadersForTabTitle, reorderTabGrid } from "@/lib/sheets/reorder-tab-columns";
+import { writeTabGridClearingWidth } from "@/lib/sheets/write-tab-grid";
 import {
   RETIRED_ISSUED_ENGLISH_DOC_TAB,
   RETIRED_ISSUED_ENGLISH_LINE_TAB,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/sheets/issued-doc-tabs";
 import { appendMissingHeaders, conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
 import { applyIssuedSalesDoc, cloneGrids, planTabFlush, sameRows, type TabGrid } from "@/lib/sheets/mutate";
+import { migratePartyBranchGrids } from "@/lib/sheets/migrate-party-branch";
 import type { IssuedSalesDocRecords } from "@/lib/sheets/build-issued-doc";
 import {
   issuedDocKindLabel,
@@ -45,6 +48,63 @@ import {
   spreadsheetMeta,
   writeRanges,
 } from "@/lib/sheets/google-sheets-client";
+
+function gridMatrix(grid: TabGrid): string[][] {
+  return [grid.headers, ...grid.rows];
+}
+
+function matricesMatch(left: string[][], right: string[][]): boolean {
+  if (left.length !== right.length) return false;
+  for (let row = 0; row < left.length; row += 1) {
+    const a = left[row] ?? [];
+    const b = right[row] ?? [];
+    const width = Math.max(a.length, b.length);
+    for (let column = 0; column < width; column += 1) {
+      if ((a[column] ?? "") !== (b[column] ?? "")) return false;
+    }
+  }
+  return true;
+}
+
+/** Write canonical header order so new schema columns stay analyzable by name and position. */
+async function persistCanonicalWorkbookTabs(
+  token: string,
+  spreadsheetId: string,
+  sheetValues: Map<string, string[][]>,
+  grids: Record<string, TabGrid>,
+): Promise<void> {
+  for (const tab of REQUIRED_TABS) {
+    const canonical = canonicalHeadersForTabTitle(tab.title);
+    const grid = grids[tab.title];
+    if (!canonical || !grid) continue;
+    const next = reorderTabGrid(gridMatrix(grid), canonical);
+    const existing = sheetValues.get(tab.title) ?? [];
+    if (!next.changed && matricesMatch(existing, next.grid)) continue;
+    await writeTabGridClearingWidth(token, spreadsheetId, tab.title, next.grid);
+    grids[tab.title] = toGrid(next.grid, canonical);
+    sheetValues.set(tab.title, next.grid);
+  }
+}
+
+async function persistCanonicalKindTabs(
+  token: string,
+  spreadsheetId: string,
+  docTitle: string,
+  lineTitle: string,
+): Promise<Map<string, string[][]>> {
+  const values = await batchRead(token, spreadsheetId, [docTitle, lineTitle]);
+  for (const [title, headers] of [
+    [docTitle, SALES_DOC_HEADERS],
+    [lineTitle, SALES_DOC_LINE_HEADERS],
+  ] as const) {
+    const current = values.get(title) ?? [];
+    const next = reorderTabGrid(current, headers);
+    if (!next.changed) continue;
+    await writeTabGridClearingWidth(token, spreadsheetId, title, next.grid);
+    values.set(title, next.grid);
+  }
+  return values;
+}
 
 export function toGrid(values: string[][], fallback: readonly string[]): TabGrid {
   const header = values[0];
@@ -261,11 +321,14 @@ async function prepareWorkbookUnlocked(
     if (!grid) continue;
     grids[title] = alignBlankDocGridToSchema(grid, title.endsWith("_document_lines"));
   }
+  const sheetIds = new Map(meta.sheets.map((sheet) => [sheet.title, sheet.sheetId]));
+  migratePartyBranchGrids(grids);
+  await persistCanonicalWorkbookTabs(token, spreadsheetId, values, grids);
   return {
     title: meta.title,
     createdTabs: plan.createTabs,
     addedHeaders: plan.appendHeaders.reduce((sum, item) => sum + item.headers.length, 0),
-    sheetIds: new Map(meta.sheets.map((sheet) => [sheet.title, sheet.sheetId])),
+    sheetIds,
     grids,
   };
 }
@@ -530,7 +593,7 @@ export async function prepareKindWorkbookUnlocked(
   if (!docTitle || !lineTitle) throw new SheetsError(400);
   const sheetIds = await ensureKindTabs(token, spreadsheetId, docTitle, lineTitle);
   const meta = await spreadsheetMeta(token, spreadsheetId);
-  const values = await batchRead(token, spreadsheetId, [docTitle, lineTitle]);
+  const values = await persistCanonicalKindTabs(token, spreadsheetId, docTitle, lineTitle);
   const grids: Record<string, TabGrid> = {
     [docTitle]: toGrid(values.get(docTitle) ?? [], SALES_DOC_HEADERS),
     [lineTitle]: toGrid(values.get(lineTitle) ?? [], SALES_DOC_LINE_HEADERS),
@@ -627,7 +690,7 @@ export async function writeIssuedKindRows(
     await renameSpreadsheet(token, spreadsheetId, wantTitle);
   }
   const sheetIds = await ensureKindTabs(token, spreadsheetId, docTitle, lineTitle);
-  const values = await batchRead(token, spreadsheetId, [docTitle, lineTitle]);
+  const values = await persistCanonicalKindTabs(token, spreadsheetId, docTitle, lineTitle);
   const grids: Record<string, TabGrid> = {
     [docTitle]: toGrid(values.get(docTitle) ?? [], SALES_DOC_HEADERS),
     [lineTitle]: toGrid(values.get(lineTitle) ?? [], SALES_DOC_LINE_HEADERS),

@@ -20,6 +20,9 @@ export type PoCatalogSupplier = {
   phone: string;
   email: string;
   contact: string;
+  branch?: string;
+  branchCode?: string;
+  branchName?: string;
 };
 
 export type PoCatalogItem = {
@@ -40,6 +43,9 @@ export type PoCatalogCustomer = {
   phone: string;
   email: string;
   contact: string;
+  branch?: string;
+  branchCode?: string;
+  branchName?: string;
 };
 
 type PoCatalogBundle = {
@@ -54,6 +60,14 @@ const catalogInflight = new Map<string, Promise<PoCatalogBundle>>();
 
 function poCatalogCacheKey(token: string, spreadsheetId: string): string {
   return `${tokenKey(token)}:${spreadsheetId}:catalog`;
+}
+
+function catalogBranch(row: Record<string, string>, prefix = ""): Pick<PoCatalogSupplier, "branch" | "branchCode" | "branchName"> {
+  return {
+    branch: (row[`${prefix}branch`] ?? "").trim(),
+    branchCode: (row[`${prefix}branch_code`] ?? "").trim(),
+    branchName: (row[`${prefix}branch_name`] ?? "").trim(),
+  };
 }
 
 function pickCatalogContact(current: string, ...candidates: string[]): string {
@@ -123,6 +137,7 @@ async function loadPoCatalog(
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
       contact: "",
+      ...catalogBranch(row),
     });
   }
   for (const row of quotes) {
@@ -136,6 +151,9 @@ async function loadPoCatalog(
       phone: current.phone || (row.seller_phone ?? "").trim() || (row.seller_mobile ?? "").trim(),
       email: current.email || (row.seller_email ?? "").trim(),
       contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
+      branch: current.branch || catalogBranch(row, "seller_").branch,
+      branchCode: current.branchCode || catalogBranch(row, "seller_").branchCode,
+      branchName: current.branchName || catalogBranch(row, "seller_").branchName,
     });
   }
   for (const row of salesDocs) {
@@ -158,6 +176,9 @@ async function loadPoCatalog(
       phone: current.phone || (row.counterparty_phone ?? "").trim(),
       email: current.email || (row.counterparty_email ?? "").trim(),
       contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
+      branch: current.branch || catalogBranch(row, "counterparty_").branch,
+      branchCode: current.branchCode || catalogBranch(row, "counterparty_").branchCode,
+      branchName: current.branchName || catalogBranch(row, "counterparty_").branchName,
     });
   }
   const supplierNameById = new Map<string, string>();
@@ -189,6 +210,7 @@ async function loadPoCatalog(
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
       contact: "",
+      ...catalogBranch(row),
     });
   }
   for (const row of salesDocs) {
@@ -211,6 +233,9 @@ async function loadPoCatalog(
       phone: current.phone || (row.counterparty_phone ?? "").trim(),
       email: current.email || (row.counterparty_email ?? "").trim(),
       contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
+      branch: current.branch || catalogBranch(row, "counterparty_").branch,
+      branchCode: current.branchCode || catalogBranch(row, "counterparty_").branchCode,
+      branchName: current.branchName || catalogBranch(row, "counterparty_").branchName,
     });
   }
   for (const row of companyRows) {
@@ -224,6 +249,7 @@ async function loadPoCatalog(
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
       contact: "",
+      ...catalogBranch(row),
     });
   }
   for (const row of quotes) {
@@ -237,6 +263,9 @@ async function loadPoCatalog(
       phone: current.phone || (row.customer_phone ?? "").trim(),
       email: current.email || (row.customer_email ?? "").trim(),
       contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
+      branch: current.branch || catalogBranch(row, "customer_").branch,
+      branchCode: current.branchCode || catalogBranch(row, "customer_").branchCode,
+      branchName: current.branchName || catalogBranch(row, "customer_").branchName,
     });
   }
 

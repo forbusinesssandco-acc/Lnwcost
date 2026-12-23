@@ -259,9 +259,14 @@ export function PoForm({
   const [counterpartyBranch, setCounterpartyBranch] = useState(
     () => launch.counterpartyBranch?.trim() ?? "",
   );
+  const [issuerBranch, setIssuerBranch] = useState(() => launch.issuerBranch?.trim() ?? "");
+  const [issuerBranchName, setIssuerBranchName] = useState(() => launch.issuerBranchName?.trim() ?? "");
   const [issuerBranchCode, setIssuerBranchCode] = useState(() => launch.issuerBranchCode?.trim() ?? "");
   const [counterpartyBranchCode, setCounterpartyBranchCode] = useState(
     () => launch.counterpartyBranchCode?.trim() ?? "",
+  );
+  const [counterpartyBranchName, setCounterpartyBranchName] = useState(
+    () => launch.counterpartyBranchName?.trim() ?? "",
   );
   const [documentCopyLabel, setDocumentCopyLabel] = useState(() => launch.documentCopyLabel?.trim() ?? "");
   const [confirmRemoveLineId, setConfirmRemoveLineId] = useState<string | null>(null);
@@ -380,6 +385,18 @@ export function PoForm({
     });
     setSellerContact((current) => {
       const next = contactPersonOnly(party.contact);
+      return fillAll ? next : current.trim() || next;
+    });
+    setCounterpartyBranch((current) => {
+      const next = (party.branch ?? "").trim();
+      return fillAll ? next : current.trim() || next;
+    });
+    setCounterpartyBranchCode((current) => {
+      const next = (party.branchCode ?? "").trim();
+      return fillAll ? next : current.trim() || next;
+    });
+    setCounterpartyBranchName((current) => {
+      const next = (party.branchName ?? "").trim();
       return fillAll ? next : current.trim() || next;
     });
   }, []);
@@ -624,6 +641,12 @@ export function PoForm({
 
   const company = companies.find((row) => row.id === companyId) ?? null;
 
+  const issuerBranchForDoc = useMemo(() => {
+    const fromField = issuerBranch.trim();
+    if (fromField) return fromField;
+    return company?.branch.trim() ?? "";
+  }, [issuerBranch, company?.branch]);
+
   const companyForPdf = useMemo(() => {
     if (!company) return null;
     const fallbackBuyer = resolveIssuerNameForDocument(company, modeConfig.issuedDocKind, launch.buyerName);
@@ -665,6 +688,16 @@ export function PoForm({
       setQuoteWorkScope((value) => value || defaults.quoteWorkScope);
     });
   }, [company, quoteDoc]);
+
+  useEffect(() => {
+    if (!company) return;
+    if (launch.issuerBranch?.trim() || launch.issuerBranchCode?.trim() || launch.issuerBranchName?.trim()) return;
+    queueMicrotask(() => {
+      setIssuerBranch((current) => current.trim() || company.branch.trim());
+      setIssuerBranchCode((current) => current.trim() || company.branchCode.trim());
+      setIssuerBranchName((current) => current.trim() || company.branchName.trim());
+    });
+  }, [company, launch.issuerBranch, launch.issuerBranchCode, launch.issuerBranchName]);
 
   function patchSignatureSlot(index: number, partial: Partial<SignatureSlotEditorDraft>) {
     setSignatureSlots((current) => {
@@ -799,8 +832,11 @@ export function PoForm({
             taxInvoiceDoc,
             taxInvoiceBookNo,
             counterpartyBranch,
+            issuerBranch: issuerBranchForDoc,
+            issuerBranchName,
             issuerBranchCode,
             counterpartyBranchCode,
+            counterpartyBranchName,
           });
           if (cancelled) return;
           bytesRef.current = bytes;
@@ -883,8 +919,11 @@ export function PoForm({
     deliveryDoc,
     taxInvoiceBookNo,
     counterpartyBranch,
+    issuerBranchForDoc,
+    issuerBranchName,
     issuerBranchCode,
     counterpartyBranchCode,
+    counterpartyBranchName,
     documentCopyLabel,
     docFields,
   ]);
@@ -951,8 +990,11 @@ export function PoForm({
       creditTerms,
       taxInvoiceBookNo,
       counterpartyBranch,
+      issuerBranch: issuerBranchForDoc,
+      issuerBranchName,
       issuerBranchCode,
       counterpartyBranchCode,
+      counterpartyBranchName,
       signatureSlots,
       companySignatureIndex: modeConfig.companySignatureIndex,
       remarks,
@@ -1611,6 +1653,9 @@ export function PoForm({
                         setQuoteDepositTerms((value) => value || defaults.quoteDepositTerms);
                         setQuoteWorkScope((value) => value || defaults.quoteWorkScope);
                       }
+                      setIssuerBranch(next.branch.trim());
+                      setIssuerBranchCode(next.branchCode.trim());
+                      setIssuerBranchName(next.branchName.trim());
                     }
                   }}
                 />
@@ -1620,6 +1665,31 @@ export function PoForm({
                 ตั้งค่าบริษัทในการตั้งค่าก่อนสร้างเอกสาร — ข้อมูลบริษัทเป็นแหล่งเดียวกับหัว PDF ทุกชนิด
               </p>
             )}
+            <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
+              <Field label="สาขา">
+                <TextInput
+                  placeholder="สำนักงานใหญ่ / สาขาที่ 00001"
+                  value={issuerBranch}
+                  onChange={(event) => setIssuerBranch(event.target.value)}
+                />
+              </Field>
+              <Field label="รหัสสาขา">
+                <TextInput
+                  placeholder="00000"
+                  value={issuerBranchCode}
+                  onChange={(event) => setIssuerBranchCode(event.target.value)}
+                />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="ชื่อสาขา">
+                  <TextInput
+                    placeholder="ลาดกระบัง"
+                    value={issuerBranchName}
+                    onChange={(event) => setIssuerBranchName(event.target.value)}
+                  />
+                </Field>
+              </div>
+            </div>
             <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
               <Field label="เลขที่เอกสาร">
                 <TextInput
@@ -1691,27 +1761,6 @@ export function PoForm({
               <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
                 <Field label="เล่มที่ใบกำกับภาษี">
                   <TextInput value={taxInvoiceBookNo} onChange={(event) => setTaxInvoiceBookNo(event.target.value)} />
-                </Field>
-                <Field label="รหัสสาขนผู้ขาย">
-                  <TextInput
-                    placeholder="00000 / สนญ."
-                    value={issuerBranchCode}
-                    onChange={(event) => setIssuerBranchCode(event.target.value)}
-                  />
-                </Field>
-                <Field label="สาขาลูกค้า">
-                  <TextInput
-                    placeholder="สำนักงานใหญ่"
-                    value={counterpartyBranch}
-                    onChange={(event) => setCounterpartyBranch(event.target.value)}
-                  />
-                </Field>
-                <Field label="รหัสสาขนลูกค้า">
-                  <TextInput
-                    placeholder="00000 / สาขาที่ 00001"
-                    value={counterpartyBranchCode}
-                    onChange={(event) => setCounterpartyBranchCode(event.target.value)}
-                  />
                 </Field>
                 <Field label="หัก ณ ที่จ่าย (บาท)">
                   <TextInput
@@ -1917,6 +1966,29 @@ export function PoForm({
               />
             </Field>
             <div className="grid grid-cols-1 gap-x-2.5 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
+              <Field label="สาขา">
+                <TextInput
+                  placeholder="สำนักงานใหญ่ / สาขาที่ 00001"
+                  value={counterpartyBranch}
+                  onChange={(event) => setCounterpartyBranch(event.target.value)}
+                />
+              </Field>
+              <Field label="รหัสสาขา">
+                <TextInput
+                  placeholder="00000"
+                  value={counterpartyBranchCode}
+                  onChange={(event) => setCounterpartyBranchCode(event.target.value)}
+                />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="ชื่อสาขา">
+                  <TextInput
+                    placeholder="ลาดกระบัง"
+                    value={counterpartyBranchName}
+                    onChange={(event) => setCounterpartyBranchName(event.target.value)}
+                  />
+                </Field>
+              </div>
               <Field label="เลขประจำตัวผู้เสียภาษี">
                 <TextInput
                   value={sellerTaxId}

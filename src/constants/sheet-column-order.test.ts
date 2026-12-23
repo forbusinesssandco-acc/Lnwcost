@@ -3,6 +3,7 @@ import {
   ADDRESS_HEADERS,
   BANK_HEADERS,
   COMPANY_HEADERS,
+  CONTACT_HEADERS,
   CUSTOMER_HEADERS,
   GOODS_WATCH_HEADERS,
   HISTORY_HEADERS,
@@ -28,6 +29,7 @@ const CANONICAL_TAB_HEADERS = new Map<string, readonly string[]>([
   [TAB_NAMES.companies, COMPANY_HEADERS],
   [TAB_NAMES.suppliers, SUPPLIER_HEADERS],
   [TAB_NAMES.customers, CUSTOMER_HEADERS],
+  [TAB_NAMES.contacts, CONTACT_HEADERS],
   [TAB_NAMES.quotes, QUOTE_HEADERS],
   [TAB_NAMES.lines, LINE_HEADERS],
   [TAB_NAMES.history, HISTORY_HEADERS],
@@ -47,11 +49,11 @@ const CANONICAL_TAB_HEADERS = new Map<string, readonly string[]>([
 ]);
 
 describe("default sheet column order", () => {
-  it("covers all 24 system tabs with one canonical header list each", () => {
-    expect(REQUIRED_TABS.length).toBe(24);
-    expect(CANONICAL_TAB_HEADERS.size).toBe(24);
+  it("covers all 25 system tabs with one canonical header list each", () => {
+    expect(REQUIRED_TABS.length).toBe(25);
+    expect(CANONICAL_TAB_HEADERS.size).toBe(25);
     const titles = REQUIRED_TABS.map((tab) => tab.title);
-    expect(new Set(titles).size).toBe(24);
+    expect(new Set(titles).size).toBe(25);
     for (const tab of REQUIRED_TABS) {
       const canonical = CANONICAL_TAB_HEADERS.get(tab.title);
       expect(canonical, tab.title).toBeDefined();

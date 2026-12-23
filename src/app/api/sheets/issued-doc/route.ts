@@ -10,7 +10,7 @@ import {
   syncIssuedSalesDocument,
 } from "@/lib/issued-doc";
 import { issuedDocKindLabel, issuedKindSpreadsheetTitle } from "@/lib/po/issued-doc-labels";
-import { parseSpreadsheetId, supplierIdFromName } from "@/lib/sheets/ids";
+import { parseSpreadsheetId, partyIdFromNameAndBranch } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
@@ -102,7 +102,11 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
   const records = buildIssuedSalesDocRecords(document, {
     createdBy: session.sub,
-    counterpartyId: supplierIdFromName(document.partyName),
+    counterpartyId: partyIdFromNameAndBranch(
+      document.partyName,
+      document.counterpartyBranch ?? "",
+      document.counterpartyBranchCode ?? "",
+    ),
     now,
   });
   try {

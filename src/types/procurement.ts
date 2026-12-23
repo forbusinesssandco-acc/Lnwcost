@@ -45,6 +45,10 @@ export interface DraftDocument {
   note: string;
   lines: DraftLine[];
   sellerAddress?: string;
+  sellerBranch?: string;
+  sellerBranchCode?: string;
+  sellerBranchName?: string;
+  sellerBranchExtra?: string;
   sellerTaxId?: string;
   sellerPhone?: string;
   sellerMobile?: string;
@@ -52,6 +56,9 @@ export interface DraftDocument {
   sellerWebsite?: string;
   salesperson?: string;
   customerName?: string;
+  customerBranch?: string;
+  customerBranchCode?: string;
+  customerBranchName?: string;
   customerAddress?: string;
   customerTaxId?: string;
   customerPhone?: string;

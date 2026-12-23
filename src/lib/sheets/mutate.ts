@@ -466,9 +466,10 @@ function companySheetRowKey(row: Record<string, string>): string {
   const id = (row.company_id ?? "").trim();
   if (id) return id;
   const tax = (row.tax_id ?? "").replace(/\D/g, "");
-  if (tax.length === 13) return `tax:${tax}`;
+  const branch = `${(row.branch ?? "").trim()}|${(row.branch_code ?? "").trim()}`;
+  if (tax.length === 13 && branch !== "|") return `tax:${tax}:${branch}`;
   const name = (row.company_name ?? "").trim().toLowerCase();
-  return name ? `name:${name}` : "";
+  return name && branch !== "|" ? `name:${name}:${branch}` : "";
 }
 
 function findCompanySheetRow(
@@ -482,7 +483,11 @@ function findCompanySheetRow(
   }
   const name = (record.company_name ?? "").trim().toLowerCase();
   const tax = (record.tax_id ?? "").replace(/\D/g, "");
+  const branch = `${(record.branch ?? "").trim()}|${(record.branch_code ?? "").trim()}`;
+  if (branch === "|") return undefined;
   return rows.find((row) => {
+    const rowBranch = `${(row.branch ?? "").trim()}|${(row.branch_code ?? "").trim()}`;
+    if (rowBranch !== branch) return false;
     if (name && (row.company_name ?? "").trim().toLowerCase() === name) return true;
     if (tax.length === 13 && (row.tax_id ?? "").replace(/\D/g, "") === tax) return true;
     return false;

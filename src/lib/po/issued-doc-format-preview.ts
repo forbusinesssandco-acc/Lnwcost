@@ -11,7 +11,7 @@ import {
 export const ISSUED_DOC_FORMAT_PREVIEW_DATE = "2026-12-01";
 
 /** เวอร์ชันเลย์เอาต์ตัวอย่าง — เปลี่ยนเมื่อโครง PDF ตัวอย่างเปลี่ยน เพื่อรีเฟรช thumbnail (กฎ: issued-doc-format-preview.mdc) */
-export const ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV = "totals-bill-discount-row-2026-12-18";
+export const ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV = "issued-doc-party-branch-2026-12-24";
 
 const previewBlobCache = new Map<string, Blob>();
 
@@ -77,6 +77,8 @@ export function issuedDocFormatPreviewRevision(company: CompanyRecord): string {
   return [
     company.legalName,
     company.branch,
+    company.branchCode,
+    company.branchName,
     company.address,
     company.phone,
     company.taxId,

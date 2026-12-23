@@ -12,6 +12,8 @@ const company = {
   id: "c-warm",
   legalName: "ทดสอบ",
   branch: "",
+  branchCode: "",
+  branchName: "",
   address: "",
   phone: "",
   taxId: "",

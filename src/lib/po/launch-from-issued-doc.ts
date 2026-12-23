@@ -27,8 +27,11 @@ export type IssuedDocDetailPayload = {
   creditTerms: string;
   taxInvoiceBookNo: string;
   counterpartyBranch: string;
+  issuerBranch: string;
+  issuerBranchName: string;
   issuerBranchCode: string;
   counterpartyBranchCode: string;
+  counterpartyBranchName: string;
   documentCopyLabel: string;
   signatureDates: [string, string, string];
   remarks: string;
@@ -108,8 +111,11 @@ export function issuedDocDetailFromSheetRows(
     creditTerms: text(document.credit_terms),
     taxInvoiceBookNo: text(document.tax_invoice_book_no),
     counterpartyBranch: text(document.counterparty_branch),
+    issuerBranch: text(document.issuer_branch),
+    issuerBranchName: text(document.issuer_branch_name),
     issuerBranchCode: text(document.issuer_branch_code),
     counterpartyBranchCode: text(document.counterparty_branch_code),
+    counterpartyBranchName: text(document.counterparty_branch_name),
     documentCopyLabel: text(document.document_copy_label),
     signatureDates: [
       text(document.signature_date_1),
@@ -196,9 +202,12 @@ export function launchFromIssuedDoc(
     creditTerms: target && !billingTarget ? "" : source.creditTerms,
     billingReceivedDate: target && !billingTarget ? "" : source.billingReceivedDate,
     taxInvoiceBookNo: target && !taxTarget ? "" : source.taxInvoiceBookNo,
-    counterpartyBranch: target && !taxTarget ? "" : source.counterpartyBranch,
-    issuerBranchCode: target && !taxTarget ? "" : source.issuerBranchCode,
-    counterpartyBranchCode: target && !taxTarget ? "" : source.counterpartyBranchCode,
+    counterpartyBranch: source.counterpartyBranch,
+    issuerBranch: source.issuerBranch,
+    issuerBranchName: source.issuerBranchName,
+    issuerBranchCode: source.issuerBranchCode,
+    counterpartyBranchCode: source.counterpartyBranchCode,
+    counterpartyBranchName: source.counterpartyBranchName,
     documentCopyLabel: !flags || flags.documentCopyLabel ? source.documentCopyLabel : "",
     signatureDates: target ? undefined : source.signatureDates,
     remarks: target ? "" : mergeRemarks(source.kind, source.docNumber, source.remarks),

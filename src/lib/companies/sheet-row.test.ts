@@ -60,6 +60,8 @@ describe("companySheetRowPatch", () => {
         id: "11111111-1111-4111-8111-111111111111",
         legalName: "บริษัท ทดสอบ",
         branch: "",
+        branchCode: "",
+        branchName: "",
         address,
         phone: "",
         taxId: "",

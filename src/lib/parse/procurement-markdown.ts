@@ -5,7 +5,6 @@ import {
   extractInterleavedSellerName,
   extractLabeledVendorName,
   extractQuoteHeaderSeller,
-  normalizePdfThaiText,
   repairThaiQuoteOcr,
   readDocumentFacts,
   splitProductSpec,

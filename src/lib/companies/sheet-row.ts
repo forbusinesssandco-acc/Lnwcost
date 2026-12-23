@@ -34,6 +34,8 @@ export type CompanySheetRowPatch = Pick<
   | "phone"
   | "email"
   | "branch"
+  | "branchCode"
+  | "branchName"
   | "buyerName"
   | "paymentTerms"
   | "bankName"
@@ -53,7 +55,9 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
   const legalName = textField(row.company_name);
   if (!legalName) return null;
 
-  const { branch, buyerName } = parseCompanySheetNote(textField(row.note));
+  const fromNote = parseCompanySheetNote(textField(row.note));
+  const branch = textField(row.branch) || fromNote.branch;
+  const buyerName = fromNote.buyerName;
   const rulesRaw = textField(row.doc_number_rules);
   const parsedRules = rulesRaw ? parseCompanyDocNumberRulesJson(rulesRaw) : null;
   const layoutRaw = textField(row.website);
@@ -66,6 +70,8 @@ export function companySheetRowPatch(row: Record<string, string>): CompanySheetR
     phone: textField(row.phone),
     email: textField(row.email),
     branch,
+    branchCode: textField(row.branch_code),
+    branchName: textField(row.branch_name),
     buyerName,
     paymentTerms: textField(row.payment_terms),
     bankName: textField(row.bank_name),

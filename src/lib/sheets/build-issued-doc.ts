@@ -8,6 +8,7 @@ import {
   SUPPLIER_HEADERS,
 } from "@/constants/sheets";
 import { formatDisplayDate } from "@/lib/dates";
+import { storedBranchCode } from "@/lib/party-branch";
 import { poTotals } from "@/lib/po/money";
 
 export type IssuedDocLineInput = {
@@ -36,8 +37,11 @@ export type IssuedDocSheetInput = {
   creditTerms?: string;
   taxInvoiceBookNo?: string;
   counterpartyBranch?: string;
+  issuerBranch?: string;
+  issuerBranchName?: string;
   issuerBranchCode?: string;
   counterpartyBranchCode?: string;
+  counterpartyBranchName?: string;
   documentCopyLabel?: string;
   signatureDates?: [string, string, string];
   remarks?: string;
@@ -141,8 +145,11 @@ export function buildIssuedSalesDocRecords(
     credit_terms: text(input.creditTerms),
     tax_invoice_book_no: text(input.taxInvoiceBookNo),
     counterparty_branch: text(input.counterpartyBranch),
-    issuer_branch_code: text(input.issuerBranchCode),
-    counterparty_branch_code: text(input.counterpartyBranchCode),
+    issuer_branch_code: storedBranchCode(input.issuerBranch, input.issuerBranchCode),
+    issuer_branch: text(input.issuerBranch),
+    issuer_branch_name: text(input.issuerBranchName),
+    counterparty_branch_code: storedBranchCode(input.counterpartyBranch, input.counterpartyBranchCode),
+    counterparty_branch_name: text(input.counterpartyBranchName),
     document_copy_label: text(input.documentCopyLabel),
     signature_date_1: text(input.signatureDates?.[0]),
     signature_date_2: text(input.signatureDates?.[1]),
@@ -186,6 +193,9 @@ export function buildIssuedSalesDocRecords(
         supplier_id: meta.counterpartyId,
         supplier_name: text(input.partyName),
         tax_id: text(input.partyTaxId),
+        branch: text(input.counterpartyBranch),
+        branch_code: storedBranchCode(input.counterpartyBranch, input.counterpartyBranchCode),
+        branch_name: text(input.counterpartyBranchName),
         note: "",
         created_at: meta.now,
         ...sheetAddressColumns(text(input.partyAddress)),
@@ -197,6 +207,9 @@ export function buildIssuedSalesDocRecords(
         customer_id: meta.counterpartyId,
         customer_name: text(input.partyName),
         tax_id: text(input.partyTaxId),
+        branch: text(input.counterpartyBranch),
+        branch_code: storedBranchCode(input.counterpartyBranch, input.counterpartyBranchCode),
+        branch_name: text(input.counterpartyBranchName),
         note: "",
         created_at: meta.now,
         ...sheetAddressColumns(text(input.partyAddress)),

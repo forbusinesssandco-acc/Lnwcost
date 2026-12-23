@@ -35,8 +35,11 @@ export function buildIssuedDocSheetPayload(options: {
   creditTerms: string;
   taxInvoiceBookNo: string;
   counterpartyBranch: string;
+  issuerBranch: string;
+  issuerBranchName: string;
   issuerBranchCode: string;
   counterpartyBranchCode: string;
+  counterpartyBranchName: string;
   signatureSlots: SignatureSlotEditorDraft[] | null;
   companySignatureIndex: 0 | 1 | 2;
   remarks: string;
@@ -83,9 +86,12 @@ export function buildIssuedDocSheetPayload(options: {
     billingReceivedDate: options.billingDoc ? options.billingReceivedDate.trim() || undefined : undefined,
     creditTerms: options.billingDoc ? options.creditTerms.trim() || undefined : undefined,
     taxInvoiceBookNo: options.taxInvoiceDoc ? options.taxInvoiceBookNo.trim() || undefined : undefined,
-    counterpartyBranch: options.taxInvoiceDoc ? options.counterpartyBranch.trim() || undefined : undefined,
-    issuerBranchCode: options.taxInvoiceDoc ? options.issuerBranchCode.trim() || undefined : undefined,
-    counterpartyBranchCode: options.taxInvoiceDoc ? options.counterpartyBranchCode.trim() || undefined : undefined,
+    counterpartyBranch: options.counterpartyBranch.trim() || undefined,
+    issuerBranch: options.issuerBranch.trim() || undefined,
+    issuerBranchName: options.issuerBranchName.trim() || undefined,
+    issuerBranchCode: options.issuerBranchCode.trim() || undefined,
+    counterpartyBranchCode: options.counterpartyBranchCode.trim() || undefined,
+    counterpartyBranchName: options.counterpartyBranchName.trim() || undefined,
     documentCopyLabel: gated.documentCopyLabel,
     signatureDates: options.signatureSlots
       ? signatureDatesForSheet(options.signatureSlots, options.companySignatureIndex)

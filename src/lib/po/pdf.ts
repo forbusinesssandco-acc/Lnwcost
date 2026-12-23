@@ -14,6 +14,7 @@ import { issuedDocLayoutTheme } from "@/lib/po/issued-doc-layouts";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import { issuedDocKindFromTitle } from "@/lib/po/issued-doc-labels";
 import { resolveSignatureSlots } from "@/lib/po/signature-slots";
+import { formatBranchDisplay } from "@/lib/party-branch";
 import { formatPartyTaxIdDisplay } from "@/lib/parties/format-identifiers";
 import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import type { PoDocumentInput } from "@/lib/po/types";
@@ -481,9 +482,14 @@ export async function buildPurchaseOrderPdf(
 
   function companyMetaBlocks(): string[] {
     const companyEmail = input.company.email.trim();
+    const issuerBranchLabel = formatBranchDisplay({
+      branch: input.issuerBranch?.trim() || input.company.branch,
+      branchCode: input.issuerBranchCode ?? "",
+      branchName: input.issuerBranchName ?? "",
+    });
     const taxBlock = [
       input.company.taxId ? `เลขประจำตัวผู้เสียภาษี ${input.company.taxId}` : "",
-      input.company.branch,
+      issuerBranchLabel,
       input.issuerBranchCode?.trim() ? `รหัสสาขา ${input.issuerBranchCode.trim()}` : "",
     ]
       .filter(Boolean)
@@ -607,8 +613,8 @@ export async function buildPurchaseOrderPdf(
     ];
     const buyerBranch = input.counterpartyBranch?.trim() ?? "";
     const buyerBranchCode = input.counterpartyBranchCode?.trim() ?? "";
-    if (taxInvoice && buyerBranch) leftFields.push(["สาขา", buyerBranch]);
-    if (taxInvoice && buyerBranchCode) leftFields.push(["รหัสสาขา", buyerBranchCode]);
+    if (buyerBranch) leftFields.push(["สาขา", buyerBranch]);
+    if (buyerBranchCode) leftFields.push(["รหัสสาขา", buyerBranchCode]);
     const counterpartyContactLabel =
       input.counterpartyContactLabel?.trim() || (salesParty ? "ผู้ประสานงาน" : "ผู้ติดต่อ");
     const contactFields: [string, string][] = [

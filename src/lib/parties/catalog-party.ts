@@ -18,6 +18,9 @@ export function mergeCatalogParty(a: PoCatalogSupplier, b: PoCatalogSupplier): P
     phone: a.phone.trim() || b.phone.trim(),
     email: a.email.trim() || b.email.trim(),
     contact: a.contact.trim() || b.contact.trim(),
+    branch: (a.branch ?? "").trim() || (b.branch ?? "").trim(),
+    branchCode: (a.branchCode ?? "").trim() || (b.branchCode ?? "").trim(),
+    branchName: (a.branchName ?? "").trim() || (b.branchName ?? "").trim(),
   };
 }
 

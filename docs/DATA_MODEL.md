@@ -15,8 +15,8 @@
 
 ## แท็บระบบในชีต (`REQUIRED_TABS`)
 
-ชีตใหม่มีหัวคอลัมน์ภาษาอังกฤษแบบ snake_case แถวเดียว ไม่มีแถวคำอธิบายไทย ลำดับคอลัมน์ตาม `REQUIRED_TABS` ใน `src/constants/sheets.ts` (เอกสาร → คู่ค้า/ที่อยู่แยกส่วน → ยอดเงิน → เมตาดาตา) — ใช้ตอนสร้างแท็บใหม่เท่านั้น ชีตเดิมที่ผู้ใช้จัดคอลัมน์เองแอปไม่สลับกลับ (self-heal เติมแค่หัวที่ขาดท้ายแถว)
-`companies`, `suppliers`, `customers` เก็บที่อยู่แยกคอลัมน์ `address_line1`, `address_line2`, `address_subdistrict`, `address_district`, `address_province`, `address_postal_code`, `address_country_code` (`TH`) โดยไม่มีคอลัมน์ `address` รวม
+ชีตใหม่มีหัวคอลัมน์ภาษาอังกฤษแบบ snake_case แถวเดียว ไม่มีแถวคำอธิบายไทย ลำดับคอลัมน์ตาม `REQUIRED_TABS` ใน `src/constants/sheets.ts` (เอกสาร → คู่ค้า/ที่อยู่แยกส่วน → ยอดเงิน → เมตาดาตา) self-heal เติมหัวที่ขาด แล้วเรียงคอลัมน์ระบบกลับตามสคีมา โดยคงคอลัมน์ที่ผู้ใช้เพิ่มเองไว้ท้ายแถว อ่านและเขียนตามชื่อหัวคอลัมน์ ไม่ยึดตำแหน่ง
+`companies`, `suppliers`, `customers` มีคอลัมน์ `branch` `branch_code` `branch_name` แยกจาก `note` และแท็บ `contacts` เก็บชื่อผู้ติดต่อ เก็บที่อยู่แยกคอลัมน์ `address_line1`, `address_line2`, `address_subdistrict`, `address_district`, `address_province`, `address_postal_code`, `address_country_code` (`TH`) โดยไม่มีคอลัมน์ `address` รวม
 ใน `quotes_and_bills` ใช้ `seller_` และ `customer_` หน้าชุดนี้ ส่วนเอกสารออกทั้ง 7 ชนิดใช้ `counterparty_` แขวงตรงกับตำบล เขตตรงกับอำเภอ ถ้าแยกเขตไม่ได้ให้เก็บข้อความเดิมใน `address_line1`
 
 นิยามหัวคอลัมน์: `src/constants/sheets.ts` — แอป **self-heal** แท็บ/หัวคอลัมน์ผ่าน `src/lib/sheets/heal.ts` ให้ตรง `REQUIRED_TABS`.

@@ -12,6 +12,8 @@ const company = {
   id: "c1",
   legalName: "ทดสอบ",
   branch: "",
+  branchCode: "",
+  branchName: "",
   address: "",
   phone: "",
   taxId: "",

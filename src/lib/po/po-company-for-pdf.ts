@@ -5,6 +5,7 @@ import {
   formatPromptPayDisplay,
 } from "@/lib/parties/format-identifiers";
 import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
+import { formatBranchDisplay } from "@/lib/party-branch";
 import type { PoCompany } from "@/lib/po/types";
 
 export const PO_COMPANY_PAYMENT_DEFAULTS: Pick<
@@ -29,7 +30,11 @@ export const PO_COMPANY_PAYMENT_DEFAULTS: Pick<
 export function poCompanyForPdf(company: CompanyRecord, buyerName = company.buyerName): PoCompany {
   return {
     legalName: company.legalName,
-    branch: company.branch,
+    branch: formatBranchDisplay({
+      branch: company.branch,
+      branchCode: company.branchCode,
+      branchName: company.branchName,
+    }),
     address: company.address,
     phone: formatPartyPhoneDisplay(company.phone),
     taxId: formatPartyTaxIdDisplay(company.taxId),

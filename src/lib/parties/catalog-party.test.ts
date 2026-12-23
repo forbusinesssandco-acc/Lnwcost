@@ -16,11 +16,12 @@ describe("catalogPartyByName", () => {
 describe("unifiedSheetParties", () => {
   it("merges the same name from customer and supplier tabs", () => {
     const list = unifiedSheetParties(
-      [{ id: "c1", name: "ร้าน ก", address: "", taxId: "", phone: "", email: "", contact: "" }],
+      [{ id: "c1", name: "ร้าน ก", address: "", taxId: "", phone: "", email: "", contact: "", branch: "สำนักงานใหญ่" }],
       [{ id: "s1", name: "ร้าน ก", address: "123 ถนน", taxId: "1", phone: "02", email: "a@b.c", contact: "" }],
     );
     expect(list).toHaveLength(1);
     expect(list[0]?.address).toBe("123 ถนน");
+    expect(list[0]?.branch).toBe("สำนักงานใหญ่");
     expect(mergeCatalogParty(list[0]!, list[0]!).taxId).toBe("1");
   });
 });

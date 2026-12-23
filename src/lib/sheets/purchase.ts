@@ -7,6 +7,7 @@ import {
   TAB_NAMES,
 } from "@/constants/sheets";
 import type { TabGrid } from "@/lib/sheets/mutate";
+import { storedBranchCode } from "@/lib/party-branch";
 import { cellsFor } from "@/lib/sheets/rows";
 
 export type PurchaseApplyResult =
@@ -183,6 +184,9 @@ export function buildPurchase(options: {
     source_doc_number: text(options.quote.doc_number),
     supplier_id: text(options.quote.supplier_id),
     supplier_name: text(options.quote.supplier_name),
+    supplier_branch: text(options.quote.seller_branch),
+    supplier_branch_code: storedBranchCode(options.quote.seller_branch, options.quote.seller_branch_code),
+    supplier_branch_name: text(options.quote.seller_branch_name),
     currency: text(options.quote.currency) || "THB",
     total,
     scope: options.scope,

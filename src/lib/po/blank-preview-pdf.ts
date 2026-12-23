@@ -140,6 +140,7 @@ export async function buildBlankIssuedDocPreviewPdf(
     customerReferenceNo: kind === "bn" || kind === "ivi" || kind === "inv" ? "PO-LNWCOST-2026-001" : "",
     taxInvoiceBookNo: kind === "inv" ? "INV-2026/01" : undefined,
     counterpartyBranch: kind === "inv" ? "สำนักงานใหญ่" : undefined,
+    issuerBranch: kind === "inv" ? companyPdf.branch.trim() || "สำนักงานใหญ่" : undefined,
     issuerBranchCode: kind === "inv" ? "00000" : undefined,
     counterpartyBranchCode: kind === "inv" ? "00001" : undefined,
     documentCopyLabel: kind === "inv" ? "ต้นฉบับ" : undefined,

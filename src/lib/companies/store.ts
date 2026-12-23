@@ -18,6 +18,8 @@ export type CompanyRecord = {
   id: string;
   legalName: string;
   branch: string;
+  branchCode: string;
+  branchName: string;
   address: string;
   phone: string;
   taxId: string;
@@ -92,6 +94,9 @@ function byName(left: CompanyRecord, right: CompanyRecord): number {
 function hydrateCompany(record: CompanyRecord): CompanyRecord {
   return storedCompanyIdentifierScalars({
     ...record,
+    branch: record.branch ?? "",
+    branchCode: record.branchCode ?? "",
+    branchName: record.branchName ?? "",
     bankName: record.bankName ?? "",
     bankAccountNumber: record.bankAccountNumber ?? "",
     bankAccountName: record.bankAccountName ?? "",
@@ -226,11 +231,18 @@ function findCompanyForSheetPatch(local: CompanyRecord[], patch: CompanySheetRow
     if (byId) return byId;
   }
   const tax = taxDigits(patch.taxId);
+  const branchKey = `${patch.branch.trim()}|${patch.branchCode.trim()}`;
   if (tax.length === 13) {
-    const matches = local.filter((row) => taxDigits(row.taxId) === tax);
+    const matches = local.filter(
+      (row) => taxDigits(row.taxId) === tax && `${row.branch.trim()}|${row.branchCode.trim()}` === branchKey,
+    );
     if (matches.length === 1) return matches[0];
   }
-  const matches = local.filter((row) => row.legalName.trim() === patch.legalName.trim());
+  const matches = local.filter(
+    (row) =>
+      row.legalName.trim() === patch.legalName.trim() &&
+      `${row.branch.trim()}|${row.branchCode.trim()}` === branchKey,
+  );
   if (matches.length === 1) return matches[0];
   return undefined;
 }
@@ -244,6 +256,8 @@ function applyNonemptyScalars(local: CompanyRecord, patch: CompanySheetRowPatch)
     phone: patch.phone.trim() || local.phone,
     email: patch.email.trim() || local.email,
     branch: patch.branch.trim() || local.branch,
+    branchCode: patch.branchCode.trim() || local.branchCode,
+    branchName: patch.branchName.trim() || local.branchName,
     buyerName: patch.buyerName.trim() || local.buyerName,
     paymentTerms: patch.paymentTerms.trim() || local.paymentTerms,
     bankName: patch.bankName.trim() || local.bankName,
@@ -306,6 +320,8 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
       phone: patch.phone,
       email: patch.email,
       branch: patch.branch || "สำนักงานใหญ่",
+      branchCode: patch.branchCode || (patch.branch === "สำนักงานใหญ่" || !patch.branch ? "00000" : ""),
+      branchName: patch.branchName,
       buyerName: patch.buyerName,
       paymentTerms: patch.paymentTerms,
       bankName: patch.bankName,
@@ -337,6 +353,8 @@ export function emptyCompany(): CompanyRecord {
     id: crypto.randomUUID(),
     legalName: "",
     branch: "สำนักงานใหญ่",
+    branchCode: "00000",
+    branchName: "",
     address: "",
     phone: "",
     taxId: "",

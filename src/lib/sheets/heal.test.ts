@@ -28,6 +28,7 @@ describe("sheet schema", () => {
       purchases: "purchases",
       purchaseLines: "purchase_lines",
       goodsWatch: "goods_watch",
+      contacts: "contacts",
     });
     expect(QUOTE_HEADERS.slice(0, 12)).toEqual([
       "doc_id",
@@ -40,8 +41,8 @@ describe("sheet schema", () => {
       "due_date",
       "supplier_id",
       "supplier_name",
-      "seller_tax_id",
-      "seller_phone",
+      "seller_branch",
+      "seller_branch_code",
     ]);
     expect(QUOTE_HEADERS).toContain("seller_tax_id");
     expect(QUOTE_HEADERS).toContain("received_at");

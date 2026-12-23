@@ -13,6 +13,8 @@ const patch = {
   phone: "",
   email: "",
   branch: "",
+  branchCode: "",
+  branchName: "",
   buyerName: "",
   paymentTerms: "",
   bankName: "",

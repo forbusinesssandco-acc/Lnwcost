@@ -243,6 +243,7 @@ describe("buildIssuedSalesDocRecords", () => {
         includeVat: true,
         taxInvoiceBookNo: "INV-2026/01",
         counterpartyBranch: "สำนักงานใหญ่",
+        issuerBranch: "สำนักงานใหญ่",
         issuerBranchCode: "00000",
         counterpartyBranchCode: "00001",
         documentCopyLabel: "ต้นฉบับ",
@@ -262,6 +263,7 @@ describe("buildIssuedSalesDocRecords", () => {
       meta,
     );
     expect(records.document.tax_invoice_book_no).toBe("INV-2026/01");
+    expect(records.document.issuer_branch).toBe("สำนักงานใหญ่");
     expect(records.document.issuer_branch_code).toBe("00000");
     expect(records.document.counterparty_branch_code).toBe("00001");
     expect(records.document.document_copy_label).toBe("ต้นฉบับ");

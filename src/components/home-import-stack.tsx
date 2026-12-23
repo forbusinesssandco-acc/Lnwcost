@@ -39,7 +39,7 @@ import {
 } from "@/components/home-import-seller-scroll";
 import { QuoteLinesTable } from "@/components/home-import-quote-lines";
 import { selectedFiles } from "@/lib/capture-file-picker";
-import { captureBatchMessage, ingestCaptureFiles, mergeQueueIdsAfterIngest } from "@/lib/capture-ingest";
+import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
 import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import {
