@@ -38,6 +38,7 @@ import {
 import {
   PoBillDiscountChip,
   PoDocSignatureSlot,
+  PoBillDiscountReadout,
   PoGrandTotalReadout,
   PoLineEditorRow,
 } from "@/components/po-editor-lines";
@@ -2001,37 +2002,41 @@ export function PoForm({
         </div>
         </div>
         <footer className="po-editor-footer mt-2 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1.5 border-t border-[var(--line)] pt-2 pb-1">
-          {launch.referenceDocs && launch.referenceDocs.length > 0 ? (
-            <PoReferenceDocumentsButton
-              docs={launch.referenceDocs}
-              preferredDocId={launch.queueId}
-              disabled={busy !== ""}
-            />
-          ) : null}
-          <Button
-            type="button"
-            variant="quiet"
-            className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
-            disabled={!previewUrl || busy !== ""}
-            onClick={() => setPreviewOpen(true)}
-          >
-            แสดงตัวอย่าง
-          </Button>
-          <Button
-            type="button"
-            variant="confirm"
-            className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
-            disabled={busy !== "" || !company}
-            onClick={() => (canPlaceOrder ? tryPlaceOrder() : tryCreateDocument())}
-          >
-            {busy !== "" ? `กำลังสร้าง${modeConfig.title}…` : `สร้าง${modeConfig.title}`}
-          </Button>
+          <div className="po-editor-actions flex shrink-0 flex-wrap items-center">
+            {launch.referenceDocs && launch.referenceDocs.length > 0 ? (
+              <PoReferenceDocumentsButton
+                docs={launch.referenceDocs}
+                preferredDocId={launch.queueId}
+                disabled={busy !== ""}
+              />
+            ) : null}
+            <Button
+              type="button"
+              variant="quiet"
+              className="min-h-10 rounded-2xl px-3 text-sm"
+              disabled={!previewUrl || busy !== ""}
+              onClick={() => setPreviewOpen(true)}
+            >
+              แสดงตัวอย่าง
+            </Button>
+            <Button
+              type="button"
+              variant="confirm"
+              className="min-h-10 rounded-2xl px-3 text-sm"
+              disabled={busy !== "" || !company}
+              onClick={() => (canPlaceOrder ? tryPlaceOrder() : tryCreateDocument())}
+            >
+              {busy !== "" ? `กำลังสร้าง${modeConfig.title}…` : `สร้าง${modeConfig.title}`}
+            </Button>
+          </div>
           {docFields.linePricing || docFields.includeVatToggle ? (
             <div className="po-editor-pricing-bar flex min-w-0 flex-wrap items-center justify-end gap-2 border-[var(--line)] max-sm:w-full max-sm:border-t max-sm:pt-1.5 sm:ml-1 sm:border-l sm:pl-2">
               {lines.length > 0 && docFields.linePricing ? (
                 <>
                   {!billDiscountFromQuoteImport ? (
                     <PoBillDiscountChip value={billDiscountDraft} onChange={setBillDiscountDraft} />
+                  ) : Number.parseFloat(billDiscount.replace(/,/g, "")) > 0 ? (
+                    <PoBillDiscountReadout amount={formatBaht(billDiscount)} />
                   ) : null}
                   <PoGrandTotalReadout total={formatBaht(orderTotals.net)} />
                 </>

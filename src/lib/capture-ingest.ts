@@ -7,8 +7,8 @@ import { bufferToBase64, sha256Hex } from "@/lib/hash";
 import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { assignDocumentFacts, emptyDraft, readLine } from "@/lib/draft";
 import { compressImage } from "@/lib/image";
-import { deleteQueueItem, getQueueItem, putQueueItem, queueId } from "@/lib/offline/db";
-import { draftHasQuoteData } from "@/lib/quote-data-key";
+import { deleteQueueItem, getQueueItem, listQueue, putQueueItem, queueId } from "@/lib/offline/db";
+import { draftHasIssuableLines } from "@/lib/quote-data-key";
 import { parseTabular } from "@/lib/parse/tabular";
 import { VISION_LOGIN_NOTE, visionRequiresLogin } from "@/lib/ocr/vision-login-copy";
 import type { AiConsent } from "@/types/procurement";
@@ -38,8 +38,22 @@ export type IngestContext = {
 };
 
 export type IngestResult =
-  | { ok: true; id: string; ids: string[]; existing: boolean; duplicate: boolean }
+  | { ok: true; id: string; ids: string[]; existing: boolean; duplicate: boolean; removedQueueIds: string[] }
   | { ok: false; message: string };
+
+async function pruneBrokenSameFileCopies(accountId: string, baseHash: string, keepId: string): Promise<string[]> {
+  const keep = await getQueueItem(keepId);
+  if (!keep || !draftHasIssuableLines(keep.draft)) return [];
+  const removed: string[] = [];
+  for (const row of await listQueue(accountId)) {
+    if (row.id === keepId) continue;
+    const sameFile = row.hash === baseHash || row.hash.startsWith(`${baseHash}:`);
+    if (!sameFile || draftHasIssuableLines(row.draft)) continue;
+    await deleteQueueItem(row.id);
+    removed.push(row.id);
+  }
+  return removed;
+}
 
 export async function ingestCaptureFile(
   file: File,
@@ -70,11 +84,12 @@ export async function ingestCaptureFile(
   const hash = await sha256Hex(bytes);
   const id = queueId(ctx.accountId, hash);
   const existing = await getQueueItem(id);
-  const separateCopy = Boolean(existing && draftHasQuoteData(existing.draft));
+  const separateCopy = Boolean(existing && draftHasIssuableLines(existing.draft));
   const draft: DraftDocument = emptyDraft(hash, source, separateCopy ? undefined : existing?.draft.docId);
   let drafts: DraftDocument[] = [draft];
   const image = mime.startsWith("image/") || source === "camera" || source === "image";
   let readImage = false;
+  let paddleMarkdown = "";
   if (image && ctx.online && typeof window !== "undefined") {
     step("อ่านข้อความ (PaddleOCR)");
     try {
@@ -85,13 +100,16 @@ export async function ingestCaptureFile(
         signal,
       });
       const data = (await response.json().catch(() => ({}))) as { text?: string };
-      if (response.ok && data.text && (await localOcr()).applyOcrText(draft, data.text)) {
-        draft.note = draft.lines.length > 0 ? "อ่านด้วย PaddleOCR" : draft.note;
+      if (response.ok && data.text?.trim()) {
+        paddleMarkdown = data.text.trim();
+        const ocr = await localOcr();
+        ocr.ingestProcurementOcrText(draft, paddleMarkdown);
         readImage = true;
+        if (draft.lines.length > 0) draft.note = "อ่านด้วย PaddleOCR";
       }
     } catch {
       throwIfAborted(signal);
-      draft.note = "";
+      if (!paddleMarkdown) draft.note = "";
     }
   }
   if (image && !readImage && ctx.online && typeof window !== "undefined") {
@@ -108,9 +126,11 @@ export async function ingestCaptureFile(
         });
         const data = (await response.json().catch(() => ({}))) as { text?: string; error?: string };
         if (response.status === 401) draft.note = VISION_LOGIN_NOTE;
-        else if (response.ok && data.text && (await localOcr()).applyOcrText(draft, data.text)) {
-          draft.note = draft.lines.length > 0 ? "อ่านด้วย Vision" : draft.note;
+        else if (response.ok && data.text?.trim()) {
+          const ocr = await localOcr();
+          ocr.ingestProcurementOcrText(draft, data.text.trim());
           readImage = true;
+          if (draft.lines.length > 0) draft.note = "อ่านด้วย Vision";
         }
       } catch {
         throwIfAborted(signal);
@@ -118,11 +138,11 @@ export async function ingestCaptureFile(
       }
     }
   }
-  if (image && !readImage && typeof window !== "undefined") {
+  if (image && !readImage && !paddleMarkdown && typeof window !== "undefined") {
     step("อ่านข้อความในเครื่อง");
     try {
       const ocr = await localOcr();
-      readImage = ocr.applyOcrText(draft, await ocr.recognizeImageLocally(blob));
+      readImage = ocr.ingestProcurementOcrText(draft, await ocr.recognizeImageLocally(blob));
     } catch {
       draft.note = "อ่านในเครื่องไม่สำเร็จ";
     }
@@ -221,7 +241,9 @@ export async function ingestCaptureFile(
     ids.push(partId);
   }
   if (bundled && !separateCopy) await deleteQueueItem(id);
-  return { ok: true, id: ids[0] ?? id, ids, existing: false, duplicate: false };
+  const keepId = ids[0] ?? id;
+  const removedQueueIds = await pruneBrokenSameFileCopies(ctx.accountId, hash, keepId);
+  return { ok: true, id: keepId, ids, existing: false, duplicate: false, removedQueueIds };
 }
 
 export function sourceFromFileName(name: string): SourceKind {
@@ -237,6 +259,7 @@ export type CaptureBatchItemError = { fileName: string; message: string };
 
 export type CaptureBatchResult = {
   ids: string[];
+  removedQueueIds: string[];
   errors: CaptureBatchItemError[];
   duplicates: string[];
   cancelled?: boolean;
@@ -278,11 +301,12 @@ export async function ingestCaptureFiles(
   signal?: AbortSignal,
 ): Promise<CaptureBatchResult> {
   const ids: string[] = [];
+  const removedQueueIds: string[] = [];
   const errors: CaptureBatchItemError[] = [];
   const duplicates: string[] = [];
   const total = files.length;
   for (let index = 0; index < files.length; index++) {
-    if (signal?.aborted) return { ids, errors, duplicates, cancelled: true };
+    if (signal?.aborted) return { ids, removedQueueIds, errors, duplicates, cancelled: true };
     const file = files[index]!;
     const reportStep = (step: string) => {
       const fraction = CAPTURE_STEP_FRACTION[step] ?? 0.15;
@@ -302,12 +326,13 @@ export async function ingestCaptureFiles(
       result = await ingestCaptureFile(file, sourceFromFileName(file.name), ctx, reportStep, signal);
     } catch (error) {
       if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
-        return { ids, errors, duplicates, cancelled: true };
+        return { ids, removedQueueIds, errors, duplicates, cancelled: true };
       }
       throw error;
     }
     if (result.ok) {
       ids.push(...result.ids);
+      removedQueueIds.push(...result.removedQueueIds);
       if (result.duplicate) duplicates.push(file.name);
     } else errors.push({ fileName: file.name, message: result.message });
     const lastFile = index === files.length - 1;
@@ -320,7 +345,16 @@ export async function ingestCaptureFiles(
       step: result.ok ? "เสร็จแล้ว" : "ไม่สำเร็จ",
     });
   }
-  return { ids, errors, duplicates };
+  return { ids, removedQueueIds: [...new Set(removedQueueIds)], errors, duplicates };
+}
+
+export function mergeQueueIdsAfterIngest(queueIds: string[], added: string[], removed: string[]): string[] {
+  const drop = new Set(removed);
+  const next = queueIds.filter((id) => !drop.has(id));
+  for (const id of added) {
+    if (!next.includes(id)) next.push(id);
+  }
+  return next;
 }
 
 export function captureBatchMessage(result: CaptureBatchResult): string {

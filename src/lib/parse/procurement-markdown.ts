@@ -4,6 +4,9 @@ import {
   extractEnglishSupplierName,
   extractInterleavedSellerName,
   extractLabeledVendorName,
+  extractQuoteHeaderSeller,
+  normalizePdfThaiText,
+  repairThaiQuoteOcr,
   readDocumentFacts,
   splitProductSpec,
   normalizeThaiPartyOcr,
@@ -19,6 +22,8 @@ import { parseVisionBlockQuotation } from "@/lib/parse/vision-block-quote";
 import type { DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 import { inferVatModeFromMarkdown } from "@/lib/parse/vat-mode";
 import { parseEnglishStackedQuoteLines } from "@/lib/parse/english-quote-stack";
+import { parseThaiInlineQuoteRows } from "@/lib/parse/thai-inline-quote";
+import { parseThaiStackedQuoteRows } from "@/lib/parse/thai-stacked-quote";
 
 export type ProcurementMeta = {
   supplierName: string;
@@ -27,6 +32,7 @@ export type ProcurementMeta = {
   statedTotal: string;
   docType: "quote" | "bill";
   vatMode: VatMode;
+  billDiscount: string;
 } & DocumentFacts & { termsNote: string };
 
 function cleanMoney(value: string): string {
@@ -148,6 +154,7 @@ function toIsoDate(value: string): string {
 }
 
 export function extractProcurementMeta(markdown: string): ProcurementMeta {
+  markdown = repairThaiQuoteOcr(markdown);
   const vendorMd = vendorMarkdownSlice(markdown);
   const headerSupplier =
     vendorMd.match(/^#{1,4}\s*((?:บริษัท|หจก\.)\s+.+)$/m)?.[1]?.trim() ??
@@ -159,6 +166,7 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
 
   const docNumberRaw =
     markdown.match(/เลขที่\s*[:：]\s*([A-Z0-9]+(?:\s*-\s*[A-Z0-9]+)+)/i)?.[1] ??
+    markdown.match(/เล[ขะ]ที\S*\s*([A-Z]?\d{2,}\/\d{2,})/i)?.[1] ??
     markdown.match(/\*{0,2}\s*เลขที\S*\s*(\d{2}\/\d{4}-\d{2,4})/i)?.[1]?.replace("/", "") ??
     markdown.match(/Ref\s*No\.?\s*[:：]?\s*\n?\s*([A-Z0-9][A-Z0-9-]+)/i)?.[1] ??
     markdown.match(/Doc\.?\s*No\.?\s*:\*?\*?\s*([A-Z0-9-]+)/i)?.[1] ??
@@ -171,7 +179,8 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
       markdown.match(/\b(\d{1,2}-[A-Za-z]+-\d{4})\b/)?.[1] ??
       markdown.match(/\b(\d{2}\/\d{2}\/\d{4})\b/)?.[1] ??
       "",
-  ) || thaiLongDate(markdown.match(/วันที่เสนอราคา:\s*(\d{1,2}\s+[ก-๙]+\s+\d{4})/)?.[1] ?? "");
+  ) || thaiLongDate(markdown.match(/วันที่เสนอราคา:\s*(\d{1,2}\s+[ก-๙]+\s+\d{4})/)?.[1] ?? "")
+    || thaiLongDate(markdown.match(/วันที่\s*(\d{1,2}\s+[ก-๙]+\s+\d{4})/)?.[1] ?? "");
 
   const footerThb = [...markdown.matchAll(/\bTHB\s*([\d,]+\.\d{2})/gi)].map((m) => m[1] ?? "0");
   const grandAfterLabels =
@@ -184,6 +193,8 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
   const bahtTotals = [...markdown.matchAll(/([\d,]+\.\d{2})\s*บาท/g)].map((match) => match[1] ?? "0");
   const statedTotal =
     markdown.match(/จำนวนเงินรวม[^\d]{0,20}([\d,]+\.\d{2})/)?.[1] ??
+    markdown.match(/รวมทั้งสิ้น\s*([\d,]+\.\d{2})/)?.[1] ??
+    markdown.match(/รวมทั้งส[ิ้ั]*น\s*\n?\s*([\d,]+\.\d{2})/)?.[1] ??
     (grandAfterLabels || undefined) ??
     markdown.match(/Total Amount\s*([\d,]+\.\d{2})/i)?.[1] ??
     markdown.match(/Payment Amount\s*([\d,]+\.\d{2})/i)?.[1] ??
@@ -199,7 +210,8 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
     /ใบสั่งซื้อ|ใบสั่งของ|purchase\s*order/i.test(markdown) || /^PO[\d-]+$/i.test(docNumberTrim);
   const interleavedSeller = extractInterleavedSellerName(markdown);
   const englishSupplier = extractEnglishSupplierName(markdown);
-  let supplierName = interleavedSeller || englishSupplier || headerSupplier;
+  const headerSeller = extractQuoteHeaderSeller(markdown);
+  let supplierName = interleavedSeller || englishSupplier || headerSeller || headerSupplier;
   if (labeledVendor) {
     if (purchaseOrder || !headerSupplier || labeledVendor !== headerSupplier) supplierName = labeledVendor;
   }
@@ -219,6 +231,7 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
     docType,
     vatMode: "exclusive",
     termsNote: "",
+    billDiscount: "0",
   };
 }
 
@@ -242,12 +255,17 @@ function finishParse(
   });
   const lineAmounts = cleanedLines.map((line) => Number.parseFloat(line.amount || "0")).filter(Number.isFinite);
   const stated = Number.parseFloat(meta.statedTotal || "0");
-  const vatMode = inferVatModeFromMarkdown(markdown, lineAmounts, stated);
+  const billDiscount =
+    markdown.match(/ส่วนลด[^\n]{0,80}?(-?[\d,]+\.\d{2})/)?.[1]?.replace(/,/g, "").replace(/^-/, "") ||
+    markdown.match(/ส่วนลด[\s\S]{0,120}?(-?[\d,]+\.\d{2})/)?.[1]?.replace(/,/g, "").replace(/^-/, "") ||
+    meta.billDiscount ||
+    "0";
+  const vatMode = inferVatModeFromMarkdown(markdown, lineAmounts, stated, Number.parseFloat(billDiscount) || 0);
   return {
     lines: cleanedLines,
     warnings,
     payments,
-    meta: { ...meta, ...filledFacts, termsNote: termsNote || meta.termsNote, vatMode },
+    meta: { ...meta, ...filledFacts, termsNote: termsNote || meta.termsNote, vatMode, billDiscount },
   };
 }
 
@@ -258,6 +276,7 @@ export function parseProcurementMarkdown(markdown: string): {
   payments: DraftPayment[];
 } {
   const warnings: string[] = [];
+  markdown = repairThaiQuoteOcr(markdown);
   let meta = extractProcurementMeta(markdown);
 
   const visionBlock = parseVisionBlockQuotation(markdown);
@@ -274,6 +293,16 @@ export function parseProcurementMarkdown(markdown: string): {
   const numbered = parseLooseNumberedRows(markdown);
   if (numbered.lines.length > 0) {
     return finishParse(markdown, numbered.lines, meta, [...numbered.warnings]);
+  }
+
+  const inlineThai = parseThaiInlineQuoteRows(markdown);
+  if (inlineThai.lines.length > 0) {
+    return finishParse(markdown, inlineThai.lines, meta, [...inlineThai.warnings]);
+  }
+
+  const stackedThai = parseThaiStackedQuoteRows(markdown);
+  if (stackedThai.lines.length > 0) {
+    return finishParse(markdown, stackedThai.lines, meta, [...stackedThai.warnings]);
   }
 
   const pipeRows = parseIndexedPipeRows(markdown);

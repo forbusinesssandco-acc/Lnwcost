@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   cleanPartyAddress,
   extractInterleavedSellerName,
+  normalizePdfThaiText,
   normalizeThaiCompanySuffix,
   normalizeThaiPartyOcr,
   normalizeThaiPersonOcr,
@@ -23,6 +24,14 @@ describe("normalizeThaiPersonOcr", () => {
     expect(stripSalesDepartmentLabel("เกียรติศักดิ์ กฤตยานำสิน ผู้จัดการฝ่ายขาย")).toBe(
       "เกียรติศักดิ์ กฤตยานำสิน",
     );
+  });
+});
+
+describe("normalizePdfThaiText", () => {
+  it("rejoins sara am and restores Thai tone marks from PDF Latin stand-ins", () => {
+    expect(normalizePdfThaiText("จํากัด")).toBe("จำกัด");
+    expect(normalizePdfThaiText("เทีÉยว")).toBe("เที่ยว");
+    expect(normalizePdfThaiText("ทัÊงสิÊน")).toBe("ทั้งสิ้น");
   });
 });
 

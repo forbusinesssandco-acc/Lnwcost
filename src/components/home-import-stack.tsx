@@ -39,7 +39,7 @@ import {
 } from "@/components/home-import-seller-scroll";
 import { QuoteLinesTable } from "@/components/home-import-quote-lines";
 import { selectedFiles } from "@/lib/capture-file-picker";
-import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
+import { captureBatchMessage, ingestCaptureFiles, mergeQueueIdsAfterIngest } from "@/lib/capture-ingest";
 import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import {
@@ -147,7 +147,7 @@ export function HomeImportStack({
   onDismiss: () => void;
   /** นำออกจากหน้าหลักเมื่อบันทึกชีตแล้ว — ไม่ลบคิวในเครื่อง */
   onHideQueueIds?: (ids: string[]) => void;
-  onAppendQueueIds?: (ids: string[]) => void;
+  onAppendQueueIds?: (ids: string[], removedQueueIds: string[]) => void;
   onOpenQuickCompare?: () => void;
   onRemoveQueueId?: (id: string) => void | Promise<void>;
   /** กลุ่มเปิดครั้งแรกหลังอัปโหลด — เลื่อนหน้าหลังแอนิเมชันกาง (กรณีโอเวอร์เลย์ปิดก่อนการ์ดโหลด) */
@@ -1150,7 +1150,7 @@ export function HomeImportStack({
       });
       if (batch.ids.length > 0) {
         await app.refreshQueue();
-        onAppendQueueIds(batch.ids);
+        onAppendQueueIds(batch.ids, batch.removedQueueIds);
       }
       if (batch.errors.length > 0 || batch.ids.length === 0) {
         const notice = captureBatchMessage(batch);

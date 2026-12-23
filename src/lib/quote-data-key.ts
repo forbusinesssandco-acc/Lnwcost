@@ -92,3 +92,12 @@ export function draftHasQuoteData(doc: DraftDocument): boolean {
   return doc.lines.some((line) => line.name.trim() || (line.amount.trim() !== "" && line.amount.trim() !== "0"));
 }
 
+/** มีแถวราคาพอเปิดใบสั่งซื้อ/เอกสารออก — ใช้ตัดว่าอัปโหลดซ้ำควรคงสำเนาแยกหรือเขียนทับ */
+export function draftHasIssuableLines(doc: DraftDocument): boolean {
+  return doc.lines.some((line) => {
+    if (!line.rowId?.trim() || !line.name.trim()) return false;
+    const amount = Number.parseFloat((line.amount || "0").replace(/,/g, ""));
+    return Number.isFinite(amount) && amount > 0;
+  });
+}
+

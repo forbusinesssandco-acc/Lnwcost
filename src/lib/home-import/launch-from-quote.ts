@@ -6,7 +6,24 @@ import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { formatThaiPhone } from "@/lib/format/thai-phone";
 import type { PoLaunch } from "@/lib/po/types";
 import { parsePurchaseQty, type QuoteView } from "@/lib/home-import/quote-view";
+import { Decimal, money, tryDec, unitPrice } from "@/lib/money";
 import { quotePurchaseState } from "@/lib/home-import/purchase-state";
+
+const VAT_MULTIPLIER = new Decimal(107).div(100);
+
+function poUnitPriceFromQuote(printed: string, vatMode: QuoteView["vatMode"]): string {
+  const value = tryDec(printed.replace(/,/g, ""));
+  if (!value) return printed;
+  if (vatMode !== "inclusive") return money(value);
+  return unitPrice(value.div(VAT_MULTIPLIER));
+}
+
+function poDiscountFromQuote(discount: string, vatMode: QuoteView["vatMode"]): string {
+  const value = tryDec(discount.replace(/,/g, ""));
+  if (!value) return discount.trim() || "0";
+  if (vatMode !== "inclusive") return money(value);
+  return money(value.div(VAT_MULTIPLIER));
+}
 
 /** ส่วนลดท้ายบิลใช้ได้เมื่อครบทุกแถวจากใบต้นทาง — ตัดเมื่อเลือกบางรายการหรือลบแถวใน PO */
 export function billDiscountForIssuedLines(
@@ -62,7 +79,7 @@ export function launchFromQuote(
         itemDetail: detail,
         quantity: qtyMap[line.rowId] ?? line.quantity,
         unit: line.unit,
-        unitPrice: line.unitPrice,
+        unitPrice: poUnitPriceFromQuote(line.printedUnitPrice || line.unitPrice, quote.vatMode),
         discount: line.discount || "0",
       };
     });
@@ -70,9 +87,9 @@ export function launchFromQuote(
     lockLines: true,
     lockSeller: false,
     docDate: todayIsoDate(),
-    includeVat: true,
+    includeVat: quote.vatMode !== "none",
     billDiscount: billDiscountForIssuedLines(
-      quote.billDiscount || "0",
+      poDiscountFromQuote(quote.billDiscount || "0", quote.vatMode),
       quote.lines.map((row) => row.rowId).filter(Boolean),
       lines.map((row) => row.id),
     ),

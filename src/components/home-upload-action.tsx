@@ -24,7 +24,7 @@ export function HomeUploadAction({
 }: {
   onError?: (message: string) => void;
   onProgress?: (jobId: string, progress: CaptureBatchProgress | null) => void;
-  onComplete?: (ids: string[]) => void;
+  onComplete?: (ids: string[], removedQueueIds: string[]) => void;
   onRegisterCancel?: (jobId: string, cancel: () => void) => void;
 }) {
   const app = useApp();
@@ -89,7 +89,7 @@ export function HomeUploadAction({
       }
       if (batch.errors.length > 0) onError?.(captureBatchMessage(batch));
       await app.refreshQueue();
-      onComplete?.(batch.ids);
+      onComplete?.(batch.ids, batch.removedQueueIds);
     } catch (error) {
       if (abort.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
         cancelled = true;

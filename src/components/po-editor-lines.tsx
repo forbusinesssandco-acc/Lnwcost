@@ -133,6 +133,19 @@ export function PoBillDiscountChip({
   );
 }
 
+export function PoBillDiscountReadout({ amount }: { amount: string }) {
+  return (
+    <GlassHint hint={`ส่วนลด ${amount}`} wrapperClassName={poLineMetricReadoutShell}>
+      <span className={`${poLineGrandTotalRow} ${poLineGrandTotalText} shrink-0 font-[var(--font-sarabun)] text-muted`}>
+        ส่วนลด
+      </span>
+      <span className={`${poLineGrandTotalRow} ${poLineGrandTotalText} num shrink-0 whitespace-nowrap text-ink tabular-nums`}>
+        {amount}
+      </span>
+    </GlassHint>
+  );
+}
+
 export function PoGrandTotalReadout({ total }: { total: string }) {
   return (
     <GlassHint hint={`ยอดรวมทั้งหมด ${total}`} wrapperClassName={poLineMetricReadoutShell}>

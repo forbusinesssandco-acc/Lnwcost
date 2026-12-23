@@ -3,7 +3,9 @@ import { anydocFormatFromFileName } from "@/lib/anydoc/formats";
 import { convertWithGoogleVision } from "@/lib/ocr/vision-document";
 import { needsVisionRead, readScore } from "@/lib/ocr/extraction-quality";
 import { presentDocumentFields } from "@/lib/parse/document-facts";
-import { parseProcurementDocuments } from "@/lib/parse/procurement-markdown";
+import { parseProcurementDocuments, parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
+import { preferProcurementParse } from "@/lib/ocr/choose-parse";
+import { pdfLayoutPlainText } from "@/lib/pdf/layout-text";
 import type { DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 
 type ConvertErr = Error & { code?: string; pages?: number[] };
@@ -36,6 +38,7 @@ export type DocumentConvertResult = {
   statedTotal?: string;
   docType?: "quote" | "bill";
   vatMode?: VatMode;
+  billDiscount?: string;
   payments?: DraftPayment[];
   sellerAddress?: string;
   sellerTaxId?: string;
@@ -84,6 +87,7 @@ function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[nu
     statedTotal: parsed.meta.statedTotal !== "0" ? parsed.meta.statedTotal : undefined,
     docType: parsed.meta.docType,
     vatMode: parsed.meta.vatMode,
+    billDiscount: parsed.meta.billDiscount !== "0" ? parsed.meta.billDiscount : undefined,
     ...presentDocumentFields(parsed.meta, parsed.payments),
   };
 }
@@ -93,7 +97,21 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
 
   try {
     const markdown = await toMarkdownBytes(bytes, format);
-    const parsedList = parseProcurementDocuments(markdown);
+    let parsedList = parseProcurementDocuments(markdown);
+    if (format === "pdf") {
+      try {
+        const layerText = await pdfLayoutPlainText(bytes);
+        if (layerText.trim()) {
+          const layerDocs = parseProcurementDocuments(layerText);
+          parsedList = parsedList.map((doc, index) => {
+            const layerDoc = layerDocs[index] ?? parseProcurementMarkdown(layerText);
+            return preferProcurementParse(doc, layerDoc);
+          });
+        }
+      } catch {
+        // pdfjs layout read is optional when anydoc already succeeded
+      }
+    }
     const documents = parsedList.map((parsed) => toConvertResult(parsed));
     const base = documents[0]!;
     const nothingRead = documents.every((doc) => doc.lines.length === 0);

@@ -52,10 +52,11 @@ flowchart TD
 
 1. `toMarkdownBytes` (Firecrawl Anydoc)
 2. `parseProcurementDocuments` — แยกหลายใบในไฟล์เดียว (`splitQuotationMarkdown`: หัว `### บริษัท …`)
-3. ถ้า PDF **ไม่มีรายการ** หรือ `needsVisionRead` (ยอดไม่สอดคล้องรายการ) → `convertWithGoogleVision`
-4. ถ้า Anydoc โยน `needsOcr` → เรนเดอร์หน้า 1 บนเซิร์ฟเวอร์แล้ว Vision (ต้องมี `GOOGLE_VISION_API_KEY`)
-5. ถ้าเซิร์ฟเวอร์เรนเดอร์หน้าไม่ได้ หรือได้ใบว่าง (canvas ของ `pdf-to-img` ไม่ขึ้นบน Vercel) → เบราว์เซอร์เรนเดอร์หน้า 1 แล้วส่ง JPG ไป `/api/ocr/vision` (`scanned-pdf-client.ts`) ทั้งตอนอัปโหลดและตอนเปิดกลุ่มที่ใบยังว่าง พร้อมพิกัดคำ
-6. ผลลัพธ์รวม `lines`, `meta`, `payments` ผ่าน `presentDocumentFields` → `fillDraftFromAnydoc`
+3. PDF เท่านั้น: อ่านเลเยอร์ข้อความด้วย `pdfjs` เรียงพิกัด (`pdfLayoutPlainText`) แล้ว `preferProcurementParse` รวมกับผล Anydoc — รายการ/หัวใบจากชุดที่คะแนนดีกว่า (`src/lib/pdf/layout-text.ts`, `choose-parse.ts`)
+4. ถ้า PDF **ไม่มีรายการ** หรือ `needsVisionRead` (ยอดไม่สอดคล้องรายการ) → `convertWithGoogleVision`
+5. ถ้า Anydoc โยน `needsOcr` → เรนเดอร์หน้า 1 บนเซิร์ฟเวอร์แล้ว Vision (ต้องมี `GOOGLE_VISION_API_KEY`)
+6. ถ้าเซิร์ฟเวอร์เรนเดอร์หน้าไม่ได้ หรือได้ใบว่าง (canvas ของ `pdf-to-img` ไม่ขึ้นบน Vercel) → เบราว์เซอร์เรนเดอร์หน้า 1 แล้วส่ง JPG ไป `/api/ocr/vision` (`scanned-pdf-client.ts`) ทั้งตอนอัปโหลดและตอนเปิดกลุ่มที่ใบยังว่าง พร้อมพิกัดคำ
+7. ผลลัพธ์รวม `lines`, `meta`, `payments` ผ่าน `presentDocumentFields` → `fillDraftFromAnydoc`
 
 ---
 
@@ -68,9 +69,11 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 | 1 | `parseVisionBlockQuotation` | บล็อกข้อความแบบ Vision ไทย (เลขแถว + จำนวน + เงินเรียงลงมา) |
 | 2 | `parseEnglishStackedQuoteLines` | ใบ `QUOTATION` อังกฤษ: รหัสสินค้า / คำอธิบาย / THB คนละบรรทัด (เช่น Oriental Motor) |
 | 3 | `parseLooseNumberedRows` | แถว `1. **ชื่อ** qty … amount` |
-| 4 | `parseIndexedPipeRows` | ตาราง pipe ไทย (`|1|รหัส|…|`) |
-| 5 | `parseMarkdownTables` → `parseTabular` | ตาราง markdown มาตรฐาน (หัวคอลัมน์ไทย/อังกฤษ) |
-| 6 | แถวดิบ → `parseTabular` | fallback |
+| 4 | `parseThaiInlineQuoteRows` | ใบไทยบรรทัดเดียวหลัง pdfjs layout (`1ชื่อ…2แผ่นราคา…`) |
+| 5 | `parseThaiStackedQuoteRows` | ใบไทยจากรูป/PaddleOCR ที่คอลัมน์ละบรรทัด (เลขแถว ชื่อ จำนวน หน่วย ราคา จำนวนเงิน) |
+| 6 | `parseIndexedPipeRows` | ตาราง pipe ไทย (`|1|รหัส|…|`) |
+| 7 | `parseMarkdownTables` → `parseTabular` | ตาราง markdown มาตรฐาน (หัวคอลัมน์ไทย/อังกฤษ) |
+| 8 | แถวดิบ → `parseTabular` | fallback |
 
 `finishParse` ทำ: `stripProductLineNoise`, `splitProductSpec`, `peelSku`, `readDocumentFacts`, `inferVatModeFromMarkdown`
 
@@ -80,15 +83,15 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 | ฟิลด์ | แหล่งหลัก |
 |-------|-----------|
-| ซัพพลายเออร์ | หัว `บริษัท…` / **`extractInterleavedSellerName`** (`**Seller : …**` + `**company limited**` บนบรรทัดเดียวจาก Anydoc) / `extractLabeledVendorName` / **`extractEnglishSupplierName`** (บรรทัด `… CO., LTD` สะอาด ก่อนป้าย `Company` — ข้ามบรรทัดที่ปน `**Doc.` โทร อีเมล) |
+| ซัพพลายเออร์ | หัว `บริษัท…` / **`extractQuoteHeaderSeller`** (ชื่อก่อนป้าย `ชื่อลูกค้า`) / **`extractInterleavedSellerName`** (`**Seller : …**` + `**company limited**` บนบรรทัดเดียวจาก Anydoc) / `extractLabeledVendorName` / **`extractEnglishSupplierName`** (บรรทัด `… CO., LTD` สะอาด ก่อนป้าย `Company` — ข้ามบรรทัดที่ปน `**Doc.` โทร อีเมล) |
 | เลขที่ | `เลขที่`, `Doc No`, **`Ref No`**, `QO-…`, `OMT-…` |
-| วันที่ | `Issue Date`, `dd/mm/yyyy`, **`dd-Month-yyyy`**, วันที่ไทยยาว |
+| วันที่ | `Issue Date`, `dd/mm/yyyy`, **`dd-Month-yyyy`**, วันที่ไทยยาว, `วันที่ 22 ธันวาคม 2569` |
 | ยอดรวม | `จำนวนเงินรวม`, ยอด **`THB` ตัวสุดท้าย** หลัง `Sub Total`/`Total` (ใบอังกฤษ), `Total Amount` |
 | ชนิด | `quote` ถ้ามี `quotation` / ใบเสนอราคา |
 
 **ตัดบล็อกผู้ซื้อออกจากหัวผู้ขาย**
 
-- `vendorMarkdownSlice` — ก่อน `ถึง` / `TO` / `Customer:`
+- `vendorMarkdownSlice` — ก่อน `ถึง` / `TO` / `Customer:` / `ชื่อลูกค้า`
 - `englishVendorSlice` — ก่อน `Company` (ฝั่งลูกค้าบนใบอังกฤษ)
 
 ---
@@ -97,11 +100,14 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 | กฎ | ฟังก์ชัน |
 |----|----------|
+| เลเยอร์ PDF: `ํา`→`ำ`, `É`/`Ê`/`Í` → วรรณยุกต์ไทย | `normalizePdfThaiText` |
+| คำเพี้ยนซ้ำจาก PaddleOCR บนใบไทย (ถนน/จังหวัด/ชื่อที่อยู่) | `repairThaiQuoteOcr` |
 | คำ **`จำกัด`** มีช่องว่างหน้าเสมอ ไม่ติดคำก่อนหน้า (มาตรฐาน DBD) | `normalizeThaiCompanySuffix` |
 | แก้ OCR ชื่อนิติบุคคล (บริษัท / โซลูชั่นส์ / คัฟเวอร์ซายน์ ฯลฯ) | `normalizeThaiPartyOcr` |
 | ชื่อบุคคล แยกจาก suffix บริษัท | `normalizeThaiPersonOcr` |
 | **`ฝ่ายขาย`** เป็นแผนก ไม่ใช่ชื่อผู้ติดต่อ | `stripSalesDepartmentLabel` |
-| ลายเซ็น `Kiatisak (ชื่อไทย)` | `extractSalespersonFromMarkdown` |
+| ลายเซ็น `Kiatisak (ชื่อไทย)` และชื่อ `นางสาว…` ก่อน `โทร.` ท้ายใบ | `extractSalespersonFromMarkdown` |
+| เว็บไซต์ `www.…` เมื่อไม่มี `https://` | `readDocumentFacts` |
 | ตัด `หมายเหตุ` / จำนวนเงินเป็นตัวอักษรออกจากชื่อสินค้า | `stripProductLineNoise` |
 | ป้าย `ชื่อโปรเจกต์:` และป้ายเก่า `ชื่อโครงการ:` ใส่ `referenceNo` ถ้าว่าง | `readDocumentFacts` |
 
@@ -145,8 +151,10 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 `inferVatModeFromMarkdown` เลือก `inclusive` | `exclusive` | `none` โดยเทียบ:
 
-- ผลรวมรายการ กับ `statedTotal`
-- ข้อความในเอกสาร (รวม VAT แล้ว / บวก 7% ฯลฯ)
+- ผลรวมรายการ กับ `statedTotal` (รวมส่วนลดท้ายบิลแล้วบวก 7% ถ้ายอดสุทธิตรง)
+- ข้อความในเอกสาร (รวม VAT แล้ว / บวก 7% ฯลฯ) — ใช้เมื่อตัวเลขยังไม่ชี้ชัด
+
+ใบที่โชว์ยอดก่อนภาษี + ภาษีมูลค่าเพิ่ม + รวมทั้งสิ้น เป็น `exclusive` แม้มีประโยค «ราคารวมภาษี…แล้ว»
 
 ตัวอย่างที่ยืนยันแล้ว: Cover Science รวม VAT แล้ว (`inclusive`); Oriental Motor แยก Sub Total + VAT (`exclusive`)
 
@@ -194,7 +202,9 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 | ชุดเทสต์ | ครอบคลุม |
 |---------|-----------|
 | `procurement-markdown.test.ts` | Swift (อังกฤษ+D/E), สหรุ่ง (pipe ไทย), หลายใบในไฟล์เดียว, PO label, **`src/lib/parse/fixtures/oriental-motor-vision.txt`**, Cover Science PDF (เมื่อมีไฟล์แนบ) |
-| `document-facts.test.ts` | ที่อยู่, suffix จำกัด, ชื่อบุคคล, ฝ่ายขาย |
+| `thai-inline-quote.test.ts` | ใบศุฐิศาจากเลเยอร์ PDF (`fixtures/suthisa-grey-pvc-layer.txt`) — หลายสาขา, แถวบรรทัดเดียว, ส่วนลด |
+| `thai-stacked-quote.test.ts` | ใบศุฐิศาจากรูป PaddleOCR (`fixtures/suthisa-grey-pvc-paddle.txt` และ `suthisa-grey-pvc-paddle-live.txt`) — คอลัมน์ละบรรทัด, หัว `ลำคับ`, หน่วยหลุดระหว่างแถว |
+| `document-facts.test.ts` | ที่อยู่, suffix จำกัด, ชื่อบุคคล, ฝ่ายขาย, `normalizePdfThaiText` |
 | `vat-mode.test.ts` | logic VAT |
 | `choose-parse.test.ts` | merge plain + layout |
 | `extraction-quality.test.ts` | เกณฑ์ Vision |
@@ -204,6 +214,9 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 **Fixture ใน repo (ไม่ต้องแนบ PDF ใน CI):**
 
 - `src/lib/parse/fixtures/oriental-motor-vision.txt` — ข้อความ Vision ใบ Oriental Motor (อังกฤษ, 2 รายการ, SCB)
+- `src/lib/parse/fixtures/suthisa-grey-pvc-layer.txt` — เลเยอร์ข้อความ PDF ใบศุฐิศา (หลายสำนักงาน, รายการบรรทัดเดียว)
+- `src/lib/parse/fixtures/suthisa-grey-pvc-paddle.txt` — ข้อความ PaddleOCR จากรูปใบศุฐิศาใบเดียวกัน (คอลัมน์ละบรรทัด)
+- `src/lib/parse/fixtures/suthisa-grey-pvc-paddle-live.txt` — Paddle จากไฟล์อัปโหลดจริง (`ลำคับ`, หน่วยแถว 2 อยู่ก่อนเลขแถว)
 
 **Fixture แบบ optional (มีไฟล์ในเครื่องถึงรัน):**
 
@@ -241,6 +254,9 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 | `src/lib/ocr/choose-parse.ts` | รวม plain + layout |
 | `src/lib/parse/procurement-markdown.ts` | meta + ลำดับดึงรายการ |
 | `src/lib/parse/document-facts.ts` | facts + payments + โทร/ที่อยู่ |
+| `src/lib/parse/thai-inline-quote.ts` | แถวใบไทยแบบบรรทัดเดียวหลังเรียงพิกัด pdfjs |
+| `src/lib/parse/thai-stacked-quote.ts` | แถวใบไทยจาก OCR รูปที่แยกคอลัมน์คนละบรรทัด |
+| `src/lib/pdf/layout-text.ts` | อ่านเลเยอร์ PDF บนเซิร์ฟเวอร์แบบเรียงตำแหน่ง |
 | `src/lib/parse/english-quote-stack.ts` | รายการอังกฤษแบบบรรทัดละค่า |
 | `src/lib/parse/vat-mode.ts` | VAT mode |
 | `src/lib/line-item-display.ts` | การแสดงรหัส/ชื่อสองบรรทัด |

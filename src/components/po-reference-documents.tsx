@@ -193,7 +193,7 @@ export function PoReferenceDocumentsButton({
       <Button
         type="button"
         variant="quiet"
-        className="min-h-10 min-w-[8.5rem] rounded-2xl px-3 text-sm"
+        className="min-h-10 rounded-2xl px-3 text-sm"
         disabled={disabled}
         onClick={() => {
           setSelectedId(initialReferenceDocId(docs, preferredDocId));

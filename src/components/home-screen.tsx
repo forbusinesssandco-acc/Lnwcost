@@ -45,10 +45,11 @@ import {
   blankTaxInvoiceLaunch,
 } from "@/lib/po/blank";
 import { useSalesDocLaunches } from "@/hooks/use-sales-doc-launches";
-import type { CaptureBatchProgress } from "@/lib/capture-ingest";
+import { mergeQueueIdsAfterIngest, type CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
   createImportStack,
   dedupeImportStacks,
+  healImportStackQueueIds,
   pruneImportStacks,
   unassignedImportQueueIds,
   readHomeImportSession,
@@ -120,7 +121,9 @@ export function HomeScreen() {
     const itemIds = new Set(app.items.map((item) => item.id));
     const hidden = (session.hiddenQueueIds ?? []).filter((id) => itemIds.has(id));
     const pruned = pruneImportStacks(session.stacks, itemIds);
-    const stacks = dedupeImportStacks(reconcileImportStacks(pruned, [...itemIds], hidden));
+    const reconciled = reconcileImportStacks(pruned, [...itemIds], hidden);
+    const healed = healImportStackQueueIds(reconciled, app.items);
+    const stacks = dedupeImportStacks(healed);
     if (gen !== importHydrateGenRef.current) return;
     queueMicrotask(() => {
       setImportStacks(stacks);
@@ -243,14 +246,20 @@ export function HomeScreen() {
                   return [...rest, { id: jobId, progress }];
                 });
               }}
-              onComplete={(ids) => {
+              onComplete={(ids, removedQueueIds) => {
                 if (ids.length === 0) return;
                 setImportStacks((current) => {
-                  const fresh = unassignedImportQueueIds(current, ids);
-                  if (fresh.length === 0) return current;
+                  const withoutStale = current
+                    .map((stack) => ({
+                      ...stack,
+                      queueIds: stack.queueIds.filter((id) => !removedQueueIds.includes(id)),
+                    }))
+                    .filter((stack) => stack.queueIds.length > 0);
+                  const fresh = unassignedImportQueueIds(withoutStale, ids);
+                  if (fresh.length === 0) return withoutStale;
                   const stack = createImportStack(fresh);
                   pendingScrollStackIdRef.current = stack.id;
-                  return [stack, ...current];
+                  return [stack, ...withoutStale];
                 });
               }}
             />
@@ -392,11 +401,17 @@ export function HomeScreen() {
               onGroupNameChange={(name) => setImportStackGroupName(stack.id, name)}
               onDismiss={() => dismissImportStack(stack.id)}
               onHideQueueIds={hideQueueIdsFromHome}
-              onAppendQueueIds={(ids) =>
+              onAppendQueueIds={(ids, removedQueueIds) =>
                 setImportStacks((current) =>
-                  current.map((item) =>
-                    item.id === stack.id ? { ...item, queueIds: [...item.queueIds, ...ids] } : item,
-                  ),
+                  current
+                    .map((item) => {
+                      let queueIds = item.queueIds.filter((id) => !removedQueueIds.includes(id));
+                      if (item.id === stack.id) {
+                        queueIds = mergeQueueIdsAfterIngest(queueIds, ids, []);
+                      }
+                      return { ...item, queueIds };
+                    })
+                    .filter((item) => item.queueIds.length > 0),
                 )
               }
               onOpenQuickCompare={

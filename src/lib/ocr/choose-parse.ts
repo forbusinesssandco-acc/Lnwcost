@@ -56,10 +56,21 @@ function withFallback(primary: ProcurementParse, secondary: ProcurementParse): P
 export function chooseProcurementParse(text: string, layoutMarkdown: string): ProcurementParse {
   const plain = parseProcurementMarkdown(text);
   const layout = layoutMarkdown.trim() ? parseProcurementMarkdown(layoutMarkdown) : null;
-  if (!layout || pricedLines(layout).length === 0) return plain;
-  if (pricedLines(plain).length === 0) return withFallback(layout, plain);
-  const layoutScore = scoreParse(layout);
-  const plainScore = scoreParse(plain);
-  if (layoutScore >= plainScore) return withFallback(layout, plain);
-  return withFallback(plain, layout);
+  if (!layout) return plain;
+  return preferProcurementParse(plain, layout);
+}
+
+/** Pick priced lines from the stronger read; fill empty header fields from the other. */
+export function preferProcurementParse(primary: ProcurementParse, secondary: ProcurementParse): ProcurementParse {
+  const primaryPriced = pricedLines(primary);
+  const secondaryPriced = pricedLines(secondary);
+  if (primaryPriced.length === 0 && secondaryPriced.length === 0) {
+    return scoreParse(secondary) >= scoreParse(primary)
+      ? withFallback(secondary, primary)
+      : withFallback(primary, secondary);
+  }
+  if (primaryPriced.length === 0) return withFallback(secondary, primary);
+  if (secondaryPriced.length === 0) return withFallback(primary, secondary);
+  if (scoreParse(secondary) >= scoreParse(primary)) return withFallback(secondary, primary);
+  return withFallback(primary, secondary);
 }

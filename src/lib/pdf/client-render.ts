@@ -1,3 +1,5 @@
+import { layoutTextFromPdfItems } from "@/lib/pdf/text-layout";
+
 const PDFJS_WORKER_SRC = "/pdfjs/pdf.worker.min.mjs";
 
 let workerReady: Promise<void> | null = null;
@@ -95,7 +97,8 @@ export async function pdfPlainText(bytes: ArrayBuffer): Promise<string> {
   for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
     const page = await doc.getPage(pageNumber);
     const content = await page.getTextContent();
-    pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join("\n"));
+    const textItems = content.items.flatMap((item) => ("str" in item ? [item] : []));
+    pages.push(layoutTextFromPdfItems(textItems));
   }
   return pages.join("\n");
 }

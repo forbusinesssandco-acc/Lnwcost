@@ -36,6 +36,43 @@ export async function recognizeImageLocally(image: Blob): Promise<string> {
   return result.data.text ?? "";
 }
 
+function applyParsedQuote(draft: DraftDocument, parsed: ReturnType<typeof parseProcurementMarkdown>): void {
+  if (parsed.meta.supplierName.trim()) draft.supplierName = parsed.meta.supplierName.trim();
+  if (parsed.meta.docNumber.trim()) draft.docNumber = parsed.meta.docNumber.trim();
+  if (parsed.meta.docDate) draft.docDate = parsed.meta.docDate;
+  if (parsed.meta.docType) draft.docType = parsed.meta.docType;
+  if (parsed.meta.vatMode) draft.vatMode = parsed.meta.vatMode;
+  if (parsed.meta.statedTotal !== "0") draft.statedTotal = parsed.meta.statedTotal;
+  if (parsed.meta.billDiscount && parsed.meta.billDiscount !== "0") {
+    draft.billDiscount = parsed.meta.billDiscount;
+  }
+  draft.lines = parsed.lines;
+  assignDocumentFacts(draft, parsed.meta);
+  if (parsed.payments.length) draft.payments = parsed.payments;
+}
+
+/** ข้อความจาก Paddle/Vision — ถ้า receipt จับไม่ได้แต่ใบเสนอราคามีแถว ใช้ procurement เสมอ */
+export function ingestProcurementOcrText(draft: DraftDocument, text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const parsed = parseProcurementMarkdown(trimmed);
+  const applied = applyOcrText(draft, trimmed);
+  if (parsed.lines.length > 0 && draft.lines.length === 0) {
+    applyParsedQuote(draft, parsed);
+  }
+  if (!applied && !draft.supplierName && draft.lines.length === 0 && draft.statedTotal === "0") {
+    if (parsed.lines.length === 0 && !parsed.meta.supplierName && parsed.meta.statedTotal === "0") {
+      draft.note = "อ่านในเครื่องได้แต่จับรายการไม่ครบ กรอกเองได้";
+      return false;
+    }
+    applyParsedQuote(draft, parsed);
+  }
+  if (draft.lines.length > 0 && !draft.note.startsWith("อ่าน")) {
+    draft.note = draft.note.includes("Paddle") ? draft.note : "อ่านในเครื่อง";
+  }
+  return Boolean(draft.supplierName || draft.lines.length > 0 || draft.statedTotal !== "0");
+}
+
 export function applyOcrText(draft: DraftDocument, text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
@@ -57,6 +94,9 @@ export function applyOcrText(draft: DraftDocument, text: string): boolean {
   if (receiptWins) draft.vatMode = "none";
   else if (parsed.meta.vatMode) draft.vatMode = parsed.meta.vatMode;
   if (statedTotal !== "0") draft.statedTotal = statedTotal;
+  if (parsed.meta.billDiscount && parsed.meta.billDiscount !== "0") {
+    draft.billDiscount = parsed.meta.billDiscount;
+  }
   if (receipt.supplierAddress && !parsed.meta.customerAddress && !parsed.meta.customerName) {
     draft.sellerAddress = receipt.supplierAddress;
   }

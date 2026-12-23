@@ -11,4 +11,14 @@ describe("inferVatModeFromMarkdown", () => {
     const mode = inferVatModeFromMarkdown("ราคานี้รวมภาษีมูลค่าเพิ่ม 7% แล้ว", [1000], 1000);
     expect(mode).toBe("inclusive");
   });
+
+  it("keeps exclusive VAT when lines plus 7% match the grand total", () => {
+    const mode = inferVatModeFromMarkdown(
+      "ราคารวมภาษีมูลค่าเพิ่มแล้ว\nภาษีมูลค่าเพิ่ม 301.94\nรวมทั้งสิ้น 4,615.31",
+      [3551.4, 850],
+      4615.31,
+      88.03,
+    );
+    expect(mode).toBe("exclusive");
+  });
 });

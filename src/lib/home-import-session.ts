@@ -1,3 +1,6 @@
+import { draftHasIssuableLines } from "@/lib/quote-data-key";
+import type { DraftDocument } from "@/types/procurement";
+
 export const HOME_IMPORT_SESSION_KEY = "lnwcost:home-import-queue";
 
 export function homeImportSessionStorageKey(accountId: string): string {
@@ -109,6 +112,46 @@ export function parseHomeImportSession(raw: string | null): HomeImportSession {
     /* ignore corrupt session */
   }
   return { stacks: [] };
+}
+
+export type ImportStackHealItem = {
+  id: string;
+  fileName: string;
+  draft: DraftDocument;
+};
+
+/** ถ้ามีสำเนาชื่อไฟล์เดียวกันที่อ่านรายการได้แล้ว — ชี้กลุ่มไปที่สำเนนนั้นแทนการ์ดที่ว่าง */
+export function healImportStackQueueIds(
+  stacks: HomeImportStackRecord[],
+  items: ImportStackHealItem[],
+): HomeImportStackRecord[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const issuableIdByFile = new Map<string, string>();
+  for (const item of items) {
+    if (!draftHasIssuableLines(item.draft)) continue;
+    const key = item.fileName.trim().toLowerCase();
+    if (!key || issuableIdByFile.has(key)) continue;
+    issuableIdByFile.set(key, item.id);
+  }
+  return stacks
+    .map((stack) => {
+      const nextIds: string[] = [];
+      const seen = new Set<string>();
+      for (const id of stack.queueIds) {
+        const row = byId.get(id);
+        if (!row) continue;
+        let useId = id;
+        if (!draftHasIssuableLines(row.draft)) {
+          const better = issuableIdByFile.get(row.fileName.trim().toLowerCase());
+          if (better) useId = better;
+        }
+        if (seen.has(useId)) continue;
+        seen.add(useId);
+        nextIds.push(useId);
+      }
+      return { ...stack, queueIds: nextIds };
+    })
+    .filter((stack) => stack.queueIds.length > 0);
 }
 
 /** ตัด id ที่ถูกลบจากคิวแล้วออกจากกลุ่มที่จำไว้ */

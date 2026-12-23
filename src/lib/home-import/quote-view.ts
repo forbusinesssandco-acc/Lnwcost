@@ -8,6 +8,8 @@ import { queuePreviewBlob, type QueueRecord } from "@/lib/offline/db";
 import { tryDec, money } from "@/lib/money";
 import { formatBaht } from "@/utils/format";
 import { parseQtyNumber } from "@/utils/format";
+import { vatModeFromAmounts } from "@/lib/parse/vat-mode";
+import type { VatMode } from "@/types/procurement";
 
 export type QuoteView = {
   id: string;
@@ -21,6 +23,7 @@ export type QuoteView = {
   sellerEmail: string;
   sellerContact: string;
   billDiscount: string;
+  vatMode: VatMode;
   docNumber: string;
   referenceNo: string;
   note: string;
@@ -38,6 +41,7 @@ export type QuoteView = {
     unit: string;
     lineAmount: string;
     unitPrice: string;
+    printedUnitPrice: string;
     discount: string;
   }[];
   total: number;
@@ -69,7 +73,14 @@ export function compareValue(quote: QuoteView, byUnit: boolean): number {
 
 export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
   const detached = detachOwnCompany(item.draft, companies);
-  const pricing = priceBill(draftToPricing(detached));
+  const lineSum = detached.lines.reduce((sum, line) => sum + (Number.parseFloat(line.amount || "0") || 0), 0);
+  const vatMode = vatModeFromAmounts(
+    lineSum,
+    Number.parseFloat(detached.statedTotal || "0") || 0,
+    Number.parseFloat(detached.billDiscount || "0") || 0,
+    detached.vatMode,
+  );
+  const pricing = priceBill({ ...draftToPricing(detached), vatMode });
   const archiveTotal = quickCompareArchiveTotal(item.draft);
   const archiveDec = archiveTotal ? tryDec(archiveTotal.replace(/,/g, "")) : null;
   const printedTotal =
@@ -111,6 +122,7 @@ export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIden
     sellerEmail: detached.sellerEmail?.trim() || detached.customerEmail?.trim() || "",
     sellerContact: party.contact,
     billDiscount: item.draft.billDiscount?.trim() || "0",
+    vatMode,
     docNumber: item.draft.docNumber.trim(),
     referenceNo: item.draft.referenceNo?.trim() ?? "",
     note: item.draft.note,
@@ -130,6 +142,11 @@ export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIden
         unit: line.originalUnit,
         lineAmount: archiveDec ? formatBaht(displayAmount) : formatBaht(line.lineAmount),
         unitPrice: formatBaht(line.effectiveUnitPrice),
+        printedUnitPrice:
+          source?.unitPrice?.trim() ||
+          (Number.parseFloat(line.originalQuantity) > 0
+            ? money((tryDec(line.lineAmount) ?? tryDec("0")!).div(line.originalQuantity))
+            : line.effectiveUnitPrice),
         discount: source?.lineDiscount?.trim() || "0",
       };
     }),

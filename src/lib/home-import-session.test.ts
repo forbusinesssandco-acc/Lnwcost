@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { readLine } from "@/lib/draft";
+import { emptyDraft } from "@/lib/draft";
 import {
   createImportStack,
   dedupeImportStacks,
+  healImportStackQueueIds,
   homePendingQueueCountFromSession,
   pruneImportStacks,
   reconcileImportStacks,
@@ -48,6 +51,22 @@ describe("reconcileImportStacks", () => {
 
   it("skips orphans the user hid from the home stack", () => {
     expect(reconcileImportStacks([], ["c"], ["c"])).toEqual([]);
+  });
+});
+
+describe("healImportStackQueueIds", () => {
+  it("swaps a broken card for the issuable copy with the same file name", () => {
+    const broken = emptyDraft("h1", "image");
+    broken.supplierName = "ศุฐิศา";
+    broken.statedTotal = "4615.31";
+    const fixed = emptyDraft("h2", "image");
+    fixed.lines = [readLine({ name: "PVC", quantity: "1", unit: "ม้วน", amount: "4615.31" }, "row-1")];
+    const items = [
+      { id: "broken-id", fileName: "quote.jpg", draft: broken },
+      { id: "good-id", fileName: "quote.jpg", draft: fixed },
+    ];
+    const stacks = [createImportStack(["broken-id"])];
+    expect(healImportStackQueueIds(stacks, items)).toEqual([{ ...stacks[0]!, queueIds: ["good-id"] }]);
   });
 });
 
