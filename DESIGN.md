@@ -280,7 +280,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `n
 ### Navigation
 
 - **Desktop sidebar links:** `nav-item` + `glass-btn-ghost`; active adds `nav-item-active`.
-- **Mobile pill:** `.liquid-glass-pill.glass-pill` (grid 4 cols) + `.liquid-glass-blob`; `.glass-pill-shrunk` hides labels.
+- **Mobile pill:** `.liquid-glass-pill.glass-pill` + `.liquid-glass-blob`; icon-only (`aria-label` on each tab). `.glass-pill-shrunk` still applies after scroll.
 - **Skip link:** `sr-only` → visible on focus with white bg.
 
 ### Links / Tiles

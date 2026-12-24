@@ -133,6 +133,77 @@ function useNavShrunk() {
   return useSyncExternalStore(subscribeNavShrunkMobile, readNavShrunkMobile, () => false);
 }
 
+type MobileNavScrollHint = "none" | "end" | "start" | "both";
+
+function readMobileNavScrollHint(nav: HTMLElement): MobileNavScrollHint {
+  const epsilon = 2;
+  const { scrollLeft, scrollWidth, clientWidth } = nav;
+  if (scrollWidth <= clientWidth + epsilon) return "none";
+  const atStart = scrollLeft <= epsilon;
+  const atEnd = scrollLeft + clientWidth >= scrollWidth - epsilon;
+  if (atStart && !atEnd) return "end";
+  if (!atStart && atEnd) return "start";
+  if (!atStart && !atEnd) return "both";
+  return "none";
+}
+
+function useMobileNavScrollHint(
+  navRef: React.RefObject<HTMLElement | null>,
+  enabled: boolean,
+  remeasureKey: boolean,
+) {
+  const [hint, setHint] = useState<MobileNavScrollHint>("end");
+
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const nav = navRef.current;
+    if (!nav) return;
+    const update = () => setHint(readMobileNavScrollHint(nav));
+    update();
+    nav.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(nav);
+    return () => {
+      nav.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, [navRef, enabled, remeasureKey]);
+
+  return hint;
+}
+
+function MobileShellNav({
+  shrunk,
+  motionReady,
+  navRef,
+}: {
+  shrunk: boolean;
+  motionReady: boolean;
+  navRef: React.RefObject<HTMLElement | null>;
+}) {
+  const scrollHint = useMobileNavScrollHint(navRef, true, shrunk);
+  const navClass = `mobile-shell-nav liquid-glass-pill glass-pill flex flex-nowrap overflow-x-auto overscroll-x-contain ${shrunk ? "glass-pill-shrunk" : ""}`;
+  const nav = (
+    <nav
+      ref={navRef}
+      className={navClass}
+      aria-label="หลัก — เลื่อนซ้ายขวาเพื่อดูรายการเพิ่มเติม"
+    >
+      <NavLinks pill motionReady={motionReady} />
+    </nav>
+  );
+
+  const scroller = (
+    <div className="mobile-shell-nav-scroller" data-scroll-hint={scrollHint}>
+      {nav}
+    </div>
+  );
+
+  if (!motionReady) return scroller;
+
+  return <LayoutGroup id="mobile-nav">{scroller}</LayoutGroup>;
+}
+
 function SessionCheckEllipsis({ className }: { className?: string }) {
   const reduceMotion = useReducedMotion();
   if (reduceMotion) {
@@ -608,6 +679,7 @@ function FrameResolved({ children }: { children: ReactNode }) {
 function FrameBody({ pathname, children }: { pathname: string | null; children: ReactNode }) {
   const shrunk = useNavShrunk();
   const app = useApp();
+  const mobileNavRef = useRef<HTMLElement>(null);
   const [motionReady, setMotionReady] = useState(false);
   const legalRead =
     pathname === "/privacy" || pathname === "/terms";
@@ -622,6 +694,14 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
   useEffect(() => {
     if (app.signedIn) void loadPoFont();
   }, [app.signedIn]);
+
+  useLayoutEffect(() => {
+    queueMicrotask(() => {
+      if (!pathname || !readMobileMq()) return;
+      const active = mobileNavRef.current?.querySelector<HTMLElement>('a.nav-item[aria-current="page"]');
+      active?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    });
+  }, [pathname]);
 
   useLayoutEffect(() => {
     if (document.body.style.cursor === "none") {
@@ -716,25 +796,9 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
         >
           {mainBody}
         </main>
-      {motionReady ? (
-        <LayoutGroup id="mobile-nav">
-          <nav
-            className={`mobile-shell-nav liquid-glass-pill glass-pill flex flex-nowrap overflow-x-auto overscroll-x-contain px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
-            aria-label="หลัก"
-            aria-live="polite"
-          >
-            <NavLinks pill motionReady />
-          </nav>
-        </LayoutGroup>
-      ) : (
-        <nav
-          className={`mobile-shell-nav liquid-glass-pill glass-pill flex flex-nowrap overflow-x-auto overscroll-x-contain px-1.5 pt-2.5 pb-2 md:hidden ${shrunk ? "glass-pill-shrunk" : ""}`}
-          aria-label="หลัก"
-          aria-live="polite"
-        >
-          <NavLinks pill motionReady={false} />
-        </nav>
-      )}
+      <div className="md:hidden">
+        <MobileShellNav shrunk={shrunk} motionReady={motionReady} navRef={mobileNavRef} />
+      </div>
     </div>
   );
 
