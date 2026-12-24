@@ -3,9 +3,16 @@ import { uploadCapturedQueueToDrive } from "@/lib/home-import/upload-captured-dr
 import type { SyncCapturedQueueResult } from "@/lib/home-import/save-to-sheet";
 
 export function capturedSheetSaveSummary(outcome: SyncCapturedQueueResult): string {
-  return outcome.failed === 0
-    ? `บันทึกลงชีตแล้ว ${outcome.ok} ใบ`
-    : `บันทึกได้ ${outcome.ok} ใบ · ไม่สำเร็จ ${outcome.failed} ใบ`;
+  const savedNew = outcome.docOutcomes.filter((doc) => doc.kind === "saved").length;
+  const catalog = outcome.docOutcomes.filter((doc) => doc.kind === "catalog").length;
+  if (outcome.failed === 0) {
+    const parts: string[] = [];
+    if (savedNew > 0) parts.push(`บันทึกลงชีตแล้ว ${savedNew} ใบ`);
+    if (catalog > 0) parts.push(`อัปเดตข้อมูลในชีต ${catalog} ใบ`);
+    if (parts.length > 0) return parts.join(" · ");
+    return `บันทึกลงชีตแล้ว ${outcome.ok} ใบ`;
+  }
+  return `บันทึกได้ ${outcome.ok} ใบ · ไม่สำเร็จ ${outcome.failed} ใบ`;
 }
 
 export function capturedDriveSaveNote(driveOutcome: {

@@ -55,7 +55,11 @@ import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { safeGoogleHref } from "@/lib/google-external-links";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
-import { SaveCapturedConfirmLayout, SyncTargetSummary } from "@/components/sync-target-summary";
+import {
+  CapturedSaveOutcomeLayout,
+  SaveCapturedConfirmLayout,
+  SyncTargetSummary,
+} from "@/components/sync-target-summary";
 import {
   driveFolderTitle,
   isOpaqueSpreadsheetLabel,
@@ -105,6 +109,7 @@ import { refillMissingVendor } from "@/lib/home-import/refill-vendor";
 import { launchFromQuote, referenceDocsForGroup } from "@/lib/home-import/launch-from-quote";
 import { quotePurchaseState } from "@/lib/home-import/purchase-state";
 import { resolveImportSaveFlow, syncCapturedQueueToSheet } from "@/lib/home-import/save-to-sheet";
+import type { CapturedSaveDocOutcome } from "@/lib/home-import/save-to-sheet";
 import {
   capturedSaveNotice,
   uploadSyncedCapturedQueueToDrive,
@@ -181,7 +186,12 @@ export function HomeImportStack({
   const [saveAlsoUploadDrive, setSaveAlsoUploadDrive] = useState(false);
   const [supplierQuoteFolderName, setSupplierQuoteFolderName] = useState("");
   const [sameFileOpen, setSameFileOpen] = useState(false);
-  const [duplicateNames, setDuplicateNames] = useState<string[]>([]);
+  const [saveOutcomeDetail, setSaveOutcomeDetail] = useState<{
+    sheetName: string;
+    alsoUploadDrive: boolean;
+    driveNote: string;
+    docs: CapturedSaveDocOutcome[];
+  } | null>(null);
   const [driveFolders, setDriveFolders] = useState<{ id: string; name: string }[]>([]);
   const [pickedFolderId, setPickedFolderId] = useState("");
   const [syncing, setSyncing] = useState(false);
@@ -954,10 +964,6 @@ export function HomeImportStack({
       await app.refreshQueue();
       await refreshSheetPresence(true);
       if (outcome.ok > 0) invalidateSpreadsheetClientCache(spreadsheetId);
-      if (outcome.skippedFileNames.length > 0) {
-        setDuplicateNames(outcome.skippedFileNames);
-        setSameFileOpen(true);
-      }
       let driveNote = "";
       if (alsoUploadDrive && outcome.syncedDocIds.length > 0) {
         driveNote = await uploadSyncedCapturedQueueToDrive({
@@ -966,6 +972,19 @@ export function HomeImportStack({
           onlyQueueIds,
           syncedDocIds: outcome.syncedDocIds,
         });
+      }
+
+      const needsOutcomeDialog = outcome.docOutcomes.some(
+        (doc) => doc.kind === "skipped" || doc.kind === "catalog",
+      );
+      if (needsOutcomeDialog) {
+        setSaveOutcomeDetail({
+          sheetName: syncSheetLabel,
+          alsoUploadDrive,
+          driveNote,
+          docs: outcome.docOutcomes,
+        });
+        setSameFileOpen(true);
       }
 
       const notice = capturedSaveNotice(outcome, driveNote);
@@ -1676,20 +1695,28 @@ export function HomeImportStack({
 
     <ConfirmDialog
       open={sameFileOpen}
-      onDismiss={() => setSameFileOpen(false)}
-      title="ข้อมูลซ้ำ"
+      onDismiss={() => {
+        setSameFileOpen(false);
+        setSaveOutcomeDetail(null);
+      }}
+      title={
+        saveOutcomeDetail?.docs.every((doc) => doc.kind === "skipped")
+          ? "ข้อมูลตรงชีตแล้ว"
+          : saveOutcomeDetail?.docs.some((doc) => doc.kind === "catalog") &&
+              !saveOutcomeDetail.docs.some((doc) => doc.kind === "saved")
+            ? "อัปเดตข้อมูลในชีต"
+            : "สรุปการบันทึก"
+      }
       description={
-        duplicateNames.length > 0 ? (
-          <div className="space-y-2 text-start">
-            <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel} />
-            <p className="text-sm text-muted">
-              ข้ามเพราะข้อมูลในใบเหมือนเดิมทุกอย่าง: {duplicateNames.join(", ")}
-            </p>
-          </div>
+        saveOutcomeDetail ? (
+          <CapturedSaveOutcomeLayout
+            sheetName={saveOutcomeDetail.sheetName}
+            showDrive={saveOutcomeDetail.alsoUploadDrive}
+            driveNote={saveOutcomeDetail.driveNote}
+            docs={saveOutcomeDetail.docs}
+          />
         ) : (
-          <SyncTargetSummary sheetName={syncSheetLabel} folderName={syncFolderLabel}>
-            <p className="text-sm text-muted">ข้อมูลเหมือนเดิม จึงไม่บันทึกอีกครั้ง</p>
-          </SyncTargetSummary>
+          <p className="text-sm text-muted">ข้อมูลเหมือนเดิม จึงไม่บันทึกอีกครั้ง</p>
         )
       }
       descriptionClassName="w-full max-w-none"

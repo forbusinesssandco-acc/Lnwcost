@@ -8,6 +8,7 @@ const outcome = (partial: Partial<SyncCapturedQueueResult>): SyncCapturedQueueRe
   lastError: "",
   skippedFileNames: [],
   syncedDocIds: [],
+  docOutcomes: [],
   total: 0,
   processed: 0,
   allAlreadySaved: false,

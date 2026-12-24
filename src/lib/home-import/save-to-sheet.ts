@@ -20,12 +20,19 @@ export async function resolveImportSaveFlow(
   return { kind: "confirm", spreadsheetId: result.spreadsheetId, sheetTitle: result.sheetTitle };
 }
 
+export type CapturedSaveDocOutcome = {
+  fileName: string;
+  kind: "saved" | "catalog" | "skipped";
+  catalogChanges: string[];
+};
+
 export type SyncCapturedQueueResult = {
   ok: number;
   failed: number;
   lastError: string;
   skippedFileNames: string[];
   syncedDocIds: string[];
+  docOutcomes: CapturedSaveDocOutcome[];
   total: number;
   processed: number;
   allAlreadySaved: boolean;
@@ -57,6 +64,7 @@ export async function syncCapturedQueueToSheet(options: {
       lastError: "",
       skippedFileNames: [],
       syncedDocIds: [],
+      docOutcomes: [],
       total: 0,
       processed: 0,
       allAlreadySaved: true,
@@ -70,6 +78,7 @@ export async function syncCapturedQueueToSheet(options: {
   let processed = 0;
   const skippedFileNames: string[] = [];
   const syncedDocIds: string[] = [];
+  const docOutcomes: CapturedSaveDocOutcome[] = [];
 
   for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
     const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
@@ -95,14 +104,23 @@ export async function syncCapturedQueueToSheet(options: {
     });
     const data = (await response.json().catch(() => ({}))) as {
       error?: string;
-      results?: { docId: string; ok: boolean; unchanged?: boolean; error?: string }[];
+      results?: {
+        docId: string;
+        ok: boolean;
+        unchanged?: boolean;
+        catalogUpdated?: boolean;
+        catalogChanges?: string[];
+        error?: string;
+      }[];
     };
     const byDoc = new Map((data.results ?? []).map((result) => [result.docId, result]));
     const written: QueueRecord[] = [];
     for (const item of chunk) {
       const result = byDoc.get(item.draft.docId);
       const succeeded = response.ok && result?.ok === true;
-      const sameData = succeeded && result?.unchanged === true;
+      const quoteUnchanged = succeeded && result?.unchanged === true;
+      const catalogUpdated = quoteUnchanged && result?.catalogUpdated === true;
+      const fileName = item.fileName || item.draft.docNumber || item.draft.docId;
       const error = result?.error ?? data.error;
       written.push({
         ...item,
@@ -113,10 +131,19 @@ export async function syncCapturedQueueToSheet(options: {
         updatedAt: new Date().toISOString(),
       });
       if (succeeded) syncedDocIds.push(item.draft.docId);
-      if (sameData) {
-        skippedFileNames.push(item.fileName || item.draft.docNumber || item.draft.docId);
+      if (quoteUnchanged && !catalogUpdated) {
+        skippedFileNames.push(fileName);
+        docOutcomes.push({ fileName, kind: "skipped", catalogChanges: [] });
+      } else if (succeeded && quoteUnchanged && catalogUpdated) {
+        ok += 1;
+        docOutcomes.push({
+          fileName,
+          kind: "catalog",
+          catalogChanges: result?.catalogChanges ?? [],
+        });
       } else if (succeeded) {
         ok += 1;
+        docOutcomes.push({ fileName, kind: "saved", catalogChanges: [] });
       } else {
         failed += 1;
         if (error) lastError = error;
@@ -133,6 +160,7 @@ export async function syncCapturedQueueToSheet(options: {
     lastError,
     skippedFileNames,
     syncedDocIds,
+    docOutcomes,
     total,
     processed,
     allAlreadySaved: false,

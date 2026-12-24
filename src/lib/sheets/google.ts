@@ -23,6 +23,7 @@ import {
   sameRows,
   type TabGrid,
 } from "@/lib/sheets/mutate";
+import { summarizeSupplierCatalogSync } from "@/lib/sheets/party-catalog-summary";
 import {
   applyPurchase,
   revertPurchase,
@@ -232,7 +233,12 @@ export interface DocumentWriteResult {
   docId: string;
   ok: boolean;
   status?: number;
+  /** หัวใบและบรรทัดตรงชีตแล้ว ไม่เขียนซ้ำ */
   unchanged?: boolean;
+  /** แคตตาล็อกซัพพลายเออร์ในชีตมีการเปลี่ยน */
+  catalogUpdated?: boolean;
+  /** สรุปการเปลี่ยนในแท็บ suppliers (ภาษาไทยสั้น) */
+  catalogChanges?: string[];
 }
 
 
@@ -332,8 +338,23 @@ export async function syncRecords(
   for (const records of documents) {
     const docId = records.quote.doc_id ?? "";
     if (matchesSavedQuote(prepared.grids, records)) {
-      applySupplierRecords(prepared.grids, [records.supplier, ...(records.extraSuppliers ?? [])]);
-      results.push({ docId, ok: true, unchanged: true });
+      const suppliersBefore = cloneGrids({
+        [TAB_NAMES.suppliers]: prepared.grids[TAB_NAMES.suppliers] ?? { headers: [], rows: [] },
+      });
+      const supplierBatch = [records.supplier, ...(records.extraSuppliers ?? [])];
+      applySupplierRecords(prepared.grids, supplierBatch);
+      const catalogChanges = summarizeSupplierCatalogSync(
+        suppliersBefore[TAB_NAMES.suppliers],
+        prepared.grids[TAB_NAMES.suppliers],
+        supplierBatch,
+      );
+      results.push({
+        docId,
+        ok: true,
+        unchanged: true,
+        catalogUpdated: catalogChanges.length > 0,
+        catalogChanges,
+      });
       continue;
     }
     const applied = applyDocument(prepared.grids, records, createdBy);

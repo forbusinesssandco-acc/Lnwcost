@@ -101,6 +101,8 @@ export async function POST(request: Request) {
         docId: result.docId,
         ok: result.ok,
         unchanged: result.unchanged === true,
+        catalogUpdated: result.catalogUpdated === true,
+        catalogChanges: result.catalogChanges ?? [],
         error: result.ok
           ? undefined
           : sheetsFailure(new SheetsError(result.status ?? 502)).error,

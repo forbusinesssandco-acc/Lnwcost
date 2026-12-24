@@ -1,6 +1,8 @@
 "use client";
 
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { SUPPLIER_LABEL } from "@/constants/supplier-display";
+import type { CapturedSaveDocOutcome } from "@/lib/home-import/save-to-sheet";
 import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
 import type { ReactNode } from "react";
 
@@ -141,4 +143,115 @@ function SaveConfirmSectionHeading({
 
 function SaveConfirmDocList({ children }: { children: ReactNode }) {
   return <div className="space-y-1 border-t border-[var(--line)]/60 pt-2">{children}</div>;
+}
+
+function sheetDisplayLine(sheetName: string | undefined): ReactNode {
+  const title = sheetName?.trim() || DATABASE_SHEET_TITLE;
+  return (
+    <p className="text-sm leading-snug">
+      <span className="text-muted">ชีต </span>
+      <span className="text-balance break-words text-ink">{title}</span>
+    </p>
+  );
+}
+
+function OutcomeSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-1.5">
+      <p className="text-xs text-muted">{title}</p>
+      <div className="space-y-2">{children}</div>
+    </section>
+  );
+}
+
+function OutcomeDocCard({ fileName, body }: { fileName: string; body: ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-[var(--line)] bg-[var(--glass-fill-subtle)] px-3 py-2.5">
+      <p className="text-sm leading-snug text-ink text-balance break-words">{fileName}</p>
+      {body ? <div className="mt-1.5 space-y-0.5 border-t border-[var(--line)]/60 pt-1.5 text-xs leading-snug text-muted">{body}</div> : null}
+    </div>
+  );
+}
+
+/** สรุปหลังบันทึกใบจับ — แยกชีต / ข้าม / อัปเดตแคตตาล็อก */
+export function CapturedSaveOutcomeLayout({
+  sheetName,
+  showDrive,
+  driveNote,
+  docs,
+}: {
+  sheetName?: string;
+  showDrive: boolean;
+  driveNote?: string;
+  docs: CapturedSaveDocOutcome[];
+}) {
+  const saved = docs.filter((doc) => doc.kind === "saved");
+  const catalog = docs.filter((doc) => doc.kind === "catalog");
+  const skipped = docs.filter((doc) => doc.kind === "skipped");
+
+  return (
+    <div className="captured-save-outcome flex w-full flex-col gap-3 text-start">
+      <div className={`${saveConfirmBlockClass} border-[var(--line)] bg-[var(--glass-fill-subtle)]`}>
+        <SaveConfirmSectionHeading
+          id="captured-save-outcome-sheet"
+          icon={UiIcons.fileSpreadsheet}
+          label="บันทึกลงชีต"
+        />
+        {sheetDisplayLine(sheetName)}
+        {showDrive && driveNote?.trim() ? (
+          <p className="text-sm leading-snug">
+            <span className="text-muted">Google Drive </span>
+            <span className="text-balance break-words text-ink">{driveNote}</span>
+          </p>
+        ) : null}
+      </div>
+
+      <div className={`${saveConfirmBlockClass} border-[var(--line)] space-y-3`}>
+        {saved.length > 0 ? (
+          <OutcomeSection title="บันทึกใบเสนอราคา / บิลใหม่">
+            {saved.map((doc) => (
+              <OutcomeDocCard key={`saved-${doc.fileName}`} fileName={doc.fileName} body={null} />
+            ))}
+          </OutcomeSection>
+        ) : null}
+
+        {catalog.length > 0 ? (
+          <OutcomeSection title={`อัปเดตข้อมูล${SUPPLIER_LABEL}ในชีต`}>
+            {catalog.map((doc) => (
+              <OutcomeDocCard
+                key={`catalog-${doc.fileName}`}
+                fileName={doc.fileName}
+                body={
+                  <>
+                    <p>หัวใบตรงชีตแล้ว — อัปเดตเฉพาะแคตตาล็อก</p>
+                    {doc.catalogChanges.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </>
+                }
+              />
+            ))}
+          </OutcomeSection>
+        ) : null}
+
+        {skipped.length > 0 ? (
+          <OutcomeSection title="ข้าม (ไม่เขียนซ้ำ)">
+            {skipped.map((doc) => (
+              <OutcomeDocCard
+                key={`skip-${doc.fileName}`}
+                fileName={doc.fileName}
+                body={<p>ข้อมูลหัวใบและบรรทัดตรงชีตแล้ว</p>}
+              />
+            ))}
+          </OutcomeSection>
+        ) : null}
+      </div>
+    </div>
+  );
 }
