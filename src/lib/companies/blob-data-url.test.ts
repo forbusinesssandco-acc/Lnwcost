@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
   SHEET_DATA_URL_MAX_CHARS,
+  dataUrlToBlob,
   isUsableImageBlob,
   keptCompanyImageBlob,
   promptPayQrForSheet,
 } from "@/lib/companies/blob-data-url";
+
+const TINY_PNG_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+describe("dataUrlToBlob", () => {
+  it("decodes base64 data URLs without network fetch", async () => {
+    const blob = await dataUrlToBlob(TINY_PNG_DATA_URL);
+    expect(blob?.type).toBe("image/png");
+    expect(blob?.size).toBeGreaterThan(0);
+  });
+});
 
 describe("isUsableImageBlob", () => {
   it("rejects empty blobs", () => {

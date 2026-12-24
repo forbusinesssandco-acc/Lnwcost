@@ -1,7 +1,15 @@
 "use client";
 
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { lnwFadeScrim, lnwSpringOverlay } from "@/components/motion-provider";
 import { focusRing } from "@/components/ui";
@@ -41,6 +49,44 @@ export function reconcileBodyScrollLock() {
   document.body.style.removeProperty("overflow");
 }
 
+function useVisualViewportFixedBox(active: boolean): CSSProperties | undefined {
+  const [box, setBox] = useState<CSSProperties | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    if (!active) {
+      queueMicrotask(() => setBox(undefined));
+      return;
+    }
+    const apply = () => {
+      const vv = window.visualViewport;
+      if (!vv) {
+        setBox(undefined);
+        return;
+      }
+      setBox({
+        top: vv.offsetTop,
+        left: vv.offsetLeft,
+        width: vv.width,
+        height: vv.height,
+        right: "auto",
+        bottom: "auto",
+      });
+    };
+    apply();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", apply);
+    vv?.addEventListener("scroll", apply);
+    window.addEventListener("resize", apply);
+    return () => {
+      vv?.removeEventListener("resize", apply);
+      vv?.removeEventListener("scroll", apply);
+      window.removeEventListener("resize", apply);
+    };
+  }, [active]);
+
+  return box;
+}
+
 type DismissibleOverlayProps = {
   open: boolean;
   onDismiss: () => void;
@@ -51,6 +97,8 @@ type DismissibleOverlayProps = {
   zIndexClass?: string;
   dismissOnEscape?: boolean;
   dismissOnScrim?: boolean;
+  /** Mobile center overlays reserve space above the liquid nav; turn off for compact full-viewport centering (e.g. QR). */
+  reserveMobileNav?: boolean;
   /** Runs after exit animation when `open` is false. */
   onExitComplete?: () => void;
 };
@@ -64,6 +112,7 @@ export function DismissibleOverlay({
   zIndexClass = "z-[100]",
   dismissOnEscape = true,
   dismissOnScrim = true,
+  reserveMobileNav = true,
   onExitComplete,
 }: DismissibleOverlayProps) {
   const mounted = useSyncExternalStore(
@@ -91,16 +140,47 @@ export function DismissibleOverlay({
     };
   }, [dismissOnEscape, onDismiss, open]);
 
+  const viewportCenter = !reserveMobileNav && align === "center";
+  const viewportBox = useVisualViewportFixedBox(open && viewportCenter);
+
   if (!mounted) return null;
 
   const alignClass =
     align === "bottom"
       ? "items-end justify-center pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center sm:pb-0"
-      : "items-center justify-center max-md:pb-[calc(5.75rem+0.5rem+env(safe-area-inset-bottom,0px))]";
+      : reserveMobileNav
+        ? "items-center justify-center max-md:pb-[calc(5.75rem+0.5rem+env(safe-area-inset-bottom,0px))]"
+        : "items-center justify-center";
+
+  const shellClass = `flex p-2 sm:p-4 ${alignClass}`;
 
   const panelEnter = reduce ? { scale: 1, y: 0 } : { scale: 0.992, y: 4 };
   const panelAnimate = { scale: 1, y: 0 };
   const panelExit = reduce ? { scale: 1, y: 0 } : { scale: 0.994, y: 3 };
+
+  const scrim = (
+    <button
+      type="button"
+      aria-label="หุบ"
+      className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
+      onClick={() => {
+        if (dismissOnScrim) onDismiss();
+      }}
+    />
+  );
+
+  const panelShell = (
+    <m.div
+      data-lnw-overlay-panel=""
+      className={`lnw-overlay-panel relative z-10 min-w-0 outline-none ${contentClassName || lnwOverlayPanelDefault}`}
+      initial={panelEnter}
+      animate={panelAnimate}
+      exit={panelExit}
+      transition={reduce ? { duration: 0 } : lnwSpringOverlay}
+    >
+      {children}
+    </m.div>
+  );
 
   return createPortal(
     <AnimatePresence initial={false} onExitComplete={onExitComplete}>
@@ -108,30 +188,24 @@ export function DismissibleOverlay({
         <m.div
           key="lnw-overlay"
           data-lnw-overlay=""
-          className={`fixed inset-0 ${zIndexClass} flex p-2 sm:p-4 ${alignClass}`}
+          {...(viewportCenter ? { "data-lnw-overlay-viewport-center": "" } : {})}
+          className={`fixed inset-0 ${zIndexClass} ${viewportCenter ? "" : shellClass}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={reduce ? { duration: 0 } : lnwFadeScrim}
         >
-          <button
-            type="button"
-            aria-label="หุบ"
-            className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
-            onClick={() => {
-              if (dismissOnScrim) onDismiss();
-            }}
-          />
-          <m.div
-            data-lnw-overlay-panel=""
-            className={`lnw-overlay-panel relative z-10 min-w-0 outline-none ${contentClassName || lnwOverlayPanelDefault}`}
-            initial={panelEnter}
-            animate={panelAnimate}
-            exit={panelExit}
-            transition={reduce ? { duration: 0 } : lnwSpringOverlay}
-          >
-            {children}
-          </m.div>
+          {scrim}
+          {viewportCenter ? (
+            <m.div
+              className={`pointer-events-none fixed grid place-items-center p-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] ${viewportBox ? "" : "inset-0"}`}
+              style={viewportBox}
+            >
+              <div className="pointer-events-auto min-w-0">{panelShell}</div>
+            </m.div>
+          ) : (
+            panelShell
+          )}
         </m.div>
       ) : null}
     </AnimatePresence>,

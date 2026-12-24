@@ -1,33 +1,41 @@
 import { layoutTextFromPdfItems } from "@/lib/pdf/text-layout";
 
-const PDFJS_WORKER_SRC = "/pdfjs/pdf.worker.min.mjs";
+const PDFJS_WORKER_PUBLIC = "/pdfjs/pdf.worker.min.mjs";
+/** Emitted next to this client chunk when the bundler resolves pdfjs-dist. */
+const PDFJS_WORKER_BUNDLED = new URL(
+  "pdfjs-dist/build/pdf.worker.min.mjs",
+  import.meta.url,
+).toString();
 
-let workerReady: Promise<void> | null = null;
+let pdfWorker: Worker | null = null;
+
+function createPdfJsWorker(): Worker | null {
+  if (typeof Worker === "undefined") return null;
+  for (const src of [PDFJS_WORKER_BUNDLED, PDFJS_WORKER_PUBLIC]) {
+    try {
+      return new Worker(src, { type: "module" });
+    } catch {
+      /* try next src */
+    }
+  }
+  return null;
+}
 
 function fillCanvasWhite(context: CanvasRenderingContext2D, width: number, height: number): void {
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, width, height);
 }
 
-/** shortcut: main-thread worker, upgrade when module Worker posts ready */
-async function ensurePdfWorker(lib: typeof import("pdfjs-dist")): Promise<void> {
-  lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
-  if (!workerReady) {
-    workerReady = import(
-      /* webpackIgnore: true */
-      /* @vite-ignore */
-      PDFJS_WORKER_SRC
-    ).then(
-      () => undefined,
-      () => undefined,
-    );
-  }
-  await workerReady;
+function ensurePdfWorker(lib: typeof import("pdfjs-dist")): void {
+  lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_BUNDLED || PDFJS_WORKER_PUBLIC;
+  if (lib.GlobalWorkerOptions.workerPort) return;
+  pdfWorker ??= createPdfJsWorker();
+  if (pdfWorker) lib.GlobalWorkerOptions.workerPort = pdfWorker;
 }
 
 async function pdfjs() {
   const lib = await import("pdfjs-dist");
-  await ensurePdfWorker(lib);
+  ensurePdfWorker(lib);
   return lib;
 }
 

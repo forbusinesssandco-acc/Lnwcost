@@ -66,8 +66,8 @@ function SupportLineIdRow({ lineId }: { lineId: string }) {
 
   return (
     <>
-      <div className="shell-rail-line-id flex min-h-9 items-center rounded-xl border border-[var(--line)]/50 bg-canvas/80 px-1.5">
-        <div className="flex w-8 shrink-0 justify-start">
+      <div className="shell-rail-line-id flex min-h-9 items-center rounded-xl border border-[var(--line)]/50 bg-canvas/80 px-1.5 max-md:grid max-md:grid-cols-3">
+        <div className="z-10 flex w-8 shrink-0 justify-start max-md:col-start-1 max-md:row-start-1">
           <GlassHint hint="ติดต่อผ่านไลน์">
             <button
               type="button"
@@ -83,10 +83,13 @@ function SupportLineIdRow({ lineId }: { lineId: string }) {
         </div>
         <GlassHintTruncated
           text={lineId}
-          className="min-w-0 flex-1 truncate px-1 text-center text-[0.6875rem] text-ink"
-          wrapperClassName="min-w-0 flex-1"
+          className="block min-w-0 truncate px-1 text-center text-[0.6875rem] text-ink max-md:max-w-full"
+          wrapperClassName="min-w-0 flex-1 max-md:pointer-events-none max-md:col-span-3 max-md:col-start-1 max-md:row-start-1 max-md:z-0 max-md:flex max-md:min-h-9 max-md:w-full max-md:flex-none max-md:items-center max-md:justify-center max-md:justify-self-stretch max-md:px-9"
         />
-        <GlassHint hint="คัดลอกไอดีไลน์" wrapperClassName="shrink-0">
+        <GlassHint
+          hint="คัดลอกไอดีไลน์"
+          wrapperClassName="z-10 shrink-0 max-md:col-start-3 max-md:row-start-1 max-md:justify-self-end"
+        >
           <button
             type="button"
             onClick={() => void copyLineId()}
@@ -101,6 +104,7 @@ function SupportLineIdRow({ lineId }: { lineId: string }) {
         open={lineOpen}
         onDismiss={() => setLineOpen(false)}
         contentClassName={lnwOverlayPanelFit}
+        reserveMobileNav={false}
       >
         <div
           role="dialog"
@@ -162,7 +166,12 @@ function SupportPromptPayQr() {
         />
         </button>
       </GlassHint>
-      <DismissibleOverlay open={open} onDismiss={() => setOpen(false)} contentClassName={lnwOverlayPanelFit}>
+      <DismissibleOverlay
+        open={open}
+        onDismiss={() => setOpen(false)}
+        contentClassName={lnwOverlayPanelFit}
+        reserveMobileNav={false}
+      >
         <div className="glass-card max-w-[min(22rem,calc(100vw-1rem))] rounded-3xl p-3 sm:p-4">
           {/* eslint-disable-next-line @next/next/no-img-element -- static QR from /public */}
           <img
@@ -173,7 +182,6 @@ function SupportPromptPayQr() {
             className="mx-auto max-h-[min(70dvh,28rem)] w-full object-contain"
             decoding="async"
           />
-          <p className="mt-2 text-center text-xs text-muted">สามารถส่งรูปและข้อความให้ผู้พัฒนาทาง LINE ได้ตลอด 24 ชม.</p>
         </div>
       </DismissibleOverlay>
     </>

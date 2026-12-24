@@ -28,9 +28,15 @@ export async function dataUrlToBlob(dataUrl: string): Promise<Blob | undefined> 
   const trimmed = dataUrl.trim();
   if (!trimmed.startsWith("data:")) return undefined;
   try {
-    const response = await fetch(trimmed);
-    if (!response.ok) return undefined;
-    return await response.blob();
+    const comma = trimmed.indexOf(",");
+    if (comma === -1) return undefined;
+    const meta = trimmed.slice(5, comma);
+    const payload = trimmed.slice(comma + 1);
+    const mime = meta.split(";")[0] || "application/octet-stream";
+    const bytes = /;base64/i.test(meta)
+      ? Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))
+      : new TextEncoder().encode(decodeURIComponent(payload));
+    return new Blob([bytes], { type: mime });
   } catch {
     return undefined;
   }
