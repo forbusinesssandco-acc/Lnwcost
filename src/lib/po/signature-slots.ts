@@ -1,4 +1,5 @@
 import type { IssuedDocKind } from "@/constants/sheets";
+import { imageBlobBytes } from "@/lib/companies/blob-data-url";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { resolveIssuerNameForDocument } from "@/lib/po/doc-number-rules";
 import {
@@ -111,7 +112,7 @@ export async function signatureSlotsFromDrafts(
     drafts.map(async (draft) => ({
       label: draft.label.trim(),
       name: draft.name.trim(),
-      signaturePng: draft.signature ? new Uint8Array(await draft.signature.arrayBuffer()) : null,
+      signaturePng: await imageBlobBytes(draft.signature),
       signedDate: draft.signedDate.trim() || undefined,
     })),
   );

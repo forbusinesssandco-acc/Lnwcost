@@ -1383,9 +1383,14 @@ export async function buildPurchaseOrderPdf(
 let fontBytes: Promise<Uint8Array> | null = null;
 
 export function loadPoFont(): Promise<Uint8Array> {
-  fontBytes ??= fetch("/fonts/Sarabun-Regular.ttf").then(async (response) => {
-    if (!response.ok) throw new Error("font");
-    return new Uint8Array(await response.arrayBuffer());
-  });
+  fontBytes ??= fetch("/fonts/Sarabun-Regular.ttf")
+    .then(async (response) => {
+      if (!response.ok) throw new Error("font");
+      return new Uint8Array(await response.arrayBuffer());
+    })
+    .catch((error) => {
+      fontBytes = null;
+      throw error;
+    });
   return fontBytes;
 }

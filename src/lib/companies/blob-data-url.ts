@@ -14,6 +14,15 @@ export function isUsableImageBlob(value: unknown): value is Blob {
   return value instanceof Blob && value.size > 0;
 }
 
+export async function imageBlobBytes(blob: Blob | null | undefined): Promise<Uint8Array | null> {
+  if (!isUsableImageBlob(blob)) return null;
+  try {
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
 /** `undefined` / รูปไม่ใช้ได้ = คงรูปเดิม; `null` = ลบรูปที่บันทึกไว้ */
 export function keptCompanyImageBlob(
   incoming: Blob | null | undefined,

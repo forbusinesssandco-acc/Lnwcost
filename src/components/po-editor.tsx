@@ -10,6 +10,7 @@ import {
 import { useApp } from "@/components/app-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
+import { PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import { PageFeedback } from "@/components/page-feedback";
 import { DeleteTrashGlyph, DownloadToDeviceGlyph, LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
@@ -104,14 +105,15 @@ import {
   type BillingIncludedInvoice,
   serializeBillingIncludedInvoices,
 } from "@/lib/po/billing-note";
-import { issuedDocPdfFileName } from "@/lib/po/pdf";
+import { issuedDocPdfFileName, loadPoFont } from "@/lib/po/pdf";
 import {
   buildIssuedPngDownloads,
   type IssuedDeviceExportFormat,
 } from "@/lib/po/issued-doc-device-export";
 import { buildIssuedDocPreviewPdf } from "@/lib/po/issued-doc-preview-pdf";
 import { buildIssuedDocSheetPayload } from "@/lib/po/issued-doc-sheet-payload";
-import { issuedDocPdfFile } from "@/lib/po/issued-doc-pdf-file";
+import { imageBlobBytes } from "@/lib/companies/blob-data-url";
+import { issuedDocPdfBlob, issuedDocPdfFile } from "@/lib/po/issued-doc-pdf-file";
 import { persistIssuedDocPdfAndSheet } from "@/lib/po/issued-doc-persist";
 import {
   canPickDeviceSaveFolder,
@@ -343,6 +345,7 @@ export function PoForm({
   const [sheetCapturedQuotes, setSheetCapturedQuotes] = useState<Record<string, string>[]>([]);
   const [sheetCapturedSuppliers, setSheetCapturedSuppliers] = useState<Record<string, string>[]>([]);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [previewBytes, setPreviewBytes] = useState<ArrayBuffer | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const { suppliers, customers, items, supplierTabParties, customerTabParties } = useSheetCatalog(
     app.signedIn,
@@ -549,6 +552,11 @@ export function PoForm({
   const previewRef = useRef("");
   const bytesRef = useRef<Uint8Array | null>(null);
   const pdfPreviewWarmRef = useRef(false);
+  const previewGenRef = useRef(0);
+
+  useEffect(() => {
+    void loadPoFont();
+  }, []);
 
   useEffect(() => {
     onHostDismissBlockedChange?.(busy !== "" || previewOpen || orderProgressOpen);
@@ -1003,16 +1011,18 @@ export function PoForm({
 
   useEffect(() => {
     if (!launch || !companyForPdf || !signatureSlots) return;
+    const gen = ++previewGenRef.current;
     let cancelled = false;
     let idleHandle = 0;
     let timer = 0;
+    const touchUi =
+      typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
     const runPreview = () => {
       void (async () => {
         try {
-          const logo = company?.logo ? new Uint8Array(await company.logo.arrayBuffer()) : null;
-          const promptPayQr =
-            company?.promptPayQr ? new Uint8Array(await company.promptPayQr.arrayBuffer()) : null;
+          const logo = await imageBlobBytes(company?.logo);
+          const promptPayQr = await imageBlobBytes(company?.promptPayQr);
           const slotsForPdf = await signatureSlotsFromDrafts(
             signatureSlots.map((slot, index) =>
               index === modeConfig.companySignatureIndex ? slot : { ...slot, signedDate: "" },
@@ -1067,15 +1077,18 @@ export function PoForm({
             issuerBranchCode,
             counterpartyBranchCode,
           });
-          if (cancelled) return;
+          if (cancelled || gen !== previewGenRef.current) return;
           bytesRef.current = bytes;
-          const url = URL.createObjectURL(issuedDocPdfFile(bytes, issuedDocPdfFileName(number)));
+          const pdfCopy = new Uint8Array(bytes.byteLength);
+          pdfCopy.set(bytes);
+          const url = URL.createObjectURL(issuedDocPdfBlob(pdfCopy));
           if (previewRef.current) URL.revokeObjectURL(previewRef.current);
           previewRef.current = url;
+          setPreviewBytes(pdfCopy.buffer.slice(pdfCopy.byteOffset, pdfCopy.byteOffset + pdfCopy.byteLength));
           setPreviewUrl(url);
           setNote("");
         } catch {
-          if (!cancelled) setNote("สร้างตัวอย่างไม่ได้");
+          if (!cancelled && gen === previewGenRef.current) setNote("สร้างตัวอย่างไม่ได้");
         }
       })();
     };
@@ -1083,12 +1096,14 @@ export function PoForm({
     const schedulePreview = () => {
       timer = window.setTimeout(() => {
         if (!cancelled) runPreview();
-      }, 200);
+      }, touchUi ? 80 : 200);
     };
 
     if (!pdfPreviewWarmRef.current) {
       pdfPreviewWarmRef.current = true;
-      if (typeof requestIdleCallback === "function") {
+      if (touchUi) {
+        schedulePreview();
+      } else if (typeof requestIdleCallback === "function") {
         idleHandle = requestIdleCallback(
           () => {
             if (!cancelled) schedulePreview();
@@ -2418,12 +2433,12 @@ export function PoForm({
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-          {previewUrl ? (
-            <iframe
-              title={`ตัวอย่าง${modeConfig.title}`}
-              src={`${previewUrl}#toolbar=1&navpanes=0&scrollbar=1&zoom=80`}
-              className="h-full min-h-[70dvh] w-full"
-            />
+          {previewBytes ? (
+            <PdfCanvasViewer bytes={previewBytes} zoom={1} />
+          ) : previewUrl ? (
+            <div className="flex h-full min-h-[70dvh] items-center justify-center" role="status">
+              <LucideGlyph icon={UiIcons.loader} size={28} className="text-muted motion-safe:animate-spin" />
+            </div>
           ) : (
             <p className="p-4 text-sm text-muted">กำลังจัดหน้า</p>
           )}
