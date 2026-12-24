@@ -1,12 +1,12 @@
-import { promptPayQrForSheet } from "@/lib/companies/blob-data-url";
+import { companyAlphaImageForSheet, promptPayQrForSheet } from "@/lib/companies/blob-data-url";
 import { ensureCompanies, type CompanyRecord } from "@/lib/companies/store";
 import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 async function companySyncPayload(company: CompanyRecord) {
   const [promptPayQrDataUrl, logoDataUrl, signatureDataUrl] = await Promise.all([
     promptPayQrForSheet(company.promptPayQr ?? undefined),
-    promptPayQrForSheet(company.logo ?? undefined),
-    promptPayQrForSheet(company.signature ?? undefined),
+    companyAlphaImageForSheet(company.logo ?? undefined),
+    companyAlphaImageForSheet(company.signature ?? undefined),
   ]);
   const rest = { ...company };
   delete rest.logo;

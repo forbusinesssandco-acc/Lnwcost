@@ -48,8 +48,17 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<B
   });
 }
 
-/** ย่อรูปให้ data URL ไม่เกินเพดานชีต — ใช้ตอนซิงก์ QR พร้อมเพย์ */
-export async function imageBlobToSheetDataUrl(blob: Blob): Promise<string> {
+function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), "image/png");
+  });
+}
+
+type SheetImageOptions = { /** JPEG ทำลาย alpha — โลโก้/ลายเซ็นต้องคง PNG */ preserveAlpha?: boolean };
+
+/** ย่อรูปให้ data URL ไม่เกินเพดานชีต */
+export async function imageBlobToSheetDataUrl(blob: Blob, options?: SheetImageOptions): Promise<string> {
+  const preserveAlpha = options?.preserveAlpha ?? false;
   const direct = await blobToDataUrl(blob);
   if (direct.length > 0 && direct.length <= SHEET_DATA_URL_MAX_CHARS) return direct;
   if (typeof document === "undefined") {
@@ -58,7 +67,9 @@ export async function imageBlobToSheetDataUrl(blob: Blob): Promise<string> {
 
   try {
     const bitmap = await createImageBitmap(blob);
-    const maxDims = [480, 360, 280, 220, 168];
+    const maxDims = preserveAlpha
+      ? [480, 360, 280, 220, 168, 128, 96, 72]
+      : [480, 360, 280, 220, 168];
     const qualities = [0.9, 0.8, 0.7, 0.58, 0.45];
     for (const maxDim of maxDims) {
       const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
@@ -67,9 +78,20 @@ export async function imageBlobToSheetDataUrl(blob: Blob): Promise<string> {
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
-      const ctx = canvas.getContext("2d");
+      const ctx = canvas.getContext("2d", { alpha: preserveAlpha });
       if (!ctx) continue;
+      if (preserveAlpha) ctx.clearRect(0, 0, width, height);
       ctx.drawImage(bitmap, 0, 0, width, height);
+      if (preserveAlpha) {
+        const png = await canvasToPngBlob(canvas);
+        if (!png) continue;
+        const dataUrl = await blobToDataUrl(png);
+        if (dataUrl.length <= SHEET_DATA_URL_MAX_CHARS) {
+          bitmap.close();
+          return dataUrl;
+        }
+        continue;
+      }
       for (const quality of qualities) {
         const jpeg = await canvasToJpegBlob(canvas, quality);
         if (!jpeg) continue;
@@ -91,4 +113,9 @@ export async function imageBlobToSheetDataUrl(blob: Blob): Promise<string> {
 export async function promptPayQrForSheet(blob: Blob | undefined): Promise<string> {
   if (!blob) return "";
   return imageBlobToSheetDataUrl(blob);
+}
+
+export async function companyAlphaImageForSheet(blob: Blob | undefined): Promise<string> {
+  if (!blob) return "";
+  return imageBlobToSheetDataUrl(blob, { preserveAlpha: true });
 }
