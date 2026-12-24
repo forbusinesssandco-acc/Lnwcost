@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { lnwFadeScrim, lnwSpringOverlay } from "@/components/motion-provider";
+import { lnwFadeScrim, lnwTweenOverlay, lnwTweenOverlayExit } from "@/components/motion-provider";
 import { focusRing } from "@/components/ui";
 
 /** Panel width tokens — use on `contentClassName`; do not pair with `max-w-full` on the same node. */
@@ -154,15 +154,21 @@ export function DismissibleOverlay({
 
   const shellClass = `flex p-2 sm:p-4 ${alignClass}`;
 
-  const panelEnter = reduce ? { scale: 1, y: 0 } : { scale: 0.992, y: 4 };
-  const panelAnimate = { scale: 1, y: 0 };
-  const panelExit = reduce ? { scale: 1, y: 0 } : { scale: 0.994, y: 3 };
+  const panelEnter = reduce ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.97, y: 10 };
+  const panelAnimate = { opacity: 1, scale: 1, y: 0 };
+  const panelExit = reduce
+    ? { opacity: 0, scale: 1, y: 0 }
+    : { opacity: 0, scale: 0.98, y: 6, transition: lnwTweenOverlayExit };
 
   const scrim = (
-    <button
+    <m.button
       type="button"
       aria-label="หุบ"
       className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
+      initial={reduce ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={reduce ? { duration: 0 } : lnwFadeScrim}
       onClick={() => {
         if (dismissOnScrim) onDismiss();
       }}
@@ -176,7 +182,7 @@ export function DismissibleOverlay({
       initial={panelEnter}
       animate={panelAnimate}
       exit={panelExit}
-      transition={reduce ? { duration: 0 } : lnwSpringOverlay}
+      transition={reduce ? { duration: 0 } : lnwTweenOverlay}
     >
       {children}
     </m.div>
@@ -190,19 +196,19 @@ export function DismissibleOverlay({
           data-lnw-overlay=""
           {...(viewportCenter ? { "data-lnw-overlay-viewport-center": "" } : {})}
           className={`fixed inset-0 ${zIndexClass} ${viewportCenter ? "" : shellClass}`}
-          initial={{ opacity: 0 }}
+          initial={false}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={reduce ? { duration: 0 } : lnwFadeScrim}
+          exit={{ opacity: 1 }}
+          transition={reduce ? { duration: 0 } : lnwTweenOverlay}
         >
           {scrim}
           {viewportCenter ? (
-            <m.div
+            <div
               className={`pointer-events-none fixed grid place-items-center p-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] ${viewportBox ? "" : "inset-0"}`}
               style={viewportBox}
             >
               <div className="pointer-events-auto min-w-0">{panelShell}</div>
-            </m.div>
+            </div>
           ) : (
             panelShell
           )}

@@ -107,11 +107,9 @@ export function HomeSalesDocHost(props: HomeSalesDocEditorsProps) {
     onReceiptClose,
   ]);
 
-  if (!open) return null;
-
   return (
     <DismissibleOverlay
-      open
+      open={open}
       onDismiss={() => {
         if (!hostDismissBlocked) dismissAll();
       }}

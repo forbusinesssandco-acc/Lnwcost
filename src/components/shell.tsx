@@ -18,12 +18,17 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeveloperSupportPanel } from "@/components/developer-support-panel";
 import { CookieConsentHost } from "@/components/cookie-consent-host";
 import { LegalTermsGate } from "@/components/legal-terms-gate";
-import { LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
+import { ChevronEnd, LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
-import { AppMotion, LayoutGroup, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
+import { AppMotion, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { LoginRevealOverlay, LoginRevealProvider } from "@/components/login-reveal-splash";
 import { brand } from "@/config/brand";
+import {
+  MOBILE_NAV_CHIP_TOP_Y,
+  mobileNavChipVisible,
+  mobileNavScrollCompactStep,
+} from "@/lib/mobile-nav-chip";
 import { markLoginRevealPending } from "@/lib/login-reveal-pending";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { mobileBrowserChromeBottomPx, readStandaloneDisplay } from "@/lib/browser-chrome-bottom";
@@ -58,20 +63,40 @@ const links = [
   { href: "/settings", label: "ตั้งค่า" },
 ];
 
-const NAV_SHRINK_SCROLL_Y = 12;
+type MobileNavStoreSnap = {
+  chip: boolean;
+};
 
-function readNavShrunk() {
-  return window.scrollY > NAV_SHRINK_SCROLL_Y;
+let mobileNavStoreSnap: MobileNavStoreSnap = { chip: false };
+let mobileNavScrollState = {
+  scrollCompact: false,
+  pinnedOpen: false,
+  lastScrollY: 0,
+};
+const mobileNavStoreListeners = new Set<() => void>();
+
+function emitMobileNavStore() {
+  const chip = mobileNavChipVisible(mobileNavScrollState);
+  if (chip === mobileNavStoreSnap.chip) return;
+  mobileNavStoreSnap = { chip };
+  mobileNavStoreListeners.forEach((l) => l());
 }
 
-function readNavShrunkMobile() {
-  return readMobileMq() && readNavShrunk();
+function resetMobileNavStore() {
+  mobileNavScrollState = { scrollCompact: false, pinnedOpen: false, lastScrollY: 0 };
+  if (mobileNavStoreSnap.chip) {
+    mobileNavStoreSnap = { chip: false };
+    mobileNavStoreListeners.forEach((l) => l());
+  }
 }
 
-/** Notify only when shrunk toggles; read scrollY in rAF to avoid layout thrash with motion. */
-function subscribeNavShrunkMobile(onChange: () => void) {
+function readMobileNavChip() {
+  return readMobileMq() && mobileNavStoreSnap.chip;
+}
+
+/** Notify when chip toggles; scroll direction + pin expand (mobile only). */
+function subscribeMobileNavChip(onChange: () => void) {
   const mq = window.matchMedia("(max-width: 767px)");
-  let effective = readNavShrunkMobile();
   let raf = 0;
   let onScroll: (() => void) | undefined;
 
@@ -83,15 +108,21 @@ function subscribeNavShrunkMobile(onChange: () => void) {
 
   function attachScroll() {
     if (onScroll) return;
+    const y = window.scrollY;
+    mobileNavScrollState = {
+      scrollCompact: y > MOBILE_NAV_CHIP_TOP_Y,
+      pinnedOpen: false,
+      lastScrollY: y,
+    };
+    emitMobileNavStore();
     onScroll = () => {
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
         if (!mq.matches) return;
-        const next = readNavShrunkMobile();
-        if (next === effective) return;
-        effective = next;
-        onChange();
+        const prev = mobileNavScrollState;
+        mobileNavScrollState = mobileNavScrollCompactStep(window.scrollY, prev);
+        emitMobileNavStore();
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -99,24 +130,31 @@ function subscribeNavShrunkMobile(onChange: () => void) {
 
   function syncScroll() {
     if (mq.matches) attachScroll();
-    else detachScroll();
+    else {
+      detachScroll();
+      resetMobileNavStore();
+    }
   }
 
   function onMqChange() {
     syncScroll();
-    const next = readNavShrunkMobile();
-    if (next === effective) return;
-    effective = next;
     onChange();
   }
 
+  mobileNavStoreListeners.add(onChange);
   syncScroll();
   mq.addEventListener("change", onMqChange);
   return () => {
     mq.removeEventListener("change", onMqChange);
+    mobileNavStoreListeners.delete(onChange);
     detachScroll();
     if (raf) cancelAnimationFrame(raf);
   };
+}
+
+export function expandMobileNavBar() {
+  mobileNavScrollState = { ...mobileNavScrollState, pinnedOpen: true };
+  emitMobileNavStore();
 }
 
 function subscribeMobileMq(onChange: () => void) {
@@ -129,8 +167,8 @@ function readMobileMq() {
   return window.matchMedia("(max-width: 767px)").matches;
 }
 
-function useNavShrunk() {
-  return useSyncExternalStore(subscribeNavShrunkMobile, readNavShrunkMobile, () => false);
+function useMobileNavChip() {
+  return useSyncExternalStore(subscribeMobileNavChip, readMobileNavChip, () => false);
 }
 
 type MobileNavScrollHint = "none" | "end" | "start" | "both";
@@ -173,35 +211,43 @@ function useMobileNavScrollHint(
 }
 
 function MobileShellNav({
-  shrunk,
-  motionReady,
+  chip,
   navRef,
 }: {
-  shrunk: boolean;
-  motionReady: boolean;
+  chip: boolean;
   navRef: React.RefObject<HTMLElement | null>;
 }) {
-  const scrollHint = useMobileNavScrollHint(navRef, true, shrunk);
-  const navClass = `mobile-shell-nav liquid-glass-pill glass-pill flex flex-nowrap overflow-x-auto overscroll-x-contain ${shrunk ? "glass-pill-shrunk" : ""}`;
+  const scrollHint = useMobileNavScrollHint(navRef, true, chip);
+  const navClass =
+    "mobile-shell-nav liquid-glass-pill glass-pill flex flex-nowrap overflow-x-auto overscroll-x-contain";
   const nav = (
     <nav
       ref={navRef}
       className={navClass}
-      aria-label="หลัก — เลื่อนซ้ายขวาเพื่อดูรายการเพิ่มเติม"
+      aria-label={chip ? "หลัก — แตะเพื่อขยายแถบนำทาง" : "หลัก — เลื่อนซ้ายขวาเพื่อดูรายการเพิ่มเติม"}
+      onClickCapture={(e) => {
+        if (!chip) return;
+        if (!(e.target instanceof Element)) return;
+        if (!e.target.closest("a.nav-item")) return;
+        e.preventDefault();
+        expandMobileNavBar();
+      }}
     >
-      <NavLinks pill motionReady={motionReady} />
+      <NavLinks pill />
     </nav>
   );
 
   const scroller = (
-    <div className="mobile-shell-nav-scroller" data-scroll-hint={scrollHint}>
+    <div
+      className="mobile-shell-nav-scroller"
+      data-nav-chip={chip ? "" : undefined}
+      data-scroll-hint={chip ? "none" : scrollHint}
+    >
       {nav}
     </div>
   );
 
-  if (!motionReady) return scroller;
-
-  return <LayoutGroup id="mobile-nav">{scroller}</LayoutGroup>;
+  return scroller;
 }
 
 function SessionCheckEllipsis({ className }: { className?: string }) {
@@ -305,6 +351,11 @@ function ShellAccountAccess({
   }
 
   const choices = app.accounts.length > 0 ? app.accounts : [{ sub: app.accountId, email: app.email, name: app.name }];
+  const activeChoice =
+    choices.find((choice) => choice.sub === app.accountId) ??
+    ({ sub: app.accountId, email: app.email, name: app.name } as (typeof choices)[number]);
+  const activeLabel = activeChoice.name?.trim() || activeChoice.email || account;
+  const showAccountPicker = choices.length > 1;
 
   return (
     <div ref={rootRef} className="relative min-w-0">
@@ -331,85 +382,155 @@ function ShellAccountAccess({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.99 }}
             transition={reduceMotion ? { duration: 0 } : lnwSpringLayout}
-            className="account-menu absolute top-full right-0 z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] space-y-1 rounded-2xl p-2"
+            className="account-menu account-menu-panel absolute top-full right-0 z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-[1.25rem] p-2"
           >
-          {choices.map((choice) => {
-            const label = choice.name?.trim() || choice.email;
-            const current = choice.sub === app.accountId;
-            return (
+            <div className="account-menu-identity px-2.5 pb-2 pt-1.5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="account-menu-avatar inline-flex size-11 shrink-0 items-center justify-center rounded-full text-emerald"
+                  aria-hidden
+                >
+                  <LucideGlyph icon={UiIcons.signIn} size={28} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-ink">{activeLabel}</span>
+                  <span className="block truncate text-xs text-muted">{activeChoice.email || account}</span>
+                </span>
+              </div>
+            </div>
+
+            {showAccountPicker ? (
+              <div className="account-menu-group">
+                <p className="account-menu-section-label" id={`${menuId}-accounts`}>
+                  สลับบัญชี
+                </p>
+                <div role="group" aria-labelledby={`${menuId}-accounts`}>
+                {choices.map((choice) => {
+                  const label = choice.name?.trim() || choice.email;
+                  const current = choice.sub === app.accountId;
+                  return (
+                    <button
+                      key={choice.sub}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={current}
+                      className={`account-menu-item account-menu-item--account justify-between gap-2 text-sm touch-manipulation ${focusRing} ${current ? "account-menu-item--active" : ""}`}
+                      onClick={() => {
+                        if (current) {
+                          setOpen(false);
+                          return;
+                        }
+                        void app.switchAccount(choice.sub).then((error) => {
+                          setNote(error ?? "");
+                          if (!error) setOpen(false);
+                        });
+                      }}
+                    >
+                      <span className="pointer-events-none min-w-0 flex-1">
+                        <span className="block truncate">{label}</span>
+                        {choice.name?.trim() && choice.email ? (
+                          <span className="block truncate text-xs text-muted">{choice.email}</span>
+                        ) : null}
+                      </span>
+                      {current ? (
+                        <LucideGlyph
+                          icon={UiIcons.check}
+                          size={18}
+                          className="pointer-events-none shrink-0 text-emerald"
+                          aria-hidden
+                        />
+                      ) : null}
+                    </button>
+                  );
+                })}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="account-menu-group">
+              <p className="account-menu-section-label" id={`${menuId}-app`}>
+                แอป
+              </p>
+              <div role="group" aria-labelledby={`${menuId}-app`}>
+                <Link
+                  href="/settings"
+                  role="menuitem"
+                  className={`account-menu-item justify-between gap-2 text-sm touch-manipulation ${focusRing}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <LucideGlyph icon={UiIcons.settings} size={20} className="shrink-0 text-ink" />
+                    <span className="truncate">ตั้งค่า</span>
+                  </span>
+                  <ChevronEnd />
+                </Link>
+              </div>
+            </div>
+
+            <div className="account-menu-group">
+              <p className="account-menu-section-label" id={`${menuId}-google`}>
+                Google
+              </p>
+              <div role="group" aria-labelledby={`${menuId}-google`}>
+                <a
+                  href={sheetsShortcut}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  role="menuitem"
+                  className={`account-menu-item justify-between gap-2 text-sm touch-manipulation ${focusRing}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <LucideGlyph icon={UiIcons.fileSpreadsheet} size={20} className="shrink-0 text-ink" />
+                    <span className="truncate">Google Sheets</span>
+                  </span>
+                  <ChevronEnd />
+                </a>
+                <a
+                  href={driveShortcut}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  role="menuitem"
+                  className={`account-menu-item justify-between gap-2 text-sm touch-manipulation ${focusRing}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <LucideGlyph icon={UiIcons.driveFolder} size={20} className="shrink-0 text-ink" />
+                    <span className="truncate">Google Drive</span>
+                  </span>
+                  <ChevronEnd />
+                </a>
+                <a
+                  href="/api/auth/google"
+                  role="menuitem"
+                  className={`account-menu-item justify-between gap-2 text-sm touch-manipulation ${focusRing}`}
+                  onClick={() => markLoginRevealPending()}
+                >
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <LucideGlyph icon={UiIcons.signIn} size={20} className="shrink-0 text-ink" />
+                    <span className="truncate">เพิ่มบัญชี Google</span>
+                  </span>
+                  <ChevronEnd />
+                </a>
+              </div>
+            </div>
+
+            <div className="account-menu-group account-menu-group--footer">
               <button
-                key={choice.sub}
                 type="button"
-                role="menuitemradio"
-                aria-checked={current}
-                className={`account-menu-item justify-between gap-2 text-sm touch-manipulation ${focusRing}`}
+                role="menuitem"
+                className={`account-menu-item account-menu-item--danger gap-2 text-sm touch-manipulation ${focusRing}`}
                 onClick={() => {
-                  if (current) {
-                    setOpen(false);
-                    return;
-                  }
-                  void app.switchAccount(choice.sub).then((error) => {
-                    setNote(error ?? "");
-                    if (!error) setOpen(false);
-                  });
+                  setOpen(false);
+                  setLogoutError("");
+                  setConfirmLogout(true);
                 }}
               >
-                <span className="pointer-events-none min-w-0 flex-1">
-                  <span className="block truncate">{label}</span>
-                  {choice.name?.trim() && choice.email ? (
-                    <span className="block truncate text-xs text-muted">{choice.email}</span>
-                  ) : null}
-                </span>
-                {current ? <span className="pointer-events-none shrink-0 text-xs text-muted">ใช้อยู่</span> : null}
+                <LucideGlyph icon={UiIcons.signOut} size={20} className="shrink-0 text-[var(--color-destructive)]" />
+                <span className="min-w-0 flex-1 text-start">ออกจากระบบ</span>
               </button>
-            );
-          })}
-          <hr className="my-1 border-[var(--line)]" />
-          <a
-            href={sheetsShortcut}
-            target="_blank"
-            rel="noopener noreferrer"
-            role="menuitem"
-            className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
-            onClick={() => setOpen(false)}
-          >
-            <LucideGlyph icon={UiIcons.fileSpreadsheet} size={20} className="shrink-0 text-ink" />
-            <span className="min-w-0 flex-1">Google Sheets</span>
-          </a>
-          <a
-            href={driveShortcut}
-            target="_blank"
-            rel="noopener noreferrer"
-            role="menuitem"
-            className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
-            onClick={() => setOpen(false)}
-          >
-            <LucideGlyph icon={UiIcons.driveFolder} size={20} className="shrink-0 text-ink" />
-            <span className="min-w-0 flex-1">Google Drive</span>
-          </a>
-          <a
-            href="/api/auth/google"
-            role="menuitem"
-            className={`account-menu-item gap-2 text-sm touch-manipulation ${focusRing}`}
-            onClick={() => markLoginRevealPending()}
-          >
-            <LucideGlyph icon={UiIcons.signIn} size={20} className="shrink-0 text-ink" />
-            <span className="min-w-0 flex-1">เพิ่มบัญชี</span>
-          </a>
-          <button
-            type="button"
-            role="menuitem"
-            className={`account-menu-item gap-2 text-sm text-[var(--color-destructive)] touch-manipulation ${focusRing}`}
-            onClick={() => {
-              setOpen(false);
-              setLogoutError("");
-              setConfirmLogout(true);
-            }}
-          >
-            <LucideGlyph icon={UiIcons.signOut} size={20} className="shrink-0 text-[var(--color-destructive)]" />
-            <span className="min-w-0 flex-1 text-start">ออกจากระบบ</span>
-          </button>
-          {note ? <p className="px-3 py-1 text-xs text-muted">{note}</p> : null}
+            </div>
+            {note ? <p className="account-menu-note px-3 py-1.5 text-xs text-muted">{note}</p> : null}
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -578,12 +699,10 @@ function NavLinkItems({
   pathname,
   pill = false,
   compact = false,
-  motionReady = true,
 }: {
   pathname: string;
   pill?: boolean;
   compact?: boolean;
-  motionReady?: boolean;
 }) {
   return (
     <>
@@ -596,20 +715,8 @@ function NavLinkItems({
             prefetch={false}
             aria-current={active ? "page" : undefined}
             aria-label={link.label}
-            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0 max-md:px-0 max-md:py-0 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:shrink md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] justify-center bg-transparent" : ""} ${active && !pill ? "nav-item-active font-normal" : "text-ink"} ${active && pill ? "font-normal" : ""}`}
+            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0 max-md:px-0 max-md:py-0 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:shrink md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] justify-center bg-transparent" : ""} ${active ? "nav-item-active font-normal" : "text-ink"}`}
           >
-            {pill && active ? (
-              motionReady ? (
-                <motion.span
-                  layoutId="liquid-nav-blob"
-                  className="liquid-glass-blob"
-                  transition={lnwSpringLayout}
-                  aria-hidden
-                />
-              ) : (
-                <span className="liquid-glass-blob" aria-hidden />
-              )
-            ) : null}
             <span
               className={`nav-item-body relative z-[1] inline-flex shrink-0 items-center ${pill ? "flex-col gap-0 max-md:gap-0" : "gap-2"} ${compact && !pill ? "md:gap-1.5" : ""}`}
             >
@@ -628,15 +735,13 @@ function NavLinkItems({
 function NavLinks({
   pill = false,
   compact = false,
-  motionReady = true,
 }: {
   pill?: boolean;
   compact?: boolean;
-  motionReady?: boolean;
 }) {
   return (
-    <Suspense fallback={<NavLinkItems pathname="" pill={pill} compact={compact} motionReady={motionReady} />}>
-      <NavLinksPathname pill={pill} compact={compact} motionReady={motionReady} />
+    <Suspense fallback={<NavLinkItems pathname="" pill={pill} compact={compact} />}>
+      <NavLinksPathname pill={pill} compact={compact} />
     </Suspense>
   );
 }
@@ -644,14 +749,12 @@ function NavLinks({
 function NavLinksPathname({
   pill = false,
   compact = false,
-  motionReady = true,
 }: {
   pill?: boolean;
   compact?: boolean;
-  motionReady?: boolean;
 }) {
   const pathname = usePathname();
-  return <NavLinkItems pathname={pathname} pill={pill} compact={compact} motionReady={motionReady} />;
+  return <NavLinkItems pathname={pathname} pill={pill} compact={compact} />;
 }
 
 function ShellRailSupport() {
@@ -677,7 +780,7 @@ function FrameResolved({ children }: { children: ReactNode }) {
 }
 
 function FrameBody({ pathname, children }: { pathname: string | null; children: ReactNode }) {
-  const shrunk = useNavShrunk();
+  const chip = useMobileNavChip();
   const app = useApp();
   const mobileNavRef = useRef<HTMLElement>(null);
   const [motionReady, setMotionReady] = useState(false);
@@ -697,11 +800,11 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
 
   useLayoutEffect(() => {
     queueMicrotask(() => {
-      if (!pathname || !readMobileMq()) return;
+      if (!pathname || !readMobileMq() || chip) return;
       const active = mobileNavRef.current?.querySelector<HTMLElement>('a.nav-item[aria-current="page"]');
       active?.scrollIntoView({ inline: "nearest", block: "nearest" });
     });
-  }, [pathname]);
+  }, [pathname, chip]);
 
   useLayoutEffect(() => {
     if (document.body.style.cursor === "none") {
@@ -797,7 +900,7 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
           {mainBody}
         </main>
       <div className="md:hidden">
-        <MobileShellNav shrunk={shrunk} motionReady={motionReady} navRef={mobileNavRef} />
+        <MobileShellNav chip={chip} navRef={mobileNavRef} />
       </div>
     </div>
   );

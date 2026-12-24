@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { ChevronEnd } from "@/components/icons";
 import { GlassTextLink, focusRing } from "@/components/ui";
 import { openCookiePreferences } from "@/lib/cookie-consent/preferences";
 
@@ -31,9 +32,7 @@ function SiteLegalFooterPanel({ placement }: { placement: "fixed" | "inline" }) 
             onClick={() => openCookiePreferences()}
           >
             <span className="whitespace-nowrap">การตั้งค่าคุกกี้</span>
-            <span className="text-muted" aria-hidden>
-              ›
-            </span>
+            <ChevronEnd />
           </button>
         </nav>
       </div>

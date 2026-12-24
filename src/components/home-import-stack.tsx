@@ -1495,7 +1495,7 @@ export function HomeImportStack({
                     <LucideGlyph
                       icon={UiIcons.chevronDown}
                       size={20}
-                      className="import-lines-chevron shrink-0 transition-transform"
+                      className="import-lines-chevron shrink-0"
                     />
                     <span className="min-w-0 truncate">
                       {group.seller}

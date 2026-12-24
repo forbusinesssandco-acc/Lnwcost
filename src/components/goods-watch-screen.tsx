@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarCheck, CalendarDays, ClockAlert, PackageCheck, PackageOpen } from "lucide-react";
+import { CalendarCheck, CalendarDays, ClockAlert, PackageCheck } from "lucide-react";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
+  BentoTile,
   Button,
   EmptyState,
   GlassHintIconButton,
   PageHeader,
+  SectionHead,
   TextInput,
   ThaiDateInput,
   focusRing,
@@ -21,8 +23,8 @@ import { isoDate, isOverdue, monthCells, type GoodsWatchItem } from "@/lib/goods
 type PoOption = { salesDocId: string; number: string; supplierName: string };
 type PendingRemove = { id: string; title: string; mode: "arrive" | "delete" };
 
-// ช่องบรรทัดเดียวสูง 2.375rem แบบเดียวกับฟอร์มบริษัท (globals.css บังคับช่อง glass-chip สูง 3.75rem)
-const compactFieldClass = "company-form-text-input !min-h-0 rounded-xl py-0 text-sm";
+const composeFieldClass = "min-h-11 text-sm";
+const composeDateClass = "min-h-11 !h-11 !max-h-11 !px-2 text-center text-sm";
 const WEEKDAYS = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
@@ -52,7 +54,13 @@ function WatchRow({
         </p>
       </div>
       <div className="ml-auto flex items-center gap-1">
-        <ThaiDateInput className="w-[6.5rem]" inputClassName={`${compactFieldClass} !h-8 !max-h-8 !px-2 text-center`} value={item.followUpDate} onChange={(date) => date && onDate(item.id, date)} disabled={busy} />
+        <ThaiDateInput
+          className="w-[6.5rem]"
+          inputClassName="company-form-text-input !min-h-0 !h-8 !max-h-8 rounded-xl !px-2 py-0 text-center text-sm"
+          value={item.followUpDate}
+          onChange={(date) => date && onDate(item.id, date)}
+          disabled={busy}
+        />
         <GlassHintIconButton hint="ถึงแล้ว" ariaLabel={`สินค้าถึงแล้ว ${item.title}`} disabled={busy} onClick={() => onArrive(item)}>
           <LucideGlyph icon={PackageCheck} size={20} className="text-[var(--ok)]" />
         </GlassHintIconButton>
@@ -72,6 +80,8 @@ export function GoodsWatchScreen() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [composeMounted, setComposeMounted] = useState(false);
+  const [composeOpen, setComposeOpen] = useState(false);
   const [source, setSource] = useState<"po" | "manual">("po");
   const [pos, setPos] = useState<PoOption[]>([]);
   const [poId, setPoId] = useState("");
@@ -81,6 +91,17 @@ export function GoodsWatchScreen() {
   const [cursor, setCursor] = useState({ year: 0, month: 0 });
   const [selected, setSelected] = useState("");
   const [pending, setPending] = useState<PendingRemove | null>(null);
+
+  useEffect(() => {
+    if (adding) {
+      queueMicrotask(() => setComposeMounted(true));
+      const frame = requestAnimationFrame(() => setComposeOpen(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    queueMicrotask(() => setComposeOpen(false));
+    const hide = window.setTimeout(() => setComposeMounted(false), 280);
+    return () => window.clearTimeout(hide);
+  }, [adding]);
 
   useEffect(() => {
     // prerender ปฏิเสธ new Date() ระหว่างเรนเดอร์
@@ -208,163 +229,277 @@ export function GoodsWatchScreen() {
     setCursor({ year: date.getFullYear(), month: date.getMonth() + 1 });
   }
 
+  function jumpToToday() {
+    if (!today) return;
+    const date = new Date(today);
+    setSelected(today);
+    setCursor({ year: date.getFullYear(), month: date.getMonth() + 1 });
+  }
+
   if (!sheets.ready) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-        <PageHeader title="ปฏิทิน" icon={CalendarDays} />
-        <p className="text-sm text-muted">กำลังโหลด…</p>
+      <div className="bento-home calendar-screen pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader title="ปฏิทิน" icon={CalendarDays} />
+        </BentoTile>
+        <BentoTile span="bento-span-6">
+          <p className="text-sm text-muted">กำลังโหลด…</p>
+        </BentoTile>
       </div>
     );
   }
 
   if (!sheets.signedIn) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-        <PageHeader title="ปฏิทิน" icon={CalendarDays} />
-        <EmptyState title="เข้าสู่ระบบด้วย Google ก่อนดูปฏิทิน" />
+      <div className="bento-home calendar-screen pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader title="ปฏิทิน" icon={CalendarDays} />
+        </BentoTile>
+        <BentoTile span="bento-span-6">
+          <EmptyState unframed title="เข้าสู่ระบบด้วย Google ก่อนดูปฏิทิน" icon={UiIcons.signIn} />
+        </BentoTile>
       </div>
     );
   }
 
   if (!sheets.spreadsheetId) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-        <PageHeader title="ปฏิทิน" icon={CalendarDays} />
-        <EmptyState title="เชื่อมชีตก่อนบันทึกรายการตามของ" />
+      <div className="bento-home calendar-screen pb-6 md:pb-8">
+        <BentoTile plain span="bento-span-6">
+          <PageHeader title="ปฏิทิน" icon={CalendarDays} />
+        </BentoTile>
+        <BentoTile span="bento-span-6">
+          <EmptyState unframed title="เชื่อมชีตก่อนบันทึกรายการตามของ" icon={UiIcons.fileSpreadsheet} />
+        </BentoTile>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeader title="ปฏิทิน" icon={CalendarDays} />
-        <Button type="button" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
-          <LucideGlyph icon={adding ? UiIcons.close : UiIcons.plus} size={18} />
-          {adding ? "ปิดฟอร์ม" : "เพิ่มรายการตามของ"}
-        </Button>
-      </div>
-      {error ? <p className="text-sm text-ink">{error}</p> : null}
-      {adding ? (
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void createItem();
-          }}
-        >
-          <div className="flex basis-full gap-2">
-            {/* glass-btn บังคับพื้นโปร่ง จึงแสดงตัวที่เลือกด้วยพื้นอ่อนบนป้ายด้านใน แบบเดียวกับวันที่เลือก */}
-            {([["po", UiIcons.docPo, "ใบสั่งซื้อ"], ["manual", UiIcons.pencilLine, "พิมพ์เอง"]] as const).map(([value, icon, label]) => (
-              <Button key={value} type="button" variant="quiet" className="px-1" aria-pressed={source === value} onClick={() => setSource(value)}>
-                <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${source === value ? "bg-emerald/10 text-[var(--emerald-ink)]" : "text-ink/70"}`}>
-                  <LucideGlyph icon={icon} size={18} />
-                  {label}
-                </span>
-              </Button>
-            ))}
-          </div>
-          {source === "po" ? (
-            <select aria-label="ใบสั่งซื้อ" className={`glass-chip h-[2.375rem] w-full px-3 text-sm text-ink sm:w-56 ${focusRing}`} value={poId} onChange={(event) => pickPo(event.target.value)}>
-              <option value="">เลือกใบสั่งซื้อ</option>
-              {pos.map((po) => (
-                <option key={po.salesDocId} value={po.salesDocId}>{po.number}{po.supplierName ? ` · ${po.supplierName}` : ""}</option>
-              ))}
-            </select>
-          ) : null}
-          <div className="w-full sm:w-44"><TextInput className={compactFieldClass} aria-label="ชื่อรายการ" placeholder="ชื่อรายการ" value={title} onChange={(event) => setTitle(event.target.value)} /></div>
-          <div className="w-full sm:w-44"><TextInput className={compactFieldClass} aria-label="ซัพพลายเออร์" placeholder="ซัพพลายเออร์ (ไม่บังคับ)" value={supplierName} onChange={(event) => setSupplierName(event.target.value)} /></div>
-          <ThaiDateInput className="w-full sm:w-32" inputClassName={compactFieldClass} value={followUpDate} onChange={setFollowUpDate} />
-          <Button type="submit" disabled={busy || !title.trim() || !followUpDate || (source === "po" && !poId)}>
-            {busy ? (
-              <LucideGlyph icon={UiIcons.loader} size={18} className="animate-spin" aria-hidden />
-            ) : (
-              <LucideGlyph icon={UiIcons.check} size={18} />
-            )}
-            {busy ? "กำลังบันทึก…" : "บันทึก"}
+    <div className="bento-home calendar-screen pb-6 md:pb-8">
+      <BentoTile plain span="bento-span-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PageHeader title="ปฏิทิน" icon={CalendarDays} />
+          <Button type="button" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
+            <LucideGlyph icon={adding ? UiIcons.close : UiIcons.plus} size={18} />
+            {adding ? "ปิดฟอร์ม" : "เพิ่มรายการตามของ"}
           </Button>
-        </form>
+        </div>
+      </BentoTile>
+
+      {error ? (
+        <BentoTile span="bento-span-6">
+          <p className="text-sm text-ink">{error}</p>
+        </BentoTile>
+      ) : null}
+
+      {composeMounted ? (
+      <div className="lnw-fold bento-span-6" data-open={composeOpen ? "true" : "false"}>
+        <div className="lnw-fold-inner" inert={!composeOpen ? true : undefined}>
+        <BentoTile span="bento-span-6" className="calendar-compose-panel">
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void createItem();
+            }}
+          >
+            <SectionHead icon={UiIcons.docDeliveryNote} title="เพิ่มรายการตามของ" hint="จากใบสั่งซื้อหรือพิมพ์เอง" />
+            <div className="flex flex-wrap gap-2">
+              {([["po", UiIcons.docPo, "ใบสั่งซื้อ"], ["manual", UiIcons.pencilLine, "พิมพ์เอง"]] as const).map(
+                ([value, icon, label]) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant="quiet"
+                    className="px-1"
+                    aria-pressed={source === value}
+                    onClick={() => setSource(value)}
+                  >
+                    <span
+                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${
+                        source === value ? "bg-[var(--tone-positive-bg)] text-[var(--emerald-ink)]" : "text-muted"
+                      }`}
+                    >
+                      <LucideGlyph icon={icon} size={18} />
+                      {label}
+                    </span>
+                  </Button>
+                ),
+              )}
+            </div>
+            <div className="calendar-compose-fields grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {source === "po" ? (
+                <select
+                  aria-label="ใบสั่งซื้อ"
+                  className={`glass-chip h-11 w-full px-3 text-sm text-ink sm:col-span-2 ${focusRing}`}
+                  value={poId}
+                  onChange={(event) => pickPo(event.target.value)}
+                >
+                  <option value="">เลือกใบสั่งซื้อ</option>
+                  {pos.map((po) => (
+                    <option key={po.salesDocId} value={po.salesDocId}>
+                      {po.number}
+                      {po.supplierName ? ` · ${po.supplierName}` : ""}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <TextInput
+                className={composeFieldClass}
+                aria-label="ชื่อรายการ"
+                placeholder="ชื่อรายการ"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+              <TextInput
+                className={composeFieldClass}
+                aria-label="ซัพพลายเออร์"
+                placeholder="ซัพพลายเออร์ (ไม่บังคับ)"
+                value={supplierName}
+                onChange={(event) => setSupplierName(event.target.value)}
+              />
+              <ThaiDateInput className="w-full" inputClassName={composeDateClass} value={followUpDate} onChange={setFollowUpDate} />
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={busy || !title.trim() || !followUpDate || (source === "po" && !poId)}>
+                {busy ? (
+                  <LucideGlyph icon={UiIcons.loader} size={18} className="animate-spin" aria-hidden />
+                ) : (
+                  <LucideGlyph icon={UiIcons.check} size={18} />
+                )}
+                {busy ? "กำลังบันทึก…" : "บันทึก"}
+              </Button>
+            </div>
+          </form>
+        </BentoTile>
+        </div>
+      </div>
       ) : null}
 
       {overdue.length > 0 ? (
-        <section className="glass-card rounded-3xl p-4 shadow-[0_10px_28px_rgba(0,48,112,0.08)]">
-          <h2 className="flex items-center gap-2 text-[var(--amber-ink)]">
-            <LucideGlyph icon={ClockAlert} size={18} />
-            เกินกำหนด {overdue.length} รายการ
-          </h2>
+        <BentoTile span="bento-span-6" className="calendar-overdue-panel">
+          <SectionHead
+            icon={ClockAlert}
+            title={`เกินกำหนด ${overdue.length} รายการ`}
+            hint="ปรับวันหรือทำเครื่องหมายว่าสินค้าถึงแล้ว"
+          />
           <ul className={operateRecordListClass}>
             {overdue.map((item) => (
-              <WatchRow key={item.id} item={item} overdue busy={busy || loading} onDate={changeDate} onArrive={(row) => setPending({ id: row.id, title: row.title, mode: "arrive" })} onDelete={(row) => setPending({ id: row.id, title: row.title, mode: "delete" })} />
+              <WatchRow
+                key={item.id}
+                item={item}
+                overdue
+                busy={busy || loading}
+                onDate={changeDate}
+                onArrive={(row) => setPending({ id: row.id, title: row.title, mode: "arrive" })}
+                onDelete={(row) => setPending({ id: row.id, title: row.title, mode: "delete" })}
+              />
             ))}
           </ul>
-        </section>
+        </BentoTile>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-5">
-      <section className="goods-watch-calendar glass-card flex min-w-0 flex-col gap-3 rounded-3xl p-4 shadow-[0_14px_36px_rgba(0,48,112,0.12)]">
-        <div className="flex items-center gap-1">
-          <h2 className="mr-auto text-lg text-ink">{calendarReady ? `${MONTHS[cursor.month - 1]} ${cursor.year + 543}` : "กำลังโหลด"}</h2>
-          <GlassHintIconButton hint="เดือนก่อน" ariaLabel="เดือนก่อน" disabled={!calendarReady} onClick={() => shiftMonth(-1)}><LucideGlyph icon={UiIcons.chevronLeft} /></GlassHintIconButton>
-          <GlassHintIconButton hint="เดือนถัดไป" ariaLabel="เดือนถัดไป" disabled={!calendarReady} onClick={() => shiftMonth(1)}><LucideGlyph icon={UiIcons.chevron} /></GlassHintIconButton>
+      <BentoTile span="bento-span-3" className="goods-watch-calendar">
+        <header className="calendar-month-toolbar flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto text-lg text-ink">
+            {calendarReady ? `${MONTHS[cursor.month - 1]} ${cursor.year + 543}` : "กำลังโหลด"}
+          </h2>
+          <GlassHintIconButton hint="วันนี้" ariaLabel="ไปวันนี้" disabled={!calendarReady || !today} onClick={jumpToToday}>
+            <LucideGlyph icon={CalendarDays} size={20} />
+          </GlassHintIconButton>
+          <GlassHintIconButton hint="เดือนก่อน" ariaLabel="เดือนก่อน" disabled={!calendarReady} onClick={() => shiftMonth(-1)}>
+            <LucideGlyph icon={UiIcons.chevronLeft} size={20} />
+          </GlassHintIconButton>
+          <GlassHintIconButton hint="เดือนถัดไป" ariaLabel="เดือนถัดไป" disabled={!calendarReady} onClick={() => shiftMonth(1)}>
+            <LucideGlyph icon={UiIcons.chevron} size={20} />
+          </GlassHintIconButton>
+        </header>
+        <ul className="calendar-legend mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          <li className="inline-flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-emerald" aria-hidden />
+            มีรายการตามของ
+          </li>
+          <li className="inline-flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-amber" aria-hidden />
+            วันที่เกินกำหนด
+          </li>
+        </ul>
+        <div className="goods-watch-calendar-grid mt-3">
+          <div className="calendar-weekdays grid grid-cols-7 pb-2 text-center text-sm text-muted">
+            {WEEKDAYS.map((label) => (
+              <div key={label}>{label}</div>
+            ))}
+          </div>
+          <div className="calendar-month-grid grid grid-cols-7 gap-y-1 tabular-nums">
+            {cells.map((day, index) => {
+              if (!day) return <div key={`pad-${index}`} className="calendar-day-pad" aria-hidden />;
+              const iso = isoDate(cursor.year, cursor.month, day);
+              const active = iso === selected;
+              const count = counts.get(iso) ?? 0;
+              const overdueDay = count > 0 && isOverdue(iso, today);
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  aria-current={iso === today ? "date" : undefined}
+                  aria-pressed={active}
+                  aria-label={`${formatDisplayDate(iso)} · ${count} รายการ`}
+                  className={`calendar-day-btn glass-btn min-h-11 min-w-0 text-ink ${focusRing}`}
+                  onClick={() => setSelected(iso)}
+                >
+                  <span
+                    className={`calendar-day-disk glass-btn-label relative inline-flex size-10 items-center justify-center rounded-full ${
+                      active ? "calendar-day-disk--active" : ""
+                    } ${iso === today ? "calendar-day-disk--today" : ""}`}
+                  >
+                    {day}
+                    {count > 0 ? (
+                      <span aria-hidden className="calendar-day-dots absolute bottom-1 flex gap-0.5">
+                        {Array.from({ length: Math.min(count, 3) }, (_, dot) => (
+                          <span
+                            key={dot}
+                            className={`size-1 rounded-full ${overdueDay ? "bg-amber" : "bg-emerald"}`}
+                          />
+                        ))}
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="goods-watch-calendar-grid p-2">
-        <div className="grid grid-cols-7 pb-1 text-center text-sm text-muted">
-          {WEEKDAYS.map((label) => <div key={label}>{label}</div>)}
-        </div>
-        <div className="grid grid-cols-7 tabular-nums">
-          {cells.map((day, index) => {
-            if (!day) return <div key={`pad-${index}`} />;
-            const iso = isoDate(cursor.year, cursor.month, day);
-            const active = iso === selected;
-            const count = counts.get(iso) ?? 0;
-            return (
-              <button
-                key={iso}
-                type="button"
-                aria-current={iso === today ? "date" : undefined}
-                aria-pressed={active}
-                aria-label={`${formatDisplayDate(iso)} · ${count} รายการ`}
-                className={`glass-btn min-h-11 min-w-0 rounded-full text-ink ${focusRing}`}
-                onClick={() => setSelected(iso)}
-              >
-                {/* วันที่เลือกยกจากพื้น, วันนี้มีวงเส้น, จุดคือมีรายการ */}
-                <span className={`glass-btn-label relative inline-flex size-10 items-center justify-center rounded-full ${active ? "glass-chip text-[var(--emerald-ink)] shadow-[0_6px_14px_rgba(0,48,112,0.14)]" : ""} ${!active && iso === today ? "ring-1 ring-inset ring-emerald" : ""}`}>
-                  {day}
-                  {count > 0 ? (
-                    <span aria-hidden className="absolute bottom-1 flex gap-0.5">
-                      {Array.from({ length: Math.min(count, 3) }, (_, dot) => (
-                        <span key={dot} className={`size-1 rounded-full ${isOverdue(iso, today) ? "bg-amber" : "bg-emerald"}`} />
-                      ))}
-                    </span>
-                  ) : null}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        </div>
-      </section>
-      <section className="glass-card min-w-0 rounded-3xl p-4 shadow-[0_10px_28px_rgba(0,48,112,0.1)]">
-        <h2 aria-live="polite" className="flex min-h-11 flex-wrap items-center gap-2 text-lg text-ink">
-          <LucideGlyph icon={CalendarCheck} size={20} />
-          {selected && selected === today ? "วันนี้ " : ""}{formatDisplayDate(selected)}
-          {!loading && dayItems.length > 0 ? <span className="ml-auto text-sm text-ink/70">{dayItems.length} รายการ</span> : null}
-        </h2>
-        {loading ? <p className="text-sm text-ink/70">กำลังโหลด</p> : null}
+      </BentoTile>
+
+      <BentoTile span="bento-span-3" className="calendar-day-panel">
+        <SectionHead
+          icon={CalendarCheck}
+          title={
+            selected
+              ? `${selected === today ? "วันนี้ · " : ""}${formatDisplayDate(selected)}`
+              : "เลือกวันจากปฏิทิน"
+          }
+          hint={!loading && dayItems.length > 0 ? `${dayItems.length} รายการ` : undefined}
+        />
+        {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
         {!loading && dayItems.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm text-ink/70">
-            <LucideGlyph icon={PackageOpen} size={18} />
-            ไม่มีรายการตามของ
-          </p>
+          <EmptyState unframed title="ไม่มีรายการตามของ" align="start" showIcon={false} />
         ) : null}
         <ul className={operateRecordListClass}>
           {dayItems.map((item) => (
-            <WatchRow key={item.id} item={item} overdue={isOverdue(item.followUpDate, today)} busy={busy || loading} onDate={changeDate} onArrive={(row) => setPending({ id: row.id, title: row.title, mode: "arrive" })} onDelete={(row) => setPending({ id: row.id, title: row.title, mode: "delete" })} />
+            <WatchRow
+              key={item.id}
+              item={item}
+              overdue={isOverdue(item.followUpDate, today)}
+              busy={busy || loading}
+              onDate={changeDate}
+              onArrive={(row) => setPending({ id: row.id, title: row.title, mode: "arrive" })}
+              onDelete={(row) => setPending({ id: row.id, title: row.title, mode: "delete" })}
+            />
           ))}
         </ul>
-      </section>
-
-      </div>
+      </BentoTile>
       <ConfirmDialog
         open={pending != null}
         onDismiss={() => setPending(null)}

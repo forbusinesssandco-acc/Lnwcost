@@ -219,7 +219,7 @@ export function ThaiBankPicker({
           <LucideGlyph
             icon={UiIcons.chevronDown}
             size={14}
-            className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
+            className={`shrink-0 text-muted transition-transform duration-[var(--motion-pop-ms)] [transition-timing-function:var(--motion-ease-out)] ${open ? "rotate-180" : ""}`}
           />
         </button>
       </GlassHint>

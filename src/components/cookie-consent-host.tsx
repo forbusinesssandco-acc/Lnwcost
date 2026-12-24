@@ -168,6 +168,16 @@ export function CookieConsentHost() {
   const stored = useMemo(() => parseCookieConsentRaw(consentRaw), [consentRaw]);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const bannerVisible = clientReady && !isCookieConsentCurrent(stored);
+  const [bannerMounted, setBannerMounted] = useState(false);
+
+  useEffect(() => {
+    if (bannerVisible) {
+      queueMicrotask(() => setBannerMounted(true));
+      return;
+    }
+    const hide = window.setTimeout(() => setBannerMounted(false), 280);
+    return () => window.clearTimeout(hide);
+  }, [bannerVisible]);
 
   const persist = useCallback((record: CookieConsentRecord) => {
     writeCookieConsent(record);
@@ -183,9 +193,11 @@ export function CookieConsentHost() {
 
   return (
     <>
-      {bannerVisible ? (
+      {bannerMounted ? (
         <div
           className="cookie-consent-banner pointer-events-none fixed inset-x-3 z-[108] max-md:bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:inset-x-auto md:bottom-4 md:left-[var(--shell-content-pl)] md:right-[var(--content-margin-end)] md:px-4"
+          data-open={bannerVisible ? "true" : "false"}
+          inert={!bannerVisible ? true : undefined}
           role="dialog"
           aria-label="การตั้งค่าคุกกี้"
         >

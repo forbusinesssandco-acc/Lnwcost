@@ -12,9 +12,10 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 }
 
 /** Operate list pages — one surface, rows divided; no nested glass cards */
-export const operateRecordListClass = "flex min-w-0 flex-col divide-y divide-[var(--line)]";
+export const operateRecordListClass =
+  "operate-record-list flex min-w-0 flex-col divide-y divide-[var(--line)]";
 export const operateRecordRowClass =
-  "flex flex-wrap items-center gap-2 py-3.5 sm:items-center sm:gap-3";
+  "operate-record-row flex flex-wrap items-center gap-2 py-3.5 sm:items-center sm:gap-3";
 
 export const BentoTile = forwardRef<
   HTMLElement,

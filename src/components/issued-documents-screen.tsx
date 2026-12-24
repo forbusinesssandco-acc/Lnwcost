@@ -95,7 +95,7 @@ function issuedDocSecondaryMetaLine(row: IssuedDocRow): string {
     .join(" · ");
 }
 
-const issuedDocRowClass = "flex items-start gap-2 py-3.5 sm:gap-3";
+const issuedDocRowClass = "operate-record-row flex items-start gap-2 py-3.5 sm:gap-3";
 const issuedDocPreviewThumbClass = "h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-line bg-white";
 const issuedDocRowBodyClass = "flex min-w-0 flex-1 flex-col gap-1";
 const issuedDocRowActionsClass =
@@ -154,6 +154,7 @@ function IssuedDocPreviewButton({ row, disabled }: { row: IssuedDocRow; disabled
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
+  const [previewLive, setPreviewLive] = useState(false);
   const kindLabel = issuedDocKindLabel(row.kind);
   const fileName = issuedDocPdfFileName(row.number);
   const cacheKey = `issued-doc-list:${row.driveFileId}`;
@@ -198,7 +199,10 @@ function IssuedDocPreviewButton({ row, disabled }: { row: IssuedDocRow; disabled
             aria-haspopup="dialog"
             aria-expanded={open}
             aria-label={failed ? "โหลดตัวอย่างไม่ได้" : previewLabel}
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              setPreviewLive(true);
+              setOpen(true);
+            }}
           >
             {failed ? (
               <span className="flex size-full items-center justify-center text-muted">
@@ -231,8 +235,9 @@ function IssuedDocPreviewButton({ row, disabled }: { row: IssuedDocRow; disabled
           </button>
         </GlassHint>
       </div>
-      {open && bytes && objectUrl ? (
+      {previewLive && bytes && objectUrl ? (
         <DocumentLightbox
+          open={open}
           url={objectUrl}
           fileName={fileName}
           image={false}
@@ -241,10 +246,14 @@ function IssuedDocPreviewButton({ row, disabled }: { row: IssuedDocRow; disabled
           startPage={1}
           ariaLabel={`ตัวอย่าง${kindLabel} ${row.number}`}
           onClose={() => setOpen(false)}
+          onExitComplete={() => setPreviewLive(false)}
         />
-      ) : open ? (
+      ) : (
         <DismissibleOverlay
-          open
+          open={open}
+          onExitComplete={() => {
+            if (!open) setPreviewLive(false);
+          }}
           onDismiss={() => setOpen(false)}
           zIndexClass="z-[120]"
           contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
@@ -261,7 +270,7 @@ function IssuedDocPreviewButton({ row, disabled }: { row: IssuedDocRow; disabled
             </Button>
           </div>
         </DismissibleOverlay>
-      ) : null}
+      )}
     </>
   );
 }

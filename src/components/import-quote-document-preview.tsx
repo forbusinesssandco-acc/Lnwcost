@@ -50,6 +50,8 @@ export function DocumentLightbox({
   onClose,
   picker,
   ariaLabel = "ตัวอย่างเอกสาร",
+  open = true,
+  onExitComplete,
 }: {
   url: string;
   fileName: string;
@@ -58,6 +60,8 @@ export function DocumentLightbox({
   pdfBytes: ArrayBuffer | null;
   startPage: number;
   onClose: () => void;
+  open?: boolean;
+  onExitComplete?: () => void;
   /** เลือกเอกสารอื่นในกลุ่ม (แถวใต้หัวข้อ) */
   picker?: ReactNode;
   ariaLabel?: string;
@@ -101,8 +105,9 @@ export function DocumentLightbox({
 
   return (
     <DismissibleOverlay
-      open
+      open={open}
       onDismiss={close}
+      onExitComplete={onExitComplete}
       zIndexClass="z-[120]"
       contentClassName="max-w-[min(94vw,40rem)] w-full"
     >
@@ -266,7 +271,6 @@ export function ImportQuoteDocumentPreview({
 
   const closeLightbox = useCallback(() => {
     setExpanded(false);
-    setLightbox(null);
   }, []);
 
   useEffect(() => {
@@ -552,8 +556,9 @@ export function ImportQuoteDocumentPreview({
           onRemove?.();
         }}
       />
-      {expanded && portalReady && lightbox ? (
+      {portalReady && lightbox ? (
         <DocumentLightbox
+          open={expanded}
           url={lightbox.url}
           fileName={fileName}
           image={image}
@@ -561,6 +566,7 @@ export function ImportQuoteDocumentPreview({
           pdfBytes={lightbox.pdfBytes}
           startPage={lightbox.startPage}
           onClose={closeLightbox}
+          onExitComplete={() => setLightbox(null)}
         />
       ) : null}
     </>

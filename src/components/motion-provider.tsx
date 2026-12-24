@@ -19,30 +19,36 @@ export const lnwEaseOut: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 /** Backdrop opacity — tween avoids spring overshoot on scrims. */
 export const lnwFadeScrim: Transition = {
-  duration: 0.12,
+  duration: 0.22,
   ease: lnwEaseOut,
 };
 
 export const lnwSpringLayout: Transition = {
   type: "spring",
-  stiffness: 640,
-  damping: 52,
-  mass: 0.65,
+  stiffness: 420,
+  damping: 38,
+  mass: 0.72,
 };
 
 export const lnwSpringRoute: Transition = {
   type: "spring",
-  stiffness: 680,
-  damping: 54,
-  mass: 0.68,
+  stiffness: 460,
+  damping: 40,
+  mass: 0.74,
 };
 
-export const lnwSpringOverlay: Transition = {
-  type: "spring",
-  stiffness: 720,
-  damping: 58,
-  mass: 0.6,
+export const lnwTweenOverlay: Transition = {
+  duration: 0.26,
+  ease: lnwEaseOut,
 };
+
+export const lnwTweenOverlayExit: Transition = {
+  duration: 0.2,
+  ease: lnwEaseOut,
+};
+
+/** @deprecated use lnwTweenOverlay — kept for any leftover imports */
+export const lnwSpringOverlay: Transition = lnwTweenOverlay;
 
 export function AppMotion({ children }: { children: ReactNode }) {
   useEffect(() => {
@@ -87,7 +93,7 @@ function RouteMotionInner({ children }: { children: ReactNode }) {
   return (
     <m.div
       key={pathname}
-      initial={reduce || skipInitial || revealHold ? false : { opacity: 0, y: 3 }}
+      initial={reduce || skipInitial || revealHold ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={reduce ? { duration: 0 } : lnwSpringRoute}
     >

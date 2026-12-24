@@ -645,7 +645,7 @@ export function QuickPriceCompare({
     </Button>
   );
 
-  const panel = open ? (
+  const panel = (
     anchored ? (
       <QuickCompareDialogShell
         id="home-quick-compare"
@@ -747,7 +747,7 @@ export function QuickPriceCompare({
         {addRowFooter}
       </div>
     )
-  ) : null;
+  );
 
   const discardConfirmDialog = (
     <ConfirmDialog
@@ -826,18 +826,21 @@ export function QuickPriceCompare({
         ) : null}
       </div>
 
-      {!open ? (
-        <Button
-          type="button"
-          variant="quiet"
-          className="min-h-9 border-0 px-3 text-sm shadow-none w-full sm:w-auto"
-          onClick={() => setExpanded(true)}
-        >
-          ใช้เทียบเร็ว
-        </Button>
-      ) : (
-        panel
-      )}
+      <div className="lnw-fold" data-open={open ? "false" : "true"}>
+        <div className="lnw-fold-inner">
+          <Button
+            type="button"
+            variant="quiet"
+            className="min-h-9 border-0 px-3 text-sm shadow-none w-full sm:w-auto"
+            onClick={() => setExpanded(true)}
+          >
+            ใช้เทียบเร็ว
+          </Button>
+        </div>
+      </div>
+      <div className="lnw-fold" data-open={open ? "true" : "false"}>
+        <div className="lnw-fold-inner" inert={!open ? true : undefined}>{panel}</div>
+      </div>
     </div>
     {calcPopover}
     {discardConfirmDialog}

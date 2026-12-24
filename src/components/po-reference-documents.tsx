@@ -160,6 +160,7 @@ export function PoReferenceDocumentsButton({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [previewLive, setPreviewLive] = useState(false);
   const [selectedId, setSelectedId] = useState(() => initialReferenceDocId(docs, preferredDocId));
 
   useEffect(() => {
@@ -175,7 +176,7 @@ export function PoReferenceDocumentsButton({
     [docs, selectedId],
   );
 
-  const preview = useReferenceDocPreview(open ? selected : null);
+  const preview = useReferenceDocPreview(previewLive ? selected : null);
 
   const picker =
     docs.length > 1 ? (
@@ -197,14 +198,16 @@ export function PoReferenceDocumentsButton({
         disabled={disabled}
         onClick={() => {
           setSelectedId(initialReferenceDocId(docs, preferredDocId));
+          setPreviewLive(true);
           setOpen(true);
         }}
       >
         ดูเอกสารที่อัปโหลด
       </Button>
-      {open && selected ? (
-        preview.ready && preview.url && !preview.loadError ? (
+      {previewLive && selected && preview.ready && preview.url && !preview.loadError ? (
           <DocumentLightbox
+            open={open}
+            onExitComplete={() => setPreviewLive(false)}
             url={preview.url}
             fileName={preview.fileName}
             image={preview.image}
@@ -217,7 +220,10 @@ export function PoReferenceDocumentsButton({
           />
         ) : (
           <DismissibleOverlay
-            open
+            open={open && Boolean(selected)}
+            onExitComplete={() => {
+              if (!open) setPreviewLive(false);
+            }}
             onDismiss={() => setOpen(false)}
             zIndexClass="z-[120]"
             contentClassName="mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]"
@@ -238,8 +244,7 @@ export function PoReferenceDocumentsButton({
               </Button>
             </div>
           </DismissibleOverlay>
-        )
-      ) : null}
+        )}
     </>
   );
 }

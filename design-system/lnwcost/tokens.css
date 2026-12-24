@@ -31,8 +31,11 @@
   --space-3xl: 64px;
   --touch-min: 44px;
   --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-fade-ms: 160ms;
-  --motion-pop-ms: 180ms;
+  --motion-fade-ms: 180ms;
+  --motion-pop-ms: 200ms;
+  --motion-layout-ms: 280ms;
+  --motion-overlay-ms: 260ms;
+  --motion-overlay-exit-ms: 200ms;
   --shell-rail-inset: 1rem;
   --shell-rail-width: 11.5rem;
   --shell-rail-gap: 1.25rem;

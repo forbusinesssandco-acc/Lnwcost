@@ -328,7 +328,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     scheduleAfterPaint(() => void refreshQueue(accountId, signedIn));
   }, [accountId, signedIn]);
 
-  const queueHydrated = visibleQueue.key === accountId;
+  const queueHydrated = queue.key === accountId;
 
   useEffect(() => {
     if (!online || !queueHydrated) return;

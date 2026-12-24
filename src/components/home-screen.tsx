@@ -133,9 +133,9 @@ export function HomeScreen() {
   }, [app.accountId, app.items, app.queueHydrated]);
 
   useEffect(() => {
-    if (!importQueueReady) return;
+    if (!importQueueReady || !app.queueHydrated) return;
     writeHomeImportSession(app.accountId, { stacks: importStacks, hiddenQueueIds });
-  }, [importStacks, hiddenQueueIds, importQueueReady, app.accountId]);
+  }, [importStacks, hiddenQueueIds, importQueueReady, app.accountId, app.queueHydrated]);
 
   const hideQueueIdsFromHome = useCallback((ids: string[]) => {
     if (ids.length === 0) return;
@@ -439,26 +439,24 @@ export function HomeScreen() {
           ))
         : null}
 
-      {quickCompare.open ? (
-        <DismissibleOverlay
-          open={quickCompare.open}
-          onDismiss={() => closeQuickCompareRef.current()}
-          contentClassName={lnwOverlayPanelFit}
+      <DismissibleOverlay
+        open={quickCompare.open}
+        onDismiss={() => closeQuickCompareRef.current()}
+        contentClassName={lnwOverlayPanelFit}
+      >
+        <div
+          id="home-quick-compare"
+          className="glass-card quick-compare-shell flex w-full min-w-0 max-w-full min-h-0 max-md:max-h-[calc(100dvh-1.5rem-5.75rem-env(safe-area-inset-bottom,0px))] max-md:flex-col max-md:overflow-hidden rounded-3xl p-0 sm:w-fit sm:p-3 md:p-4"
         >
-          <div
-            id="home-quick-compare"
-            className="glass-card quick-compare-shell flex w-full min-w-0 max-w-full min-h-0 max-md:max-h-[calc(100dvh-1.5rem-5.75rem-env(safe-area-inset-bottom,0px))] max-md:flex-col max-md:overflow-hidden rounded-3xl p-0 sm:w-fit sm:p-3 md:p-4"
-          >
-            <QuickPriceCompare
-              anchored
-              open={quickCompare.open}
-              onOpenChange={quickCompare.setOpen}
-              onPromoteRows={promoteQuickCompare}
-              closeRef={closeQuickCompareRef}
-            />
-          </div>
-        </DismissibleOverlay>
-      ) : null}
+          <QuickPriceCompare
+            anchored
+            open={quickCompare.open}
+            onOpenChange={quickCompare.setOpen}
+            onPromoteRows={promoteQuickCompare}
+            closeRef={closeQuickCompareRef}
+          />
+        </div>
+      </DismissibleOverlay>
       <HomeSalesDocHost
         poLaunch={salesDocs.poLaunch}
         quoteLaunch={salesDocs.quoteLaunch}

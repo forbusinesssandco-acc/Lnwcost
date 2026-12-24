@@ -42,10 +42,24 @@
   --glass-edge: rgba(255, 255, 255, 0.38);
   --glass-edge-muted: rgba(0, 80, 160, 0.18);
   --glass-fallback: #f3f7fb;
+  /* ช่องกรอกบนแผงกระจก — พื้นเข้มกว่า glass-fill-subtle ให้เห็นขอบชัด */
+  --field-chip-surface: color-mix(in srgb, var(--pastel-mint-soft) 22%, rgba(255, 255, 255, 0.78));
+  --field-chip-border: var(--line);
+  --field-chip-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 8px 24px rgba(0, 48, 112, 0.08);
   /* Mobile nav — glassmorphism ref pill (frosted white, thin rim, wide soft lift) */
   --icon-hover-scale: 1.14;
   --icon-hover-scale-dense: 1.22;
   --liquid-glass-shell-tint: rgba(255, 255, 255, 0.02);
+  /* แผงบนพื้นเรียบ — ต้องมีโทนพื้นมิฉะนั้น blur แทบมองไม่เห็น */
+  --liquid-glass-shell-tint-raised: color-mix(in srgb, var(--pastel-mint-soft) 14%, rgba(255, 255, 255, 0.58));
+  --liquid-glass-shell-fill-raised: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    var(--liquid-glass-shell-tint-raised) 48%,
+    color-mix(in srgb, var(--pastel-mint-soft) 10%, rgba(232, 240, 248, 0.62)) 100%
+  );
   --liquid-glass-blob-tint: rgba(255, 255, 255, 0.28);
   --liquid-glass-shell-blur: 6px;
   --liquid-glass-blob-blur: 12px;
@@ -81,6 +95,8 @@
   --mobile-nav-shell-max: calc(var(--mobile-nav-tab-width) * var(--mobile-nav-peek-tabs) + 0.75rem);
   --mobile-nav-tab-gap: 0.2rem;
   --mobile-nav-edge-fade: 1.35rem;
+  --mobile-nav-compact-size: calc(var(--touch-min) + 0.55rem);
+  --mobile-nav-shell-motion: var(--motion-layout-ms) var(--motion-ease-out);
   /* Legacy aliases — generic .liquid-glass-pill outside mobile nav */
   --liquid-glass-shell-bg: rgba(255, 255, 255, 0.02);
   --liquid-glass-blob-bg: rgba(255, 255, 255, 0.28);
@@ -249,6 +265,17 @@ body {
   box-shadow: 0 4px 16px rgba(58, 82, 120, 0.06);
 }
 
+input.lnw-text-input.glass-chip:not(.qc-readout-field):not(.lnw-editable-group-name):not(.thai-date-field--compact):not(
+    .project-expense-entry
+  ):not(.doc-rule-compact),
+textarea.glass-chip:not(.qc-readout-field),
+select.glass-chip,
+button.glass-chip.glass-combobox-field:not(.project-expense-entry) {
+  background: var(--field-chip-surface);
+  border-color: var(--field-chip-border);
+  box-shadow: var(--field-chip-shadow);
+}
+
 /* Inline validation — WCAG: aria-invalid + describedby; no layout shift (border stays 1px) */
 .lnw-field-inline-error {
   margin-top: 0.25rem;
@@ -295,11 +322,11 @@ button.glass-chip.glass-combobox-field {
   -webkit-backdrop-filter: none;
   box-shadow: none;
   transition:
-    background-color 200ms ease,
-    border-color 200ms ease,
-    opacity 200ms ease,
-    transform 200ms ease,
-    box-shadow 200ms ease;
+    background-color var(--motion-fade-ms) var(--motion-ease-out),
+    border-color var(--motion-fade-ms) var(--motion-ease-out),
+    opacity var(--motion-fade-ms) var(--motion-ease-out),
+    transform var(--motion-pop-ms) var(--motion-ease-out),
+    box-shadow var(--motion-fade-ms) var(--motion-ease-out);
 }
 
 .glass-btn:focus-visible {
@@ -345,7 +372,7 @@ button.glass-chip.glass-combobox-field {
 
 .glass-btn-label {
   transform-origin: center;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-pop-ms) var(--motion-ease-out);
 }
 
 /* Hover hints — solid white pill, always one line.
@@ -392,7 +419,7 @@ button.glass-chip.glass-combobox-field {
 
 .glass-btn > * {
   transform-origin: center;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-pop-ms) var(--motion-ease-out);
 }
 
 /* Shared semantic surfaces — readout pills + thumbnail chips (opaque, same hex) */
@@ -1214,24 +1241,58 @@ select:not([multiple]):not([size]) {
   opacity: 0.92;
 }
 
-.account-menu {
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  background-color: #ffffff;
-  box-shadow: 0 12px 36px rgba(58, 82, 120, 0.16);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+.account-menu-panel {
+  border: 1px solid var(--liquid-glass-edge-outer);
+  background: var(--liquid-glass-shell-fill-raised);
+  -webkit-backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
+    brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
+    brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  box-shadow: var(--liquid-glass-shadow-inset), var(--liquid-glass-lift-shadow);
   color: var(--ink);
 }
 
-.account-menu .account-menu-item {
-  background-color: #ffffff;
+.account-menu-identity {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+.account-menu-avatar {
+  border: 1px solid var(--liquid-glass-edge-outer);
+  background: color-mix(in srgb, var(--pastel-mint-soft) 16%, rgba(255, 255, 255, 0.72));
+}
+
+.account-menu-group {
+  padding-top: 0.15rem;
+}
+
+.account-menu-group + .account-menu-group {
+  margin-top: 0.15rem;
+  border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+
+.account-menu-group--footer {
+  padding-top: 0.35rem;
+}
+
+.account-menu-section-label {
+  margin: 0;
+  padding: 0.35rem 0.75rem 0.2rem;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+
+.shell-mobile-bar .account-menu-panel {
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: none;
 }
 
 @media (hover: hover) {
-  .account-menu .account-menu-item:hover {
-    background-color: var(--tone-neutral-bg);
-    box-shadow: 0 4px 14px rgba(58, 82, 120, 0.12);
+  .account-menu-panel .account-menu-item:hover {
+    background: color-mix(in srgb, var(--tone-neutral-bg) 88%, rgba(255, 255, 255, 0.5));
+    box-shadow: none;
   }
 }
 
@@ -1242,6 +1303,17 @@ select:not([multiple]):not([size]) {
   left: auto;
   z-index: 90;
   margin-top: 0;
+}
+
+.shell-mobile-bar .account-switch {
+  border: 1px solid var(--liquid-glass-edge-outer);
+  border-radius: 1rem;
+  background: var(--liquid-glass-shell-fill-raised);
+  -webkit-backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
+    brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
+    brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  box-shadow: var(--liquid-glass-shadow-inset), var(--liquid-glass-lift-shadow);
 }
 
 .account-switch {
@@ -1273,16 +1345,33 @@ select:not([multiple]):not([size]) {
   border: none;
   border-radius: 0.75rem;
   background-color: transparent;
-  padding: 0.4rem 0.75rem;
+  padding: 0.45rem 0.75rem;
   cursor: pointer;
   text-align: start;
+  color: inherit;
+  text-decoration: none;
   transition:
     background-color 180ms ease,
     box-shadow 200ms ease,
     transform 160ms ease;
 }
 
+.account-menu-item--active {
+  background: color-mix(in srgb, var(--pastel-mint-soft) 18%, rgba(255, 255, 255, 0.62));
+}
+
 @media (hover: hover) {
+  .shell-mobile-bar .account-switch:hover {
+    border-color: var(--liquid-glass-edge-outer);
+    background: linear-gradient(
+      168deg,
+      rgba(255, 255, 255, 0.9) 0%,
+      color-mix(in srgb, var(--liquid-glass-shell-tint-raised) 92%, white) 52%,
+      color-mix(in srgb, var(--pastel-mint-soft) 12%, rgba(232, 240, 248, 0.68)) 100%
+    );
+    box-shadow: var(--liquid-glass-shadow-inset), var(--liquid-glass-lift-shadow);
+  }
+
   .account-switch:hover {
     border-color: color-mix(in srgb, var(--line) 55%, #ffffff);
     background-color: var(--tone-neutral-bg);
@@ -1294,10 +1383,6 @@ select:not([multiple]):not([size]) {
     transform: scale(1.06);
   }
 
-  .account-menu-item:hover {
-    background-color: #ffffff;
-    box-shadow: 0 4px 14px rgba(58, 82, 120, 0.12);
-  }
 }
 
 .account-switch:active {
@@ -1416,10 +1501,10 @@ select:not([multiple]):not([size]) {
   }
 
   /* แผง bento + แผงนำเข้า — พื้น/ขอบ/เงาคงที่เมื่อชี้ */
-  .bento-home .glass-card.bento-tile:hover {
-    background: var(--operate-surface);
-    border-color: var(--operate-surface-border);
-    box-shadow: 0 8px 32px rgba(58, 82, 120, 0.08);
+  .bento-home .glass-card.bento-tile:not(.home-import-stack):hover {
+    border-color: var(--liquid-glass-edge-outer);
+    background: var(--liquid-glass-shell-fill-raised);
+    box-shadow: var(--liquid-glass-shadow-inset), var(--liquid-glass-lift-shadow);
   }
 
   .bento-home .home-import-stack.glass-card.bento-tile:hover {
@@ -1453,7 +1538,7 @@ select:not([multiple]):not([size]) {
 
 .nav-item > .nav-item-body {
   transform-origin: center;
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-pop-ms) var(--motion-ease-out);
 }
 
 .glass-btn-ghost {
@@ -1866,21 +1951,68 @@ body.login-reveal-pending::before {
 .glass-pill {
   border-radius: 999px;
   transition:
-    padding 360ms ease,
-    gap 360ms ease,
-    background-color 200ms ease;
+    padding var(--motion-layout-ms) var(--motion-ease-out),
+    gap var(--motion-layout-ms) var(--motion-ease-out),
+    background-color var(--motion-fade-ms) var(--motion-ease-out);
 }
 
-/* Mobile nav — frosted liquid-glass shell (tab-bar style) */
+.lnw-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--motion-layout-ms) var(--motion-ease-out);
+}
+
+.lnw-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.lnw-fold > .lnw-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cookie-consent-banner {
+  transform: translateY(0.75rem);
+  opacity: 0;
+  transition:
+    transform var(--motion-overlay-ms) var(--motion-ease-out),
+    opacity var(--motion-fade-ms) var(--motion-ease-out);
+}
+
+.cookie-consent-banner[data-open="true"] {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+details.group\/fold,
+details.home-import-seller {
+  interpolate-size: allow-keywords;
+}
+
+details.group\/fold::details-content,
+details.home-import-seller::details-content {
+  overflow: clip;
+  transition:
+    height var(--motion-layout-ms) var(--motion-ease-out),
+    content-visibility var(--motion-layout-ms) allow-discrete;
+}
+
+.import-lines-chevron,
+details.group\/fold .interactive-chevron {
+  transition: transform var(--motion-pop-ms) var(--motion-ease-out);
+}
+
+/* Liquid glass shell — frosted rim + tint (mobile nav pill, home panels, account chip) */
+.liquid-glass-shell,
 nav.mobile-shell-nav.liquid-glass-pill {
+  isolation: isolate;
   border: 1px solid var(--liquid-glass-edge-outer);
-  outline: 1px solid var(--liquid-glass-edge-muted);
-  outline-offset: -2px;
   background: var(--liquid-glass-shell-tint);
   -webkit-backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
     brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
   backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
     brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  box-shadow: var(--liquid-glass-shadow-inset);
 }
 
 nav.mobile-shell-nav .liquid-glass-blob {
@@ -1909,6 +2041,9 @@ nav.mobile-shell-nav .liquid-glass-blob {
   overflow: visible;
   pointer-events: none;
   box-shadow: var(--liquid-glass-lift-shadow);
+  transition:
+    width var(--mobile-nav-shell-motion),
+    border-radius var(--mobile-nav-shell-motion);
 }
 
 .mobile-shell-nav-scroller > nav.mobile-shell-nav.liquid-glass-pill {
@@ -1965,7 +2100,6 @@ nav.mobile-shell-nav .liquid-glass-blob {
 nav.mobile-shell-nav.liquid-glass-pill {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  box-shadow: var(--liquid-glass-shadow-inset);
 }
 
 nav.mobile-shell-nav.liquid-glass-pill::before {
@@ -2019,8 +2153,53 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
     padding: 0.5rem 0.4rem;
   }
 
-  nav.mobile-shell-nav.glass-pill.glass-pill-shrunk {
-    padding-block: 0.34rem;
+  .mobile-shell-nav-scroller[data-nav-chip] {
+    width: var(--mobile-nav-compact-size);
+    border-radius: 999px;
+  }
+
+  .mobile-shell-nav-scroller[data-nav-chip] > nav.mobile-shell-nav.liquid-glass-pill {
+    justify-content: center;
+    padding: 0.28rem;
+    gap: 0;
+    overflow: hidden;
+    transition:
+      padding var(--mobile-nav-shell-motion),
+      gap var(--mobile-nav-shell-motion);
+  }
+
+  .mobile-shell-nav-scroller[data-nav-chip] .nav-item:not([aria-current="page"]) {
+    flex: 0 0 0;
+    width: 0;
+    min-width: 0;
+    max-width: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition:
+      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      flex-basis var(--mobile-nav-shell-motion),
+      width var(--mobile-nav-shell-motion),
+      max-width var(--mobile-nav-shell-motion);
+  }
+
+  .mobile-shell-nav-scroller[data-nav-chip] .nav-item[aria-current="page"] {
+    flex: 0 0 var(--touch-min);
+    width: var(--touch-min);
+    min-width: var(--touch-min);
+    max-width: var(--touch-min);
+    padding: 0.2rem;
+  }
+
+  nav.mobile-shell-nav.glass-pill .nav-item {
+    transition:
+      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      flex-basis var(--mobile-nav-shell-motion),
+      width var(--mobile-nav-shell-motion),
+      max-width var(--mobile-nav-shell-motion),
+      padding var(--mobile-nav-shell-motion);
   }
 
   #content {
@@ -2054,9 +2233,37 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
   nav.mobile-shell-nav .nav-label {
     display: none;
   }
+
+  nav.mobile-shell-nav .liquid-glass-blob {
+    display: none;
+  }
+
+  nav.mobile-shell-nav.glass-pill .nav-item.nav-item-active,
+  nav.mobile-shell-nav.glass-pill .nav-item[aria-current="page"] {
+    color: var(--emerald);
+  }
+
+  .mobile-shell-nav-scroller[data-nav-chip] nav.mobile-shell-nav.glass-pill .nav-item:not([aria-current="page"]) {
+    flex: 0 0 0;
+    width: 0;
+    min-width: 0;
+    max-width: 0;
+    padding: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .mobile-shell-nav-scroller[data-nav-chip] nav.mobile-shell-nav.glass-pill .nav-item[aria-current="page"] {
+    flex: 0 0 var(--touch-min);
+    width: var(--touch-min);
+    min-width: var(--touch-min);
+    max-width: var(--touch-min);
+    padding: 0.2rem;
+  }
 }
 
-/* Mobile nav — liquid glass pill + sliding blob (baseline) */
+/* Mobile nav — liquid glass pill (baseline) */
 .liquid-glass-pill {
   isolation: isolate;
   overflow: hidden;
@@ -2120,11 +2327,9 @@ nav.mobile-shell-nav.liquid-glass-pill {
   contain: layout;
   --operate-surface: color-mix(in srgb, var(--pastel-mint-soft) 14%, var(--glass-fill-strong));
   --operate-surface-border: var(--glass-edge-muted);
-  --operate-action-surface: color-mix(in srgb, var(--pastel-mint-soft) 22%, rgba(255, 255, 255, 0.78));
-  --operate-action-border: var(--line);
-  --operate-action-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 8px 24px rgba(0, 48, 112, 0.08);
+  --operate-action-surface: var(--field-chip-surface);
+  --operate-action-border: var(--field-chip-border);
+  --operate-action-shadow: var(--field-chip-shadow);
   /* alias หน้าหลัก */
   --home-action-surface: var(--operate-action-surface);
   --home-action-border: var(--operate-action-border);
@@ -2132,9 +2337,13 @@ nav.mobile-shell-nav.liquid-glass-pill {
 }
 
 .bento-home .glass-card.bento-tile:not(.home-import-stack) {
-  background: var(--operate-surface);
-  border-color: var(--operate-surface-border);
-  box-shadow: 0 8px 32px rgba(58, 82, 120, 0.08);
+  border: 1px solid var(--liquid-glass-edge-outer);
+  background: var(--liquid-glass-shell-fill-raised);
+  -webkit-backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
+    brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
+    brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  box-shadow: var(--liquid-glass-shadow-inset), var(--liquid-glass-lift-shadow);
 }
 
 .shell-rail.glass.glass-chrome {
@@ -2179,12 +2388,6 @@ nav.mobile-shell-nav.liquid-glass-pill {
   }
 }
 
-@media (max-width: 767px) {
-  .bento-home .glass-card.bento-tile {
-    backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
-    -webkit-backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
-  }
-}
 
 .home-workspace-panel {
   display: flex;
@@ -2196,6 +2399,26 @@ nav.mobile-shell-nav.liquid-glass-pill {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
+}
+
+/* แถวรายการ Operate — พื้นชัดเมื่อชี้ แยกจากแถวถัดไป */
+.operate-record-list > .operate-record-row {
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid transparent;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bento-home .operate-record-list > .operate-record-row:hover {
+    background: var(--operate-action-surface);
+    border-color: var(--operate-action-border);
+    box-shadow: var(--operate-action-shadow);
+  }
 }
 
 .home-primary-actions {
@@ -2424,13 +2647,60 @@ nav.mobile-shell-nav.liquid-glass-pill {
   }
 }
 
-@media (max-width: 767px) {
-  .goods-watch-calendar {
-    padding: 0.5rem;
-  }
+.calendar-month-toolbar {
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
 
+.goods-watch-calendar-grid {
+  border: 1px solid var(--liquid-glass-edge-outer);
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--field-chip-surface) 94%, white);
+  box-shadow: var(--field-chip-shadow);
+  padding: 0.65rem 0.35rem 0.45rem;
+}
+
+.calendar-weekdays {
+  margin-bottom: 0.15rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+}
+
+.calendar-day-btn {
+  justify-content: center;
+  border-radius: 999px;
+}
+
+.calendar-day-disk--active {
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(214, 220, 228, 0.26) 100%
+  );
+  color: var(--emerald-ink);
+  box-shadow: var(--liquid-glass-shadow-blob);
+}
+
+.calendar-day-disk--today {
+  color: var(--emerald);
+  border: 1.5px solid var(--emerald);
+  background: none;
+  box-shadow: none;
+}
+
+.bento-home .calendar-overdue-panel.glass-card.bento-tile {
+  border-color: color-mix(in srgb, var(--amber) 28%, var(--liquid-glass-edge-outer));
+}
+
+.calendar-compose-fields {
+  width: 100%;
+}
+
+@media (max-width: 767px) {
   .goods-watch-calendar-grid {
-    padding: 0;
+    padding-inline: 0.2rem;
   }
 }
 
@@ -3203,8 +3473,11 @@ body:has(.cookie-consent-banner) .site-legal-footer {
     box-shadow: 0 1px 3px rgba(58, 82, 120, 0.06);
   }
 
+  .liquid-glass-shell,
   nav.mobile-shell-nav.liquid-glass-pill,
-  nav.mobile-shell-nav .liquid-glass-blob {
+  nav.mobile-shell-nav .liquid-glass-blob,
+  .shell-mobile-bar .account-switch,
+  .account-menu-panel {
     background: linear-gradient(
       168deg,
       color-mix(in srgb, white 72%, var(--glass-fallback)) 0%,
@@ -3233,13 +3506,31 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   }
 
   .bento-home .glass-card.bento-tile:not(.home-import-stack) {
-    background: var(--glass-fallback);
-    border-color: var(--line);
-    box-shadow: 0 1px 3px rgba(58, 82, 120, 0.06);
+    background: linear-gradient(
+      168deg,
+      color-mix(in srgb, white 72%, var(--glass-fallback)) 0%,
+      var(--glass-fallback) 55%,
+      color-mix(in srgb, var(--line) 12%, var(--glass-fallback)) 100%
+    );
+    border: 1px solid var(--line);
+    outline: none;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.92) inset,
+      0 2px 5px rgba(58, 82, 120, 0.08);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .bento-home .home-import-stack.glass-card.bento-tile:not(.home-import-stack--collapsed) {
     background: var(--glass-fallback);
+  }
+
+  .bento-home .operate-list-panel input.lnw-text-input.glass-chip.operate-list-search {
+    background: var(--glass-fallback);
+    border-color: var(--line);
+    box-shadow: 0 1px 3px rgba(58, 82, 120, 0.06);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   @media (hover: hover) {
@@ -3273,6 +3564,17 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   .nav-item:not(.nav-item-active):hover > .nav-item-body,
   .quick-compare-panel .glass-btn.spring:hover:not(:disabled) > * {
     transform: none;
+    transition: none;
+  }
+
+  .mobile-shell-nav-scroller,
+  nav.mobile-shell-nav.glass-pill .nav-item,
+  .lnw-fold,
+  .cookie-consent-banner,
+  details.group\/fold::details-content,
+  details.home-import-seller::details-content,
+  .import-lines-chevron,
+  details.group\/fold .interactive-chevron {
     transition: none;
   }
 }

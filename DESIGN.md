@@ -159,7 +159,7 @@ White canvas with slate, olive, and amber brand marks; ink-like text on glass, n
 - **Quiet Label** (`#5c6778` / `var(--color-muted-foreground)`): eyebrows, helper lines, secondary metadata (≥4.5:1 on light glass).
 - **Hairline** (`rgba(146, 165, 190, 0.34)` / `var(--line)`): borders, ticket perforation dots.
 - **Frost Stack** (`rgba(255,255,255,0.48–0.78)`): `--glass-fill* ` for cards/chrome/inputs — **not** button fills.
-- **Liquid glass** (`--liquid-glass-*`): mobile `liquid-glass-pill` / `liquid-glass-blob` only — borderless blur + soft shadow.
+- **Liquid glass** (`--liquid-glass-*`): mobile `liquid-glass-pill` only — borderless blur + soft shadow; แท็บเลือกเปลี่ยนสีไอคอน ไม่ใช้ blob.
 - **Pastel Atmosphere** (`#eef2f6`, `#fbf6ea`, `#f4f6ee`): ambient page gradients only—not button fills.
 
 ### Named Rules
@@ -203,7 +203,7 @@ White canvas with slate, olive, and amber brand marks; ink-like text on glass, n
 
 **Density:** card padding `p-4`; controls `min-h-12` (48px) with `--touch-min: 44px` on nav icons. Main routes use full-width tiles on small screens.
 
-**Motion:** Framer via `AppMotion` / `motion-provider.tsx` — `MotionConfig reducedMotion="user"`. **Route:** `RouteMotion` (spring ~680/54, fade + 3px slide). **Mobile nav:** `LayoutGroup` + `layoutId="liquid-nav-blob"` (spring ~640/52). **Overlays:** `DismissibleOverlay` + `AnimatePresence` (scrim ~120ms ease-out; panel spring ~720/58). **Buttons:** hover scale stays CSS (`--icon-hover-scale` 1.14; dense 1.22).
+**Motion:** Framer via `AppMotion` / `motion-provider.tsx` — `MotionConfig reducedMotion="user"`. Tokens: `--motion-ease-out`, `--motion-layout-ms` 280ms, `--motion-overlay-ms` 260ms. **Route:** `RouteMotion` (spring ~460/40, fade + 6px slide). **Mobile nav:** แท็บที่เลือกใช้ `nav-item-active` (สี `--emerald`); ย่อ/ขยายชิป ~280ms. **Overlays:** `DismissibleOverlay` + `AnimatePresence` (scrim ~220ms; panel tween 260ms / exit 200ms). **Folds:** `.lnw-fold` grid-rows. **Buttons:** hover scale stays CSS (`--icon-hover-scale` 1.14; dense 1.22).
 
 ## Elevation & Depth
 
@@ -231,7 +231,7 @@ Soft **superellipse corners**: controls at `rounded-[1.25rem]` (20px), cards at 
 
 Borders are light white or `glass-edge`, often 1–1.5px. `PriceTicket` uses a perforated dot strip (`radial-gradient` tick marks)—signature “receipt” silhouette.
 
-Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `nav-item-active` has no fill or border. Mobile: `liquid-glass-pill` + `liquid-glass-blob`.
+Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); active `nav-item-active` has no fill or border (สี `--emerald`). Mobile: `liquid-glass-pill` เท่านั้น — ไม่มี `liquid-glass-blob`.
 
 ## Components
 
@@ -280,7 +280,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); desktop active `n
 ### Navigation
 
 - **Desktop sidebar links:** `nav-item` + `glass-btn-ghost`; active adds `nav-item-active`.
-- **Mobile pill:** `.liquid-glass-pill.glass-pill` + `.liquid-glass-blob`; icon-only (`aria-label` on each tab). `.glass-pill-shrunk` still applies after scroll.
+- **Mobile pill:** `.liquid-glass-pill.glass-pill`; icon-only (`aria-label` on each tab); แท็บปัจจุบันไอคอนสีฟ้า. เลื่อนลง → `data-nav-chip` วงกลมไอคอนเดียว; เลื่อนขึ้นหรือแตะ → ขยายเต็ม (~280ms CSS).
 - **Skip link:** `sr-only` → visible on focus with white bg.
 
 ### Links / Tiles
