@@ -1,24 +1,17 @@
 import { layoutTextFromPdfItems } from "@/lib/pdf/text-layout";
 
+// shortcut: worker is the public copy of pdfjs-dist; recopy public/pdfjs/pdf.worker.min.mjs when upgrading pdfjs-dist
 const PDFJS_WORKER_PUBLIC = "/pdfjs/pdf.worker.min.mjs";
-/** Emitted next to this client chunk when the bundler resolves pdfjs-dist. */
-const PDFJS_WORKER_BUNDLED = new URL(
-  "pdfjs-dist/build/pdf.worker.min.mjs",
-  import.meta.url,
-).toString();
 
 let pdfWorker: Worker | null = null;
 
 function createPdfJsWorker(): Worker | null {
   if (typeof Worker === "undefined") return null;
-  for (const src of [PDFJS_WORKER_BUNDLED, PDFJS_WORKER_PUBLIC]) {
-    try {
-      return new Worker(src, { type: "module" });
-    } catch {
-      /* try next src */
-    }
+  try {
+    return new Worker(PDFJS_WORKER_PUBLIC, { type: "module" });
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function fillCanvasWhite(context: CanvasRenderingContext2D, width: number, height: number): void {
@@ -27,7 +20,7 @@ function fillCanvasWhite(context: CanvasRenderingContext2D, width: number, heigh
 }
 
 function ensurePdfWorker(lib: typeof import("pdfjs-dist")): void {
-  lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_BUNDLED || PDFJS_WORKER_PUBLIC;
+  lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_PUBLIC;
   if (lib.GlobalWorkerOptions.workerPort) return;
   pdfWorker ??= createPdfJsWorker();
   if (pdfWorker) lib.GlobalWorkerOptions.workerPort = pdfWorker;

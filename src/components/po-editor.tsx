@@ -113,7 +113,7 @@ import {
 import { buildIssuedDocPreviewPdf } from "@/lib/po/issued-doc-preview-pdf";
 import { buildIssuedDocSheetPayload } from "@/lib/po/issued-doc-sheet-payload";
 import { imageBlobBytes } from "@/lib/companies/blob-data-url";
-import { issuedDocPdfBlob, issuedDocPdfFile } from "@/lib/po/issued-doc-pdf-file";
+import { issuedDocPdfBlob } from "@/lib/po/issued-doc-pdf-file";
 import { persistIssuedDocPdfAndSheet } from "@/lib/po/issued-doc-persist";
 import {
   canPickDeviceSaveFolder,
