@@ -2280,6 +2280,19 @@ nav.mobile-shell-nav.liquid-glass-pill::-webkit-scrollbar {
     max-width: var(--touch-min);
     padding: 0.2rem;
   }
+
+  /* Legal read routes — icon only when nav is chipped; open pill shows main tabs only */
+  .mobile-shell-nav-scroller:not([data-nav-chip]) .nav-item-legal-chip {
+    flex: 0 0 0 !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    opacity: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
 }
 
 /* Mobile nav — liquid glass pill (baseline) */

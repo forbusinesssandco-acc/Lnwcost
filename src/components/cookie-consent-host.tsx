@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
 import { DismissibleOverlay, lnwOverlayPanelDefault } from "@/components/dismissible-overlay";
-import { UiIcons } from "@/components/icons";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 import { Button, focusRing } from "@/components/ui";
 import { COOKIE_CONSENT_OPEN_EVENT, COOKIE_CONSENT_STORAGE_KEY } from "@/lib/cookie-consent/constants";
 import {
@@ -116,7 +116,7 @@ function CookiePreferencesDialog({
       <AppDialogShell
         titleId={titleId}
         title="การตั้งค่าคุกกี้"
-        icon={<UiIcons.filePdf className="size-5 text-ink" aria-hidden />}
+        icon={<LucideGlyph icon={UiIcons.cookie} size={20} className="text-ink" />}
         description={
           <p className="text-pretty text-sm leading-relaxed text-muted">
             เลือกหมวดที่อนุญาต คุกกี้จำเป็นเปิดเสมอเพื่อล็อกอินและความปลอดภัย

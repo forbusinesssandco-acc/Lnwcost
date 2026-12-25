@@ -24,8 +24,12 @@ function SiteLegalFooterPanel({ placement }: { placement: "fixed" | "inline" }) 
           className="flex w-full min-w-0 flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:justify-end md:gap-2"
           aria-label="กฎหมาย"
         >
-          <GlassTextLink href="/privacy">นโยบายความเป็นส่วนตัว</GlassTextLink>
-          <GlassTextLink href="/terms">ข้อกำหนดการใช้งาน</GlassTextLink>
+          <GlassTextLink href="/privacy" leadingRouteIcon>
+            นโยบายความเป็นส่วนตัว
+          </GlassTextLink>
+          <GlassTextLink href="/terms" leadingRouteIcon>
+            ข้อกำหนดการใช้งาน
+          </GlassTextLink>
           <button
             type="button"
             className={`glass-btn glass-btn-quiet spring flex min-h-11 w-full shrink-0 items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation md:w-auto ${focusRing}`}

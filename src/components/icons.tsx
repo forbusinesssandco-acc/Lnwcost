@@ -24,6 +24,7 @@ import {
   CloudUpload,
   ArrowDownToLine,
   Copy,
+  Cookie,
   Delete,
   Eraser,
   FilePlus,
@@ -55,6 +56,7 @@ import {
   Scale,
   Brain,
   ScrollText,
+  ShieldCheck,
   Truck,
   Users,
   Settings2,
@@ -135,6 +137,8 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/history": FileSpreadsheet,
   "/suppliers": Users,
   "/trash": Trash2,
+  "/privacy": ShieldCheck,
+  "/terms": ScrollText,
 };
 
 export function navRouteIcon(href: string): LucideIcon {
@@ -303,6 +307,7 @@ export const UiIcons = {
   close: X,
   cloudOff: CloudOff,
   copy: Copy,
+  cookie: Cookie,
   download: ArrowDownToLine,
   emptyList: ListTree,
   eraser: Eraser,

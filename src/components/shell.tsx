@@ -63,6 +63,16 @@ const links = [
   { href: "/settings", label: "ตั้งค่า" },
 ];
 
+/** Chip-only anchors on /privacy | /terms — expand nav; hidden when pill is open (globals). */
+const mobileLegalChipLinks = [
+  { href: "/privacy", label: "นโยบายความเป็นส่วนตัว" },
+  { href: "/terms", label: "ข้อกำหนดการใช้งาน" },
+] as const;
+
+function legalReadPath(pathname: string) {
+  return pathname === "/privacy" || pathname === "/terms";
+}
+
 type MobileNavStoreSnap = {
   chip: boolean;
 };
@@ -704,10 +714,17 @@ function NavLinkItems({
   pill?: boolean;
   compact?: boolean;
 }) {
+  const legalChip = pill && legalReadPath(pathname);
+  const items = legalChip
+    ? [...links, ...mobileLegalChipLinks]
+    : links;
+
   return (
     <>
-      {links.map((link) => {
+      {items.map((link) => {
         const active = navLinkActive(pathname, link.href);
+        const legalChipOnly =
+          legalChip && mobileLegalChipLinks.some((row) => row.href === link.href);
         return (
           <Link
             key={link.href}
@@ -715,7 +732,7 @@ function NavLinkItems({
             prefetch={false}
             aria-current={active ? "page" : undefined}
             aria-label={link.label}
-            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0 max-md:px-0 max-md:py-0 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:shrink md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] justify-center bg-transparent" : ""} ${active ? "nav-item-active font-normal" : "text-ink"}`}
+            className={`nav-item glass-btn-ghost spring flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 px-3 text-sm touch-manipulation max-md:flex-col max-md:gap-0 max-md:px-0 max-md:py-0 max-md:text-xs md:min-h-12 md:min-w-0 md:w-full md:shrink md:justify-start ${compact ? "md:gap-1.5 md:px-2" : ""} ${focusRing} ${pill ? "relative z-[1] justify-center bg-transparent" : ""} ${legalChipOnly ? "nav-item-legal-chip" : ""} ${active ? "nav-item-active font-normal" : "text-ink"}`}
           >
             <span
               className={`nav-item-body relative z-[1] inline-flex shrink-0 items-center ${pill ? "flex-col gap-0 max-md:gap-0" : "gap-2"} ${compact && !pill ? "md:gap-1.5" : ""}`}

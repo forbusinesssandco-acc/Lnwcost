@@ -8,7 +8,7 @@ import { formatBaht, formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from
 import { createPortal, flushSync } from "react-dom";
 import { FixedPopoverMotion } from "@/components/popover-motion";
 import Link from "next/link";
-import { ChevronEnd, LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
+import { ChevronEnd, LucideGlyph, NavRouteIcon, UiIcons, type LucideIcon } from "@/components/icons";
 import { GlassHint, useTextOverflow } from "@/components/glass-hint";
 import { focusRing } from "@/components/ui-surface";
 
@@ -846,13 +846,24 @@ export function PrimaryCtaLink({
   );
 }
 
-export function GlassTextLink({ href, children }: { href: string; children: ReactNode }) {
+export function GlassTextLink({
+  href,
+  children,
+  leadingRouteIcon = false,
+}: {
+  href: string;
+  children: ReactNode;
+  leadingRouteIcon?: boolean;
+}) {
   return (
     <Link
       href={href}
       className={`glass-btn glass-btn-quiet spring flex min-h-11 w-full shrink-0 items-center justify-between gap-3 rounded-[1.25rem] px-4 text-sm text-ink touch-manipulation md:w-auto ${focusRing}`}
     >
-      <span className="whitespace-nowrap">{children}</span>
+      <span className="glass-btn-label inline-flex min-w-0 items-center gap-2">
+        {leadingRouteIcon ? <NavRouteIcon href={href} /> : null}
+        <span className="whitespace-nowrap">{children}</span>
+      </span>
       <ChevronEnd />
     </Link>
   );
