@@ -28,7 +28,7 @@
 | `customers` | customers | ลูกค้า (เอกสารออกที่ไม่ใช่ PO: `pqt` `inv` `dn` `ivi` `bn` `rcpt`) |
 | `quotes_and_bills` | quotes | หัวเอกสาร**จับ** — `doc_type`: `quote` \| `bill` |
 | `line_items` | lines | บรรทัดของเอกสารจับ + ราคาต่อหน่วยที่คำนวณแล้ว |
-| `price_history` | history | ประวัติราคาต่อหน่วย (จากซิงก์) |
+| `price_history` | history | ประวัติราคาต่อหน่วยต่อ SKU/รายการ (จากท่อซิงก์) — **ไม่ใช่** ข้อมูลที่หน้า `/history` โหลด |
 | `bank_accounts` | banks | บัญชีธนาคารจากเอกสารจับ |
 | `po_documents` / `po_document_lines` | — | ใบสั่งซื้อที่ออกเอง (`doc_kind: po`) |
 | `pqt_documents` / `pqt_document_lines` | — | ใบเสนอราคาที่ออกเอง (`ISSUED_DOC_KIND_LABEL.pqt`) |
@@ -41,6 +41,8 @@
 | `goods_watch` | goodsWatch | ปฏิทินแสดงใบสั่งซื้อจากแค็ตตาล็อกตาม `due_date` หรือ `doc_date` หากไม่มีวันส่งของ แถวที่มี `po_record_id` กำหนดวันตามของแทน (เว้น `follow_up_date` ว่างเมื่อปิดรายการ) ส่วนรายการที่กรอกเองลบแถวเมื่อปิด |
 
 `IssuedDocKind` (`ISSUED_DOC_KINDS` ใน `src/constants/sheets.ts`): `po` \| `pqt` \| `inv` \| `dn` \| `ivi` \| `bn` \| `rcpt` — แท็บคู่ `{kind}_documents` / `{kind}_document_lines`.
+
+**หน้า `/history` vs แท็บ `price_history`:** route `/history` (`HistoryScreen`) เรียก `GET /api/sheets/history` ซึ่งอ่านแถวจาก `quotes_and_bills` (คอลัมน์ `stated_total`, `calculated_total`, `totals_match` ฯลฯ) ผ่าน `readHistoryTables` ใน `google-history.ts`. แท็บ `price_history` เป็นอีกแหล่ง — เก็บประวัติราคาต่อหน่วยหลังซิงก์ ใช้กับการเทียบราคาในฟีเจอร์อื่น ไม่ใช่รายการในหน้าประวัติบิล
 
 **Legacy:** `sales_documents` / `sales_document_lines` ย้ายตาม `doc_kind` แล้ว — อย่าอ้างใน UI ใหม่ (`issued-doc-tabs.ts`, heal/migrate).
 

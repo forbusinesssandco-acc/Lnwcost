@@ -16,6 +16,8 @@
 | **รูปแบบเอกสาร** (เลขที่ + เลย์เอาต์ + ตัวอย่าง) | `/settings` → `issued-doc-formats-panel.tsx` | `docNumberRules`, `issuedDocLayout` — คีย์ใน `COMPANY_PROFILE_FORMAT_PANEL_KEYS` เท่านั้น **ห้าม** ย้ายเลขที่เอกสารเข้าฟอร์มบริษัท |
 | แก้ไขเอกสารจริง | `po-editor.tsx` + `po-editor-lines.tsx` | ค่าต่อฉบับ (ลูกค้า, บรรทัด, หมายเหตุ, ใบรวมในใบวางบิล ฯลฯ) |
 
+**ช่องบริษัทใน PoForm (`#po-company`):** โหลดผ่าน `loadEditorCompanies` — ระหว่างดึงชีตไม่แสดงข้อความในช่อง (ว่าง); โหลดครบแล้วค่อยแสดง `legalName` และให้เปลี่ยนบริษัทได้. state ภายใน (เลขที่เอกสาร, พรีวิว) อาจใช้รายการจาก `onRows` ก่อนหน้านั้นได้
+
 บล็อบใน IndexedDB/local (โลโก้, ลายเซ็น, QR พร้อมเพย์) ไม่ซิงก์ชีตเต็ม — ดู `company-settings` / `store.ts`
 
 ---

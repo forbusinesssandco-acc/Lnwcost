@@ -15,7 +15,7 @@
 | `/trash` | กู้คืนรายการที่ยกเลิกภายใน 30 วัน — `TrashScreen` | ใช่ |
 | `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท, ดาวน์โหลด `.xlsx`, ความยินยอม AI | ใช่ |
 | `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว / upload) | ไม่ |
-| `/history` | ประวัติราคาต่อหน่วยจากชีต — `HistoryScreen` | ไม่ |
+| `/history` | รายการเอกสารจับที่ซิงก์แล้ว พร้อมยอดบิลเทียบยอดคำนวณ — `HistoryScreen` (ไม่ใช่แท็บ `price_history`) | ไม่ |
 | `/captured` | redirect → `/suppliers` | ไม่ |
 | `/welcome` | ต้อนรับและเข้าสู่ระบบด้วย Google หลังออกจากระบบ | ไม่ |
 | `/privacy`, `/terms` | ข้อความกฎหมาย (Read mode) | ไม่ |
@@ -37,7 +37,7 @@
 | `/trash` | `src/app/trash/page.tsx` | `trash-screen.tsx` | กู้คืนแถวชีต |
 | `/settings` | `src/app/settings/page.tsx` | `settings-screen.tsx` | `company-settings.tsx`, `column-import-dialog.tsx`, dialogs ชีต/โฟลเดอร์ |
 | `/review` | `src/app/review/page.tsx` | `review-screen.tsx` | แก้ `DraftDocument` ก่อน sync |
-| `/history` | `src/app/history/page.tsx` | `history-screen.tsx` | อ่าน `price_history` |
+| `/history` | `src/app/history/page.tsx` | `history-screen.tsx` | `GET /api/sheets/history` → แท็บ `quotes_and_bills` (+ suppliers ในสัญญา API; หน้าจอใช้ `quotes` เท่านั้น) |
 | `/welcome` | `src/app/welcome/page.tsx` | `welcome-screen.tsx` | ไม่มีแถบนำทาง; ล็อกอินล้มเหลวกลับมาหน้านี้ |
 | `/privacy`, `/terms` | แต่ละโฟลเดอร์ | ใน `page.tsx` (legal prose) | Read mode — ไม่ใช่ Operate workflow |
 
@@ -68,7 +68,7 @@
 | `google-workbook-internals.ts` | re-export **client + core** เท่านั้น — seam สำหรับ issued-sales | import จากฟีเจอร์เอกสารออกฝั่งเซิร์ฟเวอร์ |
 | `google-issued-sales.ts` | อ่านแคตตาล็อก, sync, ยกเลิก, mirror ข้ามชีตหลัก + ชีต `lnwcostSheetKind` | CRUD เอกสารออกบนชีต |
 | `google-po-catalog.ts` | `readPoCatalog` / `loadPoCatalog` (แคช 20 วินาที): ซัพพลายเออร์ ลูกค้า บริษัท เอกสารออกทุกชนิด และบรรทัดจับ สำหรับตัวเลือกใน `PoForm` | `GET /api/sheets/catalog` |
-| `google-history.ts` | `readHistoryTables` + แคชประวัติราคา | `GET /api/sheets/history` |
+| `google-history.ts` | `readHistoryTables` — อ่าน `quotes_and_bills` (+ `suppliers`; แคช ~20s) | `GET /api/sheets/history` |
 | `google-purchase-rows.ts` | `readPurchasePoRows`: แถว `purchases` ที่มีเลข PO และลิงก์โฟลเดอร์ | รายการ `/documents` |
 | `google-issued-kind-schema.ts` | `spreadsheetMatchesIssuedKindSchema`: ตรวจหัวคอลัมน์ชีตชนิด ไม่ heal | `kind-spreadsheet-picks` |
 | `google-tab-headers.ts` | `headersCover(title, headerRow)` เทียบกับ `REQUIRED_TABS` | ใช้ร่วมโดยโมดูลด้านบน |
@@ -115,8 +115,19 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `src/lib/po/issued-doc-persist.ts` | สร้างเอกสารออก: PDF ขึ้น Drive แล้วเขียนแถวชีต (client, ใช้ `fetch`) | `PoForm.createDocument` |
 | `src/lib/po/issued-doc-write.ts` | `finishPlaceOrderIssuedWrite`: เขียนแถวชีตหลังสั่งซื้อ และประกอบข้อความสำเร็จ/ล้มเหลว | `PoForm.placeOrder` |
 | `src/hooks/use-sales-doc-launches.ts` | สถานะเปิดตัวแก้ไขเอกสารออกทั้ง 7 โหมด (`open(mode, launch)` ปิดตัวอื่นก่อนเปิด, `closeAll`) | `home-screen.tsx`, `home-import-stack.tsx`, `issued-documents-screen.tsx` |
+| `src/lib/sheets/pull-companies.ts` | `loadEditorCompanies` (PoForm: ดึงชีตอย่างเดียว ไม่ reconcile; ช่องบริษัทว่างจน promise จบ แม้ `onRows` จะอัปเดต state กลางทาง), `loadSettingsCompanies` (ตั้งค่า: แสดงจากเครื่องก่อน + pull + reconcile ครั้งเดียวต่อเซสชัน) | `po-editor.tsx`, `company-settings.tsx`, `home-import-stack.tsx` |
 
 ด่านทั้งสามนโยบายต่างกันโดยเจตนา การรวมเป็นกฎเดียวเปลี่ยนพฤติกรรมของผู้ใช้ (`docs/adr/0001-workflow-seams.md`).
+
+## จุดที่ agent มักอ่านผิด (สั้น)
+
+| คิดว่า | จริง |
+|--------|------|
+| `/history` อ่านแท็บ `price_history` | อ่าน `quotes_and_bills` ผ่าน `readHistoryTables` (`google-history.ts`). `price_history` เติมจากท่อซิงก์ — ใช้เทียบราคาต่อหน่วยในอื่น (ดู SPEC) |
+| ชื่อ API `history` = ประวัติราคาต่อหน่วยบนหน้าเดียวกัน | route ชื่อ `history` เป็นชั้นอ่านหัวเอกสารจับ + ยูทิลิตี้ owner/ids; แยกความหมายจากแท็บ `price_history` |
+| `PoForm` โหลดบริษัทเหมือนหน้าตั้งค่า | ตั้งค่าใช้ `loadSettingsCompanies` (reconcile ได้); ตัวแก้ไขใช้ `loadEditorCompanies` และ UI รอก่อนแสดงชื่อ (`companiesFieldReady` ใน `po-editor.tsx`) |
+| `google.ts` import ตรงจาก feature เอกสารออกใหม่ | ฝั่งเซิร์ฟเวอร์ผ่าน `src/lib/issued-doc/index.ts`; client persist ผ่าน `issued-doc-persist.ts` / `issued-doc-write.ts` |
+| แท็บ Project รับแถวจากซิงก์บิล | กรอกมือเท่านั้น — `project-expense-manual-only.mdc` |
 
 ## Server surface
 
@@ -146,7 +157,7 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `/api/sheets/issued-docs` | `GET` รายการเอกสารออก; `DELETE` ยกเลิก (ลบ Drive + แถว) |
 | `/api/sheets/kind-spreadsheet-picks` | `GET` ชีตที่เลือกเป็นชีตชนิด `kind` ได้ (ตรวจหัวคอลัมน์ ไม่ heal) สำหรับกล่องยืนยันสร้างเอกสารใน `PoForm` |
 | `/api/sheets/stamp-kind-marks` | `POST` ติด/ heal `lnwcostSheetKind` บน Drive (สคริปต์/MCP ที่ PATCH ไม่ได้) |
-| `/api/sheets/history` | price history / ownership views |
+| `/api/sheets/history` | อ่าน `quotes_and_bills` และ `suppliers` (`readHistoryTables`). `view=owner` → เจ้าของชีต + ชื่อ; `view=ids` → คอลัมน์ `doc_id` เท่านั้น (นำเข้า / place-order / presence). หน้า `/history` เป็นมุมมองยอดเอกสารจับ ไม่ใช่แท็บ `price_history` |
 | `/api/sheets/suppliers` | แถว suppliers จากชีต |
 | `/api/sheets/captured` | มุมมองเอกสารจับ (ใช้โดย `CapturedScreen`) |
 | `/api/sheets/projects`, `projects/expense`, `projects/item` | แท็บงาน Project — สร้าง/เปลี่ยนชื่อ/ลบแท็บ และแถวกรอกมือ |

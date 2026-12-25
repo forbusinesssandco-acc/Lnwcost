@@ -32,7 +32,11 @@ _Avoid_: Unit price ดิบบนเอกสาร (printed unit price)
 `inclusive` | `exclusive` | `none` — กำหนดท่อคำนวณยอดก่อน/หลัง VAT
 
 **Totals match (`canSync`)**:
-ยอดคำนวณต้องตรง `stated_total` ของเอกสาร มิฉะนั้นห้ามซิงก์ (`total_mismatch`)
+ยอดคำนวณต้องตรง `stated_total` ของเอกสาร มิฉะนั้นห้ามซิงก์ (`total_mismatch`). บนชีตคอลัมน์ `totals_match` เป็น string (`"true"` เมื่อตรง — UI อื่นต้องไม่ตีความ loose)
+
+**Bill history screen (`/history`)**:
+รายการเอกสารจับที่ซิงก์แล้ว แสดงยอดบิลเทียบยอดคำนวณ — อ่านจากแท็บ `quotes_and_bills` ผ่าน `GET /api/sheets/history` (`readHistoryTables`)
+_Avoid_: สับกับแท็บ `price_history` (ประวัติราคาต่อหน่วยจากท่อซิงก์), สับกับ `/suppliers` (มุมมองซัพพลายเออร์)
 
 ## Parties
 
@@ -48,6 +52,9 @@ _Avoid_: Unit price ดิบบนเอกสาร (printed unit price)
 **Company (บริษัทของเรา)**:
 นิติบุคคลผู้ซื้อที่ใช้ตั้งค่าในแอป (โลโก้ ลายเซ็น ที่อยู่) สำหรับออกเอกสารครบ `ISSUED_DOC_KINDS` — IndexedDB + แท็บ `companies`
 _Avoid_: Account (หมายถึงบัญชี Google), Organization
+
+**Company load (ตั้งค่า vs ตัวแก้ไขเอกสาร)**:
+`loadSettingsCompanies` — ตั้งค่า: แสดงจากเครื่องเร็ว, ดึงชีต, reconcile ครั้งเดียวต่อเซสชัน. `loadEditorCompanies` — `PoForm`: ดึงชีตอย่างเดียว; ช่องเลือกบริษัทว่างจนดึงเสร็จ (`companiesFieldReady`) แม้ state ภายในจะได้รายการจาก `onRows` กลางทาง
 
 ## Issued documents (ออกเอง)
 

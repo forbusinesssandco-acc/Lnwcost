@@ -67,6 +67,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - เปิดตั้งค่าครั้งแรกของเซสชัน: ถ้า Drive `appProperties.lnwcostReconcile` เป็น `2` จะข้าม migrate ที่อยู่ + ซ่อมแท็บบริษัท (`src/lib/sheets/reconcile-mark.ts`, `GET/POST /api/sheets/reconcile-mark`) ธง `sessionStorage` กันซ้ำในแท็บเดียวกัน
 - `/api/device/*` ทำงานเฉพาะเมื่อโฮสต์เป็น loopback — บันทึก PDF/PNG เอกสารออกลงโฟลเดอร์เครื่อง; บน Vercel ไม่ใช้
 - ดาวน์โหลดชีตเป็น `.xlsx` (`GET /api/sheets/export-xlsx`) เป็นสำเนา ชีตยังเป็นแหล่งความจริง
+- `/history` อ่าน `quotes_and_bills` ไม่ใช่แท็บ `price_history` — ตารางสับสนเพิ่ม `docs/ARCHITECTURE.md` § จุดที่ agent มักอ่านผิด
+- โหลดบริษัทใน `PoForm`: `loadEditorCompanies` + ช่องว่างจนโหลดจบ; ตั้งค่าใช้ `loadSettingsCompanies` (ต่างกัน)
 
 **Cursor rules** (`.cursor/rules/`)
 

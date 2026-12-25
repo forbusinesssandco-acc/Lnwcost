@@ -68,3 +68,4 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | ตัดสินใจสถาปัตยกรรมถาวร | `docs/adr/NNNN-title.md` (ดู `docs/adr/README.md`) |
 | DNS / โดเมนเว็บ production | `docs/WEB_DOMAIN.md` |
 | รูปแบบเอกสารออก / PDF ตัวอย่าง / `ISSUED_DOC_FIELDS` | `docs/ISSUED_DOC_FORMAT.md`, `issued-doc-fields.ts`, bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV` |
+| โหลดบริษัท (`pull-companies`, ช่อง PoForm) หรือพฤติกรรม `/history` | `docs/ARCHITECTURE.md` § Workflow modules + § จุดที่ agent มักอ่านผิด, `CONTEXT.md`, `docs/DATA_MODEL.md` |

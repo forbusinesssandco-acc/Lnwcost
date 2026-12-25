@@ -297,7 +297,10 @@ export function loadSettingsCompanies(
 
 const editorCompaniesInflight = new Map<string, Promise<CompanyRecord[]>>();
 
-/** ตัวแก้ไขเอกสาร — แสดงจากเครื่องทันที ดึงชีตเท่านั้น (ไม่ reconcile) */
+/**
+ * PoForm — `onRows` อัปเดต IndexedDB/list ระหว่างโหลด; ช่อง #po-company ว่างจน promise จบ (`companiesFieldReady`).
+ * ดึงชีตเท่านั้น ไม่ reconcile (ต่างจาก `loadSettingsCompanies`).
+ */
 export function loadEditorCompanies(
   spreadsheetId: string | undefined,
   signedIn: boolean,

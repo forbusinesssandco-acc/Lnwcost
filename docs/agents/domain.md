@@ -9,6 +9,7 @@ How engineering skills should consume **business domain** docs (`CONTEXT.md`, sh
 - **`docs/DATA_MODEL.md`** — sheet tabs, kind spreadsheets (`lnwcostSheetKind`), project workbook, queue, authority layers.
 - **`docs/API_ROUTE_AUDIT.md`** — every `src/app/api/**/route.ts` with session/legal/limit; **`docs/PRIVACY_INVENTORY.md`** when touching cookies, Postgres, or browser storage.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
+- **`docs/ARCHITECTURE.md` § จุดที่ agent มักอ่านผิด** — ตรวจก่อนเดา API/แท็บ (`/history` vs `price_history`, โหลดบริษัท PoForm vs ตั้งค่า)
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
 
