@@ -1,5 +1,5 @@
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
-import { findKindSpreadsheet } from "@/lib/sheets/google-workbook-core";
+import { listMarkedKindSpreadsheets, resolveKindSpreadsheetId } from "@/lib/sheets/google-workbook-core";
 import { canonicalHeadersForTabTitle, reorderTabGrid } from "@/lib/sheets/reorder-tab-columns";
 import {
   batchRead,
@@ -45,8 +45,9 @@ export async function migrateWorkbookColumnOrder(
   spreadsheets[spreadsheetId] = await migrateSpreadsheetColumnOrder(token, spreadsheetId);
 
   const kindIds = new Set<string>();
+  const marked = await listMarkedKindSpreadsheets(token);
   for (const kind of ISSUED_DOC_KINDS) {
-    const kindId = await findKindSpreadsheet(token, kind);
+    const kindId = await resolveKindSpreadsheetId(token, kind, marked);
     if (!kindId || kindId === spreadsheetId || kindIds.has(kindId)) continue;
     kindIds.add(kindId);
     spreadsheets[kindId] = await migrateSpreadsheetColumnOrder(token, kindId);

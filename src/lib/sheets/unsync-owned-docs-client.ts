@@ -1,5 +1,6 @@
 import { getQueueItem, listQueue, putQueueItem } from "@/lib/offline/db";
 import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
+import { invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -12,6 +13,7 @@ export async function unsyncOwnedDocsClient({
   signedIn,
   accountId,
   docIds: inputDocIds,
+  workbookOnly = false,
   onProgress,
   onStep,
   refreshQueue,
@@ -21,11 +23,14 @@ export async function unsyncOwnedDocsClient({
   signedIn: boolean;
   accountId: string;
   docIds: string[];
+  /** ลบแถวในชีตฐานข้อมูลรวมเท่านั้น — ไม่ลบไฟล์/โฟลเดอร์ Drive และไม่แก้ชีตเอกสารออกแยก */
+  workbookOnly?: boolean;
   onProgress?: (percent: number) => void;
   onStep?: (step: string) => void;
   refreshQueue: () => Promise<void>;
   signal?: AbortSignal;
 }): Promise<{ message: string; ok: boolean; aborted?: boolean }> {
+  const trashDriveFiles = !workbookOnly;
   if (!signedIn) return { message: "เข้าสู่ระบบก่อนยกเลิกการบันทึก", ok: false };
 
   const docIds = [...new Set(inputDocIds.map((id) => id.trim()).filter(Boolean))];
@@ -57,7 +62,7 @@ export async function unsyncOwnedDocsClient({
       const response = await fetch("/api/sheets/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spreadsheetId, docIds, driveFileIds }),
+        body: JSON.stringify({ spreadsheetId, docIds, driveFileIds, workbookOnly }),
         signal,
       });
       const data = (await response.json().catch(() => ({}))) as {
@@ -73,6 +78,7 @@ export async function unsyncOwnedDocsClient({
         sheetUnreachable = true;
       } else {
         sheetRemoved = data.removed ?? 0;
+        invalidateSpreadsheetClientCache(spreadsheetId);
         if (data.snapshot && spreadsheetId && !data.trashId) {
           await saveTrashFromDelete({
             accountId,
@@ -92,7 +98,7 @@ export async function unsyncOwnedDocsClient({
 
     const trashed = new Set<string>();
     let driveNote = "";
-    if (driveFileIds.length > 0) {
+    if (trashDriveFiles && driveFileIds.length > 0) {
       onStep?.("ลบไฟล์ใน Drive");
       const driveResponse = await fetch("/api/drive/file", {
         method: "POST",
@@ -115,7 +121,7 @@ export async function unsyncOwnedDocsClient({
       throwIfAborted(signal);
       const item = await getQueueItem(id);
       if (!item || !removedIds.has(item.draft.docId)) continue;
-      const fileGone = !item.driveFileId || trashed.has(item.driveFileId);
+      const fileGone = trashDriveFiles && (!item.driveFileId || trashed.has(item.driveFileId));
       await putQueueItem({
         ...item,
         status: "queued",
@@ -134,21 +140,27 @@ export async function unsyncOwnedDocsClient({
     onStep?.("ยกเลิกการบันทึกแล้ว");
 
     const count = sheetRemoved;
-    const message = sheetUnreachable
-      ? driveNote
-        ? `เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว (${driveNote})`
-        : "เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว"
-      : alreadyGone
+    const message = workbookOnly
+      ? sheetUnreachable
+        ? "เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว"
+        : alreadyGone
+          ? "ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้"
+          : `ลบออกจากชีตฐานข้อมูลรวมแล้ว ${count} ใบ`
+      : sheetUnreachable
         ? driveNote
-          ? `ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้ — ${driveNote}`
-          : driveFileIds.length > 0
-            ? "ไม่มีแถวในชีตแล้ว เคลียร์สถานะและนำไฟล์ออกจาก Drive"
-            : "ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้"
-        : driveNote
-          ? `นำข้อมูลออกจากชีตแล้ว ${count} ใบ — ${driveNote}`
-          : driveFileIds.length > 0
-            ? `นำข้อมูลออกจากชีตและ Drive แล้ว ${count} ใบ`
-            : `นำข้อมูลออกจากชีตแล้ว ${count} ใบ`;
+          ? `เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว (${driveNote})`
+          : "เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว"
+        : alreadyGone
+          ? driveNote
+            ? `ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้ — ${driveNote}`
+            : driveFileIds.length > 0
+              ? "ไม่มีแถวในชีตแล้ว เคลียร์สถานะและนำไฟล์ออกจาก Drive"
+              : "ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้"
+          : driveNote
+            ? `นำข้อมูลออกจากชีตแล้ว ${count} ใบ — ${driveNote}`
+            : driveFileIds.length > 0
+              ? `นำข้อมูลออกจากชีตและ Drive แล้ว ${count} ใบ`
+              : `นำข้อมูลออกจากชีตแล้ว ${count} ใบ`;
 
     return { message, ok: true };
   } catch (error) {

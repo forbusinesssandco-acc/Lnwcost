@@ -18,6 +18,7 @@ const bodySchema = z.object({
     .array(z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/))
     .max(100)
     .optional(),
+  workbookOnly: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
       spreadsheetId,
       parsed.data.docIds,
       session.sub,
+      { workbookOnly: parsed.data.workbookOnly },
     );
     if (snapshot) {
       const poIds = poRecordIdsFromDeleteSnapshot(snapshot);

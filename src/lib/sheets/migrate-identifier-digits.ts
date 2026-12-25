@@ -7,7 +7,7 @@ import {
   storedThaiPhone,
   storedThaiTaxId,
 } from "@/lib/format/stored-identifiers";
-import { findKindSpreadsheet } from "@/lib/sheets/google-workbook-core";
+import { listMarkedKindSpreadsheets, resolveKindSpreadsheetId } from "@/lib/sheets/google-workbook-core";
 import {
   batchRead,
   columnLetter,
@@ -165,8 +165,9 @@ export async function migrateWorkbookIdentifierDigits(
   let updated = main.updated;
   const kindSheets: string[] = [];
 
+  const marked = await listMarkedKindSpreadsheets(token);
   for (const kind of ISSUED_DOC_KINDS) {
-    const kindId = await findKindSpreadsheet(token, kind);
+    const kindId = await resolveKindSpreadsheetId(token, kind, marked);
     if (!kindId || kindId === spreadsheetId) continue;
     const tab = issuedDocTabTitle(kind);
     if (!tab) continue;

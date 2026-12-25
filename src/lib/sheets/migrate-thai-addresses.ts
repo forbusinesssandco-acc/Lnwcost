@@ -4,7 +4,7 @@ import { splitSheetAddressLines } from "@/lib/geo/thai-address-fields";
 import { appendMissingHeaders, structuredAddressFields as fields } from "@/lib/sheets/heal";
 import { sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
-import { findKindSpreadsheet } from "@/lib/sheets/google-workbook-core";
+import { listMarkedKindSpreadsheets, resolveKindSpreadsheetId } from "@/lib/sheets/google-workbook-core";
 import {
   batchRead,
   columnLetter,
@@ -222,8 +222,9 @@ export async function migrateWorkbookThaiAddresses(
   let updated = main.updated;
   const kindSheets: string[] = [];
 
+  const marked = await listMarkedKindSpreadsheets(token);
   for (const kind of ISSUED_DOC_KINDS) {
-    const kindId = await findKindSpreadsheet(token, kind);
+    const kindId = await resolveKindSpreadsheetId(token, kind, marked);
     if (!kindId || kindId === spreadsheetId) continue;
     const tab = issuedDocTabTitle(kind);
     if (!tab) continue;

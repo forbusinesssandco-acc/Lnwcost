@@ -8,6 +8,7 @@ import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { EmptyState, PageHeader, PrimaryCtaLink } from "@/components/ui";
 import { inferNoticeKind } from "@/lib/notice-kind";
 import { formatDisplayDate } from "@/lib/dates";
+import { cachedClientFetch } from "@/lib/sheets/client-fetch-cache";
 import { formatBaht } from "@/utils/format";
 
 interface QuoteRow {
@@ -29,16 +30,20 @@ export function HistoryScreen() {
     if (!sheets.signedIn || !sheets.spreadsheetId) return;
     let cancelled = false;
     queueMicrotask(() => setLoading(true));
-    void fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`)
-      .then((response) => response.json())
-      .then((data: { title?: string; quotes?: QuoteRow[]; error?: string }) => {
+    void cachedClientFetch(`sheet:${sheets.spreadsheetId}:history`, async () => {
+      const response = await fetch(`/api/sheets/history?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
+      const data = (await response.json()) as { title?: string; quotes?: QuoteRow[]; error?: string };
+      if (!response.ok || data.error) throw new Error(data.error ?? "โหลดประวัติราคาไม่สำเร็จ");
+      return data;
+    })
+      .then((data) => {
         if (cancelled) return;
-        if (data.error) {
-          setMessage(data.error);
-          setQuotes([]);
-          return;
-        }
         setQuotes(data.quotes ?? []);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setMessage(error instanceof Error ? error.message : "โหลดประวัติราคาไม่สำเร็จ");
+        setQuotes([]);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

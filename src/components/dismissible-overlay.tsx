@@ -164,7 +164,7 @@ export function DismissibleOverlay({
     <m.button
       type="button"
       aria-label="หุบ"
-      className={`absolute inset-0 cursor-default bg-ink/45 backdrop-blur-sm ${focusRing}`}
+      className={`lnw-overlay-scrim absolute inset-0 cursor-default bg-transparent ${focusRing}`}
       initial={reduce ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

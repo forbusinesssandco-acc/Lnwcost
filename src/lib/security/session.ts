@@ -86,6 +86,15 @@ export async function writeAccounts(accounts: SavedAccount[]): Promise<void> {
 export async function rememberSession(data: SessionData): Promise<void> {
   if (!data.refreshToken || !data.sub) return;
   const accounts = await readAccounts();
+  const head = accounts[0];
+  if (
+    head?.sub === data.sub &&
+    head.email === data.email &&
+    head.name === data.name &&
+    head.refreshToken === data.refreshToken
+  ) {
+    return;
+  }
   const next = [
     { sub: data.sub, email: data.email, name: data.name, refreshToken: data.refreshToken },
     ...accounts.filter((account) => account.sub !== data.sub),

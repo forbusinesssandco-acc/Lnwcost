@@ -83,6 +83,7 @@ export async function upsertUserFromOAuth(profile: {
   `;
   const row = rows[0] as UserDbRow | undefined;
   if (!row) return null;
+  forgetUserAccess(profile.sub);
   return mapRow(row);
 }
 
@@ -102,6 +103,64 @@ export async function getUserByGoogleSub(googleSub: string): Promise<UserRow | n
   return mapRow(row);
 }
 
+export interface UserAccess {
+  banned: boolean;
+  spreadsheetId: string | null;
+  termsVersion: string | null;
+  termsAcceptedAt: string | null;
+}
+
+const USER_ACCESS_CACHE_MS = 20_000;
+const userAccessCache = new Map<string, { at: number; value: UserAccess | null }>();
+const userAccessInflight = new Map<string, Promise<UserAccess | null>>();
+
+export function forgetUserAccess(googleSub: string): void {
+  userAccessCache.delete(googleSub);
+  userAccessInflight.delete(googleSub);
+}
+
+/** One Neon read for ban + sheet + terms; reused by session and every app API. */
+export async function getUserAccess(googleSub: string): Promise<UserAccess | null> {
+  if (!googleSub || !isDbConfigured()) return null;
+  const hit = userAccessCache.get(googleSub);
+  if (hit && Date.now() - hit.at < USER_ACCESS_CACHE_MS) return hit.value;
+  const pending = userAccessInflight.get(googleSub);
+  if (pending) return pending;
+  const run = (async () => {
+    await ensureSchema();
+    const sql = getSql();
+    if (!sql) return null;
+    const rows = await sql`
+      SELECT banned_at, spreadsheet_id, terms_version, terms_accepted_at
+      FROM users
+      WHERE google_sub = ${googleSub}
+      LIMIT 1
+    `;
+    const row = rows[0] as
+      | {
+          banned_at: string | null;
+          spreadsheet_id: string | null;
+          terms_version: string | null;
+          terms_accepted_at: string | null;
+        }
+      | undefined;
+    const value = row
+      ? {
+          banned: Boolean(row.banned_at),
+          spreadsheetId: row.spreadsheet_id,
+          termsVersion: row.terms_version,
+          termsAcceptedAt: row.terms_accepted_at,
+        }
+      : null;
+    userAccessCache.set(googleSub, { at: Date.now(), value });
+    return value;
+  })().finally(() => {
+    if (userAccessInflight.get(googleSub) === run) userAccessInflight.delete(googleSub);
+  });
+  userAccessInflight.set(googleSub, run);
+  return run;
+}
+
 export function bannedSubsFromEnv(): Set<string> {
   return new Set(
     (process.env.BANNED_GOOGLE_SUBS ?? "")
@@ -115,12 +174,7 @@ export async function isUserBanned(googleSub: string): Promise<boolean> {
   if (bannedSubsFromEnv().has(googleSub)) return true;
   if (!isDbConfigured()) return false;
   try {
-    await ensureSchema();
-    const sql = getSql();
-    if (!sql) return false;
-    const rows = await sql`SELECT banned_at FROM users WHERE google_sub = ${googleSub} LIMIT 1`;
-    const row = rows[0] as { banned_at: string | null } | undefined;
-    return Boolean(row?.banned_at);
+    return Boolean((await getUserAccess(googleSub))?.banned);
   } catch {
     return false;
   }
@@ -137,6 +191,7 @@ export async function setUserBanned(googleSub: string, banned: boolean): Promise
     WHERE google_sub = ${googleSub}
     RETURNING google_sub
   `;
+  forgetUserAccess(googleSub);
   return rows.length > 0;
 }
 
@@ -187,18 +242,9 @@ export async function getUserTermsAcceptance(
   googleSub: string,
 ): Promise<{ version: string; acceptedAt: string } | null> {
   if (!isDbConfigured()) return null;
-  await ensureSchema();
-  const sql = getSql();
-  if (!sql) return null;
-  const rows = await sql`
-    SELECT terms_version, terms_accepted_at
-    FROM users
-    WHERE google_sub = ${googleSub}
-    LIMIT 1
-  `;
-  const row = rows[0] as { terms_version: string | null; terms_accepted_at: string | null } | undefined;
-  if (!row?.terms_version || !row.terms_accepted_at) return null;
-  return { version: row.terms_version, acceptedAt: row.terms_accepted_at };
+  const access = await getUserAccess(googleSub);
+  if (!access?.termsVersion || !access.termsAcceptedAt) return null;
+  return { version: access.termsVersion, acceptedAt: access.termsAcceptedAt };
 }
 
 export async function setUserTermsAcceptance(
@@ -223,6 +269,7 @@ export async function setUserTermsAcceptance(
   `;
   const row = rows[0] as { terms_version: string; terms_accepted_at: string } | undefined;
   if (!row?.terms_version || !row.terms_accepted_at) return null;
+  forgetUserAccess(profile.sub);
   return { version: row.terms_version, acceptedAt: row.terms_accepted_at };
 }
 
@@ -240,5 +287,6 @@ export async function setUserSpreadsheetId(googleSub: string, spreadsheetId: str
     RETURNING google_sub, email, name, spreadsheet_id
   `;
   const row = rows[0] as UserDbRow | undefined;
+  forgetUserAccess(googleSub);
   return row ? mapRow(row) : null;
 }

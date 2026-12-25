@@ -2,7 +2,7 @@
 
 import { fileTabNames } from "@/lib/import/page-ref";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
@@ -10,10 +10,8 @@ import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { Button, Field, SectionHead, TextInput, focusRing } from "@/components/ui";
 import {
-  ALL_MAPPABLE_FIELDS,
   mappedFieldIndexes,
   mappingReady,
-  sectionOfField,
   type ColumnPair,
   type HeaderGroup,
 } from "@/lib/import/column-map";
@@ -26,11 +24,9 @@ import { driveFolderTitle, linkedSheetTitle } from "@/lib/sync-target-labels";
 import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
 import { defaultSheetBase } from "@/lib/sheet-title";
 import type { LinkedSheet } from "@/lib/linked-sheets";
-import { headerLabelTh, IMPORT_SECTION_LABEL_TH } from "@/constants/sheet-labels";
 import { isAiConsentOn, type AiConsent } from "@/types/procurement";
-import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 
-type Step = "source" | "map" | "done";
+type Step = "source" | "done";
 type SourceKind = "sheet" | "xlsx" | "pdf" | "image";
 
 type PreviewResponse = {
@@ -43,10 +39,6 @@ type PreviewResponse = {
   note?: string;
   error?: string;
 };
-
-function fieldLabel(field: string): string {
-  return headerLabelTh(field);
-}
 
 function acceptForKind(kind: SourceKind): string {
   if (kind === "xlsx") return ".xlsx,.xls,.xlsm,.xlsb";
@@ -100,9 +92,7 @@ export function ColumnImportDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
-  const [groupIndex, setGroupIndex] = useState(0);
   const [groupPairs, setGroupPairs] = useState<ColumnPair[][]>([]);
-  const [showSure, setShowSure] = useState(false);
   const [destMode, setDestMode] = useState<"new" | "merge">("new");
   const [destTitle, setDestTitle] = useState("");
   const [destSpreadsheetId, setDestSpreadsheetId] = useState(activeSpreadsheetId);
@@ -111,16 +101,6 @@ export function ColumnImportDialog({
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [fileRemoveKey, setFileRemoveKey] = useState<string | null>(null);
   const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
-  const importSmooth = useSmoothPercent();
-
-  useEffect(() => {
-    if (!importProgress) {
-      importSmooth.clear();
-      return;
-    }
-    importSmooth.aim(importProgress.percent, importProgress.creepCap ?? null);
-  }, [importProgress, importSmooth]);
-
   useEffect(() => {
     if (!open) return;
     queueMicrotask(() => {
@@ -131,9 +111,7 @@ export function ColumnImportDialog({
       setPending(false);
       setError("");
       setPreview(null);
-      setGroupIndex(0);
       setGroupPairs([]);
-      setShowSure(false);
       setDestMode(linkedSheets.length > 0 ? "merge" : "new");
       setDestTitle("");
       setDestSpreadsheetId(activeSpreadsheetId || linkedSheets[0]?.id || "");
@@ -167,11 +145,6 @@ export function ColumnImportDialog({
     };
   }, [open, linkedSheets]);
 
-  const currentPairs = useMemo(() => groupPairs[groupIndex] ?? [], [groupIndex, groupPairs]);
-  const unsurePairs = currentPairs.filter((pair) => pair.confidence !== "sure" && pair.sourceHeader.trim());
-  const surePairs = currentPairs.filter((pair) => pair.confidence === "sure");
-  const canImportGroup = mappingReady(currentPairs);
-  const anyGroupReady = groupPairs.some((pairs) => mappingReady(pairs));
   const hasFiles = files.length > 0;
   const sheetIdParsed = parseSpreadsheetId(sheetInput);
   const hasSheetLink = Boolean(sheetIdParsed);
@@ -221,38 +194,6 @@ export function ColumnImportDialog({
     setError("");
   }
 
-  const fieldOptions = useMemo(() => {
-    const used = new Set(currentPairs.map((pair) => pair.field).filter(Boolean));
-    return ALL_MAPPABLE_FIELDS.map((field) => ({
-      field,
-      label: `${IMPORT_SECTION_LABEL_TH[sectionOfField(field) ?? "quotes_and_bills"]} · ${fieldLabel(field)}`,
-      disabled: used.has(field),
-    }));
-  }, [currentPairs]);
-
-  function setPairField(sourceIndex: number, field: string) {
-    setGroupPairs((prev) =>
-      prev.map((pairs, index) => {
-        if (index !== groupIndex) return pairs;
-        const nextField = field || null;
-        return pairs.map((pair) => {
-          if (pair.sourceIndex !== sourceIndex) {
-            if (nextField && pair.field === nextField) {
-              return { ...pair, field: null, section: null, confidence: pair.sourceHeader.trim() ? "unsure" : "none" };
-            }
-            return pair;
-          }
-          return {
-            ...pair,
-            field: nextField,
-            section: nextField ? sectionOfField(nextField) : null,
-            confidence: nextField ? (pair.confidence === "sure" ? "sure" : "unsure") : "unsure",
-          };
-        });
-      }),
-    );
-  }
-
   async function previewSource() {
     setPending(true);
     setError("");
@@ -276,11 +217,14 @@ export function ColumnImportDialog({
         setError(data.error ?? data.note ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
         return;
       }
+      const pairs = data.groups.map((group) => group.pairs);
+      if (!pairs.some((groupPairs) => mappingReady(groupPairs))) {
+        setError("ต้องมีคอลัมน์「ชื่อซัพพลายเออร์」หรือ「เลขที่ใบ」ในไฟล์");
+        return;
+      }
       setPreview(data);
-      setGroupPairs(data.groups.map((group) => group.pairs));
-      setGroupIndex(0);
-      setShowSure(false);
-      setStep("map");
+      setGroupPairs(pairs);
+      await runImport({ preview: data, groupPairs: pairs });
     } catch {
       setError("อ่านหัวคอลัมน์ไม่สำเร็จ");
     } finally {
@@ -299,7 +243,13 @@ export function ColumnImportDialog({
     blocked?: string[];
   };
 
-  function buildImportForm(file: File | null, spreadsheetId?: string): FormData {
+  function buildImportForm(
+    file: File | null,
+    spreadsheetId?: string,
+    importCtx?: { preview: PreviewResponse; groupPairs: ColumnPair[][] },
+  ): FormData {
+    const previewData = importCtx?.preview ?? preview;
+    const pairsByGroup = importCtx?.groupPairs ?? groupPairs;
     const form = new FormData();
     form.set("kind", kind);
     const dest = spreadsheetId ? "merge" : destMode === "merge" && compatibleSheets.length > 0 ? "merge" : "new";
@@ -315,9 +265,9 @@ export function ColumnImportDialog({
     if (targetId) form.set("destSpreadsheetId", targetId);
     if (kind === "sheet" || kind === "xlsx") {
       if (kind === "sheet") form.set("input", sheetInput.trim());
-      const mappings = (preview?.groups ?? []).map((group, index) => ({
+      const mappings = (previewData?.groups ?? []).map((group, index) => ({
         pageTitles: file ? fileTabNames(group.pages, files.indexOf(file)) : group.pages.map((page) => page.id),
-        fields: mappedFieldIndexes(groupPairs[index] ?? []),
+        fields: mappedFieldIndexes(pairsByGroup[index] ?? []),
       })).filter((group) => group.pageTitles.length > 0);
       form.set("mappings", JSON.stringify(mappings));
     }
@@ -396,7 +346,7 @@ export function ColumnImportDialog({
     return { ...data, ok: response.ok, status: response.status };
   }
 
-  async function runImport() {
+  async function runImport(importCtx?: { preview: PreviewResponse; groupPairs: ColumnPair[][] }) {
     setPending(true);
     setError("");
     importAbortRef.current = new AbortController();
@@ -416,7 +366,7 @@ export function ColumnImportDialog({
 
       if (kind === "sheet") {
         setMergeProgress(0, 1, "ชีตต้นทาง", "processing", 2, "อ่านชีตต้นทาง");
-        const data = await withImportCreep(94, () => postImport(buildImportForm(null), signal));
+        const data = await withImportCreep(94, () => postImport(buildImportForm(null, undefined, importCtx), signal));
         if (signal.aborted) return;
         if (!data.ok || !data.spreadsheetId) {
           setError(data.error ?? data.blocked?.[0] ?? "นำเข้าไม่สำเร็จ");
@@ -447,7 +397,7 @@ export function ColumnImportDialog({
           const creepCap = Math.max(sliceStart + 6, sliceEnd - 3);
           setMergeProgress(index, total, file.name, "processing", Math.max(2, sliceStart + 1), "อ่านไฟล์และบันทึกลงชีต");
           const data = await withImportCreep(creepCap, () =>
-            postImport(buildImportForm(file, spreadsheetId || undefined), signal),
+            postImport(buildImportForm(file, spreadsheetId || undefined, importCtx), signal),
           );
           if (signal.aborted) return;
           if (!data.ok || !data.spreadsheetId) {
@@ -481,7 +431,7 @@ export function ColumnImportDialog({
           const creepCap = Math.max(sliceStart + 6, sliceEnd - 3);
           setMergeProgress(index, total, file.name, "processing", Math.max(2, sliceStart + 1), "วิเคราะห์ไฟล์และบันทึกชีต");
           const data = await withImportCreep(creepCap, () =>
-            postImport(buildImportForm(file, spreadsheetId || undefined), signal),
+            postImport(buildImportForm(file, spreadsheetId || undefined, importCtx), signal),
           );
           if (signal.aborted) return;
           if (!data.ok || !data.spreadsheetId) {
@@ -525,7 +475,7 @@ export function ColumnImportDialog({
       await finishImportProgress(progressFileName, progressIndex, progressTotal);
 
       if (written === 0 && skipped === 0) {
-        setError(blockedNotes[0] ?? "ไม่พบแถวข้อมูลที่นำเข้าได้ — ตรวจการจับคู่คอลัมน์และข้อมูลในไฟล์");
+        setError(blockedNotes[0] ?? "ไม่พบแถวข้อมูลที่นำเข้าได้ — ตรวจข้อมูลในไฟล์");
         clearImportProgress();
         return;
       }
@@ -757,76 +707,6 @@ export function ColumnImportDialog({
           </div>
         ) : null}
 
-        {step === "map" && preview ? (
-          <div className="space-y-3">
-            <SectionHead
-              icon={UiIcons.sheetList}
-              title="จับคู่คอลัมน์"
-              hint={
-                preview.groups[groupIndex]?.pages.map((page) => page.title).join(", ")
-                  ? `กลุ่ม ${groupIndex + 1}/${preview.groups.length} · ${preview.groups[groupIndex]?.pages.map((page) => page.title).join(", ")}`
-                  : `กลุ่ม ${groupIndex + 1}/${preview.groups.length}`
-              }
-            />
-            {preview.usedAi ? <p className="text-xs text-muted">คอลัมน์ที่ไม่แน่ใจ AI ช่วยเสนอ — ตรวจก่อนกดนำเข้า</p> : null}
-            <ul className="max-h-[40vh] space-y-2 overflow-y-auto rounded-2xl border border-[var(--line)] bg-white p-2">
-              {(showSure ? [...unsurePairs, ...surePairs] : unsurePairs.length > 0 ? unsurePairs : surePairs).map((pair) => (
-                <li
-                  key={`${pair.sourceIndex}-${pair.sourceHeader}`}
-                  className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
-                >
-                  <GlassHintTruncated
-                    text={pair.sourceHeader || "(ว่าง)"}
-                    className="truncate text-sm text-ink"
-                    wrapperClassName="min-w-0"
-                  >
-                    {pair.confidence === "unsure" ? (
-                      <span className="mr-2 inline-block size-2 rounded-full bg-[var(--amber)]" aria-hidden />
-                    ) : null}
-                    {pair.sourceHeader || "(ว่าง)"}
-                  </GlassHintTruncated>
-                  <span className="text-xs text-muted">→</span>
-                  <GlassSelect
-                    value={pair.field ?? ""}
-                    options={[
-                      { value: "", label: "ไม่ใช้" },
-                      ...fieldOptions.map((option) => ({
-                        value: option.field,
-                        label: option.label,
-                        disabled: option.disabled && option.field !== pair.field,
-                      })),
-                    ]}
-                    onChange={(next) => setPairField(pair.sourceIndex, next)}
-                  />
-                </li>
-              ))}
-            </ul>
-            {surePairs.length > 0 ? (
-              <button type="button" className={`text-xs text-muted underline-offset-2 hover:underline ${focusRing}`} onClick={() => setShowSure((value) => !value)}>
-                {showSure ? "ซ่อนคอลัมน์ที่จับคู่แล้ว" : `ดูคอลัมน์ที่จับคู่แล้ว (${surePairs.length})`}
-              </button>
-            ) : null}
-            {preview.groups.length > 1 ? (
-              <div className="flex justify-between gap-2">
-                <button type="button" className={`text-xs text-muted ${focusRing}`} disabled={groupIndex === 0} onClick={() => setGroupIndex((index) => index - 1)}>
-                  กลุ่มก่อน
-                </button>
-                <button
-                  type="button"
-                  className={`text-xs text-muted ${focusRing}`}
-                  disabled={groupIndex >= preview.groups.length - 1}
-                  onClick={() => setGroupIndex((index) => index + 1)}
-                >
-                  กลุ่มถัดไป
-                </button>
-              </div>
-            ) : null}
-            {!canImportGroup ? (
-              <p className="text-xs text-amber">ต้องจับคู่ 「ชื่อซัพพลายเออร์」หรือ 「เลขที่ใบ」อย่างน้อยหนึ่งคอลัมน์</p>
-            ) : null}
-          </div>
-        ) : null}
-
         {step === "done" ? (
           <div className="rounded-2xl bg-[var(--tone-positive-bg)] px-4 py-3 text-sm text-ink">{resultNote}</div>
         ) : null}
@@ -860,29 +740,9 @@ export function ColumnImportDialog({
               >
                 {pending
                   ? importProgress
-                    ? `${importProgressLead} ${Math.round(importSmooth.display ?? importProgress.percent)}%`
-                    : kind === "sheet" || kind === "xlsx"
-                      ? "กำลังอ่านหัวคอลัมน์…"
-                      : "กำลังนำเข้า…"
-                  : kind === "sheet" || kind === "xlsx"
-                    ? "ถัดไป"
-                    : "นำเข้า"}
-              </Button>
-            </>
-          ) : null}
-          {step === "map" ? (
-            <>
-              <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={() => setStep("source")}>
-                กลับ
-              </Button>
-              <Button
-                type="button"
-                variant={anyGroupReady ? "primary" : "cancel"}
-                className="min-h-11"
-                disabled={pending || !anyGroupReady || !destReady}
-                onClick={() => void runImport()}
-              >
-                {pending ? "กำลังนำเข้า…" : "นำเข้า"}
+                    ? `${importProgressLead} ${Math.round(importProgress.percent)}%`
+                    : "กำลังนำเข้า…"
+                  : "นำเข้า"}
               </Button>
             </>
           ) : null}

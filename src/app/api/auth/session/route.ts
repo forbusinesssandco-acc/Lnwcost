@@ -5,7 +5,7 @@ import {
   getLegalAcceptance,
   requiredLegalVersion,
 } from "@/lib/legal/terms-acceptance.server";
-import { getUserByGoogleSub } from "@/lib/db/users";
+import { getUserAccess } from "@/lib/db/users";
 import { visionConfigured } from "@/lib/ocr/vision-document";
 import {
   readAccounts,
@@ -18,11 +18,12 @@ export async function GET(request: Request) {
   if (guard.blocked) return guard.blocked;
   const session = await requireSession();
   if (session?.refreshToken) await rememberSession(session);
-  const accounts = await readAccounts();
   const dbConfigured = isDbConfigured();
-  const prefs =
-    session && dbConfigured ? await getUserByGoogleSub(session.sub) : null;
-  const legal = session ? await getLegalAcceptance(session.sub) : null;
+  const [accounts, access, legal] = await Promise.all([
+    readAccounts(),
+    session && dbConfigured ? getUserAccess(session.sub) : Promise.resolve(null),
+    session ? getLegalAcceptance(session.sub) : Promise.resolve(null),
+  ]);
   logDone(guard.requestId, "/api/auth/session", 200);
   return NextResponse.json({
     configured: Boolean(
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
           sub: session.sub,
           email: session.email,
           name: session.name,
-          spreadsheetId: prefs?.spreadsheetId ?? null,
+          spreadsheetId: access?.spreadsheetId ?? null,
         }
       : null,
     accounts: accounts.map((account) => ({

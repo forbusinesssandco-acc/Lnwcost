@@ -672,20 +672,24 @@ export function PoForm({
     }
     let cancelled = false;
     const spreadsheetId = app.spreadsheetId.trim();
-    void cachedClientFetch(`sheet:${spreadsheetId}:captured-quotes-v2`, async () => {
+    void cachedClientFetch(`sheet:${spreadsheetId}:captured`, async () => {
       const response = await fetch(
         `/api/sheets/captured?spreadsheetId=${encodeURIComponent(spreadsheetId)}`,
       );
       const data = (await response.json()) as {
+        title?: string;
         quotes?: Record<string, string>[];
+        lines?: Record<string, string>[];
         suppliers?: Record<string, string>[];
+        error?: string;
       };
-      return { quotes: data.quotes ?? [], suppliers: data.suppliers ?? [] };
+      if (!response.ok || data.error) throw new Error(data.error ?? "โหลดใบเสนอราคาไม่สำเร็จ");
+      return data;
     })
       .then((payload) => {
         if (!cancelled) {
-          setSheetCapturedQuotes(payload.quotes);
-          setSheetCapturedSuppliers(payload.suppliers);
+          setSheetCapturedQuotes(payload.quotes ?? []);
+          setSheetCapturedSuppliers(payload.suppliers ?? []);
         }
       })
       .catch(() => {

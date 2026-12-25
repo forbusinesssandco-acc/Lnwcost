@@ -173,7 +173,7 @@ function loadSession(force = false): Promise<void> {
 
 function subscribeSession(listener: Listener) {
   sessionListeners.add(listener);
-  scheduleAfterPaint(() => void loadSession());
+  void loadSession();
   return () => sessionListeners.delete(listener);
 }
 

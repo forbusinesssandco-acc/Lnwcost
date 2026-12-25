@@ -19,6 +19,7 @@ import {
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { formatDisplayDate } from "@/lib/dates";
 import { isoDate, isOverdue, monthCells, type GoodsWatchItem } from "@/lib/goods-watch";
+import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 type PoOption = { salesDocId: string; number: string; supplierName: string };
 type PendingRemove = { id: string; title: string; mode: "arrive" | "delete" };
@@ -120,9 +121,12 @@ export function GoodsWatchScreen() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "โหลดปฏิทินไม่สำเร็จ");
+      const data = await cachedClientFetch(`sheet:${sheets.spreadsheetId}:goods-watch`, async () => {
+        const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "โหลดปฏิทินไม่สำเร็จ");
+        return payload as { items?: GoodsWatchItem[] };
+      });
       setItems(data.items ?? []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "โหลดปฏิทินไม่สำเร็จ");
@@ -183,6 +187,7 @@ export function GoodsWatchScreen() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "บันทึกไม่สำเร็จ");
+      if (sheets.spreadsheetId) invalidateSpreadsheetClientCache(sheets.spreadsheetId);
       if (method !== "PATCH") await load();
       return true;
     } catch (cause) {

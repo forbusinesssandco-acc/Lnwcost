@@ -533,12 +533,19 @@ export type DeleteOwnedDocumentsResult = {
   snapshot: SheetDeleteSnapshot | null;
 };
 
+export type DeleteOwnedDocumentsOptions = {
+  /** ลบแถวในสเปรดชีตนี้เท่านั้น — ไม่ถังโฟลเดอร์ Drive และไม่แก้ชีตชนิดเอกสารออกแยก */
+  workbookOnly?: boolean;
+};
+
 export async function deleteOwnedDocuments(
   token: string,
   spreadsheetId: string,
   docIds: string[],
   createdBy: string,
+  options?: DeleteOwnedDocumentsOptions,
 ): Promise<DeleteOwnedDocumentsResult> {
+  const workbookOnly = options?.workbookOnly === true;
   let removed = 0;
   let snapshot: SheetDeleteSnapshot | null = null;
   for (let pass = 0; pass < 2; pass += 1) {
@@ -579,13 +586,17 @@ export async function deleteOwnedDocuments(
       method: "POST",
       body: JSON.stringify({ requests }),
     });
-    for (const url of plan.purchaseFolderUrls) {
-      const folderId = driveFolderIdFromUrl(url);
-      if (!folderId) continue;
-      await trashDriveFolder(token, folderId).catch(() => undefined);
+    if (!workbookOnly) {
+      for (const url of plan.purchaseFolderUrls) {
+        const folderId = driveFolderIdFromUrl(url);
+        if (!folderId) continue;
+        await trashDriveFolder(token, folderId).catch(() => undefined);
+      }
     }
   }
-  if (snapshot) await removeDeletedPosFromKindSheet(token, spreadsheetId, snapshot, createdBy);
+  if (snapshot && !workbookOnly) {
+    await removeDeletedPosFromKindSheet(token, spreadsheetId, snapshot, createdBy);
+  }
   return { removed, snapshot };
 }
 

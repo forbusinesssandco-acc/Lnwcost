@@ -515,6 +515,15 @@ export async function listMarkedKindSpreadsheets(token: string): Promise<Map<str
   return byKind;
 }
 
+/** ชีตชนิดที่ประทับแล้วใช้แผนที่ชุดเดียว; ชนิดที่ยังไม่ประทับค่อยค้นตามชื่อ */
+export async function resolveKindSpreadsheetId(
+  token: string,
+  kind: string,
+  marked: Map<string, string>,
+): Promise<string | null> {
+  return marked.get(kind) ?? findKindSpreadsheet(token, kind);
+}
+
 export async function findKindSpreadsheet(token: string, kind: string): Promise<string | null> {
   const marked = await findMarkedKindSpreadsheet(token, kind);
   if (marked) return marked;

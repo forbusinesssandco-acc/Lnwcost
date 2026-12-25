@@ -1,8 +1,11 @@
 "use client";
 
 import { LucideGlyph, UiIcons } from "@/components/icons";
+import { TAB_LABEL_TH } from "@/constants/sheet-labels";
+import { TAB_NAMES } from "@/constants/sheets";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import type { CapturedSaveDocOutcome } from "@/lib/home-import/save-to-sheet";
+import type { UnsyncSupplierScope } from "@/lib/sheets/unsync-scope-display";
 import { DATABASE_SHEET_TITLE } from "@/lib/sheet-title";
 import type { ReactNode } from "react";
 
@@ -46,6 +49,90 @@ export function SyncTargetSummary({
         </p>
       ) : null}
       {children ? <div className="border-t border-[var(--line)] pt-2.5">{children}</div> : null}
+    </div>
+  );
+}
+
+function UnsyncScopeRow({
+  icon,
+  iconLabel,
+  text,
+}: {
+  icon: (typeof UiIcons)["fileSpreadsheet"];
+  iconLabel: string;
+  text: string;
+}) {
+  return (
+    <div className="flex items-start gap-2 text-sm leading-snug">
+      <span className="inline-flex shrink-0 pt-0.5" title={iconLabel}>
+        <LucideGlyph icon={icon} size={17} className="text-[var(--emerald)]" aria-hidden />
+        <span className="sr-only">{iconLabel}</span>
+      </span>
+      <span className="text-balance break-words text-ink">{text}</span>
+    </div>
+  );
+}
+
+function capturedDocLabel(scope: UnsyncSupplierScope["captured"]): string | null {
+  const parts: string[] = [];
+  if (scope.quotes > 0) parts.push(`ใบเสนอราคา ${scope.quotes} ใบ`);
+  if (scope.bills > 0) parts.push(`บิล ${scope.bills} ใบ`);
+  if (parts.length === 0) return null;
+  return `จับจากไฟล์ · ${parts.join(" · ")}`;
+}
+
+/** ยืนยันลบข้อมูลในชีต — แยกแหล่งที่มา (ตั้งค่า vs จับไฟล์) */
+export function UnsyncOwnedDocsConfirmBody({
+  sheetName,
+  scope,
+  driveFileNames,
+}: {
+  sheetName: string;
+  scope: UnsyncSupplierScope;
+  driveFileNames: string[];
+}) {
+  const sheetTitle = sheetName.trim() || DATABASE_SHEET_TITLE;
+  const capturedDocs = capturedDocLabel(scope.captured);
+  const lineTab = TAB_LABEL_TH[TAB_NAMES.lines] ?? "รายการในบิล";
+  const supplierTab = TAB_LABEL_TH[TAB_NAMES.suppliers] ?? "ซัพพลายเออร์";
+
+  return (
+    <div className="unsync-owned-scope w-full space-y-2.5 text-start">
+      <UnsyncScopeRow icon={UiIcons.fileSpreadsheet} iconLabel="ชีต" text={sheetTitle} />
+      {scope.settingsImport.documents > 0 ? (
+        <UnsyncScopeRow
+          icon={UiIcons.settings}
+          iconLabel="นำเข้าข้อมูลจากตั้งค่า"
+          text={`นำเข้าข้อมูลจากตั้งค่า · ${scope.settingsImport.documents} รายการ`}
+        />
+      ) : null}
+      {scope.settingsImport.lines > 0 ? (
+        <UnsyncScopeRow
+          icon={UiIcons.sheetList}
+          iconLabel={lineTab}
+          text={`${lineTab} · ${scope.settingsImport.lines} แถว · นำเข้าจากตั้งค่า`}
+        />
+      ) : null}
+      {capturedDocs ? (
+        <UnsyncScopeRow icon={UiIcons.recordBill} iconLabel="จับจากไฟล์" text={capturedDocs} />
+      ) : null}
+      {scope.captured.lines > 0 ? (
+        <UnsyncScopeRow
+          icon={UiIcons.sheetList}
+          iconLabel={lineTab}
+          text={`${lineTab} · ${scope.captured.lines} แถว · จับจากไฟล์`}
+        />
+      ) : null}
+      {scope.supplierRows > 0 ? (
+        <UnsyncScopeRow
+          icon={UiIcons.suppliers}
+          iconLabel={supplierTab}
+          text={`${supplierTab} · ${scope.supplierRows} แถว`}
+        />
+      ) : null}
+      {driveFileNames.map((name) => (
+        <UnsyncScopeRow key={name} icon={UiIcons.driveFolder} iconLabel="ไฟล์ใน Google Drive" text={name} />
+      ))}
     </div>
   );
 }

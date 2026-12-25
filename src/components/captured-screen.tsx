@@ -6,7 +6,7 @@ import { composeAddress } from "@/lib/geo/structured-address";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ImportStackSheetUnsyncButton } from "@/components/import-stack-sheet-unsync-button";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
-import { SyncTargetSummary } from "@/components/sync-target-summary";
+import { UnsyncOwnedDocsConfirmBody } from "@/components/sync-target-summary";
 import { SUPPLIER_LABEL, UNKNOWN_SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
@@ -23,7 +23,8 @@ import {
 } from "@/components/ui";
 import { BentoTile } from "@/components/ui-surface";
 import { inferNoticeKind } from "@/lib/notice-kind";
-import { driveFolderTitle } from "@/lib/sync-target-labels";
+import { buildSupplierDocUnsyncScope } from "@/lib/sheets/unsync-scope-display";
+import { cachedClientFetch } from "@/lib/sheets/client-fetch-cache";
 import { unsyncOwnedDocsClient } from "@/lib/sheets/unsync-owned-docs-client";
 
 type SheetRow = Record<string, string>;
@@ -50,18 +51,25 @@ function supplierKeyFromRow(row: SheetRow): string {
   return `name:${(row.supplier_name ?? "").trim()}`;
 }
 
+/** หัวข้อยืนยันลบ — ตัดชื่อยาวไม่ให้ล้นโมดัล */
+function supplierDeleteTitleName(name: string): string {
+  const trimmed = name.trim() || UNKNOWN_SUPPLIER_LABEL;
+  if (trimmed.length <= 40) return trimmed;
+  return `${trimmed.slice(0, 37)}…`;
+}
+
 export function CapturedScreen() {
   const app = useApp();
   const sheets = useGoogleSheets();
   const unsyncSmooth = useSmoothPercent();
   const unsyncAbortRef = useRef<AbortController | null>(null);
   const [quotes, setQuotes] = useState<SheetRow[]>([]);
+  const [lines, setLines] = useState<SheetRow[]>([]);
   const [suppliers, setSuppliers] = useState<SheetRow[]>([]);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [driveFolders, setDriveFolders] = useState<{ id: string; name: string }[]>([]);
   const [unsyncConfirmCard, setUnsyncConfirmCard] = useState<SupplierCard | null>(null);
   const [unsyncingSupplierKey, setUnsyncingSupplierKey] = useState<string | null>(null);
   const [unsyncProgressOpen, setUnsyncProgressOpen] = useState(false);
@@ -72,25 +80,30 @@ export function CapturedScreen() {
     if (!sheets.signedIn || !sheets.spreadsheetId) return;
     setLoading(true);
     try {
-      const response = await fetch(
-        `/api/sheets/captured?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`,
-      );
-      const data = (await response.json()) as {
-        title?: string;
-        quotes?: SheetRow[];
-        suppliers?: SheetRow[];
-        error?: string;
-      };
-      if (data.error) {
-        setMessage(data.error);
-        setQuotes([]);
-        setSuppliers([]);
-        return;
-      }
+      const data = await cachedClientFetch(`sheet:${sheets.spreadsheetId}:captured`, async () => {
+        const response = await fetch(
+          `/api/sheets/captured?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`,
+        );
+        const payload = (await response.json()) as {
+          title?: string;
+          quotes?: SheetRow[];
+          lines?: SheetRow[];
+          suppliers?: SheetRow[];
+          error?: string;
+        };
+        if (!response.ok || payload.error) throw new Error(payload.error ?? "โหลดรายการซัพพลายเออร์ไม่สำเร็จ");
+        return payload;
+      });
       setTitle(data.title ?? "");
       setQuotes(data.quotes ?? []);
+      setLines(data.lines ?? []);
       setSuppliers(data.suppliers ?? []);
       setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "โหลดรายการซัพพลายเออร์ไม่สำเร็จ");
+      setQuotes([]);
+      setLines([]);
+      setSuppliers([]);
     } finally {
       setLoading(false);
     }
@@ -100,24 +113,18 @@ export function CapturedScreen() {
     queueMicrotask(() => { void loadCaptured(); });
   }, [loadCaptured]);
 
-  useEffect(() => {
-    if (!sheets.signedIn) return;
-    let cancelled = false;
-    void fetch("/api/drive/folder")
-      .then((response) => response.json())
-      .then((data: { folders?: { id: string; name: string }[] }) => {
-        if (!cancelled) setDriveFolders(data.folders ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setDriveFolders([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sheets.signedIn]);
-
   const sheetLabel = title.trim() || "ชีต";
-  const folderLabel = driveFolderTitle(driveFolders);
+
+  const unsyncScope = useMemo(() => {
+    if (!unsyncConfirmCard) {
+      return {
+        settingsImport: { documents: 0, lines: 0 },
+        captured: { quotes: 0, bills: 0, lines: 0 },
+        supplierRows: 0,
+      };
+    }
+    return buildSupplierDocUnsyncScope(unsyncConfirmCard.docIds, quotes, lines, suppliers);
+  }, [unsyncConfirmCard, quotes, lines, suppliers]);
 
   const addressBySupplierId = useMemo(() => {
     const map = new Map<string, string>();
@@ -167,7 +174,7 @@ export function CapturedScreen() {
 
     setUnsyncingSupplierKey(card.supplierKey);
     setUnsyncProgressOpen(true);
-    setUnsyncProgressStep("เตรียมยกเลิกการบันทึก");
+    setUnsyncProgressStep(`เตรียมลบข้อมูล${SUPPLIER_LABEL}`);
     unsyncSmooth.start();
 
     let closeDelay = 200;
@@ -178,9 +185,11 @@ export function CapturedScreen() {
         signedIn: sheets.signedIn,
         accountId: sheets.accountId,
         docIds: card.docIds,
+        workbookOnly: true,
         signal: abort.signal,
         onProgress: (pct) => unsyncSmooth.aim(pct),
-        onStep: (step) => setUnsyncProgressStep(step),
+        onStep: (step) =>
+          setUnsyncProgressStep(step === "ลบข้อมูลในชีต" ? `ลบข้อมูล${SUPPLIER_LABEL}` : step),
         refreshQueue: app.refreshQueue,
       });
       if (result.aborted) {
@@ -206,7 +215,7 @@ export function CapturedScreen() {
 
   function cancelUnsyncProgress() {
     unsyncAbortRef.current?.abort();
-    setUnsyncProgressStep("กำลังยกเลิก");
+    setUnsyncProgressStep("กำลังหยุด");
   }
 
   if (!sheets.ready) {
@@ -296,6 +305,7 @@ export function CapturedScreen() {
                 {card.docIds.length > 0 ? (
                   <ImportStackSheetUnsyncButton
                     variant="thumb"
+                    wording="delete"
                     unsyncing={unsyncing}
                     unsyncPercent={unsyncing ? unsyncSmooth.display : null}
                     disabled={unsyncBusy && !unsyncing}
@@ -314,21 +324,24 @@ export function CapturedScreen() {
         onDismiss={() => {
           if (!unsyncBusy) setUnsyncConfirmCard(null);
         }}
-        title="ยกเลิกการบันทึกชุดนี้?"
+        title={
+          unsyncConfirmCard
+            ? `ลบข้อมูล${supplierDeleteTitleName(unsyncConfirmCard.name)} ชุดนี้?`
+            : ""
+        }
         description={
           unsyncConfirmCard ? (
-            <SyncTargetSummary sheetName={sheetLabel} folderName={folderLabel}>
-              <p className="text-sm text-muted">
-                ใบเสนอราคา การซื้อ ใบ PO ในชีตของ {unsyncConfirmCard.name} ({unsyncConfirmCard.docIds.length}{" "}
-                ใบ) และโฟลเดอร์ Drive ที่เกี่ยวข้องหายไป ไฟล์ในกลุ่มนำเข้ายังอยู่
-              </p>
-            </SyncTargetSummary>
+            <UnsyncOwnedDocsConfirmBody
+              sheetName={sheetLabel}
+              scope={unsyncScope}
+              driveFileNames={[]}
+            />
           ) : null
         }
         descriptionClassName="w-full max-w-none"
         wide
         intent="unsync"
-        confirmLabel="ยกเลิกบันทึก"
+        confirmLabel="ลบ"
         onConfirm={() => {
           const target = unsyncConfirmCard;
           setUnsyncConfirmCard(null);
@@ -338,7 +351,7 @@ export function CapturedScreen() {
 
       <OperationProgressDialog
         open={unsyncProgressOpen}
-        title="กำลังยกเลิกการบันทึก"
+        title={`กำลังลบข้อมูล${SUPPLIER_LABEL}`}
         percent={unsyncSmooth.display ?? 0}
         step={unsyncProgressStep}
         reversing
@@ -350,10 +363,10 @@ export function CapturedScreen() {
         onDismiss={() => setUnsyncDone(null)}
         title={
           unsyncDone?.message === "ยกเลิกแล้ว"
-            ? "ยกเลิกแล้ว"
+            ? "ไม่ได้ลบ"
             : unsyncDone?.ok
-              ? "ยกเลิกการบันทึกแล้ว"
-              : "ยกเลิกการบันทึกไม่สำเร็จ"
+              ? `ลบข้อมูล${SUPPLIER_LABEL}แล้ว`
+              : "ลบไม่สำเร็จ"
         }
         description={<p className="text-sm text-muted">{unsyncDone?.message}</p>}
         tone="notice"
