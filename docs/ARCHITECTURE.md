@@ -21,7 +21,7 @@
 | `/welcome` | ต้อนรับและเข้าสู่ระบบด้วย Google หลังออกจากระบบ | ไม่ |
 | `/privacy`, `/terms` | ข้อความกฎหมาย (Read mode) | ไม่ |
 
-เส้นทาง scaffold เดิม (`/capture`, `/compare`, `/queue`) ไม่ใช้แล้ว — ฟลูว์รวมที่ `/` ดู `.impeccable/surfaces/src-app-page-tsx.md`
+เส้นทาง scaffold เดิม (`/capture`, `/compare`, `/queue`) ไม่ใช้แล้ว — ฟลูว์รวมที่ `/` ดู `.impeccable/surfaces/src-app-page-tsx.md`. หน้าสินค้า: `.impeccable/surfaces/src-app-products-page-tsx.md`
 
 หน้าจอหลักแต่ละ route อยู่ที่ `src/app/<route>/page.tsx` → `src/components/*-screen.tsx` (ยกเว้น `/` ใช้ `HomeScreen` ใน `home-screen.tsx`)
 

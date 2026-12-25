@@ -64,7 +64,8 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | ย้ายตรรกะออกจาก component / เพิ่มโมดูล workflow | `docs/ARCHITECTURE.md` § Workflow modules |
 | ตาราง Postgres, คุกกี้, หรือที่เก็บในเบราว์เซอร์ | `docs/PRIVACY_INVENTORY.md`, `docs/DATA_MODEL.md` § ชั้นความจริง |
 | ท่อ OCR/parse | `docs/OCR.md` (บังคับ) |
-| พฤติกรรมผลิตภัณฑ์ / pilot | `docs/SPEC.md`, `PRODUCT.md` |
+| พฤติกรรมผลิตภัณฑ์ / pilot | `docs/SPEC.md` (§ 4.6 ตระกร้าสินค้า), `PRODUCT.md` |
+| หน้า Operate ใหม่ (Impeccable) | `.impeccable/surfaces/src-app-<route>-page-tsx.md`, `.cursor/rules/impeccable.mdc` § Surfaces |
 | คำศัพท์โดเมนใหม่ | `CONTEXT.md` ก่อนไฟล์อื่น |
 | ตัดสินใจสถาปัตยกรรมถาวร | `docs/adr/NNNN-title.md` (ดู `docs/adr/README.md`) |
 | DNS / โดเมนเว็บ production | `docs/WEB_DOMAIN.md` |

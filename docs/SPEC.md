@@ -2,7 +2,7 @@
 
 English body is the implementation contract. Thai footnotes (`[^g*]`) are mandatory overrides from product grilling.
 
-**Agents:** domain terms in [`CONTEXT.md`](../CONTEXT.md); shipped routes, stores, module index (รวมเลเยอร์ชีต) in [`ARCHITECTURE.md`](ARCHITECTURE.md); kind spreadsheets ใน [`DATA_MODEL.md`](DATA_MODEL.md); issued-doc **PDF layout and format settings** in [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md). Scaffold renames: [`ROUTE_MAP.md`](ROUTE_MAP.md).
+**Agents:** domain terms in [`CONTEXT.md`](../CONTEXT.md) (รวม `/products`, ตระกร้า, แยก `/history` กับ `price_history`); shipped routes, stores, module index (รวมเลเยอร์ชีต) in [`ARCHITECTURE.md`](ARCHITECTURE.md); kind spreadsheets ใน [`DATA_MODEL.md`](DATA_MODEL.md); issued-doc **PDF layout and format settings** in [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md). Scaffold renames: [`ROUTE_MAP.md`](ROUTE_MAP.md). Operate UI briefs: `.impeccable/surfaces/*`.
 
 **UI copy:** Thai only.
 
@@ -62,6 +62,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 - VAT inclusive / exclusive / none; ordered pipeline per original prompt; decimal-safe money; unit price 4 dp, money 2 dp.
 - Bill discount proportional; free gifts; standard units; effective unit price.
 - Price increase vs history; highlight lowest supplier unit price.
+- Sheet tab `price_history` (filled on sync) backs unit-price compare, quick compare hints, and the `/products` catalog — **not** the `/history` screen, which reads captured document totals from `quotes_and_bills` via `GET /api/sheets/history`.
 
 `[^g8]` Test against mixed industrial procurement (machinery, parts, labor quotes).
 
@@ -91,10 +92,24 @@ Self-issued sales/procurement PDFs (not captured supplier quotes): kinds `po` | 
 - **PDF renderer**: single path `buildPurchaseOrderPdf` (`pdf.ts`) for real documents and blank format previews (`blank-preview-pdf.ts`). Font: Sarabun regular in `public/fonts/`.
 - **Format preview thumbnails** (`/settings` rail and panel): generated PDF sample per company × kind × layout; cache layers in `issued-doc-format-preview*.ts`. Bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV` on any PDF layout/template change; extend `issuedDocFormatPreviewRevision` when company fields that appear on samples change; purge stale IndexedDB rows (`purgeIssuedFormatPreviewStore`). Sample date fixed: `ISSUED_DOC_FORMAT_PREVIEW_DATE`.
 - **Pagination**: multi-page is allowed when content requires it; do **not** force one page. Do **not** break to a new page while printable space remains (footer height reserves must match actual draw, especially payment block + QR beside text, remarks under the payment column). On kinds with `paymentBlockPdf: false` (e.g. delivery note, PO without payment block), signature blocks **use lower page whitespace** (seat toward bottom margin) instead of sitting tight under the line table when room allows.
+- **Signature slots** (`signature-slots.ts`): user-editable date and upload only on issuer-side slots; counterparty slots are label/name lines only; tax invoice uses two footer slots (legacy three-slot payloads trim to two).
 
 Implementation map and file index: [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md).
 
 `[^g23]` เอกสารออกเอง: UI ใช้ป้ายตาม `CONTEXT.md` (PQT ≠ ใบเสนอราคาจับ, UI «ซัพพลายเออร์»). ตั้งค่าเลขที่/เลย์เอาต์เอกสารอยู่แผงรูปแบบเอกสารเท่านั้น — ห้ามย้ายเข้าฟอร์มบริษัท. แก้เลย์เอาต์ PDF ตัวอย่างโดยไม่ bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV` ห้าม ship.
+
+### 4.6 Products catalog and cart
+
+- Shell route `/products` (`ProductsScreen`); Impeccable brief: `.impeccable/surfaces/src-app-products-page-tsx.md`.
+- `GET /api/sheets/products` reads `price_history` and `line_items`; `buildProductList` (`product-list.ts`) returns **one row per product group** (latest `recorded_at`, spec joined from the matching captured line).
+- Client search (`filterProductList`) matches item name, spec, or supplier name; UI supplier copy uses **ซัพพลายเออร์** (`SUPPLIER_LABEL`).
+- **Product cart**: `sessionStorage` per Google `accountId` (`product-cart.ts`, `use-product-cart.ts`); survives refresh in the same browser session; **not** a sheet tab and not shared across devices.
+- Add line from the list → optional fly animation to `[data-lnw-product-cart-fly-target]` on the shell nav item or header cart control (`product-cart-fly.ts`, `ProductCartFlyLayer` in `shell.tsx`).
+- `ProductCartOverlay`: quantity steppers, per-line remove, **clear cart** via `ConfirmDialog`; choosing an issued-doc kind queues launch (`queueProductCartLaunch`) and opens `/` where `home-screen.tsx` builds `PoLaunch` via `product-cart-launch.ts` and opens `PoForm` — same save path as any blank issued document.
+- List prices use ex-VAT labeling (`PRODUCT_CART_EX_VAT_LABEL`). Empty states: no linked sheet → settings CTA; empty catalog → prompt capture on `/`; no search hits → change query.
+- **Distinct from** `GET /api/sheets/catalog` (PO/PQT line pickers in `PoForm`) and from `/history` (captured document totals).
+
+`[^g24]` ตระกร้าสินค้าห้ามเขียนลงชีตหรือสร้างแท็บใหม่ — บันทึกชีต/Drive เฉพาะเมื่อผู้ใช้บันทึกจาก `PoForm` หลังเปิดจากตระกร้า
 
 ---
 
@@ -102,7 +117,7 @@ Implementation map and file index: [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md
 
 - Multiple Google accounts; switch loads sheet access for that account; per-account queue.
 
-`[^g14]` **Sheets = source of truth**; IndexedDB is the per-account queue plus client copies (companies, issued-doc meta, sheet trash, format-preview cache) — not a second ledger. Detail: `docs/DATA_MODEL.md`.
+`[^g14]` **Sheets = source of truth**; IndexedDB is the per-account queue plus client copies (companies, issued-doc meta, sheet trash, format-preview cache) — not a second ledger. **Product cart** lives in `sessionStorage` only until an issued doc is saved (`[^g24]`). Detail: `docs/DATA_MODEL.md`.
 
 `[^g15]` Business owner = Drive file owner; future in-app ownership transfer. Viewers unlimited; monetization via feature unlock (post-pilot).
 
@@ -135,7 +150,7 @@ Implementation map and file index: [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md
 - Sheet tabs, `DraftDocument`, project tabs: `docs/DATA_MODEL.md`
 - Issued-doc format, PDF layout, preview cache: `docs/ISSUED_DOC_FORMAT.md`
 
-Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, `src/lib/issued-doc/index.ts` (เอกสารออก), เลเยอร์ชีต `src/lib/sheets/*` (ดู `ARCHITECTURE.md` § Google Sheets modules). `useGoogleSheets` binds the primary spreadsheet; queue state lives on `useApp` / `app-state.tsx`.
+Required libs: `pricing-engine.ts`, `constants/sheets.ts`, `types/procurement.ts`, `src/lib/issued-doc/index.ts` (เอกสารออก), เลเยอร์ชีต `src/lib/sheets/*` (ดู `ARCHITECTURE.md` § Google Sheets modules), products `src/lib/sheets/product-list.ts`, `src/lib/product-cart.ts`, `src/lib/product-cart-launch.ts`, `src/hooks/use-product-cart.ts`. `useGoogleSheets` binds the primary spreadsheet; queue state lives on `useApp` / `app-state.tsx`.
 
 ---
 
@@ -149,8 +164,9 @@ See `.env.example`. AI vars optional until vendor chosen.
 
 1. Structure, brand, manifest, fonts.
 2. Types + tested `pricing-engine.ts`.
-3. Capture, review, offline queue, sheets.
+3. Capture, review, offline queue, sheets, `price_history` on sync.
 4. Thai UI; security/PDPA from day one.
+5. Shipped extensions (same contract): quick compare overlay, `/products` catalog + session cart → issued docs, goods watch, issued-doc PDF pipeline (§ 4.5–4.6).
 
 `[^g20]` Full spec scope (not a cut-down MVP).
 
