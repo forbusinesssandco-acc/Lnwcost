@@ -20,6 +20,7 @@ import {
   Button,
   Field,
   GlassHintIconButton,
+  OverlayCloseIconButton,
   PageHeader,
   SectionHead,
   TextInput,
@@ -1855,9 +1856,7 @@ export function PoForm({
         className="po-editor-shell relative glass-card flex max-h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-bottom,0px)),46rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:max-h-[min(calc(100dvh-3rem),46rem)] sm:px-5 lg:px-6"
       >
         <div className="absolute top-3 right-3 z-20 sm:top-4 sm:right-5">
-          <GlassHintIconButton hint="ปิด" ariaLabel="ปิด" disabled={busy !== ""} onClick={onClose}>
-            <LucideGlyph icon={UiIcons.close} size={20} className="text-ink" />
-          </GlassHintIconButton>
+          <OverlayCloseIconButton disabled={busy !== ""} onClick={onClose} />
         </div>
         <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3 pr-11">
           <PageHeader title={modeConfig.title} />
@@ -2431,9 +2430,7 @@ export function PoForm({
                 ดาวน์โหลด PDF
               </span>
             </Button>
-            <Button type="button" variant="cancel" className="min-h-11" onClick={() => setPreviewOpen(false)}>
-              ปิด
-            </Button>
+            <OverlayCloseIconButton onClick={() => setPreviewOpen(false)} />
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--line)] bg-white">

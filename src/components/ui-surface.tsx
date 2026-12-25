@@ -7,6 +7,9 @@ import { LucideGlyph, UiIcons, type LucideIcon } from "@/components/icons";
 export const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--emerald)]";
 
+/** ที่อยู่หลายบรรทัด — ไม่มีมุม resize (เหมือน TextInput) */
+export const addressTextareaClass = `glass-chip w-full min-h-12 resize-none rounded-xl px-3 py-2 text-base text-ink ${focusRing}`;
+
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`glass-card rounded-3xl p-4 ${className}`}>{children}</section>;
 }
@@ -49,15 +52,15 @@ export function SectionHead({
   return (
     <div className="flex items-center gap-3">
       {icon ? (
-        <span className="inline-flex shrink-0 text-ink" aria-hidden>
+        <span className="inline-flex size-[22px] shrink-0 items-center justify-center text-ink" aria-hidden>
           <LucideGlyph icon={icon} size={22} />
         </span>
       ) : null}
       <div className="min-w-0">
-        <h2 id={titleId} className="truncate font-normal">
+        <h2 id={titleId} className="truncate font-normal leading-none">
           {title}
         </h2>
-        {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+        {hint ? <p className="mt-1 text-xs leading-normal text-muted">{hint}</p> : null}
       </div>
     </div>
   );

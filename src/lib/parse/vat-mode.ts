@@ -11,6 +11,7 @@ export function vatModeFromAmounts(
   billDiscount: number,
   fallback: VatMode,
 ): VatMode {
+  if (fallback === "none") return "none";
   if (!(statedTotal > 0) || !(lineSum > 0)) return fallback;
   if (nearlyEqual(lineSum, statedTotal)) return "inclusive";
   const net = lineSum - (Number.isFinite(billDiscount) ? billDiscount : 0);

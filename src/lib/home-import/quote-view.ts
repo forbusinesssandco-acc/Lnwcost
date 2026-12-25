@@ -1,4 +1,4 @@
-import { draftToPricing } from "@/lib/draft";
+import { draftToPricing, pricingVatMode } from "@/lib/draft";
 import { displaySellerName, resolveSellerParty } from "@/lib/parties/seller-from-draft";
 import { detachOwnCompany, type CompanyIdentity } from "@/lib/companies/own-party";
 import { priceBill } from "@/lib/pricing-engine";
@@ -8,7 +8,6 @@ import { queuePreviewBlob, type QueueRecord } from "@/lib/offline/db";
 import { tryDec, money } from "@/lib/money";
 import { formatBaht } from "@/utils/format";
 import { parseQtyNumber } from "@/utils/format";
-import { vatModeFromAmounts } from "@/lib/parse/vat-mode";
 import { normalizeStoredThaiAddress } from "@/lib/geo/thai-address-fields";
 import type { ListedPartyOffice } from "@/lib/party-branch";
 import type { VatMode } from "@/types/procurement";
@@ -80,14 +79,8 @@ export function compareValue(quote: QuoteView, byUnit: boolean): number {
 
 export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIdentity[]): QuoteView {
   const detached = detachOwnCompany(item.draft, companies);
-  const lineSum = detached.lines.reduce((sum, line) => sum + (Number.parseFloat(line.amount || "0") || 0), 0);
-  const vatMode = vatModeFromAmounts(
-    lineSum,
-    Number.parseFloat(detached.statedTotal || "0") || 0,
-    Number.parseFloat(detached.billDiscount || "0") || 0,
-    detached.vatMode,
-  );
-  const pricing = priceBill({ ...draftToPricing(detached), vatMode });
+  const vatMode = pricingVatMode(detached);
+  const pricing = priceBill(draftToPricing(detached));
   const archiveTotal = quickCompareArchiveTotal(item.draft);
   const archiveDec = archiveTotal ? tryDec(archiveTotal.replace(/,/g, "")) : null;
   const printedTotal =

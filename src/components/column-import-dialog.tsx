@@ -8,7 +8,7 @@ import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
-import { Button, Field, SectionHead, TextInput, focusRing } from "@/components/ui";
+import { Button, Field, OverlayCloseIconButton, SectionHead, TextInput, focusRing } from "@/components/ui";
 import {
   mappedFieldIndexes,
   mappingReady,
@@ -726,9 +726,13 @@ export function ColumnImportDialog({
         </div>
 
         <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] px-4 pt-4 pb-3 sm:px-5">
-          <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={onDismiss}>
-            {step === "done" ? "ปิด" : "ยกเลิก"}
-          </Button>
+          {step === "done" ? (
+            <OverlayCloseIconButton disabled={pending} onClick={onDismiss} />
+          ) : (
+            <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={onDismiss}>
+              ยกเลิก
+            </Button>
+          )}
           {step === "source" ? (
             <>
               <Button

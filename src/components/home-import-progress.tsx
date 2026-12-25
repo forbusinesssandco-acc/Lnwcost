@@ -10,7 +10,7 @@ import {
 } from "@/lib/capture-progress-display";
 import { appDialogShellClassName } from "@/components/app-dialog-shell";
 import { Button, GlassHintIconButton } from "@/components/ui";
-import { LucideGlyph, UiIcons } from "@/components/icons";
+import { DismissCloseGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
 
 function CaptureProgressStepper({
@@ -261,7 +261,7 @@ export function HomeImportProgress({
                 className="glass-btn-danger size-9 min-h-9 min-w-9"
                 onClick={onCancel}
               >
-                <LucideGlyph icon={UiIcons.close} size={16} className="text-[var(--color-destructive)]" />
+                <DismissCloseGlyph size={16} />
               </GlassHintIconButton>
             ) : null}
           </div>

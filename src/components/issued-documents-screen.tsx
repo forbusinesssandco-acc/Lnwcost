@@ -16,9 +16,9 @@ import { StatusNoticeBanner } from "@/components/status-notice-banner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { OperationProgressDialog } from "@/components/operation-progress-dialog";
 import {
-  Button,
   EmptyState,
   GlassHintIconButton,
+  OverlayCloseIconButton,
   PageHeader,
   PrimaryCtaLink,
   focusRing,
@@ -264,10 +264,10 @@ function IssuedDocPreviewButton({ row, disabled }: { row: IssuedDocRow; disabled
             aria-label={previewLabel}
             className="glass-card space-y-3 rounded-3xl p-4 sm:p-5"
           >
+            <div className="flex justify-end">
+              <OverlayCloseIconButton onClick={() => setOpen(false)} />
+            </div>
             <p className="text-sm text-muted">กำลังโหลดตัวอย่าง…</p>
-            <Button type="button" variant="cancel" className="min-h-11 w-full" onClick={() => setOpen(false)}>
-              ปิด
-            </Button>
           </div>
         </DismissibleOverlay>
       )}
@@ -530,7 +530,7 @@ export function IssuedDocumentsScreen() {
   return (
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <PageHeader title="เอกสารที่สร้าง" icon={UiIcons.documents} />
           <GlassHintIconButton
             hint="รีเฟรช"

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ReviewScreen } from "@/components/review-screen";
 
 export const metadata: Metadata = {
-  title: "ตรวจยอด",
+  title: "ตรวจสอบรายละเอียด",
   robots: { index: false, follow: false },
 };
 

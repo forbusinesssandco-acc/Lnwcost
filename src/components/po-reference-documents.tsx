@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DocumentLightbox } from "@/components/import-quote-document-preview";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { GlassSelect } from "@/components/glass-select";
-import { Button } from "@/components/ui";
+import { OverlayCloseIconButton } from "@/components/ui";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
 import { getQueueItem, queuePreviewBlob } from "@/lib/offline/db";
 import { capturedDocTypeLabel } from "@/lib/notice-copy";
@@ -239,9 +239,9 @@ export function PoReferenceDocumentsButton({
               <p className="text-sm text-muted">
                 {preview.loadError || "กำลังโหลดเอกสาร…"}
               </p>
-              <Button type="button" variant="cancel" className="min-h-11 w-full" onClick={() => setOpen(false)}>
-                ปิด
-              </Button>
+              <div className="flex justify-end">
+                <OverlayCloseIconButton onClick={() => setOpen(false)} />
+              </div>
             </div>
           </DismissibleOverlay>
         )}

@@ -20,8 +20,8 @@ export function ReviewScreen() {
 
   return (
     <div className="space-y-4 pt-2 md:pt-0">
-      <PageHeader title="ตรวจยอด" icon={UiIcons.review} />
-      <QuickReviewPanel queueId={id} layout="page" />
+      <PageHeader title="ตรวจสอบรายละเอียด" icon={UiIcons.review} />
+      <QuickReviewPanel queueId={id} layout="page" onLeave={() => router.push("/")} />
     </div>
   );
 }

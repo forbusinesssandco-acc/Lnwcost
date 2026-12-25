@@ -178,7 +178,7 @@ White canvas with slate, olive, and amber brand marks; ink-like text on glass, n
 
 ### Hierarchy
 
-- **Display** (400, `text-2xl` → `md:text-[1.75rem]`, leading tight): page titles (`PageHeader` `h1`).
+- **Display** (400, `text-xl` → `md:text-2xl`, `leading-6` + `min-h-6`, icon slot `size-6`): page titles (`PageHeader` `h1`).
 - **Title** (400, `text-lg`): section titles, empty states.
 - **Body** (400, `text-base`, relaxed leading): primary copy; cap width ~`max-w-lg` for leads.
 - **Label** (400, `text-sm` / `text-xs`, `text-muted`): eyebrows, field labels, ticket captions.

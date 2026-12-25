@@ -13,9 +13,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  ClipboardList,
   ClipboardPen,
   CircleCheck,
+  CircleCheckBig,
   CircleDollarSign,
   CircleUser,
   CircleX,
@@ -88,7 +88,16 @@ export function LucideGlyph({
   className,
   ...props
 }: { icon: LucideIcon } & Omit<LucideProps, "ref">) {
-  return <Icon size={size} strokeWidth={LUCIDE_STROKE} className={className} aria-hidden focusable="false" {...props} />;
+  return (
+    <Icon
+      size={size}
+      strokeWidth={LUCIDE_STROKE}
+      className={className ? `block ${className}` : "block"}
+      aria-hidden
+      focusable="false"
+      {...props}
+    />
+  );
 }
 
 /** ถังขยะสีแดง — ปุ่ม/คำว่า “ลบ” และยืนยันลบ */
@@ -96,6 +105,17 @@ export function DeleteTrashGlyph({ size = 18, className = "" }: { size?: number;
   return (
     <LucideGlyph
       icon={Trash2}
+      size={size}
+      className={className ? `text-[var(--color-destructive)] ${className}` : "text-[var(--color-destructive)]"}
+    />
+  );
+}
+
+/** ปิดหน้าต่าง / แผง — X สีแดง นิ่ง */
+export function DismissCloseGlyph({ size = 20, className = "" }: { size?: number; className?: string }) {
+  return (
+    <LucideGlyph
+      icon={X}
       size={size}
       className={className ? `text-[var(--color-destructive)] ${className}` : "text-[var(--color-destructive)]"}
     />
@@ -133,7 +153,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/documents": Files,
   "/calendar": CalendarDays,
   "/settings": Settings2,
-  "/review": ClipboardList,
+  "/review": CircleCheckBig,
   "/history": FileSpreadsheet,
   "/suppliers": Users,
   "/trash": Trash2,
@@ -331,7 +351,7 @@ export const UiIcons = {
   pencilLine: PencilLine,
   plus: Plus,
   refresh: RefreshCw,
-  review: ClipboardList,
+  review: CircleCheckBig,
   rotateCcw: RotateCcw,
   settings: Settings2,
   sheetList: LayoutList,

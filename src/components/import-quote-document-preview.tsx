@@ -8,7 +8,7 @@ import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
 import { ImportStackSheetSyncButton } from "@/components/import-stack-sheet-sync-button";
-import { focusRing, GlassHintIconButton } from "@/components/ui";
+import { focusRing, GlassHintIconButton, OverlayCloseIconButton } from "@/components/ui";
 import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
 
 const ZOOM_MIN = 0.5;
@@ -146,9 +146,7 @@ export function DocumentLightbox({
             <GlassHintIconButton hint="รีเซ็ตซูม" ariaLabel="รีเซ็ตการซูม" onClick={resetView}>
               <LucideGlyph icon={UiIcons.rotateCcw} size={18} />
             </GlassHintIconButton>
-            <GlassHintIconButton hint="ปิดหน้าต่าง" ariaLabel="ปิด" onClick={close}>
-              <LucideGlyph icon={UiIcons.close} size={20} />
-            </GlassHintIconButton>
+            <OverlayCloseIconButton hint="ปิดหน้าต่าง" onClick={close} />
           </div>
           </div>
           {picker ? <div className="w-full min-w-0">{picker}</div> : null}

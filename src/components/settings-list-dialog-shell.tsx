@@ -3,7 +3,7 @@
 import type { LucideIcon } from "@/components/icons";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { Button, SectionHead } from "@/components/ui";
+import { OverlayCloseIconButton, SectionHead } from "@/components/ui";
 
 const overlayClass = "mx-auto w-full max-w-[min(28rem,calc(100%-0.5rem))]";
 const LIST_BODY_SCROLL_CAP_PX = 416;
@@ -69,7 +69,10 @@ export function SettingsListDialogShell({
             <SectionHead icon={icon} title={title} titleId={titleId} />
             {hint ? <p className="mt-2 text-pretty text-sm text-muted">{hint}</p> : null}
           </div>
-          {headerAside ? <div className="shrink-0 pt-1">{headerAside}</div> : null}
+          <div className="flex shrink-0 items-center gap-1">
+            {headerAside ?? null}
+            <OverlayCloseIconButton onClick={onDismiss} />
+          </div>
         </header>
         <div
           ref={bodyRef}
@@ -81,12 +84,11 @@ export function SettingsListDialogShell({
         >
           {children}
         </div>
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] px-4 py-3 sm:px-5">
-          <div className="min-w-0 flex-1">{footerAside}</div>
-          <Button type="button" variant="cancel" className="min-h-11 min-w-[5.5rem] rounded-2xl" onClick={onDismiss}>
-            ปิด
-          </Button>
-        </footer>
+        {footerAside ? (
+          <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[var(--line)] px-4 py-3 sm:px-5">
+            <div className="min-w-0 flex-1">{footerAside}</div>
+          </footer>
+        ) : null}
       </div>
     </DismissibleOverlay>
   );

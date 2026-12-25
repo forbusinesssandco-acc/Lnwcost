@@ -35,10 +35,17 @@ export function CameraCaptureOverlay({
   const [ready, setReady] = useState(false);
   const [shutterBusy, setShutterBusy] = useState(false);
   const [cameraLive, setCameraLive] = useState(false);
+  const [frozenPreviewUrl, setFrozenPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) queueMicrotask(() => setCameraLive(true));
   }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (frozenPreviewUrl) URL.revokeObjectURL(frozenPreviewUrl);
+    };
+  }, [frozenPreviewUrl]);
 
   useEffect(() => {
     if (!cameraLive) return;
@@ -84,15 +91,28 @@ export function CameraCaptureOverlay({
     };
   }, [cameraLive, onDismiss, onError]);
 
+  function clearFrozenPreview() {
+    setFrozenPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
+  }
+
   async function shutter() {
     const video = videoRef.current;
-    if (!video || !ready || shutterBusy) return;
+    if (!video || !ready || shutterBusy || frozenPreviewUrl) return;
     setShutterBusy(true);
     try {
       const file = await frameToJpegFile(video);
+      const previewUrl = URL.createObjectURL(file);
+      setFrozenPreviewUrl(previewUrl);
+      setCameraLive(false);
+      setReady(false);
       await onCapture(file);
       onDismiss();
     } catch {
+      clearFrozenPreview();
+      setCameraLive(true);
       onError?.("ถ่ายภาพไม่สำเร็จ ลองใหม่อีกครั้ง");
     } finally {
       setShutterBusy(false);
@@ -105,31 +125,50 @@ export function CameraCaptureOverlay({
       onDismiss={onDismiss}
       onExitComplete={() => {
         if (!open) {
+          clearFrozenPreview();
           setCameraLive(false);
           setReady(false);
+          setShutterBusy(false);
         }
       }}
       contentClassName="mx-auto w-full max-w-lg"
     >
       <div className="glass-card rounded-3xl p-3 md:p-4">
-        <p className="mb-2 text-center text-sm text-muted">จัดบิลให้อยู่ในกรอบแล้วกดถ่าย</p>
+        <p className="mb-2 text-center text-sm text-muted">
+          {frozenPreviewUrl ? "กำลังใช้ภาพที่ถ่ายแล้ว" : "จัดบิลให้อยู่ในกรอบแล้วกดถ่าย"}
+        </p>
         <div className="overflow-hidden rounded-2xl bg-ink/90">
-          <video
-            ref={videoRef}
-            className="aspect-[3/4] w-full bg-ink object-contain md:aspect-video"
-            playsInline
-            autoPlay
-            muted
-          />
+          {frozenPreviewUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- blob preview from shutter
+            <img
+              src={frozenPreviewUrl}
+              alt=""
+              className="aspect-[3/4] w-full bg-ink object-contain md:aspect-video"
+            />
+          ) : (
+            <video
+              ref={videoRef}
+              className="aspect-[3/4] w-full bg-ink object-contain md:aspect-video"
+              playsInline
+              autoPlay
+              muted
+            />
+          )}
         </div>
         <div className="mt-3 flex gap-2">
-          <Button type="button" variant="quiet" className="min-h-12 flex-1" onClick={onDismiss}>
+          <Button
+            type="button"
+            variant="quiet"
+            className="min-h-12 flex-1"
+            disabled={shutterBusy}
+            onClick={onDismiss}
+          >
             ยกเลิก
           </Button>
           <Button
             type="button"
             className="min-h-12 flex-1 inline-flex items-center justify-center gap-2"
-            disabled={!ready || shutterBusy}
+            disabled={!ready || shutterBusy || Boolean(frozenPreviewUrl)}
             onClick={() => void shutter()}
           >
             <LucideGlyph icon={UiIcons.camera} size={20} />

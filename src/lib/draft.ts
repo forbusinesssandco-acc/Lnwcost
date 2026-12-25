@@ -1,5 +1,17 @@
 import type { PricingInput } from "@/lib/pricing-engine";
-import type { DraftDocument, DraftLine, SourceKind } from "@/types/procurement";
+import { vatModeFromAmounts } from "@/lib/parse/vat-mode";
+import type { DraftDocument, DraftLine, SourceKind, VatMode } from "@/types/procurement";
+
+export function pricingVatMode(doc: DraftDocument): VatMode {
+  if (doc.vatMode === "none") return "none";
+  const lineSum = doc.lines.reduce((sum, line) => sum + (Number.parseFloat(line.amount || "0") || 0), 0);
+  return vatModeFromAmounts(
+    lineSum,
+    Number.parseFloat(doc.statedTotal || "0") || 0,
+    Number.parseFloat(doc.billDiscount || "0") || 0,
+    doc.vatMode,
+  );
+}
 
 export function emptyDraft(hash: string, source: SourceKind, docId = crypto.randomUUID()): DraftDocument {
   const today = new Date();
@@ -122,7 +134,7 @@ export function readLine(line: Partial<DraftLine> & Pick<DraftLine, "name" | "qu
 
 export function draftToPricing(doc: DraftDocument): PricingInput {
   return {
-    vatMode: doc.vatMode,
+    vatMode: pricingVatMode(doc),
     billDiscount: doc.billDiscount || "0",
     statedTotal: doc.statedTotal || "0",
     lines: doc.lines.map((line) => ({

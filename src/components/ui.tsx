@@ -8,7 +8,7 @@ import { formatBaht, formatQtyAmount, formatQtyFieldInput, parseQtyNumber } from
 import { createPortal, flushSync } from "react-dom";
 import { FixedPopoverMotion } from "@/components/popover-motion";
 import Link from "next/link";
-import { ChevronEnd, LucideGlyph, NavRouteIcon, UiIcons, type LucideIcon } from "@/components/icons";
+import { ChevronEnd, DismissCloseGlyph, LucideGlyph, NavRouteIcon, UiIcons, type LucideIcon } from "@/components/icons";
 import { GlassHint, useTextOverflow } from "@/components/glass-hint";
 import { focusRing } from "@/components/ui-surface";
 
@@ -54,6 +54,25 @@ export function GlassHintIconButton({
         {children}
       </button>
     </GlassHint>
+  );
+}
+
+/** ปิดโอเวอร์เลย์ / แผง — ไอคอน X สีแดง (ไม่ใช้ข้อความ «ปิด») */
+export function OverlayCloseIconButton({
+  hint = "ปิด",
+  ariaLabel = "ปิด",
+  size = 20,
+  className = "",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  hint?: string;
+  ariaLabel?: string;
+  size?: number;
+}) {
+  return (
+    <GlassHintIconButton hint={hint} ariaLabel={ariaLabel} className={className} {...props}>
+      <DismissCloseGlyph size={size} />
+    </GlassHintIconButton>
   );
 }
 
@@ -803,12 +822,12 @@ export function PageHeader({
   return (
     <header className="flex items-center gap-3">
       {icon ? (
-        <span className="inline-flex shrink-0 text-ink" aria-hidden>
+        <span className="inline-flex size-6 shrink-0 items-center justify-center text-ink" aria-hidden>
           <LucideGlyph icon={icon} size={24} />
         </span>
       ) : null}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <h1 className="text-2xl leading-tight text-balance md:text-[1.75rem]">{title}</h1>
+        <h1 className="flex min-h-6 items-center text-xl leading-6 text-balance md:text-2xl md:leading-6">{title}</h1>
         {titleAddon}
       </div>
     </header>

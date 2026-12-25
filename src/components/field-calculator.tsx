@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { GlassHint } from "@/components/glass-hint";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { FixedPopoverMotion } from "@/components/popover-motion";
-import { GlassHintIconButton, focusRing } from "@/components/ui";
+import { OverlayCloseIconButton, focusRing } from "@/components/ui";
 import {
   calcFromField,
   calcPress,
@@ -215,14 +215,10 @@ export function FieldCalculator({
             </span>
           );
         })}
-        <GlassHintIconButton
-          hint="ปิด"
-          ariaLabel="ปิด"
-          className={`!flex min-h-11 w-full min-w-11 items-center justify-center rounded-xl tone-surface tone-surface--danger glass-btn-danger`}
+        <OverlayCloseIconButton
+          className="!flex min-h-11 w-full min-w-11 items-center justify-center rounded-xl tone-surface tone-surface--danger glass-btn-danger"
           onClick={dismiss}
-        >
-          <LucideGlyph icon={UiIcons.close} size={20} />
-        </GlassHintIconButton>
+        />
         {footerKeys.map((item) => (
           <button
             key={item.key}

@@ -6,7 +6,7 @@ import { DismissibleOverlay, lnwOverlayPanelFit } from "@/components/dismissible
 import { lnwSpringLayout } from "@/components/motion-provider";
 import { LineSupportIcon, LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
-import { GlassHintIconButton } from "@/components/ui";
+import { OverlayCloseIconButton } from "@/components/ui";
 import { focusRing } from "@/components/ui-surface";
 import { support } from "@/config/support";
 
@@ -116,9 +116,7 @@ function SupportLineIdRow({ lineId }: { lineId: string }) {
             <h2 id={lineTitleId} className="font-normal">
               ติดต่อ สอบถาม
             </h2>
-            <GlassHintIconButton hint="ปิด" ariaLabel="ปิด" onClick={() => setLineOpen(false)}>
-              <LucideGlyph icon={UiIcons.close} size={20} className="text-ink" />
-            </GlassHintIconButton>
+            <OverlayCloseIconButton onClick={() => setLineOpen(false)} />
           </header>
           {/* eslint-disable-next-line @next/next/no-img-element -- static QR from /public */}
           <img

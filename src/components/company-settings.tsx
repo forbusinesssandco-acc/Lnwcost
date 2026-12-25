@@ -27,6 +27,7 @@ import {
   Button,
   Field,
   FieldInlineError,
+  OverlayCloseIconButton,
   PageHeader,
   SectionHead,
   TextInput,
@@ -814,15 +815,11 @@ export function CompanySettings({
                       ลบ
                     </Button>
                   ) : null}
-                  <Button
-                    type="button"
-                    variant="cancel"
-                    className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm"
+                  <OverlayCloseIconButton
+                    className="!size-10 min-h-10 min-w-10"
                     disabled={saving}
                     onClick={requestCloseCompanyDraft}
-                  >
-                    ปิด
-                  </Button>
+                  />
                   <Button type="submit" variant="confirm" className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm">
                     {saving ? "กำลังบันทึก…" : "บันทึก"}
                   </Button>

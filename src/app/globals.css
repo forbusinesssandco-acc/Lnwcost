@@ -2011,6 +2011,8 @@ details.home-import-seller {
 details.group\/fold::details-content,
 details.home-import-seller::details-content {
   overflow: clip;
+  /* focusRing = outline 2px + offset 2px; clip must not cut the ring at the fold edge */
+  padding: 4px;
   transition:
     height var(--motion-layout-ms) var(--motion-ease-out),
     content-visibility var(--motion-layout-ms) allow-discrete;

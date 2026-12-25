@@ -7,7 +7,7 @@ import { ChevronEnd, LucideGlyph, UiIcons } from "@/components/icons";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { PdfCanvasThumbnail, PdfCanvasViewer } from "@/components/pdf-canvas-document";
 import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
-import { FieldInlineError, SectionHead, focusRing, GlassHintIconButton } from "@/components/ui";
+import { FieldInlineError, OverlayCloseIconButton, SectionHead, focusRing, GlassHintIconButton } from "@/components/ui";
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { useIssuedDocPreviewBlob } from "@/hooks/use-issued-doc-preview-blob";
 import { saveCompany, type CompanyRecord } from "@/lib/companies/store";
@@ -235,9 +235,7 @@ function IssuedDocLayoutThumb({
             <GlassHintIconButton hint="รีเซ็ตซูม" ariaLabel="รีเซ็ตการซูม" onClick={resetPreviewZoom}>
               <LucideGlyph icon={UiIcons.rotateCcw} size={18} />
             </GlassHintIconButton>
-            <GlassHintIconButton hint="ปิดหน้าต่าง" ariaLabel="ปิด" onClick={closePreview}>
-              <LucideGlyph icon={UiIcons.close} size={20} />
-            </GlassHintIconButton>
+            <OverlayCloseIconButton hint="ปิดหน้าต่าง" onClick={closePreview} />
           </header>
           <div className="relative min-h-0 flex-1">
             {previewLoading ? (

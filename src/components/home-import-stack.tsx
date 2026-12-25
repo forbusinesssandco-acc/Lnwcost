@@ -26,6 +26,7 @@ import {
   FieldInlineError,
   focusRing,
   GlassHintIconButton,
+  OverlayCloseIconButton,
 } from "@/components/ui";
 import { useFieldInlineError } from "@/hooks/use-field-inline-error";
 import { validateHomeImportGroupName } from "@/lib/home-import/group-name-validation";
@@ -1630,10 +1631,8 @@ export function HomeImportStack({
             />
           </div>
         </div>
-        <div className="border-t border-[var(--line)] px-4 py-3 sm:px-5">
-          <Button type="button" variant="cancel" className="min-h-11 w-full" onClick={() => setDocPickQuote(null)}>
-            ปิด
-          </Button>
+        <div className="flex justify-end border-t border-[var(--line)] px-4 py-3 sm:px-5">
+          <OverlayCloseIconButton onClick={() => setDocPickQuote(null)} />
         </div>
       </div>
     </DismissibleOverlay>

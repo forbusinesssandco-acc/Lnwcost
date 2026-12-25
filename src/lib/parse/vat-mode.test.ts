@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { inferVatModeFromMarkdown } from "@/lib/parse/vat-mode";
+import { inferVatModeFromMarkdown, vatModeFromAmounts } from "@/lib/parse/vat-mode";
+
+describe("vatModeFromAmounts", () => {
+  it("keeps none when the draft was parsed as non-VAT", () => {
+    expect(vatModeFromAmounts(1000, 1000, 0, "none")).toBe("none");
+  });
+});
 
 describe("inferVatModeFromMarkdown", () => {
   it("treats line totals as VAT-inclusive when they match the stated total", () => {

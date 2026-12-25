@@ -273,7 +273,7 @@ export function ProjectsScreen() {
   return (
     <div className="bento-home pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <PageHeader title="โปรเจกต์" icon={UiIcons.projects} />
           <Button type="button" variant="primary" className="min-h-11 shrink-0" onClick={() => setCreateOpen(true)}>
             <LucideGlyph icon={UiIcons.addCompareRow} size={20} />

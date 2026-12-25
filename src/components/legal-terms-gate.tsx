@@ -7,8 +7,8 @@ import { AppDialogShell } from "@/components/app-dialog-shell";
 import { PrivacyProse } from "@/components/legal/privacy-prose";
 import { TermsProse } from "@/components/legal/terms-prose";
 import { DismissibleOverlay, lnwOverlayPanelDefault, lnwOverlayPanelWide } from "@/components/dismissible-overlay";
-import { LucideGlyph, UiIcons } from "@/components/icons";
-import { Button, GlassHintIconButton, focusRing } from "@/components/ui";
+import { UiIcons } from "@/components/icons";
+import { Button, OverlayCloseIconButton, focusRing } from "@/components/ui";
 import { CURRENT_LEGAL_VERSION } from "@/constants/legal";
 
 type LegalReader = "terms" | "privacy" | null;
@@ -55,16 +55,11 @@ function LegalReaderOverlay({
       <div className="glass-card flex max-h-[min(88dvh,calc(100dvh-2rem))] w-full min-w-0 flex-col gap-3 rounded-3xl px-4 py-4 sm:px-5 sm:py-5">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--line)]/55 pb-3">
           <h2 className="text-balance text-base text-ink">{title}</h2>
-          <GlassHintIconButton hint="ปิด" ariaLabel="ปิด" onClick={onClose}>
-            <LucideGlyph icon={UiIcons.close} size={20} className="text-ink" />
-          </GlassHintIconButton>
+          <OverlayCloseIconButton onClick={onClose} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lnw-scrollbar-v text-start pr-1">
           {kind === "terms" ? <TermsProse embedded /> : <PrivacyProse embedded />}
         </div>
-        <Button type="button" variant="quiet" className="shrink-0" onClick={onClose}>
-          ปิด
-        </Button>
       </div>
     </DismissibleOverlay>
   );
