@@ -60,6 +60,8 @@ import {
 import {
   HOME_IMPORT_STACKS_HEAD_ID,
   scrollHomeImportStackIntoView,
+  scrollHomePageToTop,
+  shouldScrollHomeWhenStacksEmptied,
 } from "@/components/home-import-seller-scroll";
 import { HOME_REVEAL_READY_EVENT } from "@/lib/login-reveal-pending";
 import { scheduleAfterPaint } from "@/lib/idle";
@@ -115,6 +117,7 @@ export function HomeScreen() {
   const pendingScrollStackIdRef = useRef<string | null>(null);
   const scrollInFlightStackIdRef = useRef<string | null>(null);
   const importHydrateGenRef = useRef(0);
+  const prevStackCountRef = useRef<number | null>(null);
 
   const finishImportJob = useCallback((jobId: string) => {
     setImportJobs((current) => {
@@ -181,6 +184,16 @@ export function HomeScreen() {
     if (!importQueueReady || !app.queueHydrated) return;
     writeHomeImportSession(app.accountId, { stacks: importStacks, hiddenQueueIds });
   }, [importStacks, hiddenQueueIds, importQueueReady, app.accountId, app.queueHydrated]);
+
+  useEffect(() => {
+    if (!importQueueReady) return;
+    const nextCount = importStacks.length;
+    const prevCount = prevStackCountRef.current;
+    prevStackCountRef.current = nextCount;
+    if (shouldScrollHomeWhenStacksEmptied(prevCount, nextCount, importJobs.length)) {
+      scrollHomePageToTop();
+    }
+  }, [importStacks.length, importQueueReady, importJobs.length]);
 
   const hideQueueIdsFromHome = useCallback((ids: string[]) => {
     if (ids.length === 0) return;
@@ -394,7 +407,7 @@ export function HomeScreen() {
           contentClassName={lnwOverlayPanelDefault}
           onExitComplete={() => removeImportJob(job.id)}
         >
-          <div role="dialog" aria-modal="true" aria-label="ความคืบหน้าการอัปโหลด">
+          <div role="dialog" aria-modal="true" aria-busy="true" aria-label="ความคืบหน้าการนำเข้าเอกสาร">
           <HomeImportProgress
             progress={job.progress}
             onCancel={

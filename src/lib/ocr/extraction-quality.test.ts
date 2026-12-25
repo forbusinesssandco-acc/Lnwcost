@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { extractionIsClear, extractionScore, needsVisionRead, preferExtraction } from "@/lib/ocr/extraction-quality";
+import { emptyDraft, readLine } from "@/lib/draft";
+import {
+  extractionIsClear,
+  extractionScore,
+  imageCaptureReadTrusted,
+  needsVisionRead,
+  preferExtraction,
+} from "@/lib/ocr/extraction-quality";
 import type { Extraction } from "@/lib/ai/provider";
 
 function extraction(lines: { name: string; amount: string }[], statedTotal: string): Extraction {
@@ -91,5 +98,23 @@ describe("extractionIsClear", () => {
     expect(extractionScore(strong)).toBeGreaterThan(extractionScore(weak));
     expect(preferExtraction(weak, strong)?.lines).toHaveLength(2);
     expect(preferExtraction(strong, weak)?.lines).toHaveLength(2);
+  });
+});
+
+describe("imageCaptureReadTrusted", () => {
+  it("rejects total-only Paddle reads so Vision can run", () => {
+    const draft = emptyDraft("hash", "image");
+    draft.statedTotal = "4615.31";
+    expect(imageCaptureReadTrusted(draft)).toBe(false);
+  });
+
+  it("accepts priced lines that match the printed total", () => {
+    const draft = emptyDraft("hash", "image");
+    draft.statedTotal = "4615.31";
+    draft.lines = [
+      readLine({ name: "GREY PVC", quantity: "2", unit: "แผ่น", amount: "3551.40" }, "stack-1"),
+      readLine({ name: "ค่าบริการจัดส่ง", quantity: "1", unit: "เที่ยว", amount: "850.00" }, "stack-2"),
+    ];
+    expect(imageCaptureReadTrusted(draft)).toBe(true);
   });
 });

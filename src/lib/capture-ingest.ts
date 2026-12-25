@@ -8,6 +8,9 @@ import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { assignDocumentFacts, emptyDraft, readLine } from "@/lib/draft";
 import { compressImage } from "@/lib/image";
 import { deleteQueueItem, getQueueItem, listQueue, putQueueItem, queueId } from "@/lib/offline/db";
+import { imageCaptureReadTrusted } from "@/lib/ocr/extraction-quality";
+import { applyVisionResponseToDraft } from "@/lib/ocr/scanned-pdf-client";
+import type { PlacedWord } from "@/lib/ocr/vision-layout";
 import { draftHasIssuableLines } from "@/lib/quote-data-key";
 import { parseTabular } from "@/lib/parse/tabular";
 import { VISION_LOGIN_NOTE, visionRequiresLogin } from "@/lib/ocr/vision-login-copy";
@@ -104,8 +107,10 @@ export async function ingestCaptureFile(
         paddleMarkdown = data.text.trim();
         const ocr = await localOcr();
         ocr.ingestProcurementOcrText(draft, paddleMarkdown);
-        readImage = true;
-        if (draft.lines.length > 0) draft.note = "อ่านด้วย PaddleOCR";
+        if (imageCaptureReadTrusted(draft)) {
+          readImage = true;
+          draft.note = "อ่านด้วย PaddleOCR";
+        }
       }
     } catch {
       throwIfAborted(signal);
@@ -124,13 +129,14 @@ export async function ingestCaptureFile(
           body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
           signal,
         });
-        const data = (await response.json().catch(() => ({}))) as { text?: string; error?: string };
+        const data = (await response.json().catch(() => ({}))) as {
+          text?: string;
+          words?: PlacedWord[];
+          error?: string;
+        };
         if (response.status === 401) draft.note = VISION_LOGIN_NOTE;
-        else if (response.ok && data.text?.trim()) {
-          const ocr = await localOcr();
-          ocr.ingestProcurementOcrText(draft, data.text.trim());
+        else if (response.ok && applyVisionResponseToDraft(draft, data, paddleMarkdown || undefined)) {
           readImage = true;
-          if (draft.lines.length > 0) draft.note = "อ่านด้วย Vision";
         }
       } catch {
         throwIfAborted(signal);
@@ -142,7 +148,10 @@ export async function ingestCaptureFile(
     step("อ่านข้อความในเครื่อง");
     try {
       const ocr = await localOcr();
-      readImage = ocr.ingestProcurementOcrText(draft, await ocr.recognizeImageLocally(blob));
+      const text = await ocr.recognizeImageLocally(blob);
+      ocr.ingestProcurementOcrText(draft, text);
+      if (text.trim()) paddleMarkdown = paddleMarkdown || text.trim();
+      readImage = imageCaptureReadTrusted(draft);
     } catch {
       draft.note = "อ่านในเครื่องไม่สำเร็จ";
     }

@@ -24,6 +24,23 @@ export function runAfterLayout(fn: () => void) {
   });
 }
 
+export function shouldScrollHomeWhenStacksEmptied(
+  previousStackCount: number | null,
+  nextStackCount: number,
+  activeImportJobs: number,
+): boolean {
+  if (previousStackCount === null || activeImportJobs > 0) return false;
+  return previousStackCount > 0 && nextStackCount === 0;
+}
+
+/** กลับไปด้านบนหน้าแรก — ใช้ window เดียวกันทั้งเดสก์ท็อปและมือถือ */
+export function scrollHomePageToTop() {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  runAfterLayout(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: reduce ? "auto" : "smooth" });
+  });
+}
+
 export const HOME_IMPORT_STACKS_HEAD_ID = "home-import-stacks-head";
 
 export function homeImportStackElementId(stackId: string): string {

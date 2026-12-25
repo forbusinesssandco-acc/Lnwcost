@@ -1,4 +1,6 @@
 import type { Extraction } from "@/lib/ai/provider";
+import type { DraftDocument } from "@/types/procurement";
+import { draftHasIssuableLines } from "@/lib/quote-data-key";
 
 export function moneyAmount(value: string | undefined): number {
   const amount = Number.parseFloat((value ?? "").replace(/,/g, ""));
@@ -63,6 +65,17 @@ export function extractionScore(extraction: Pick<Extraction, "supplierName" | "d
 /** True when the first read is trustworthy, so Google Vision stays unused. */
 export function extractionIsClear(extraction: Pick<Extraction, "statedTotal" | "lines">): boolean {
   return !needsVisionRead(extraction);
+}
+
+/** Paddle/Tesseract image read is done when priced lines match the printed total (if any). */
+export function imageCaptureReadTrusted(draft: DraftDocument): boolean {
+  if (!draftHasIssuableLines(draft)) return false;
+  return !needsVisionRead({
+    lines: draft.lines,
+    statedTotal: draft.statedTotal,
+    supplierName: draft.supplierName,
+    docNumber: draft.docNumber,
+  });
 }
 
 export function preferExtraction(current: Extraction | null, next: Extraction | null): Extraction | null {

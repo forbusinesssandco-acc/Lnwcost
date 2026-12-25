@@ -37,7 +37,7 @@ flowchart TD
 
 | ชนิดไฟล์ | ลำดับการอ่าน | โค้ดหลัก |
 |----------|----------------|----------|
-| รูป / กล้อง (ออนไลน์) | PaddleOCR → Vision → AI extract | `capture-ingest.ts`, `src/app/api/ocr/*`, `extraction-from-text.ts` |
+| รูป / กล้อง (ออนไลน์) | PaddleOCR → Vision (ถ้า `imageCaptureReadTrusted` เป็นเท็จ) พร้อม `chooseProcurementParse` + layout จากคำ → Tesseract ในเครื่อง | `capture-ingest.ts`, `extraction-quality.ts` (`imageCaptureReadTrusted`), `scanned-pdf-client.ts` (`applyVisionResponseToDraft`), `src/app/api/ocr/*` |
 | รูป (ออฟไลน์) | Tesseract (`tha`) ในเบราว์เซอร์ | `browser-ocr.ts` → `applyOcrText` |
 | PDF / Office | Anydoc → markdown → parser; PDF สแกน → Vision บนเซิร์ฟเวอร์ แล้วเบราว์เซอร์ถ้าเรนเดอร์หน้าไม่ได้ | `anydoc/convert.ts`, `/api/convert/document`, `vision-document.ts`, `scanned-pdf-client.ts` |
 | ใบเสร็จย่อ | `receipt-text.ts` แข่งกับ procurement parser ใน `applyOcrText` | `browser-ocr.ts` |
