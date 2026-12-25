@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { withDefaultDocNumberRules } from "@/lib/po/doc-number-rules";
 import {
   defaultSignatureSlotDrafts,
+  isUserEditableSignatureSlot,
   reconcileSignatureSlotDrafts,
   resolveSignatureSlots,
 } from "@/lib/po/signature-slots";
@@ -24,6 +25,31 @@ const company = {
   createdAt: "",
   updatedAt: "",
 } as const;
+
+describe("isUserEditableSignatureSlot", () => {
+  it("allows PO buyer and approver; blocks supplier", () => {
+    expect(isUserEditableSignatureSlot("po", 0, 3)).toBe(true);
+    expect(isUserEditableSignatureSlot("po", 1, 3)).toBe(false);
+    expect(isUserEditableSignatureSlot("po", 2, 3)).toBe(true);
+  });
+
+  it("allows PQT issuer and approver; blocks quote recipient", () => {
+    expect(isUserEditableSignatureSlot("pqt", 0, 3)).toBe(true);
+    expect(isUserEditableSignatureSlot("pqt", 1, 3)).toBe(false);
+    expect(isUserEditableSignatureSlot("pqt", 2, 3)).toBe(true);
+  });
+
+  it("allows sales issuer and approver; blocks customer", () => {
+    expect(isUserEditableSignatureSlot("dn", 0, 3)).toBe(false);
+    expect(isUserEditableSignatureSlot("dn", 1, 3)).toBe(true);
+    expect(isUserEditableSignatureSlot("dn", 2, 3)).toBe(true);
+  });
+
+  it("allows only company slot on two-column tax invoice", () => {
+    expect(isUserEditableSignatureSlot("inv", 0, 2)).toBe(false);
+    expect(isUserEditableSignatureSlot("inv", 1, 2)).toBe(true);
+  });
+});
 
 describe("resolveSignatureSlots", () => {
   it("uses official labels from document title when signatureLabels omitted", () => {
@@ -108,18 +134,18 @@ describe("defaultSignatureSlotDrafts", () => {
     expect(drafts[2]?.signedDate).toBe("");
   });
 
-  it("restores saved signature date only on company slot", () => {
+  it("restores saved signature dates on user-side slots", () => {
     const drafts = defaultSignatureSlotDrafts(
       ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้อนุมัติ"],
       1,
       company,
-      "inv",
+      "dn",
       undefined,
       ["2026-12-01", "2026-12-08", "2026-12-05"],
     );
     expect(drafts[0]?.signedDate).toBe("");
     expect(drafts[1]?.signedDate).toBe("2026-12-08");
-    expect(drafts[2]?.signedDate).toBe("");
+    expect(drafts[2]?.signedDate).toBe("2026-12-05");
   });
 
   it("prefers per-kind issuer name over company default and launch snapshot", () => {

@@ -18,6 +18,27 @@ export type SignatureSlotEditorDraft = {
 
 const TAX_INVOICE_TITLE = "ใบกำกับภาษี";
 
+/** ช่องลายเซ็นฝั่งซัพพลายเออร์/ลูกค้า — ห้ามอัปโหลดจากแอป */
+export function isCounterpartySignatureSlot(
+  kind: IssuedDocKind,
+  slotIndex: number,
+  slotCount: number,
+): boolean {
+  if (slotCount <= 0) return true;
+  if (slotCount === 2) return slotIndex === 0;
+  // ใบสั่งซื้อ / PQT: ช่องกลางเป็นฝั่งคู่ค้า; เอกสารขายอื่น: ช่องแรก
+  if (kind === "po" || kind === "pqt") return slotIndex === 1;
+  return slotIndex === 0;
+}
+
+export function isUserEditableSignatureSlot(
+  kind: IssuedDocKind,
+  slotIndex: number,
+  slotCount: number,
+): boolean {
+  return !isCounterpartySignatureSlot(kind, slotIndex, slotCount);
+}
+
 /** คงค่าที่ผู้ใช้แก้ใน editor เมื่อโหลดบริษัทซ้ำ (เช่น สลับแท็บแล้วกลับ) */
 export function reconcileSignatureSlotDrafts(
   fresh: SignatureSlotEditorDraft[],
@@ -50,16 +71,18 @@ export function defaultSignatureSlotDrafts(
 ): SignatureSlotEditorDraft[] {
   const issuerName = resolveIssuerNameForDocument(company, issuedDocKind, launchBuyerName);
   const autoDate = defaultDocDate?.trim() ?? "";
+  const slotCount = signatureLabels.length;
   return signatureLabels.map((label, index) => ({
     label,
     name: index === companySignatureIndex ? issuerName : "",
     signature: index === companySignatureIndex ? (company.signature ?? undefined) : undefined,
-    signedDate:
-      index !== companySignatureIndex
-        ? ""
-        : savedSignatureDates !== undefined
-          ? (savedSignatureDates[index]?.trim() ?? "")
-          : autoDate,
+    signedDate: isCounterpartySignatureSlot(issuedDocKind, index, slotCount)
+      ? ""
+      : savedSignatureDates !== undefined
+        ? (savedSignatureDates[index]?.trim() ?? "")
+        : index === companySignatureIndex
+          ? autoDate
+          : "",
   }));
 }
 
@@ -121,9 +144,12 @@ export async function signatureSlotsFromDrafts(
 /** บันทึกชีต — คอลัมน์วันที่ยัง 3 ช่อง; ใบกำกับภาษีใช้แค่ 1–2 */
 export function signatureDatesForSheet(
   slots: readonly SignatureSlotEditorDraft[],
-  companySignatureIndex = 0,
+  kind: IssuedDocKind,
 ): [string, string, string] {
-  const pick = (index: number) =>
-    index === companySignatureIndex ? (slots[index]?.signedDate.trim() ?? "") : "";
+  const slotCount = slots.length;
+  const pick = (index: number) => {
+    if (index >= slotCount || isCounterpartySignatureSlot(kind, index, slotCount)) return "";
+    return slots[index]?.signedDate.trim() ?? "";
+  };
   return [pick(0), pick(1), pick(2)];
 }

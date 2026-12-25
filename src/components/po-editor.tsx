@@ -145,6 +145,7 @@ import {
 import { isCustomerSalesMode, SALES_DOC_EDITOR, type SalesDocEditorMode } from "@/lib/po/sales-doc-mode";
 import {
   defaultSignatureSlotDrafts,
+  isUserEditableSignatureSlot,
   reconcileSignatureSlotDrafts,
   signatureSlotsFromDrafts,
   type SignatureSlotEditorDraft,
@@ -1028,9 +1029,12 @@ export function PoForm({
         try {
           const logo = await imageBlobBytes(company?.logo);
           const promptPayQr = await imageBlobBytes(company?.promptPayQr);
+          const sigCount = modeConfig.signatureLabels.length;
           const slotsForPdf = await signatureSlotsFromDrafts(
             signatureSlots.map((slot, index) =>
-              index === modeConfig.companySignatureIndex ? slot : { ...slot, signedDate: "" },
+              isUserEditableSignatureSlot(modeConfig.issuedDocKind, index, sigCount)
+                ? slot
+                : { ...slot, signedDate: "" },
             ),
           );
           const bytes = await buildIssuedDocPreviewPdf({
@@ -1855,16 +1859,16 @@ export function PoForm({
         aria-label={modeConfig.title}
         className="po-editor-shell relative glass-card flex max-h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-bottom,0px)),46rem)] flex-col overflow-hidden rounded-3xl px-3 pt-4 sm:max-h-[min(calc(100dvh-3rem),46rem)] sm:px-5 lg:px-6"
       >
-        <div className="absolute top-3 right-3 z-20 sm:top-4 sm:right-5">
+        <div className="absolute top-1.5 right-1.5 z-20 sm:top-2 sm:right-2">
           <OverlayCloseIconButton disabled={busy !== ""} onClick={onClose} />
         </div>
         <header className="shrink-0 space-y-2 border-b border-[var(--line)] pb-3 pr-11">
           <PageHeader title={modeConfig.title} />
           {note ? <PageFeedback message={note} onDismiss={() => setNote("")} /> : null}
         </header>
-        <div className="po-editor-scroll po-editor-body mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain lg:overflow-hidden">
+        <div className="po-editor-body mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div className="po-editor-grid grid w-full min-w-0 gap-x-4 gap-y-3 sm:gap-x-5 lg:min-h-0 lg:flex-1 lg:items-stretch [&_input.lnw-text-input]:text-sm [&_select]:text-sm [&_textarea]:text-sm [&_button.glass-combobox-field>span]:text-sm [&_button.glass-combobox-field>span]:leading-normal">
-          <div className="po-editor-section po-editor-meta po-editor-scroll flex w-full min-w-0 flex-col">
+          <div className="po-editor-section po-editor-meta flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.buildingComplex} title="ข้อมูลเอกสาร" />
             </div>
@@ -2117,14 +2121,6 @@ export function PoForm({
                     <TextInput value={quoteDepositTerms} onChange={(event) => setQuoteDepositTerms(event.target.value)} />
                   </Field>
                 </div>
-                <Field label="ขอบเขตงาน">
-                  <textarea
-                    className={`${sheetSuggestAreaClass} min-h-0 resize-y leading-relaxed`}
-                    rows={2}
-                    value={quoteWorkScope}
-                    onChange={(event) => setQuoteWorkScope(event.target.value)}
-                  />
-                </Field>
               </>
             ) : null}
             <Field label="หมายเหตุ" htmlFor="po-remarks">
@@ -2147,9 +2143,14 @@ export function PoForm({
                   {signatureSlots.map((slot, index) => (
                     <PoDocSignatureSlot
                       key={index}
+                      slotIndex={index}
                       slot={slot}
                       disabled={busy !== ""}
-                      isCompanySlot={index === modeConfig.companySignatureIndex}
+                      userSignatureEditable={isUserEditableSignatureSlot(
+                        modeConfig.issuedDocKind,
+                        index,
+                        modeConfig.signatureLabels.length,
+                      )}
                       onPatch={(partial) => patchSignatureSlot(index, partial)}
                       onNote={setNote}
                     />
@@ -2161,7 +2162,7 @@ export function PoForm({
               <p className="text-xs text-muted">ย้ายไฟล์ใบเสนอราคาไปโฟลเดอร์ใบเสนอราคาซัพพลายเออร์และผูกเป็นไฟล์แนบ</p>
             ) : null}
           </div>
-          <div className="po-editor-section po-editor-scroll flex w-full min-w-0 flex-col">
+          <div className="po-editor-section flex w-full min-w-0 flex-col">
             <div className="po-editor-section__head">
               <SectionHead icon={UiIcons.suppliers} title={modeConfig.partySectionTitle} />
             </div>

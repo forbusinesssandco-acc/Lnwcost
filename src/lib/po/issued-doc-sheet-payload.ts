@@ -90,7 +90,7 @@ export function buildIssuedDocSheetPayload(options: {
     counterpartyBranchCode: options.counterpartyBranchCode.trim() || undefined,
     documentCopyLabel: gated.documentCopyLabel,
     signatureDates: options.signatureSlots
-      ? signatureDatesForSheet(options.signatureSlots, options.companySignatureIndex)
+      ? signatureDatesForSheet(options.signatureSlots, options.issuedDocKind)
       : undefined,
     remarks: options.remarks,
     billDiscount: options.docFields.linePricing ? options.billDiscount.trim() || "0" : "0",

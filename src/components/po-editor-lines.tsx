@@ -342,21 +342,25 @@ async function signaturePickToPng(file: File): Promise<Blob | null> {
 }
 
 export function PoDocSignatureSlot({
+  slotIndex,
   slot,
   disabled,
-  isCompanySlot,
+  userSignatureEditable,
   onPatch,
   onNote,
 }: {
+  slotIndex: number;
   slot: SignatureSlotEditorDraft;
   disabled: boolean;
-  isCompanySlot: boolean;
+  userSignatureEditable: boolean;
   onPatch: (partial: Partial<SignatureSlotEditorDraft>) => void;
   onNote: (message: string) => void;
 }) {
+  const signedDateInputId = `po-sig-signed-date-${slotIndex}`;
   const inputRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
+  const canEditSignature = userSignatureEditable && !disabled;
   useEffect(() => {
     if (!slot.signature) {
       queueMicrotask(() => setPreviewUrl(""));
@@ -368,6 +372,7 @@ export function PoDocSignatureSlot({
   }, [slot.signature]);
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    if (!canEditSignature) return;
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
@@ -395,31 +400,39 @@ export function PoDocSignatureSlot({
       <Field label="ชื่อ">
         <TextInput value={slot.name} disabled={disabled} onChange={(event) => onPatch({ name: event.target.value })} />
       </Field>
-      <div className={isCompanySlot ? undefined : "invisible"} aria-hidden={isCompanySlot ? undefined : true}>
-        <Field label="วันลงนาม">
-          <div className="flex w-full min-w-0 items-center gap-1">
-            <ThaiDateInput
-              value={isCompanySlot ? slot.signedDate : ""}
-              disabled={disabled || !isCompanySlot}
-              compact
-              displaySeparator="/"
-              className="shrink-0"
-              inputClassName="!w-[6.25rem] !min-w-[6.25rem] !max-w-none shrink-0 !px-1"
-              onChange={(signedDate) => {
-                if (isCompanySlot) onPatch({ signedDate });
-              }}
-            />
+      <div
+        className={userSignatureEditable ? undefined : "invisible pointer-events-none select-none"}
+        aria-hidden={userSignatureEditable ? undefined : true}
+      >
+        <div className="block">
+          <div className="mb-1.5 flex min-w-0 items-center gap-1.5">
+            <label htmlFor={signedDateInputId} className="shrink-0 text-sm leading-none text-ink">
+              วันลงนาม
+            </label>
             <GlassHintIconButton
               hint="ล้างวันที่"
               ariaLabel="ล้างวันที่ลงนาม"
-              className="!size-9 shrink-0"
-              disabled={!isCompanySlot || disabled || !slot.signedDate.trim()}
+              wrapperClassName="inline-flex shrink-0"
+              className="!size-3.5 !min-h-3.5 !min-w-3.5 !max-h-3.5 !max-w-3.5 shrink-0 !rounded !p-0"
+              disabled={!userSignatureEditable || disabled || !slot.signedDate.trim()}
               onClick={() => onPatch({ signedDate: "" })}
             >
-              <LucideGlyph icon={UiIcons.eraser} size={18} />
+              <LucideGlyph icon={UiIcons.eraser} size={14} />
             </GlassHintIconButton>
           </div>
-        </Field>
+          <ThaiDateInput
+            id={signedDateInputId}
+            value={userSignatureEditable ? slot.signedDate : ""}
+            disabled={disabled || !userSignatureEditable}
+            compact
+            displaySeparator="/"
+            className="w-fit max-w-[6.25rem]"
+            inputClassName="!w-[6.25rem] !min-w-[6.25rem] !max-w-none shrink-0 !px-1"
+            onChange={(signedDate) => {
+              if (userSignatureEditable) onPatch({ signedDate });
+            }}
+          />
+        </div>
       </div>
       <span className="text-sm text-ink">ลายเซ็น</span>
       <input
@@ -427,7 +440,7 @@ export function PoDocSignatureSlot({
         type="file"
         accept="image/png,image/jpeg,image/webp"
         className="sr-only"
-        disabled={disabled}
+        disabled={!canEditSignature}
         onChange={onFileChange}
       />
       <div
@@ -443,11 +456,13 @@ export function PoDocSignatureSlot({
       </div>
       <div className="flex w-full shrink-0 items-center justify-center gap-1">
         <GlassHintIconButton
-          hint="เลือกไฟล์"
+          hint={canEditSignature ? "เลือกไฟล์" : "อัปโหลดได้เฉพาะลายเซ็นของบริษัทเรา"}
           ariaLabel="เลือกไฟล์ลายเซ็น"
           className="!size-9 shrink-0"
-          disabled={disabled}
-          onClick={() => inputRef.current?.click()}
+          disabled={!canEditSignature}
+          onClick={() => {
+            if (canEditSignature) inputRef.current?.click();
+          }}
         >
           <LucideGlyph icon={UiIcons.attachFile} size={18} />
         </GlassHintIconButton>
@@ -455,7 +470,7 @@ export function PoDocSignatureSlot({
           hint="ลบรูป"
           ariaLabel="ลบรูปลายเซ็น"
           className="!size-9 shrink-0"
-          disabled={disabled || !slot.signature}
+          disabled={!canEditSignature || !slot.signature}
           onClick={() => setConfirmClear(true)}
         >
           <DeleteTrashGlyph size={18} />

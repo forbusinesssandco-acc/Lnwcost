@@ -39,6 +39,7 @@ export function GlassHintIconButton({
   hint,
   ariaLabel,
   hintClassName = "",
+  wrapperClassName = "",
   className = "",
   children,
   ...props
@@ -46,12 +47,15 @@ export function GlassHintIconButton({
   hint: string;
   ariaLabel: string;
   hintClassName?: string;
+  wrapperClassName?: string;
   children: ReactNode;
 }) {
   return (
-    <GlassHint hint={hint} hintClassName={hintClassName}>
+    <GlassHint hint={hint} hintClassName={hintClassName} wrapperClassName={wrapperClassName}>
       <button type="button" aria-label={ariaLabel} className={`${glassIconBtnClass} ${className}`} {...props}>
-        {children}
+        <span className="glass-btn-label pointer-events-none inline-flex items-center justify-center [&_svg]:pointer-events-none">
+          {children}
+        </span>
       </button>
     </GlassHint>
   );
@@ -348,6 +352,7 @@ function thaiCalendarPosition(anchor: DOMRect): { top: number; left: number } {
 
 /** Shows DD{sep}MM{sep}YYYY in พ.ศ. `value` and `onChange` stay civil ISO `YYYY-MM-DD` or empty. */
 export function ThaiDateInput({
+  id,
   value,
   onChange,
   disabled,
@@ -356,6 +361,7 @@ export function ThaiDateInput({
   inputClassName = "",
   displaySeparator = "/",
 }: {
+  id?: string;
   value: string;
   onChange: (iso: string) => void;
   disabled?: boolean;
@@ -420,6 +426,7 @@ export function ThaiDateInput({
     <div ref={rootRef} className={`relative ${className}`}>
       <input
         ref={inputRef}
+        id={id}
         inputMode="numeric"
         placeholder={displaySeparator === "/" ? "วว/ดด/ปปปป" : "วว-ดด-ปปปป"}
         autoComplete="off"
