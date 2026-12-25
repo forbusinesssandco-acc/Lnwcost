@@ -34,7 +34,6 @@ import {
   FileText,
   Folder,
   FolderKanban,
-  LayoutGridPlus,
   Image,
   Info,
   Layers,
@@ -48,6 +47,7 @@ import {
   Pencil,
   PencilLine,
   Plus,
+  PackageSearch,
   Paperclip,
   Percent,
   HandCoins,
@@ -147,8 +147,17 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
   return <ChevronRight className={className} strokeWidth={2} aria-hidden focusable="false" />;
 }
 
+/** หน้าหลัก — เส้นบวกแบบ butt; Lucide `layout-grid-plus` + round cap ที่ 22px บนมือถืออ่านเหมือนหาร */
+export const HomeNavGridIcon = createLucideIcon("lnwcost-home-nav-grid", [
+  ["rect", { x: "3", y: "3", width: "7", height: "7", rx: "1", key: "home-nav-tl" }],
+  ["rect", { x: "14", y: "3", width: "7", height: "7", rx: "1", key: "home-nav-tr" }],
+  ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "home-nav-bl" }],
+  ["path", { d: "M16 18h4", key: "home-nav-plus-h" }],
+  ["path", { d: "M18 16v4", key: "home-nav-plus-v" }],
+]);
+
 const NAV_ICONS: Record<string, LucideIcon> = {
-  "/": LayoutGridPlus,
+  "/": HomeNavGridIcon,
   "/projects": FolderKanban,
   "/documents": Files,
   "/calendar": CalendarDays,
@@ -156,6 +165,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/review": CircleCheckBig,
   "/history": FileSpreadsheet,
   "/suppliers": Users,
+  "/products": PackageSearch,
   "/trash": Trash2,
   "/privacy": ShieldCheck,
   "/terms": ScrollText,
@@ -166,12 +176,13 @@ export function navRouteIcon(href: string): LucideIcon {
 }
 
 export function NavRouteIcon({ href, angular = false }: { href: string; angular?: boolean }) {
+  const homeNav = href === "/";
   return (
     <LucideGlyph
       icon={navRouteIcon(href)}
       size={22}
-      strokeLinecap={angular ? "square" : "round"}
-      strokeLinejoin={angular ? "miter" : "round"}
+      strokeLinecap={homeNav ? "butt" : angular ? "square" : "round"}
+      strokeLinejoin={homeNav || angular ? "miter" : "round"}
     />
   );
 }
@@ -261,6 +272,32 @@ export function GoogleSignInIcon({ size = 22, className = "" }: { size?: number;
   );
 }
 
+/** WiFi แบบคลื่นสัญญาณ — สถานะเชื่อมต่อ/ตรวจสอบเซสชัน (สีผ่าน currentColor เช่น text-emerald) */
+export function AnimatedWifiGlyph({ size = 22, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`block shrink-0 lnw-wifi-pulse ${className}`.trim()}
+      aria-hidden
+      focusable="false"
+    >
+      <style>{`.lnw-wifi-pulse *{transform-box:view-box}.lnw-wifi-pulse>*{animation:lnw-wifi-pulse 1.8s ease-out infinite both}.lnw-wifi-pulse .e4{animation-delay:.15s}.lnw-wifi-pulse .e3{animation-delay:.3s}.lnw-wifi-pulse .e2{animation-delay:.45s}@keyframes lnw-wifi-pulse{0%{opacity:.15}15%,60%{opacity:1}75%,100%{opacity:.15}}@media (prefers-reduced-motion:reduce){.lnw-wifi-pulse *{animation:none!important}}`}</style>
+      <path className="e1" pathLength={1} d="M12 20h.01" />
+      <path className="e2" pathLength={1} d="M2 8.82a15 15 0 0 1 20 0" />
+      <path className="e3" pathLength={1} d="M5 12.859a10 10 0 0 1 14 0" />
+      <path className="e4" pathLength={1} d="M8.5 16.429a5 5 0 0 1 7 0" />
+    </svg>
+  );
+}
+
 /** LINE — ลิงก์แจ้งปัญหาเท่านั้น (ไม่อยู่ใน Simple Icons allowlist) */
 export function LineSupportIcon({ size = 20, className = "" }: { size?: number; className?: string }) {
   return (
@@ -306,7 +343,7 @@ export const UiIcons = {
   docTaxInvoice: Percent,
   docDeliveryNote: Truck,
   /** ไอคอนหลักของ route — ตรงกับ `NAV_ICONS` */
-  home: LayoutGridPlus,
+  home: HomeNavGridIcon,
   projects: FolderKanban,
   documents: Files,
   importFromFiles: Paperclip,
@@ -350,6 +387,7 @@ export const UiIcons = {
   /** แก้ไขชื่อหรือข้อมูล — Lucide PencilLine นิ่ง ไม่แอนิเมต */
   pencilLine: PencilLine,
   plus: Plus,
+  products: PackageSearch,
   refresh: RefreshCw,
   review: CircleCheckBig,
   rotateCcw: RotateCcw,

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Inter, Sarabun } from "next/font/google";
 import { Shell } from "@/components/shell";
 import { ServiceWorkerRegister } from "@/components/sw-register";
@@ -76,15 +77,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="th" className={`${sarabun.variable} ${inter.variable} h-full`}>
       <body className="min-h-full antialiased" suppressHydrationWarning>
-        {process.env.NODE_ENV === "development" ? (
-          <script
-            dangerouslySetInnerHTML={{
-              __html:
-                "(function(){try{if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister();});});}if('caches'in window){caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n);}));});}}catch(e){}})();",
-            }}
-          />
-        ) : null}
-        <script
+        <Script
+          id="lnwcost-login-reveal-pending"
+          strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html: `(function(){try{if(sessionStorage.getItem(${JSON.stringify(LOGIN_REVEAL_SESSION_KEY)})==="1")document.body.classList.add(${JSON.stringify(LOGIN_REVEAL_BODY_CLASS)});}catch(e){}})();`,
           }}

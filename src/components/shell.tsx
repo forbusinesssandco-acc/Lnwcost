@@ -18,7 +18,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeveloperSupportPanel } from "@/components/developer-support-panel";
 import { CookieConsentHost } from "@/components/cookie-consent-host";
 import { LegalTermsGate } from "@/components/legal-terms-gate";
-import { ChevronEnd, LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
+import { AnimatedWifiGlyph, ChevronEnd, LucideGlyph, NavRouteIcon, UiIcons } from "@/components/icons";
 import { focusRing } from "@/components/ui-surface";
 import { AppMotion, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
@@ -30,6 +30,8 @@ import {
   mobileNavScrollCompactStep,
 } from "@/lib/mobile-nav-chip";
 import { markLoginRevealPending } from "@/lib/login-reveal-pending";
+import { ProductCartFlyLayer } from "@/components/product-cart-fly-layer";
+import { NavProductCartBadge } from "@/components/nav-product-cart-badge";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { mobileBrowserChromeBottomPx, readStandaloneDisplay } from "@/lib/browser-chrome-bottom";
 import {
@@ -59,6 +61,7 @@ const links = [
   { href: "/documents", label: "เอกสาร" },
   { href: "/calendar", label: "ปฏิทิน" },
   { href: "/suppliers", label: SUPPLIER_LABEL },
+  { href: "/products", label: "สินค้า" },
   { href: "/trash", label: "ถังขยะ" },
   { href: "/settings", label: "ตั้งค่า" },
 ];
@@ -260,27 +263,6 @@ function MobileShellNav({
   return scroller;
 }
 
-function SessionCheckEllipsis({ className }: { className?: string }) {
-  const reduceMotion = useReducedMotion();
-  if (reduceMotion) {
-    return <span className={className}>…</span>;
-  }
-  return (
-    <span className={className} aria-hidden>
-      {[0, 1, 2].map((i) => (
-        <motion.span
-          key={i}
-          className="inline-block w-[0.35em] text-center"
-          animate={{ opacity: [0.2, 1, 0.2] }}
-          transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.16, ease: "easeInOut" }}
-        >
-          ·
-        </motion.span>
-      ))}
-    </span>
-  );
-}
-
 function ShellAccountAccess({
   sessionReady,
   signedIn,
@@ -328,22 +310,14 @@ function ShellAccountAccess({
   if (!sessionReady) {
     return (
       <div
-        className={`account-switch flex min-h-11 max-w-full items-center gap-0.5 ${compact ? "max-w-[48vw]" : ""}`}
+        className={`account-switch account-switch--icon-only flex min-h-11 max-w-full cursor-default items-center ${compact ? "max-w-[48vw]" : ""}`}
         role="status"
         aria-busy="true"
         aria-label="กำลังตรวจสอบเซสชัน"
       >
-        <span className="account-switch-icon inline-flex shrink-0 text-muted">
-          <LucideGlyph
-            icon={UiIcons.loader}
-            size={compact ? 18 : 22}
-            className="motion-safe:animate-spin"
-            aria-hidden
-          />
+        <span className="account-switch-icon inline-flex shrink-0 text-emerald">
+          <AnimatedWifiGlyph size={compact ? 18 : 22} />
         </span>
-        <SessionCheckEllipsis
-          className={`account-switch-mail min-w-[1.25rem] truncate text-muted ${compact ? "text-xs" : "text-sm"}`}
-        />
       </div>
     );
   }
@@ -714,6 +688,7 @@ function NavLinkItems({
   pill?: boolean;
   compact?: boolean;
 }) {
+  const app = useApp();
   const legalChip = pill && legalReadPath(pathname);
   const items = legalChip
     ? [...links, ...mobileLegalChipLinks]
@@ -737,8 +712,12 @@ function NavLinkItems({
             <span
               className={`nav-item-body relative z-[1] inline-flex shrink-0 items-center ${pill ? "flex-col gap-0 max-md:gap-0" : "gap-2"} ${compact && !pill ? "md:gap-1.5" : ""}`}
             >
-              <span className="inline-flex">
+              <span
+                className="relative inline-flex"
+                {...(link.href === "/products" ? { "data-lnw-product-cart-target": "" } : {})}
+              >
                 <NavRouteIcon href={link.href} />
+                {link.href === "/products" ? <NavProductCartBadge accountId={app.accountId} /> : null}
               </span>
               <span className="nav-label whitespace-nowrap">{link.label}</span>
             </span>
@@ -924,7 +903,12 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
 
   if (!motionReady) return frame;
 
-  return <AppMotion>{frame}</AppMotion>;
+  return (
+    <AppMotion>
+      {frame}
+      <ProductCartFlyLayer />
+    </AppMotion>
+  );
 }
 
 export function Shell({ children }: { children: ReactNode }) {

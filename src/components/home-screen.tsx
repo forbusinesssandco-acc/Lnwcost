@@ -45,6 +45,13 @@ import {
   blankTaxInvoiceLaunch,
 } from "@/lib/po/blank";
 import { useSalesDocLaunches } from "@/hooks/use-sales-doc-launches";
+import {
+  clearProductCart,
+  PRODUCT_CART_LAUNCH_QUEUED_EVENT,
+  readProductCart,
+  takeProductCartLaunchRequest,
+} from "@/lib/product-cart";
+import { buildPoLaunchFromProductCart, isSalesDocEditorMode } from "@/lib/product-cart-launch";
 import { mergeQueueIdsAfterIngest, type CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
   createImportStack,
@@ -158,6 +165,33 @@ export function HomeScreen() {
   }, []);
 
   const closeBlankSalesDocs = salesDocs.closeAll;
+  const openSalesDoc = salesDocs.open;
+
+  const consumeProductCartLaunch = useCallback(() => {
+    if (!app.signedIn || !app.accountId) return;
+    const modeRaw = takeProductCartLaunchRequest(app.accountId);
+    if (!modeRaw || !isSalesDocEditorMode(modeRaw)) return;
+    const cart = readProductCart(app.accountId);
+    if (cart.length === 0) return;
+    const launch = buildPoLaunchFromProductCart(modeRaw, cart);
+    clearProductCart(app.accountId);
+    void ensureCompanies(true).then((rows) => {
+      if (rows.length === 0) return;
+      prefetchSalesDocEditors();
+      closeBlankSalesDocs();
+      openSalesDoc(modeRaw, launch);
+    });
+  }, [app.accountId, app.signedIn, closeBlankSalesDocs, openSalesDoc]);
+
+  useEffect(() => {
+    consumeProductCartLaunch();
+  }, [consumeProductCartLaunch]);
+
+  useEffect(() => {
+    const onQueued = () => consumeProductCartLaunch();
+    window.addEventListener(PRODUCT_CART_LAUNCH_QUEUED_EVENT, onQueued);
+    return () => window.removeEventListener(PRODUCT_CART_LAUNCH_QUEUED_EVENT, onQueued);
+  }, [consumeProductCartLaunch]);
 
   useEffect(() => {
     if (!app.queueHydrated) {

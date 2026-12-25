@@ -48,7 +48,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 **Routes:** ตารางเต็มและ API index อยู่ใน `docs/ARCHITECTURE.md` § Routes — อย่าแคชรายการ route ที่อื่น
 
-**Shell navigation** (`src/components/shell.tsx` → `links`): `/`, `/projects`, `/documents`, `/calendar`, `/suppliers` (ป้าย `SUPPLIER_LABEL`), `/trash`, `/settings`
+**Shell navigation** (`src/components/shell.tsx` → `links`): `/`, `/projects`, `/documents`, `/calendar`, `/suppliers` (ป้าย `SUPPLIER_LABEL`), `/products`, `/trash`, `/settings`
 
 **Shipped แต่ไม่อยู่ในแถบ:** `/review` (จากคิวซิงก์ `?id=`), `/history`, `/projects/[title]`, `/welcome`, `/privacy`, `/terms` — `/captured` redirect ไป `/suppliers`
 

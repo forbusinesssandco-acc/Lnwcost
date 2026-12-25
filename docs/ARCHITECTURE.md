@@ -12,6 +12,7 @@
 | `/documents` | รายการเอกสารที่ออกเอง (ชีต + Drive) — `IssuedDocumentsScreen` | ใช่ |
 | `/calendar` | ตามของถึงจากใบสั่งซื้อหรือรายการที่พิมพ์เอง — `GoodsWatchScreen` | ใช่ |
 | `/suppliers` | เอกสารที่จับจากซัพพลายเออร์ — `CapturedScreen` | ใช่ |
+| `/products` | ค้นหาสินค้าจากประวัติราคาในชีต — `ProductsScreen` | ใช่ |
 | `/trash` | กู้คืนรายการที่ยกเลิกภายใน 30 วัน — `TrashScreen` | ใช่ |
 | `/settings` | OAuth, ชีตที่เชื่อม, โฟลเดอร์ Drive, นำเข้าคอลัมน์, ตั้งค่าบริษัท, ดาวน์โหลด `.xlsx`, ความยินยอม AI | ใช่ |
 | `/review` | ตรวจยอดก่อนซิงก์ (`?id=` จากคิว / upload) | ไม่ |
@@ -34,6 +35,7 @@
 | `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog`; แปลงเป็นเอกสารชนิดถัดไปผ่าน `useSalesDocLaunches` |
 | `/calendar` | `src/app/calendar/page.tsx` | `goods-watch-screen.tsx` | วันตามของบนแท็บ `goods_watch` |
 | `/suppliers` | `src/app/suppliers/page.tsx` | `captured-screen.tsx` | รายการ quote/bill จากชีต |
+| `/products` | `src/app/products/page.tsx` | `products-screen.tsx` | `price_history` + spec จาก `line_items` |
 | `/trash` | `src/app/trash/page.tsx` | `trash-screen.tsx` | กู้คืนแถวชีต |
 | `/settings` | `src/app/settings/page.tsx` | `settings-screen.tsx` | `company-settings.tsx`, `column-import-dialog.tsx`, dialogs ชีต/โฟลเดอร์ |
 | `/review` | `src/app/review/page.tsx` | `review-screen.tsx` | แก้ `DraftDocument` ก่อน sync |
@@ -160,6 +162,7 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `/api/sheets/history` | อ่าน `quotes_and_bills` และ `suppliers` (`readHistoryTables`). `view=owner` → เจ้าของชีต + ชื่อ; `view=ids` → คอลัมน์ `doc_id` เท่านั้น (นำเข้า / place-order / presence). หน้า `/history` เป็นมุมมองยอดเอกสารจับ ไม่ใช่แท็บ `price_history` |
 | `/api/sheets/suppliers` | แถว suppliers จากชีต |
 | `/api/sheets/captured` | มุมมองเอกสารจับ (ใช้โดย `CapturedScreen`) |
+| `/api/sheets/products` | รายการสินค้าจาก `price_history` + spec ใน `line_items` (`ProductsScreen`) |
 | `/api/sheets/projects`, `projects/expense`, `projects/item` | แท็บงาน Project — สร้าง/เปลี่ยนชื่อ/ลบแท็บ และแถวกรอกมือ |
 | `/api/sheets/trash`, `restore` | ถังขยะ (Postgres เมื่อมี `DATABASE_URL`) และกู้คืนแถว |
 | `/api/sheets/repair` | รวมแท็บซ้ำในเวิร์กบุ๊ก |

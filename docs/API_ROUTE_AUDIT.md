@@ -65,6 +65,7 @@
 | `companies` | GET, POST | อ่าน/เขียนแท็บ companies | — |
 | `suppliers` | POST | เขียน suppliers | — |
 | `captured` | GET | อ่านเอกสารจับ | — |
+| `products` | GET | อ่าน `price_history` + `line_items` สรุปรายการสินค้า | — |
 | `history` | GET | อ่าน `quotes_and_bills` + `suppliers` (`readHistoryTables`); query `view=owner` \| `ids` สำหรับชื่อชีต / รายการ `doc_id` — ไม่ใช่แท็บ `price_history` | — |
 | `files`, `file` | GET, DELETE | ไฟล์ในแท็บ documents | — |
 | `issued-doc` | GET, POST | อ่านรายละเอียด / push เอกสารออกเองหนึ่งฉบับ | — |

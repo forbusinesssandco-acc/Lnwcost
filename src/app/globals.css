@@ -1331,6 +1331,11 @@ select:not([multiple]):not([size]) {
     transform 180ms ease;
 }
 
+.account-switch--icon-only {
+  justify-content: center;
+  padding-inline: 0.55rem;
+}
+
 .account-switch-icon,
 .account-switch-mail {
   transform-origin: center;
@@ -2552,7 +2557,8 @@ nav.mobile-shell-nav.liquid-glass-pill {
   }
 }
 
-.import-doc-kind-dialog .home-doc-action-btn.glass-btn {
+.import-doc-kind-dialog .home-doc-action-btn.glass-btn,
+.product-cart-doc-trigger .home-doc-action-btn.glass-btn {
   flex-direction: column;
   gap: 0.4rem;
   min-height: 5.25rem;
@@ -2567,9 +2573,28 @@ nav.mobile-shell-nav.liquid-glass-pill {
   -webkit-backdrop-filter: blur(var(--glass-blur-light)) saturate(1.15);
 }
 
-.import-doc-kind-dialog .home-doc-action-btn.glass-btn > span.text-xs {
+.import-doc-kind-dialog .home-doc-action-btn.glass-btn > span.text-xs,
+.product-cart-doc-trigger .home-doc-action-btn.glass-btn > span.text-xs {
   text-wrap: balance;
 }
+
+.product-cart-footer-actions .product-cart-doc-trigger .home-doc-action-btn.glass-btn {
+  flex-direction: row;
+  gap: 0.35rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding-block: 0.25rem;
+}
+
+.product-cart-shell .product-cart-lines {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.product-cart-shell .product-cart-lines::-webkit-scrollbar {
+  display: none;
+}
+
 
 @media (max-width: 767px) {
   .bento-home .home-doc-actions {

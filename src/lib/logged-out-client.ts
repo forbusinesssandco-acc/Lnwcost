@@ -1,4 +1,5 @@
 import { clearQuickCompareSessionStorage } from "@/components/quick-price-compare-session";
+import { clearProductCartSessionStorage } from "@/lib/product-cart";
 import { resetCompaniesBoot } from "@/lib/companies/store";
 import { clearHomeImportSessionStorage } from "@/lib/home-import-session";
 import { wipeAppIndexedDb } from "@/lib/offline/db";
@@ -10,6 +11,7 @@ export function clearLoggedOutClientStorage(): void {
   if (typeof window === "undefined") return;
   clearHomeImportSessionStorage();
   clearQuickCompareSessionStorage();
+  clearProductCartSessionStorage();
   const drop: string[] = [];
   for (let i = 0; i < sessionStorage.length; i += 1) {
     const key = sessionStorage.key(i);
