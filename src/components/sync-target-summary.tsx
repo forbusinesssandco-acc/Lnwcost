@@ -81,15 +81,13 @@ function capturedDocLabel(scope: UnsyncSupplierScope["captured"]): string | null
   return `จับจากไฟล์ · ${parts.join(" · ")}`;
 }
 
-/** ยืนยันลบข้อมูลในชีต — แยกแหล่งที่มา (ตั้งค่า vs จับไฟล์) */
+/** ยืนยันลบซัพพลายเออร์ — แยกแหล่งที่มา (ตั้งค่า vs จับไฟล์) */
 export function UnsyncOwnedDocsConfirmBody({
   sheetName,
   scope,
-  driveFileNames,
 }: {
   sheetName: string;
   scope: UnsyncSupplierScope;
-  driveFileNames: string[];
 }) {
   const sheetTitle = sheetName.trim() || DATABASE_SHEET_TITLE;
   const capturedDocs = capturedDocLabel(scope.captured);
@@ -130,9 +128,6 @@ export function UnsyncOwnedDocsConfirmBody({
           text={`${supplierTab} · ${scope.supplierRows} แถว`}
         />
       ) : null}
-      {driveFileNames.map((name) => (
-        <UnsyncScopeRow key={name} icon={UiIcons.driveFolder} iconLabel="ไฟล์ใน Google Drive" text={name} />
-      ))}
     </div>
   );
 }

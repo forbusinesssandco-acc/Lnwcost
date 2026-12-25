@@ -331,11 +331,7 @@ export function CapturedScreen() {
         }
         description={
           unsyncConfirmCard ? (
-            <UnsyncOwnedDocsConfirmBody
-              sheetName={sheetLabel}
-              scope={unsyncScope}
-              driveFileNames={[]}
-            />
+            <UnsyncOwnedDocsConfirmBody sheetName={sheetLabel} scope={unsyncScope} />
           ) : null
         }
         descriptionClassName="w-full max-w-none"

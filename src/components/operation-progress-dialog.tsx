@@ -1,5 +1,6 @@
 "use client";
 
+import { appDialogShellClassName } from "@/components/app-dialog-shell";
 import { DismissibleOverlay, lnwOverlayPanelNarrow } from "@/components/dismissible-overlay";
 import { LucideGlyph, UiIcons } from "@/components/icons";
 import { Button } from "@/components/ui";
@@ -47,7 +48,7 @@ export function OperationProgressDialog({
         aria-modal="true"
         aria-labelledby="operation-progress-title"
         aria-busy="true"
-        className="operation-progress-dialog app-dialog-shell liquid-glass-shell flex w-full min-w-0 flex-col gap-4 rounded-3xl px-4 py-4 sm:gap-5 sm:px-5 sm:py-5"
+        className={`operation-progress-dialog ${appDialogShellClassName}`}
       >
         <header className="flex items-center gap-3 text-start">
           <span

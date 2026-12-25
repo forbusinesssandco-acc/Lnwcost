@@ -2,6 +2,10 @@
 
 import type { ReactNode } from "react";
 
+/** Shared surface inside `[data-lnw-overlay]` (see globals.css overlay glass rule). */
+export const appDialogShellClassName =
+  "app-dialog-shell flex w-full min-w-0 flex-col gap-4 rounded-3xl px-4 py-4 sm:gap-5 sm:px-5 sm:py-5";
+
 export function AppDialogShell({
   title,
   titleId,
@@ -25,7 +29,7 @@ export function AppDialogShell({
 }) {
   return (
     <div
-      className={`app-dialog-shell liquid-glass-shell flex w-full min-w-0 flex-col gap-4 rounded-3xl px-4 py-4 sm:gap-5 sm:px-5 sm:py-5 ${className}`}
+      className={`${appDialogShellClassName} ${className}`}
     >
       <div className="flex flex-col items-center gap-3 text-center">
         {icon ? (

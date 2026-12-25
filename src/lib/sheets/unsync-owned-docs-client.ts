@@ -45,10 +45,12 @@ export async function unsyncOwnedDocsClient({
     const queueByDocId = new Map(
       queued.map((item) => [(item.draft.docId ?? "").trim(), item] as const),
     );
-    const driveFileIds = docIds.flatMap((docId) => {
-      const driveId = queueByDocId.get(docId)?.driveFileId;
-      return driveId ? [driveId] : [];
-    });
+    const driveFileIds = trashDriveFiles
+      ? docIds.flatMap((docId) => {
+          const driveId = queueByDocId.get(docId)?.driveFileId;
+          return driveId ? [driveId] : [];
+        })
+      : [];
     const queueIds = docIds.flatMap((docId) => {
       const item = queueByDocId.get(docId);
       return item ? [item.id] : [];
