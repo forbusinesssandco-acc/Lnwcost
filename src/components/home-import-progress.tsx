@@ -26,7 +26,7 @@ export function HomeImportProgress({
   playToEnd?: boolean;
   onPlayComplete?: () => void;
 }) {
-  const smooth = useSmoothPercent();
+  const { display, aim, start, clear, retreat } = useSmoothPercent();
   const reversing = progress.status === "cancelling";
   const retreatingRef = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
@@ -40,14 +40,14 @@ export function HomeImportProgress({
   }, [onPlayComplete]);
 
   useEffect(() => {
-    smooth.start();
-    return () => smooth.clear();
-  }, [smooth]);
+    start();
+    return () => clear();
+  }, [start, clear]);
 
   useEffect(() => {
     if (playToEnd || reversing) return;
-    smooth.aim(progress.percent, null);
-  }, [playToEnd, progress.percent, progress.status, reversing, smooth]);
+    aim(progress.percent, null);
+  }, [playToEnd, progress.percent, progress.status, reversing, aim]);
 
   useEffect(() => {
     if (!playToEnd || reversing) return;
@@ -123,13 +123,13 @@ export function HomeImportProgress({
   useEffect(() => {
     if (!reversing || retreatingRef.current) return;
     retreatingRef.current = true;
-    smooth.retreat(() => {
+    retreat(() => {
       retreatingRef.current = false;
       onReverseComplete?.();
     });
-  }, [reversing, onReverseComplete, smooth]);
+  }, [reversing, onReverseComplete, retreat]);
 
-  const percent = playToEnd ? (played?.percent ?? 0) : (smooth.display ?? progress.percent);
+  const percent = playToEnd ? (played?.percent ?? 0) : (display ?? progress.percent);
   const percentShown = Math.round(percent);
   const view = playToEnd && played ? played : progress;
   const cancelable = Boolean(onCancel) && progress.status === "processing";
