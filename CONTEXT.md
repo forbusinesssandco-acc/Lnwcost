@@ -38,6 +38,18 @@ _Avoid_: Unit price ดิบบนเอกสาร (printed unit price)
 รายการเอกสารจับที่ซิงก์แล้ว แสดงยอดบิลเทียบยอดคำนวณ — อ่านจากแท็บ `quotes_and_bills` ผ่าน `GET /api/sheets/history` (`readHistoryTables`)
 _Avoid_: สับกับแท็บ `price_history` (ประวัติราคาต่อหน่วยจากท่อซิงก์), สับกับ `/suppliers` (มุมมองซัพพลายเออร์)
 
+**Price history tab (`price_history`)**:
+แถวประวัติราคาต่อหน่วยหลังซิงก์ — เติมจากท่อเขียนชีต ใช้เทียบราคาและคัดลอกแถว ไม่ใช่ข้อมูลที่ `/history` โหลด
+_Avoid_: สับกับ route `/history`, สับกับ quick compare ที่ยังไม่ซิงก์
+
+**Products screen (`/products`)**:
+รายการสินค้าหนึ่งแถวต่อกลุ่ม (`match_key` หรือชื่อ+spec) จากแท็บ `price_history` เลือกแถว `recorded_at` ล่าสุด ดึง spec จาก `line_items` ผ่าน `buildProductList` (`src/lib/sheets/product-list.ts`) และ `GET /api/sheets/products`
+_Avoid_: สับกับ `/history`, สับกับแคตตาล็อก `GET /api/sheets/catalog` (สำหรับเลือกใน `PoForm`)
+
+**Product cart (ตระกร้าสินค้า)**:
+รายการชั่วคราวต่อ `accountId` ใน `sessionStorage` (`src/lib/product-cart.ts`, `use-product-cart.ts`) — ไม่ใช่แท็บบนชีต ผู้ใช้เปิดเอกสารออกเปล่าจากหน้าหลัก (`buildPoLaunchFromProductCart` ใน `product-cart-launch.ts`) แล้วค่อยบันทึกลงชีต/Drive ตามฟลูว์ `PoForm` ปกติ
+_Avoid_: ซิงก์ตระกร้าอัตโนมัติ, ใส่ตระกร้าลง `quotes_and_bills`
+
 ## Parties
 
 **Supplier (ผู้ขาย)**:

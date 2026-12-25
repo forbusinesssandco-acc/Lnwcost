@@ -35,7 +35,7 @@
 | `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog`; แปลงเป็นเอกสารชนิดถัดไปผ่าน `useSalesDocLaunches` |
 | `/calendar` | `src/app/calendar/page.tsx` | `goods-watch-screen.tsx` | วันตามของบนแท็บ `goods_watch` |
 | `/suppliers` | `src/app/suppliers/page.tsx` | `captured-screen.tsx` | รายการ quote/bill จากชีต |
-| `/products` | `src/app/products/page.tsx` | `products-screen.tsx` | `price_history` + spec จาก `line_items` |
+| `/products` | `src/app/products/page.tsx` | `products-screen.tsx` | `GET /api/sheets/products` → `buildProductList`; ตระกร้า `product-cart.ts` / `use-product-cart.ts`; เปิดเอกสารออกจากตระกร้าที่ `home-screen.tsx` ผ่าน `product-cart-launch.ts`; แอนิเมชัน `product-cart-fly-layer.tsx` ใน `shell.tsx` (`data-lnw-product-cart-fly-target`) |
 | `/trash` | `src/app/trash/page.tsx` | `trash-screen.tsx` | กู้คืนแถวชีต |
 | `/settings` | `src/app/settings/page.tsx` | `settings-screen.tsx` | `company-settings.tsx`, `column-import-dialog.tsx`, dialogs ชีต/โฟลเดอร์ |
 | `/review` | `src/app/review/page.tsx` | `review-screen.tsx` | แก้ `DraftDocument` ก่อน sync |
@@ -53,6 +53,7 @@
 | IndexedDB | `src/lib/offline/db.ts` (`lnwcost` v5) | คิวซิงก์, companies (+ blob), issued PO/quote meta, ถังขยะชีต, แคชตัวอย่างรูปแบบเอกสาร (`issued_format_previews`) |
 | IndexedDB | `src/lib/po/device-save-folder.ts` (`lnwcost-device-save`) | handle โฟลเดอร์บันทึก PDF/PNG เอกสารออกลงเครื่อง |
 | sessionStorage | `src/lib/home-import-session.ts` (`lnwcost:home-import-queue`) | import stacks หน้าหลัก |
+| sessionStorage | `src/lib/product-cart.ts` (`lnwcost:product-cart:${accountId}`) | ตระกร้าสินค้าต่อบัญชี Google (ไม่ใช่แหล่งความจริงบนชีต) |
 | localStorage | `lnwcost:sheets:${accountId}`, `lnwcost:consent:${accountId}` | รายชื่อชีตที่เชื่อม, consent |
 
 **Source of truth ของข้อมูลจัดซื้อ:** Google Sheet — รายละเอียดแท็บและคีย์: `docs/DATA_MODEL.md`. แท็บระบบ: `REQUIRED_TABS` ใน `src/constants/sheets.ts`. ใบที่ออกอยู่ `{kind}_documents` / `{kind}_document_lines` (`src/lib/sheets/issued-doc-tabs.ts`). `sales_documents` เป็นแท็บเดิมที่ migrate แล้ว.
@@ -118,6 +119,12 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `src/lib/po/issued-doc-write.ts` | `finishPlaceOrderIssuedWrite`: เขียนแถวชีตหลังสั่งซื้อ และประกอบข้อความสำเร็จ/ล้มเหลว | `PoForm.placeOrder` |
 | `src/hooks/use-sales-doc-launches.ts` | สถานะเปิดตัวแก้ไขเอกสารออกทั้ง 7 โหมด (`open(mode, launch)` ปิดตัวอื่นก่อนเปิด, `closeAll`) | `home-screen.tsx`, `home-import-stack.tsx`, `issued-documents-screen.tsx` |
 | `src/lib/sheets/pull-companies.ts` | `loadEditorCompanies` (PoForm: ดึงชีตอย่างเดียว ไม่ reconcile; ช่องบริษัทว่างจน promise จบ แม้ `onRows` จะอัปเดต state กลางทาง), `loadSettingsCompanies` (ตั้งค่า: แสดงจากเครื่องก่อน + pull + reconcile ครั้งเดียวต่อเซสชัน) | `po-editor.tsx`, `company-settings.tsx`, `home-import-stack.tsx` |
+| `src/lib/sheets/product-list.ts` | `buildProductList`: หนึ่งรายการต่อกลุ่มสินค้าจาก `price_history` (แถว `recorded_at` ล่าสุด) + spec จาก `line_items` | `GET /api/sheets/products/route.ts`, `products-screen.tsx` |
+| `src/lib/product-cart.ts` + `src/hooks/use-product-cart.ts` | ตระกร้าต่อ `accountId` ใน `sessionStorage`; event `lnwcost:product-cart-changed` | `products-screen.tsx`, `shell.tsx` (badge), `product-cart-overlay.tsx` |
+| `src/lib/product-cart-launch.ts` | `buildPoLaunchFromProductCart`: เติมบรรทัดและชื่อซัพพลายเออร์ (เมื่อครบหนึ่งราย) ลง `PoLaunch` | `home-screen.tsx` |
+| `src/lib/product-cart-fly.ts` | เป้าหมายแอนิเมชัน `[data-lnw-product-cart-fly-target]` | `product-cart-fly-layer.tsx`, `shell.tsx`, `products-screen.tsx` |
+| `src/lib/capture-progress-display.ts` | ข้อความและเปอร์เซ็นต์ progress รอบนำเข้า (ไม่ใช่ตรรกะ OCR) | `home-import-progress.tsx` |
+| `src/components/home-import-seller-scroll.ts` | เลื่อนแถวซัพพลายเออร์เมื่อ import stack เปลี่ยน | `home-import-stack.tsx` |
 
 ด่านทั้งสามนโยบายต่างกันโดยเจตนา การรวมเป็นกฎเดียวเปลี่ยนพฤติกรรมของผู้ใช้ (`docs/adr/0001-workflow-seams.md`).
 
@@ -130,6 +137,8 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `PoForm` โหลดบริษัทเหมือนหน้าตั้งค่า | ตั้งค่าใช้ `loadSettingsCompanies` (reconcile ได้); ตัวแก้ไขใช้ `loadEditorCompanies` และ UI รอก่อนแสดงชื่อ (`companiesFieldReady` ใน `po-editor.tsx`) |
 | `google.ts` import ตรงจาก feature เอกสารออกใหม่ | ฝั่งเซิร์ฟเวอร์ผ่าน `src/lib/issued-doc/index.ts`; client persist ผ่าน `issued-doc-persist.ts` / `issued-doc-write.ts` |
 | แท็บ Project รับแถวจากซิงก์บิล | กรอกมือเท่านั้น — `project-expense-manual-only.mdc` |
+| `/products` กับ `/history` เป็นมุมมองเดียวกัน | `/products` อ่าน `price_history` (รายการสินค้า); `/history` อ่าน `quotes_and_bills` (ยอดเอกสารจับ) |
+| ตระกร้าสินค้าซิงก์ลงชีต | อยู่ `sessionStorage` ต่อบัญชีเท่านั้น — บันทึกชีตเมื่อผู้ใช้สร้างเอกสารออกจาก `PoForm` |
 
 ## Server surface
 
@@ -197,6 +206,7 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | บริษัทเรา | `src/lib/companies/*`, `company-settings.tsx` |
 | ชีตแท็บ/หัวคอลัมน์ | `src/constants/sheets.ts` |
 | ค่าใช้จ่าย Project (มือ) | `src/lib/sheets/projects.ts`, `project-expense-grid.tsx`, rule `project-expense-manual-only.mdc` |
+| ค้นหาสินค้า + ตระกร้า | `src/lib/sheets/product-list.ts`, `src/lib/product-cart.ts`, `src/lib/product-cart-launch.ts`, `/products`, `home-screen.tsx` |
 | ลบถาวรใน UI | ต้อง `ConfirmDialog` — `.cursor/rules/confirm-before-delete.mdc` |
 
 ## Invariants (อย่าทำลาย)

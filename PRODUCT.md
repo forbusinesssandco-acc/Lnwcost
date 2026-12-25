@@ -18,7 +18,7 @@ Procurement and back-office staff in Thailand who need to compare **unit prices*
 
 Lnwcost helps teams capture price documents, normalize line items, and compare cost per unit so they can pick the best offer with confidence. Success means fewer manual spreadsheet errors, faster comparisons, and a trustworthy audit trail in their sheet.
 
-Beyond capture-and-sync, the shipped app also supports **quick unit-price compare**, **batched home import stacks**, **column import into the sheet template**, **our-company profiles** (logo/signature for documents), **goods-arrival calendar**, and **issuing** purchase orders, own quotes (PQT), tax invoices, delivery notes, invoices, billing notes, and receipts (`po` `pqt` `inv` `dn` `ivi` `bn` `rcpt`) to Google Drive with rows in the linked spreadsheet.
+Beyond capture-and-sync, the shipped app also supports **quick unit-price compare**, **batched home import stacks**, **column import into the sheet template**, **our-company profiles** (logo/signature for documents), **goods-arrival calendar**, a **product catalog** from synced `price_history` (with a per-account cart that seeds blank issued documents on home), and **issuing** purchase orders, own quotes (PQT), tax invoices, delivery notes, invoices, billing notes, and receipts (`po` `pqt` `inv` `dn` `ivi` `bn` `rcpt`) to Google Drive with rows in the linked spreadsheet.
 
 ## Positioning
 
@@ -52,9 +52,10 @@ Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; la
 | `/documents` | List issued PDFs (sheet rows + Drive links); cancel with confirm |
 | `/calendar` | Goods watch from purchase orders or typed rows (`goods_watch`) |
 | `/suppliers` | Captured quotes and bills (`CapturedScreen`); shell label `SUPPLIER_LABEL` |
+| `/products` | Search products from `price_history` (+ spec from `line_items`); session cart → open blank `PoForm` on `/` |
 | `/trash` | Restore cancelled sheet rows within 30 days |
 | `/review` | Edit lines and VAT before sheet sync (not in shell; `?id=`) |
-| `/history` | Unit-price history from the sheet (not in shell) |
+| `/history` | Synced captured documents with stated vs calculated totals (`quotes_and_bills` via `GET /api/sheets/history` — **not** tab `price_history`; not in shell) |
 | `/settings` | Account, linked sheets, Drive folders, companies, column import, spreadsheet `.xlsx` download, AI consent |
 
 Domain vocabulary: `CONTEXT.md`. Doc index: `docs/README.md`. Code map: `docs/ARCHITECTURE.md`. Sheet and queue model: `docs/DATA_MODEL.md`.

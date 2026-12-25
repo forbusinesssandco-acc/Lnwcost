@@ -20,5 +20,6 @@ Maps the original Lnwcost scaffold names to this repository.
 | Trash / recover cancelled | `/trash` + `trash-screen.tsx` |
 | `/capture`, `/compare`, `/queue` (removed) | รวมที่ `/` + `home-screen.tsx`, คิวใน `offline/db.ts` |
 | `HomeScreen` | `src/components/home-screen.tsx` (`src/app/page.tsx` static shell) |
+| — (ไม่มีใน scaffold เดิม) | `/products` + `src/app/products/page.tsx` + `GET /api/sheets/products` — ค้นหาสินค้าจาก `price_history`; ตระกร้า client-only |
 
 หน้าและ API ที่ใช้อยู่: `docs/ARCHITECTURE.md` § Routes, § UI map, § API routes (ไฟล์นี้เก็บเฉพาะการเทียบชื่อ scaffold เดิม)

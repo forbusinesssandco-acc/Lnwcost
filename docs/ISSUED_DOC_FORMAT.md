@@ -120,7 +120,7 @@ PoDocumentInput (+ gate + poCompanyForPdf)
    - ยอดรวม (`buildTotalRows` — มาตรฐาน VAT/WHT ตาม `salesWhtDoc`)
    - บล็อกชำระเงิน + QR (`paymentBlockPdf`)
    - หมายเหตุ
-7. **ลายเซ็น** (`footerSlots` / 3 ช่อง): ป้าย + เส้น + รูปลายเซ็น + วันที่
+7. **ลายเซ็น** (`footerSlots` / 3 ช่อง): ป้าย + เส้น + รูปลายเซ็น + วันที่ — วันที่ (`signedDate`) แก้ได้เฉพาะช่องที่ `isUserEditableSignatureSlot`; ช่องคู่ค้า (`isCounterpartySignatureSlot`) ไม่รับอัปโหลดรูปหรือวันที่จากแอป (`signature-slots.ts`). ใบกำกับภาษีใช้สองช่อง (payload เก่าสามช่องถูกตัดให้เหลือสอง)
 
 ชนิดที่ **ไม่มี** `paymentBlockPdf`: PO, ใบกำกับภาษี (ไม่มีบล็อกชำระบน PDF), ใบส่งสินค้า, ใบเสร็จ — แถวลายเซ็น **ลอยลงชิดขอบล่างที่พิมพ์ได้** เมื่อยังมีที่ว่าง (`signatureSeatY` ใน `pdf.ts`), ไม่ชิดตาราง; ถ้าเนื้อหายาวจนชิดล่าง ใช้ระยะห่างขั้นต่ำหรือแตกหน้า
 

@@ -44,6 +44,8 @@
 
 **หน้า `/history` vs แท็บ `price_history`:** route `/history` (`HistoryScreen`) เรียก `GET /api/sheets/history` ซึ่งอ่านแถวจาก `quotes_and_bills` (คอลัมน์ `stated_total`, `calculated_total`, `totals_match` ฯลฯ) ผ่าน `readHistoryTables` ใน `google-history.ts`. แท็บ `price_history` เป็นอีกแหล่ง — เก็บประวัติราคาต่อหน่วยหลังซิงก์ ใช้กับการเทียบราคาในฟีเจอร์อื่น ไม่ใช่รายการในหน้าประวัติบิล
 
+**หน้า `/products`:** `GET /api/sheets/products` อ่าน `price_history` + `line_items` แล้ว `buildProductList` (`src/lib/sheets/product-list.ts`) คืนหนึ่งแถวต่อกลุ่มสินค้า (แถว `recorded_at` ล่าสุด + spec จากบรรทัดจับ). **ตระกร้าสินค้า** ไม่เก็บบนชีต — อยู่ `sessionStorage` ต่อบัญชี (`src/lib/product-cart.ts`); บันทึกชีตเมื่อผู้ใช้สร้างเอกสารออกจาก `PoForm` บนหน้าหลัก
+
 **Legacy:** `sales_documents` / `sales_document_lines` ย้ายตาม `doc_kind` แล้ว — อย่าอ้างใน UI ใหม่ (`issued-doc-tabs.ts`, heal/migrate).
 
 ## ชีตชนิดเอกสารออก (`lnwcostSheetKind`)

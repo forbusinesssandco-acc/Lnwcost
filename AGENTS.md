@@ -39,7 +39,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `src/app/` | App Router pages (`page.tsx`) + `api/**/route.ts` |
 | `src/components/` | `*-screen.tsx`, `shell.tsx`, `ui.tsx`, overlays, editors |
 | `src/lib/` | Domain logic: `pricing-engine`, `sheets/` (เลเยอร์ client/core/issued-sales + barrel `google.ts`), `issued-doc/`, `po/` (รวมบันทึกลงเครื่อง), `home-import/`, `parse/`, `ocr/`, `anydoc/`, `offline/`, `import/`, `drive/`, `companies/`, `projects/`, `purchase/`, `geo/`, `ai/`, `pdf/`, `security/`, `db/`, `legal/`, `cookie-consent/` |
-| `src/hooks/` | Client hooks ทั้งโฟลเดอร์ — ชีต `useGoogleSheets.ts`, แคตตาล็อก, บริษัทในตั้งค่า, โปรเจกต์ที่เปิด, ตัวอย่างเอกสารออก, `use-sales-doc-launches.ts` |
+| `src/hooks/` | Client hooks ทั้งโฟลเดอร์ — ชีต `useGoogleSheets.ts`, แคตตาล็อก, บริษัทในตั้งค่า, โปรเจกต์ที่เปิด, ตัวอย่างเอกสารออก, `use-sales-doc-launches.ts`, `use-product-cart.ts` |
 | `src/types/` | `procurement.ts`, shared types |
 | `src/constants/` | `sheets.ts` tab/column names, `supplier-display.ts` |
 | `design-system/lnwcost/` | Tokens + `MASTER.md` |
@@ -67,7 +67,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - เปิดตั้งค่าครั้งแรกของเซสชัน: ถ้า Drive `appProperties.lnwcostReconcile` เป็น `2` จะข้าม migrate ที่อยู่ + ซ่อมแท็บบริษัท (`src/lib/sheets/reconcile-mark.ts`, `GET/POST /api/sheets/reconcile-mark`) ธง `sessionStorage` กันซ้ำในแท็บเดียวกัน
 - `/api/device/*` ทำงานเฉพาะเมื่อโฮสต์เป็น loopback — บันทึก PDF/PNG เอกสารออกลงโฟลเดอร์เครื่อง; บน Vercel ไม่ใช้
 - ดาวน์โหลดชีตเป็น `.xlsx` (`GET /api/sheets/export-xlsx`) เป็นสำเนา ชีตยังเป็นแหล่งความจริง
-- `/history` อ่าน `quotes_and_bills` ไม่ใช่แท็บ `price_history` — ตารางสับสนเพิ่ม `docs/ARCHITECTURE.md` § จุดที่ agent มักอ่านผิด
+- `/history` อ่าน `quotes_and_bills` ไม่ใช่แท็บ `price_history` — `/products` อ่าน `price_history` (ไม่ใช่ `/history`) — ดู `docs/ARCHITECTURE.md` § จุดที่ agent มักอ่านผิด และ `CONTEXT.md` (Products screen / Product cart)
+- ตระกร้าสินค้า (`product-cart.ts`) อยู่ `sessionStorage` ต่อบัญชี ไม่ซิงก์ลงชีตจนกว่าเปิด `PoForm` จากหน้าหลัก
 - โหลดบริษัทใน `PoForm`: `loadEditorCompanies` + ช่องว่างจนโหลดจบ; ตั้งค่าใช้ `loadSettingsCompanies` (ต่างกัน)
 
 **Cursor rules** (`.cursor/rules/`)

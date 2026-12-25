@@ -23,6 +23,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | ออกเอกสาร 7 ชนิด | `PoForm` จาก `/` หรือ `/documents` | PDF บน Drive + แท็บ `{kind}_documents` (ชีตหลักและ/หรือชีต `lnwcostSheetKind`) |
 | ค่าใช้จ่ายโปรเจกต์ | `/projects/[title]` กรอกมือ | ชีตแยก `โปรเจกต์` |
 | ตามของถึง | `/calendar` | แท็บ `goods_watch` |
+| ค้นหาสินค้า → ตระกร้า → ออกเอกสารเปล่า | `/products` → `/` (`PoForm`) | แท็บ `price_history` + spec จาก `line_items`; ตระกร้าใน `sessionStorage` ต่อบัญชี |
 | ดาวน์โหลดชีต / บันทึก PDF ลงเครื่อง | ตั้งค่า / ตัวแก้ไขเอกสารออก | สำเนา `.xlsx`; ไฟล์บนเครื่องเมื่อ localhost |
 
 ## ดัชนีไฟล์
@@ -69,3 +70,4 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | DNS / โดเมนเว็บ production | `docs/WEB_DOMAIN.md` |
 | รูปแบบเอกสารออก / PDF ตัวอย่าง / `ISSUED_DOC_FIELDS` | `docs/ISSUED_DOC_FORMAT.md`, `issued-doc-fields.ts`, bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV` |
 | โหลดบริษัท (`pull-companies`, ช่อง PoForm) หรือพฤติกรรม `/history` | `docs/ARCHITECTURE.md` § Workflow modules + § จุดที่ agent มักอ่านผิด, `CONTEXT.md`, `docs/DATA_MODEL.md` |
+| หน้าสินค้า / ตระกร้า / เปิดเอกสารจากตระกร้า | `CONTEXT.md` (Products screen / Product cart), `docs/ARCHITECTURE.md` § Workflow modules, `src/lib/product-cart*.ts`, `src/lib/sheets/product-list.ts` |
