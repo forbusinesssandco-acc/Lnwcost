@@ -370,7 +370,9 @@ export function ProjectDetailScreen({ title }: { title: string }) {
   );
 }
 
-const AUTOSAVE_FADE_MS = 3000;
+/** แสดงเต็มก่อน แล้วหุบเร็วตาม --motion-layout-ms */
+const AUTOSAVE_VISIBLE_MS = 2720;
+const AUTOSAVE_COLLAPSE_MS = 280;
 
 function FadingAutosaveStatusNotice({
   status,
@@ -395,16 +397,14 @@ function FadingAutosaveStatusNotice({
       setMounted(true);
       setCollapse(false);
     });
-    const start = window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => setCollapse(true));
-    });
+    const startCollapse = window.setTimeout(() => setCollapse(true), AUTOSAVE_VISIBLE_MS);
     const done = window.setTimeout(() => {
       onClear();
       setMounted(false);
       setCollapse(false);
-    }, AUTOSAVE_FADE_MS);
+    }, AUTOSAVE_VISIBLE_MS + AUTOSAVE_COLLAPSE_MS);
     return () => {
-      window.cancelAnimationFrame(start);
+      window.clearTimeout(startCollapse);
       window.clearTimeout(done);
     };
   }, [onClear, status.kind, tick]);
@@ -415,14 +415,14 @@ function FadingAutosaveStatusNotice({
 
   return (
     <div
-      className={`grid overflow-hidden transition-[grid-template-rows] duration-[3000ms] ease-in-out motion-reduce:duration-0 ${
+      className={`grid overflow-hidden transition-[grid-template-rows] duration-[var(--motion-layout-ms)] ease-[var(--motion-ease-out)] motion-reduce:duration-0 ${
         collapse ? "grid-rows-[0fr]" : "grid-rows-[1fr]"
       }`}
     >
       <div className="min-h-0 overflow-hidden">
         <StatusNoticeBanner
           kind="error"
-          className={`transition-opacity duration-[3000ms] ease-out motion-reduce:transition-none ${
+          className={`transition-opacity duration-[var(--motion-fade-ms)] ease-[var(--motion-ease-out)] motion-reduce:transition-none ${
             collapse ? "opacity-0" : "opacity-100"
           }`}
         >

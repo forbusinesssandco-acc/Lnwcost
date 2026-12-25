@@ -66,13 +66,45 @@ import { scheduleAfterPaint } from "@/lib/idle";
 import { QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT } from "@/lib/quick-compare-notes";
 import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
+type HomeImportJob = { id: string; progress: CaptureBatchProgress; overlayOpen: boolean };
+
+function HomeUploadMessageBanner({ message }: { message: string }) {
+  const visible = message.length > 0;
+  const [mounted, setMounted] = useState(false);
+  const [bannerText, setBannerText] = useState("");
+
+  useEffect(() => {
+    if (visible) {
+      queueMicrotask(() => {
+        setBannerText(message);
+        setMounted(true);
+      });
+      return;
+    }
+    const hide = window.setTimeout(() => setMounted(false), 280);
+    return () => window.clearTimeout(hide);
+  }, [message, visible]);
+
+  if (!mounted) return null;
+
+  return (
+    <BentoTile span="bento-span-6">
+      <div className="lnw-inline-notice" data-open={visible ? "true" : "false"} inert={visible ? undefined : true}>
+        <Card className="status-chip-warn border">
+          <p className="text-sm">{bannerText}</p>
+        </Card>
+      </div>
+    </BentoTile>
+  );
+}
+
 export function HomeScreen() {
   const app = useApp();
   const router = useRouter();
   const salesDocs = useSalesDocLaunches();
   const quickCompare = useQuickCompareOpenState();
   const [uploadMessage, setUploadMessage] = useState("");
-  const [importJobs, setImportJobs] = useState<{ id: string; progress: CaptureBatchProgress }[]>([]);
+  const [importJobs, setImportJobs] = useState<HomeImportJob[]>([]);
   const [importStacks, setImportStacks] = useState<HomeImportStackRecord[]>([]);
   const [hiddenQueueIds, setHiddenQueueIds] = useState<string[]>([]);
   const [importQueueReady, setImportQueueReady] = useState(false);
@@ -83,6 +115,19 @@ export function HomeScreen() {
   const pendingScrollStackIdRef = useRef<string | null>(null);
   const scrollInFlightStackIdRef = useRef<string | null>(null);
   const importHydrateGenRef = useRef(0);
+
+  const finishImportJob = useCallback((jobId: string) => {
+    setImportJobs((current) => {
+      const job = current.find((item) => item.id === jobId);
+      if (!job || !job.overlayOpen) return current;
+      return current.map((item) => (item.id === jobId ? { ...item, overlayOpen: false } : item));
+    });
+  }, []);
+
+  const removeImportJob = useCallback((jobId: string) => {
+    delete uploadCancelRef.current[jobId];
+    setImportJobs((current) => current.filter((item) => item.id !== jobId));
+  }, []);
 
   useEffect(() => {
     if (importJobs.length > 0 || !importQueueReady) return;
@@ -239,11 +284,18 @@ export function HomeScreen() {
               onProgress={(jobId, progress) => {
                 setImportJobs((current) => {
                   if (!progress) {
-                    delete uploadCancelRef.current[jobId];
-                    return current.filter((job) => job.id !== jobId);
+                    const job = current.find((item) => item.id === jobId);
+                    if (!job || !job.overlayOpen) return current;
+                    return current.map((item) =>
+                      item.id === jobId ? { ...item, overlayOpen: false } : item,
+                    );
                   }
+                  const prev = current.find((job) => job.id === jobId);
                   const rest = current.filter((job) => job.id !== jobId);
-                  return [...rest, { id: jobId, progress }];
+                  return [
+                    ...rest,
+                    { id: jobId, progress, overlayOpen: prev?.overlayOpen ?? true },
+                  ];
                 });
               }}
               onComplete={(ids, removedQueueIds) => {
@@ -335,11 +387,12 @@ export function HomeScreen() {
       {importJobs.map((job) => (
         <DismissibleOverlay
           key={job.id}
-          open
+          open={job.overlayOpen}
           onDismiss={() => undefined}
           dismissOnEscape={false}
           dismissOnScrim={false}
           contentClassName={lnwOverlayPanelDefault}
+          onExitComplete={() => removeImportJob(job.id)}
         >
           <div role="dialog" aria-modal="true" aria-label="ความคืบหน้าการอัปโหลด">
           <HomeImportProgress
@@ -350,26 +403,14 @@ export function HomeScreen() {
                 : undefined
             }
             playToEnd
-            onPlayComplete={() => {
-              delete uploadCancelRef.current[job.id];
-              setImportJobs((current) => current.filter((item) => item.id !== job.id));
-            }}
-            onReverseComplete={() => {
-              delete uploadCancelRef.current[job.id];
-              setImportJobs((current) => current.filter((item) => item.id !== job.id));
-            }}
+            onPlayComplete={() => finishImportJob(job.id)}
+            onReverseComplete={() => finishImportJob(job.id)}
           />
           </div>
         </DismissibleOverlay>
       ))}
 
-      {uploadMessage ? (
-        <BentoTile span="bento-span-6">
-          <Card className="status-chip-warn border">
-            <p className="text-sm">{uploadMessage}</p>
-          </Card>
-        </BentoTile>
-      ) : null}
+      <HomeUploadMessageBanner message={uploadMessage} />
 
       {importQueueReady ? (
         <BentoTile plain span="bento-span-6" id={HOME_IMPORT_STACKS_HEAD_ID} className="home-stacks-head scroll-mt-24">

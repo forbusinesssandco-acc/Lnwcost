@@ -1984,6 +1984,25 @@ body.login-reveal-pending::before {
   opacity: 1;
 }
 
+.lnw-inline-notice {
+  transform: translateY(0.35rem);
+  opacity: 0;
+  transition:
+    transform var(--motion-overlay-ms) var(--motion-ease-out),
+    opacity var(--motion-fade-ms) var(--motion-ease-out);
+}
+
+.lnw-inline-notice[data-open="true"] {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lnw-inline-notice {
+    transition: none;
+  }
+}
+
 details.group\/fold,
 details.home-import-seller {
   interpolate-size: allow-keywords;

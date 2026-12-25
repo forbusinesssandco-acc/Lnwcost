@@ -2399,7 +2399,7 @@ export function PoForm({
       open={previewOpen}
       onDismiss={() => setPreviewOpen(false)}
       zIndexClass="z-[120]"
-      contentClassName="mx-auto h-[min(92dvh,56rem)] w-full max-w-[min(52rem,calc(100%-2.5rem))]"
+      contentClassName="mx-auto w-full max-w-[min(52rem,calc(100%-2.5rem))] max-md:mt-[max(0.5rem,env(safe-area-inset-top,0px))] max-md:self-start h-[min(calc(100dvh-2rem-5.75rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)),56rem)] sm:mt-0 sm:self-center sm:h-[min(92dvh,56rem)]"
     >
       <div
         role="dialog"

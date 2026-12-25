@@ -30,22 +30,27 @@ function LegalDocLink({
 }
 
 function LegalReaderOverlay({
+  open,
   kind,
   onClose,
+  onExitComplete,
 }: {
+  open: boolean;
   kind: Exclude<LegalReader, null>;
   onClose: () => void;
+  onExitComplete?: () => void;
 }) {
   const title = kind === "terms" ? "ข้อกำหนดการใช้งาน" : "นโยบายความเป็นส่วนตัว";
 
   return (
     <DismissibleOverlay
-      open
+      open={open}
       onDismiss={onClose}
       dismissOnEscape
       dismissOnScrim={false}
       zIndexClass="z-[120]"
       contentClassName={`${lnwOverlayPanelWide} max-h-[min(88dvh,calc(100dvh-2rem))]`}
+      onExitComplete={onExitComplete}
     >
       <div className="glass-card flex max-h-[min(88dvh,calc(100dvh-2rem))] w-full min-w-0 flex-col gap-3 rounded-3xl px-4 py-4 sm:px-5 sm:py-5">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--line)]/55 pb-3">
@@ -75,8 +80,18 @@ export function LegalTermsGate() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reader, setReader] = useState<LegalReader>(null);
+  const [readerMounted, setReaderMounted] = useState(false);
+  const [readerKind, setReaderKind] = useState<Exclude<LegalReader, null>>("terms");
 
   const open = app.ready && app.signedIn && !app.legalTermsOk;
+
+  useEffect(() => {
+    if (!reader) return;
+    queueMicrotask(() => {
+      setReaderKind(reader);
+      setReaderMounted(true);
+    });
+  }, [reader]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -179,7 +194,14 @@ export function LegalTermsGate() {
           }
         />
       </DismissibleOverlay>
-      {reader ? <LegalReaderOverlay kind={reader} onClose={() => setReader(null)} /> : null}
+      {readerMounted ? (
+        <LegalReaderOverlay
+          open={reader !== null}
+          kind={reader ?? readerKind}
+          onClose={() => setReader(null)}
+          onExitComplete={() => setReaderMounted(false)}
+        />
+      ) : null}
     </>
   );
 }
