@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DocumentLightbox } from "@/components/import-quote-document-preview";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
 import { GlassSelect } from "@/components/glass-select";
-import { OverlayCloseIconButton } from "@/components/ui";
+import { Button, OverlayCloseIconButton } from "@/components/ui";
 import { bundledSupplierSlot, quotationStartPages } from "@/lib/pdf/client-render";
 import { getQueueItem, queuePreviewBlob } from "@/lib/offline/db";
 import { capturedDocTypeLabel } from "@/lib/notice-copy";

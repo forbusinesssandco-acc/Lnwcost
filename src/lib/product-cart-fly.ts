@@ -18,10 +18,7 @@ export function queueProductCartFly(source: HTMLElement | null): void {
   requestAnimationFrame(() => requestAnimationFrame(dispatch));
 }
 
-const FLY_TARGET_SELECTORS = [
-  "[data-lnw-product-cart-fly-target]",
-  "[data-lnw-product-cart-target]",
-] as const;
+const FLY_TARGET_SELECTORS = ["[data-lnw-product-cart-fly-target]"] as const;
 
 function findVisibleFlyTarget(selector: string): HTMLElement | null {
   const nodes = document.querySelectorAll<HTMLElement>(selector);
@@ -38,11 +35,6 @@ export function findVisibleProductCartFlyTarget(): HTMLElement | null {
     if (hit) return hit;
   }
   return null;
-}
-
-/** @deprecated use findVisibleProductCartFlyTarget */
-export function findVisibleProductCartNavTarget(): HTMLElement | null {
-  return findVisibleProductCartFlyTarget();
 }
 
 export type ProductCartFlyPath = {

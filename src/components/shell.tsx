@@ -714,7 +714,7 @@ function NavLinkItems({
             >
               <span
                 className="relative inline-flex"
-                {...(link.href === "/products" ? { "data-lnw-product-cart-target": "" } : {})}
+                {...(link.href === "/products" ? { "data-lnw-product-cart-fly-target": "" } : {})}
               >
                 <NavRouteIcon href={link.href} />
                 {link.href === "/products" ? <NavProductCartBadge accountId={app.accountId} /> : null}

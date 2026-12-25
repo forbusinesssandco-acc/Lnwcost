@@ -47,9 +47,6 @@ export const lnwTweenOverlayExit: Transition = {
   ease: lnwEaseOut,
 };
 
-/** @deprecated use lnwTweenOverlay — kept for any leftover imports */
-export const lnwSpringOverlay: Transition = lnwTweenOverlay;
-
 export function AppMotion({ children }: { children: ReactNode }) {
   useEffect(() => {
     void loadMotionFeatures();
