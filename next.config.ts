@@ -40,6 +40,17 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  webpack(config, { dev }) {
+    if (dev) {
+      // Keep Tailwind utilities available when developing with --webpack.
+      config.module.rules.push({
+        resource: /[\\/]src[\\/]app[\\/]globals\.css$/i,
+        enforce: "pre",
+        loader: "@tailwindcss/turbopack",
+      });
+    }
+    return config;
+  },
   async redirects() {
     return [
       { source: "/capture", destination: "/", permanent: true },

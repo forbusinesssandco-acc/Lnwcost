@@ -8,6 +8,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Model and effort selection
+
+- Before starting each requested task, briefly recommend the most suitable available model and effort, with a short reason.
+- Wait for the user to switch models and say **“เริ่ม”** before doing task work or making any changes. Until then, only provide the recommendation and answer related questions.
+- After the user says **“เริ่ม”**, continue with the task under the selected model and effort.
+
 ## Project context (read on domain / architecture / new feature work)
 
 - **Domain glossary:** `CONTEXT.md` — canonical terms (supplier vs company, captured quote vs issued PQT, sheet as source of truth). Use before naming UI, APIs, or sheet columns.
@@ -163,3 +169,10 @@ Source: [blader/humanizer](https://github.com/blader/humanizer) — `.agents/ski
 
 - **Lucide** (`lucide-react`): navigation, actions, files — use `LucideGlyph` / `NavRouteIcon` from `src/components/icons.tsx`. **Bare glyphs only** (no glass/chip behind icons); see `DESIGN.md`.
 - **Simple Icons** (`simple-icons`): only slugs in `SIMPLE_ICON_ALLOWLIST` (JSON, Markdown, YAML — not company trademarks). Never add brand slugs from simpleicons.org for OAuth, sheets, or marketing.
+
+## Glass blur invariant
+
+- Preserve the 6px backdrop blur on primary dialogs, nested dialogs, and banners when changing other behavior or styles. Change this only when the user explicitly requests it.
+- Keep the topmost dialog crisp; blur applies to the backdrop behind it.
+- For banners embedded in page content, blur only the surface beneath the banner.
+

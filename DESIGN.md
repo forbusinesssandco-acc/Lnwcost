@@ -213,6 +213,7 @@ Flat-at-rest surfaces use `.glass` / `.glass-card` / `.glass-chip`. `.glass-btn`
 
 ### Blur & Fill Vocabulary
 
+- **Overlay backdrop:** dialogs and floating cookie notices use the mobile nav blur (`--liquid-glass-shell-blur`, 6px) on the layer behind them. Stacked dialogs blur the lower dialog. Inline status banners soften only their own surface, keeping the surrounding form readable and interactive.
 - **Light** (`--glass-blur-light`): chips, inputs, status pills.
 - **Medium** (`--glass-blur-medium`): buttons, mobile bar, default `.glass`.
 - **Heavy** (`--glass-blur-heavy`): sidebar/header chrome (`.glass-chrome`), cards, hero.

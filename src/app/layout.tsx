@@ -1,22 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import { Inter, Sarabun } from "next/font/google";
+import localFont from "next/font/local";
 import { Shell } from "@/components/shell";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 import { brand, brandUrl, pwa } from "@/config/brand";
 import { LOGIN_REVEAL_BODY_CLASS, LOGIN_REVEAL_SESSION_KEY } from "@/lib/login-reveal-pending";
 import "./globals.css";
 
-const sarabun = Sarabun({
-  subsets: ["thai", "latin"],
-  weight: ["400"],
+const sarabun = localFont({
+  src: "../../public/fonts/Sarabun-Regular.ttf",
+  weight: "400",
   variable: "--font-sarabun",
   display: "swap",
 });
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400"],
+const inter = localFont({
+  src: "../../public/fonts/Inter-Variable.ttf",
+  weight: "400",
   variable: "--font-inter",
   display: "swap",
 });
