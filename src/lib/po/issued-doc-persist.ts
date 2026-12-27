@@ -10,7 +10,7 @@ export async function uploadIssuedDocPdfToDrive(
   bytes: Uint8Array,
   fileName: string,
   folderId: string,
-): Promise<{ ok: true; id: string; url: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; id: string; url: string } | { ok: false; id?: string; error: string }> {
   const body = new FormData();
   body.set("file", issuedDocPdfFile(bytes, fileName));
   if (folderId) body.set("folderId", folderId);
@@ -21,7 +21,7 @@ export async function uploadIssuedDocPdfToDrive(
   }
   const url = data.url?.trim() ?? "";
   if (!url) {
-    return { ok: false, error: "บันทึกชีตไม่สำเร็จ: ไม่มีลิงก์ไฟล์หลังอัปโหลด Drive · ไฟล์อยู่ใน Drive แล้ว" };
+    return { ok: false, id: data.id, error: "บันทึกชีตไม่สำเร็จ: ไม่มีลิงก์ไฟล์หลังอัปโหลด Drive" };
   }
   return { ok: true, id: data.id, url };
 }
@@ -60,22 +60,42 @@ export async function persistIssuedDocPdfAndSheet(options: {
     issuedDocDrivePdfFileName(options.docNumber, options.sellerName),
     options.folderId,
   );
-  if (!uploaded.ok) return { ok: false, error: uploaded.error };
-  options.onSheetProgress?.();
-  const sheet = await pushIssuedDocSheetFromEditor(
-    options.spreadsheetId,
-    { ...options.document, driveUrl: uploaded.url },
-    options.accountId,
-    options.signedIn,
-    options.kindTarget,
-  );
-  if (!sheet.ok) {
-    return {
-      ok: false,
-      error: `บันทึกชีตไม่สำเร็จ: ${sheet.error ?? "ข้อมูลไม่ครบ"} · ไฟล์อยู่ใน Drive แล้ว`,
-    };
+  if (!uploaded.ok) {
+    if (uploaded.id) {
+      await fetch("/api/drive/file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileIds: [uploaded.id] }),
+      }).catch(() => undefined);
+    }
+    return { ok: false, error: uploaded.error };
   }
-  return { ok: true, kindError: sheet.kindError, drive: { id: uploaded.id, url: uploaded.url } };
+  options.onSheetProgress?.();
+  try {
+    const sheet = await pushIssuedDocSheetFromEditor(
+      options.spreadsheetId,
+      { ...options.document, driveUrl: uploaded.url },
+      options.accountId,
+      options.signedIn,
+      options.kindTarget,
+    );
+    if (!sheet.ok) {
+      await fetch("/api/drive/file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileIds: [uploaded.id] }),
+      }).catch(() => undefined);
+      return { ok: false, error: `บันทึกชีตไม่สำเร็จ: ${sheet.error ?? "ข้อมูลไม่ครบ"} · ย้าย PDF ไปถังขยะแล้ว` };
+    }
+    return { ok: true, kindError: sheet.kindError, drive: { id: uploaded.id, url: uploaded.url } };
+  } catch (error) {
+    await fetch("/api/drive/file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileIds: [uploaded.id] }),
+    }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export type { CompanyRecord };

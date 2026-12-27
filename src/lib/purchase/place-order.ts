@@ -8,6 +8,7 @@ import { formatPurchaseQty, parsePurchaseQty } from "@/lib/purchase/qty";
 import { getQueueItem } from "@/lib/offline/db";
 
 export type PlacePurchaseLine = { id: string; quantity: string };
+type DriveFileSnapshot = { parents: string[]; name: string; appProperties: Record<string, string> };
 
 export type PlaceProgressHooks = {
   onProgress: (percent: number, step: string) => void;
@@ -75,14 +76,14 @@ async function uploadQuoteBlob(
   folderId: string,
   attachedPoNumber: string,
   signal?: AbortSignal,
-): Promise<boolean> {
+): Promise<string | null> {
   const body = new FormData();
   body.set("file", file, fileName || "upload");
   body.set("folderId", folderId);
   if (attachedPoNumber.trim()) body.set("attachedPoNumber", attachedPoNumber.trim());
   const response = await fetch("/api/drive/upload", { method: "POST", body, signal });
   const data = (await response.json().catch(() => ({}))) as { id?: string; url?: string };
-  return response.ok && Boolean(data.id && data.url);
+  return response.ok && data.id && data.url ? data.id : null;
 }
 
 async function ensureQuoteOnSheet(
@@ -128,6 +129,9 @@ async function ensureQuoteOnSheet(
 export async function rollbackPlacedPurchase(options: {
   spreadsheetId: string;
   purchaseId?: string;
+  poFileId?: string;
+  quoteUploadId?: string;
+  movedQuote?: { fileId: string; snapshot: DriveFileSnapshot; operationId: string };
 }): Promise<void> {
   if (options.purchaseId) {
     await fetch("/api/sheets/purchase", {
@@ -139,6 +143,27 @@ export async function rollbackPlacedPurchase(options: {
       }),
     }).catch(() => undefined);
   }
+  const fileIds = [options.poFileId, options.quoteUploadId].filter((id): id is string => Boolean(id));
+  if (fileIds.length) {
+    const response = await fetch("/api/drive/file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileIds }),
+    }).catch(() => null);
+    if (!response?.ok) throw new Error("rollback_drive_files_failed");
+  }
+  if (options.movedQuote) {
+    const response = await fetch("/api/drive/supplier-quote-attachment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operationId: options.movedQuote.operationId,
+        fileId: options.movedQuote.fileId,
+        restore: options.movedQuote.snapshot,
+      }),
+    }).catch(() => null);
+    if (!response?.ok) throw new Error("rollback_moved_quote_failed");
+  }
 }
 
 export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<PlacePurchaseResult> {
@@ -146,6 +171,9 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
   const signal = hooks?.signal;
   const progress = (percent: number, step: string) => hooks?.onProgress(percent, step);
   let purchaseId: string | undefined;
+  let poFileId: string | undefined;
+  let quoteUploadId: string | undefined;
+  let movedQuote: { fileId: string; snapshot: DriveFileSnapshot; operationId: string } | undefined;
 
   try {
     progress(2, "เตรียมสั่งซื้อ");
@@ -194,6 +222,10 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
       folder.id,
       signal,
     );
+    if (!poUpload.ok) {
+      return { ok: false, error: "อัปโหลดไฟล์ใบสั่งซื้อไม่สำเร็จ จึงยังไม่ได้บันทึกการซื้อ" };
+    }
+    poFileId = poUpload.id;
 
     progress(55, "ย้ายไฟล์ใบเสนอราคา");
     throwIfAborted(signal);
@@ -202,13 +234,16 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
       supplierQuoteFolderId = (await ensureSupplierQuoteFolder(input.accountId ?? "", signal)).id;
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
+      await rollbackPlacedPurchase({ spreadsheetId: input.spreadsheetId, poFileId });
       return { ok: false, error: error instanceof Error ? error.message : "สร้างโฟลเดอร์ใบเสนอราคาไม่สำเร็จ" };
     }
     if (input.quoteDriveFileId) {
+      const operationId = crypto.randomUUID();
       const moveResponse = await fetch("/api/drive/supplier-quote-attachment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          operationId,
           fileId: input.quoteDriveFileId,
           poNumber: input.poNumber,
           quoteNumber: input.quoteNumber || undefined,
@@ -216,10 +251,13 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
         }),
         signal,
       });
-      const moveData = (await moveResponse.json().catch(() => ({}))) as { error?: string };
+      const moveData = (await moveResponse.json().catch(() => ({}))) as { error?: string; snapshot?: DriveFileSnapshot };
       if (!moveResponse.ok) {
+        await rollbackPlacedPurchase({ spreadsheetId: input.spreadsheetId, poFileId });
         return { ok: false, error: moveData.error ?? "ย้ายไฟล์ใบเสนอราคาไม่สำเร็จ" };
       }
+      if (!moveData.snapshot) throw new Error("missing_quote_move_snapshot");
+      movedQuote = { fileId: input.quoteDriveFileId, snapshot: moveData.snapshot, operationId };
     } else if (input.queueId) {
       const queued = await getQueueItem(input.queueId);
       const file = queued?.blob ?? queued?.previewBlob;
@@ -231,7 +269,11 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
           input.poNumber,
           signal,
         );
-        if (!uploaded) return { ok: false, error: "อัปโหลดไฟล์ใบเสนอราคาไม่สำเร็จ" };
+        if (!uploaded) {
+          await rollbackPlacedPurchase({ spreadsheetId: input.spreadsheetId, poFileId });
+          return { ok: false, error: "อัปโหลดไฟล์ใบเสนอราคาไม่สำเร็จ" };
+        }
+        quoteUploadId = uploaded;
       }
     }
 
@@ -277,7 +319,7 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
       lineCount?: number;
     };
     if (!response.ok) {
-      await rollbackPlacedPurchase({ spreadsheetId: input.spreadsheetId, purchaseId });
+      await rollbackPlacedPurchase({ spreadsheetId: input.spreadsheetId, purchaseId, poFileId, quoteUploadId, movedQuote });
       return { ok: false, error: data.error ?? "บันทึกการซื้อไม่สำเร็จ" };
     }
 
@@ -300,6 +342,9 @@ export async function placePurchaseFromPo(input: PlacePurchaseInput): Promise<Pl
       await rollbackPlacedPurchase({
         spreadsheetId: input.spreadsheetId,
         purchaseId,
+        poFileId,
+        quoteUploadId,
+        movedQuote,
       });
       return { ok: false, error: "", cancelled: true };
     }

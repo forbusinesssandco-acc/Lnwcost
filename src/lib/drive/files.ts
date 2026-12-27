@@ -570,12 +570,12 @@ export async function moveDriveFileToFolder(
   fileId: string,
   parentFolderId: string,
   options?: { name?: string; attachedPoNumber?: string },
-): Promise<{ id: string; url: string }> {
+): Promise<{ id: string; url: string; snapshot: { parents: string[]; name: string; appProperties: Record<string, string> } }> {
   const parent = parseDriveId(parentFolderId);
   if (!parent) throw new DriveError(400);
-  const meta = await driveJson<{ parents?: string[]; webViewLink?: string }>(
+  const meta = await driveJson<{ parents?: string[]; name?: string; appProperties?: Record<string, string>; webViewLink?: string }>(
     token,
-    `${DRIVE}/${encodeURIComponent(fileId)}?fields=parents,webViewLink`,
+    `${DRIVE}/${encodeURIComponent(fileId)}?fields=parents,name,appProperties,webViewLink`,
   );
   const removeParents = (meta.parents ?? []).filter(Boolean).join(",");
   const params = new URLSearchParams({ addParents: parent });
@@ -591,7 +591,20 @@ export async function moveDriveFileToFolder(
   if (po) props[DRIVE_ATTACHED_PO_MARK] = po;
   await stampDriveFileAppProperties(token, fileId, props);
   const link = meta.webViewLink ?? `https://drive.google.com/file/d/${fileId}/view`;
-  return { id: fileId, url: link };
+  return { id: fileId, url: link, snapshot: { parents: meta.parents ?? [], name: meta.name ?? "", appProperties: meta.appProperties ?? {} } };
+}
+
+export async function restoreDriveFileSnapshot(token: string, fileId: string, snapshot: { parents: string[]; name: string; appProperties: Record<string, string> }): Promise<void> {
+  const parents = snapshot.parents.map(parseDriveId);
+  if (!parents.length || parents.some((id) => !id)) throw new DriveError(400);
+  const current = await driveJson<{ parents?: string[] }>(token, `${DRIVE}/${encodeURIComponent(fileId)}?fields=parents`);
+  const params = new URLSearchParams({ addParents: parents.join(",") });
+  const removeParents = (current.parents ?? []).filter(Boolean).join(",");
+  if (removeParents) params.set("removeParents", removeParents);
+  await driveJson(token, `${DRIVE}/${encodeURIComponent(fileId)}?${params}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name: snapshot.name, appProperties: snapshot.appProperties }),
+  });
 }
 
 export async function copyDriveFileToFolder(

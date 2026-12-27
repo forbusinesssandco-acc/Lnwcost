@@ -4,14 +4,16 @@ import {
   SUPPLIER_QUOTE_DRIVE_KIND,
   supplierQuoteFolderTitle,
 } from "@/constants/drive-folders";
-import { DriveError, moveDriveFileToFolder, resolveIssuedKindFolder } from "@/lib/drive/files";
+import { DriveError, moveDriveFileToFolder, resolveIssuedKindFolder, restoreDriveFileSnapshot } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { DRIVE_ID } from "@/lib/sheets/spreadsheet-id";
 
 const bodySchema = z.object({
+  operationId: z.string().uuid(),
+  restore: z.object({ parents: z.array(z.string().regex(DRIVE_ID)).min(1), name: z.string().max(200), appProperties: z.record(z.string(), z.string()) }).optional(),
   fileId: z.string().trim().regex(DRIVE_ID),
-  poNumber: z.string().trim().min(1).max(80),
+  poNumber: z.string().trim().min(1).max(80).optional(),
   quoteNumber: z.string().trim().max(80).optional(),
   folderId: z.string().trim().regex(DRIVE_ID).optional(),
 });
@@ -43,6 +45,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "ข้อมูลย้ายไฟล์ไม่ครบ" }, { status: 400 });
   }
   try {
+    if (parsed.data.restore) {
+      await restoreDriveFileSnapshot(session.accessToken, parsed.data.fileId, parsed.data.restore);
+      logDone(guard.requestId, route, 200);
+      return NextResponse.json({ ok: true, operationId: parsed.data.operationId, restored: parsed.data.fileId });
+    }
+    if (!parsed.data.poNumber) {
+      logDone(guard.requestId, route, 400);
+      return NextResponse.json({ error: "ข้อมูลย้ายไฟล์ไม่ครบ" }, { status: 400 });
+    }
     const folder = await resolveIssuedKindFolder(
       session.accessToken,
       SUPPLIER_QUOTE_DRIVE_KIND,
@@ -56,7 +67,7 @@ export async function POST(request: Request) {
       attachedPoNumber: parsed.data.poNumber,
     });
     logDone(guard.requestId, route, 200);
-    return NextResponse.json(saved);
+    return NextResponse.json({ ...saved, operationId: parsed.data.operationId });
   } catch (error) {
     const failure = driveFailure(error);
     logDone(guard.requestId, route, failure.status);
