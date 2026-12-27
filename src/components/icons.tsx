@@ -147,13 +147,13 @@ export function ChevronEnd({ className = "interactive-chevron size-5 shrink-0 op
   return <ChevronRight className={className} strokeWidth={2} aria-hidden focusable="false" />;
 }
 
-/** หน้าหลัก — เส้นบวกแบบ butt; Lucide `layout-grid-plus` + round cap ที่ 22px บนมือถืออ่านเหมือนหาร */
+/** หน้าหลัก — รูปทรง layout-grid-plus แบบนิ่ง ใช้ได้ชัดทั้งแท็บและปุ่มนำทางย่อ */
 export const HomeNavGridIcon = createLucideIcon("lnwcost-home-nav-grid", [
   ["rect", { x: "3", y: "3", width: "7", height: "7", rx: "1", key: "home-nav-tl" }],
   ["rect", { x: "14", y: "3", width: "7", height: "7", rx: "1", key: "home-nav-tr" }],
   ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "home-nav-bl" }],
-  ["path", { d: "M16 18h4", key: "home-nav-plus-h" }],
-  ["path", { d: "M18 16v4", key: "home-nav-plus-v" }],
+  ["path", { d: "M15 18h6", key: "home-nav-plus-h" }],
+  ["path", { d: "M18 15v6", key: "home-nav-plus-v" }],
 ]);
 
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -181,6 +181,7 @@ export function NavRouteIcon({ href, angular = false }: { href: string; angular?
     <LucideGlyph
       icon={navRouteIcon(href)}
       size={22}
+      strokeWidth={LUCIDE_STROKE}
       strokeLinecap={homeNav ? "butt" : angular ? "square" : "round"}
       strokeLinejoin={homeNav || angular ? "miter" : "round"}
     />
