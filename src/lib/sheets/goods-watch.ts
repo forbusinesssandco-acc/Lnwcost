@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { GOODS_WATCH_HEADERS, TAB_NAMES } from "@/constants/sheets";
+import { GOODS_WATCH_HEADERS, PO_RECEIPT_HEADERS, TAB_NAMES } from "@/constants/sheets";
 import { normalizeFlexibleDate } from "@/lib/dates";
-import { readIssuedSalesDocumentsCatalog } from "@/lib/issued-doc";
+import { readIssuedSalesDocumentDetail, readIssuedSalesDocumentsCatalog } from "@/lib/issued-doc";
 import type { GoodsWatchItem, GoodsWatchSource } from "@/lib/goods-watch";
+import { suggestPoReceiptType, type PoReceiptEvent, type PoReceiptLine, type PoReceiptType } from "@/lib/goods-watch";
 import { appendTabValues, ensureWorkbookTabs, readTabValues } from "@/lib/sheets/google";
 import { columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
 import { cellsFor } from "@/lib/sheets/rows";
@@ -12,6 +13,7 @@ import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { headerRowsForSchema } from "@/lib/sheets/sheet-header-rows";
 
 const TAB = TAB_NAMES.goodsWatch;
+const RECEIPTS_TAB = TAB_NAMES.poReceipts;
 
 export function poRecordIdsFromDeleteSnapshot(snapshot: SheetDeleteSnapshot): string[] {
   const tab = issuedDocTabTitle("po") ?? "po_documents";
@@ -62,6 +64,91 @@ async function ensureTab(token: string, spreadsheetId: string): Promise<string[]
     return headerRowsForSchema(GOODS_WATCH_HEADERS);
   }
   return rows;
+}
+
+async function ensureReceiptsTab(token: string, spreadsheetId: string): Promise<string[][]> {
+  await ensureWorkbookTabs(token, spreadsheetId, [RECEIPTS_TAB]);
+  const rows = await readTabValues(token, spreadsheetId, RECEIPTS_TAB);
+  if (rows.length === 0 || !rows[0]?.some((value) => value.trim())) {
+    await appendTabValues(token, spreadsheetId, RECEIPTS_TAB, headerRowsForSchema(PO_RECEIPT_HEADERS));
+    return headerRowsForSchema(PO_RECEIPT_HEADERS);
+  }
+  return rows;
+}
+
+function numeric(value: string): number {
+  const parsed = Number(value.replaceAll(",", "").trim());
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export async function readPoReceiptLines(
+  token: string,
+  spreadsheetId: string,
+  poRecordId: string,
+): Promise<PoReceiptLine[] | null> {
+  const detail = await readIssuedSalesDocumentDetail(token, spreadsheetId, "po", poRecordId);
+  if (!detail) return null;
+  const rows = await ensureReceiptsTab(token, spreadsheetId);
+  const header = rows[0] ?? [];
+  const index = (name: string) => header.indexOf(name);
+  const history: PoReceiptEvent[] = rows.slice(1)
+    .filter((row) => cell(row, index("po_record_id")) === poRecordId)
+    .map((row) => ({
+      id: cell(row, index("receipt_id")),
+      itemRowId: cell(row, index("item_row_id")),
+      itemName: cell(row, index("item_name")),
+      type: (cell(row, index("receipt_type")) === "shipping" ? "shipping" : "goods") as PoReceiptType,
+      quantity: numeric(cell(row, index("quantity"))),
+      unit: cell(row, index("unit")),
+      receivedDate: cell(row, index("received_date")),
+      receivedBy: cell(row, index("received_by")),
+    }))
+    .filter((event) => event.id);
+
+  return detail.lines.map((row, lineIndex) => {
+    const id = row.item_row_id?.trim() || `${poRecordId}:line:${row.line_no?.trim() || lineIndex + 1}`;
+    const name = row.item_name?.trim() || "รายการไม่มีชื่อ";
+    const lineHistory = history.filter((event) => event.itemRowId === id);
+    const type = suggestPoReceiptType(name);
+    return {
+      id,
+      name,
+      quantity: numeric(row.original_qty ?? ""),
+      unit: row.original_unit?.trim() ?? "",
+      suggestedType: type,
+      receivedQuantity: lineHistory.filter((event) => event.type === "goods").reduce((sum, event) => sum + event.quantity, 0),
+      receivedShippingQuantity: lineHistory.filter((event) => event.type === "shipping").reduce((sum, event) => sum + event.quantity, 0),
+      totalRecordedQuantity: lineHistory.reduce((sum, event) => sum + event.quantity, 0),
+      history: lineHistory,
+    };
+  });
+}
+
+export async function addPoReceipt(
+  token: string,
+  spreadsheetId: string,
+  createdBy: string,
+  input: { poRecordId: string; itemRowId: string; quantity: number; unit: string; receivedDate: string; type: PoReceiptType; receiptId: string; actorSub: string },
+): Promise<"ok" | "not-found" | "over-received"> {
+  const lines = await readPoReceiptLines(token, spreadsheetId, input.poRecordId);
+  const line = lines?.find((item) => item.id === input.itemRowId);
+  if (!line) return "not-found";
+  if (line.totalRecordedQuantity + input.quantity > line.quantity + 1e-9) return "over-received";
+  await ensureReceiptsTab(token, spreadsheetId);
+  await appendTabValues(token, spreadsheetId, RECEIPTS_TAB, [cellsFor(PO_RECEIPT_HEADERS, {
+    receipt_id: input.receiptId,
+    po_record_id: input.poRecordId,
+    item_row_id: line.id,
+    item_name: line.name,
+    receipt_type: input.type,
+    quantity: String(input.quantity),
+    unit: input.unit.trim() || line.unit,
+    received_date: input.receivedDate,
+    received_by: createdBy,
+    received_by_sub: input.actorSub,
+    created_at: new Date().toISOString(),
+  })]);
+  return "ok";
 }
 
 export async function listGoodsWatch(token: string, spreadsheetId: string): Promise<GoodsWatchItem[]> {

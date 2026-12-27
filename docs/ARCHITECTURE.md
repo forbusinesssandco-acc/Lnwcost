@@ -235,3 +235,7 @@ npm run impeccable:detect:live  # หลัง npm run build; next start พอ�
 ## Open product items
 
 ดู `PRODUCT.md` § Open decisions และท้าย `docs/SPEC.md` (ผู้ให้บริการ AI, freemium หลัง pilot).
+
+## รับของและ audit trail จาก PO
+
+`/calendar` ใช้ `goods-watch-screen.tsx` แสดงรายการตามของจาก `goods_watch` ส่วน `GET /api/sheets/goods-watch?poRecordId=...` อ่านบรรทัด PO และประวัติรับเพื่อแสดงยอดรับสะสม `/api/sheets/goods-watch/receipt` เพิ่มเหตุการณ์ใน `po_receipts` พร้อมผู้บันทึกและวันที่ ไม่เขียนทับเหตุการณ์เดิม ระบบแนะนำรายการค่าขนส่งจากชื่อ แต่ผู้ใช้เลือกประเภทเองได้ ยอดขนส่งแยกจากยอดรับสินค้า

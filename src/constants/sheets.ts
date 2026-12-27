@@ -11,6 +11,7 @@ export const TAB_NAMES = {
   purchases: "purchases",
   purchaseLines: "purchase_lines",
   goodsWatch: "goods_watch",
+  poReceipts: "po_receipts",
   contacts: "contacts",
 } as const;
 
@@ -22,6 +23,21 @@ export const GOODS_WATCH_HEADERS = [
   "follow_up_date",
   "created_by",
   "source",
+  "created_at",
+] as const;
+
+/** ประวัติรับของ/ค่าขนส่งจาก PO — เพิ่มแถวใหม่ทุกครั้ง ไม่เขียนทับประวัติเดิม */
+export const PO_RECEIPT_HEADERS = [
+  "receipt_id",
+  "po_record_id",
+  "item_row_id",
+  "item_name",
+  "receipt_type",
+  "quantity",
+  "unit",
+  "received_date",
+  "received_by",
+  "received_by_sub",
   "created_at",
 ] as const;
 
@@ -341,6 +357,7 @@ export const REQUIRED_TABS = [
   { title: TAB_NAMES.purchases, headers: PURCHASE_HEADERS },
   { title: TAB_NAMES.purchaseLines, headers: PURCHASE_LINE_HEADERS },
   { title: TAB_NAMES.goodsWatch, headers: GOODS_WATCH_HEADERS },
+  { title: TAB_NAMES.poReceipts, headers: PO_RECEIPT_HEADERS },
 ] as const;
 
 export function schemaHeadersForTab(title: string): readonly string[] | undefined {

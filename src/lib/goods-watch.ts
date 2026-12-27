@@ -9,6 +9,38 @@ export type GoodsWatchItem = {
   followUpDate: string;
 };
 
+export type PoReceiptType = "goods" | "shipping";
+
+export type PoReceiptEvent = {
+  id: string;
+  itemRowId: string;
+  itemName: string;
+  type: PoReceiptType;
+  quantity: number;
+  unit: string;
+  receivedDate: string;
+  receivedBy: string;
+};
+
+export type PoReceiptLine = {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  suggestedType: PoReceiptType;
+  receivedQuantity: number;
+  receivedShippingQuantity: number;
+  totalRecordedQuantity: number;
+  history: PoReceiptEvent[];
+};
+
+/** ตรวจจากชื่อรายการเท่านั้น เป็นคำแนะนำให้ผู้ใช้แก้ประเภทได้ก่อนบันทึก */
+export function suggestPoReceiptType(name: string): PoReceiptType {
+  return /ค่าขนส่ง|ค่าจัดส่ง|ค่าจัดส่งสินค้า|ค่าขนย้าย|ค่าระวาง|ค่าส่ง|freight|shipping|delivery\s*(fee|charge)|transport(ation)?\s*(fee|charge)/i.test(name)
+    ? "shipping"
+    : "goods";
+}
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isIsoDate(value: string): boolean {

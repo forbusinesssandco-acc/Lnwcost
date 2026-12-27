@@ -32,6 +32,7 @@ import {
 import { markLoginRevealPending } from "@/lib/login-reveal-pending";
 import { ProductCartFlyLayer } from "@/components/product-cart-fly-layer";
 import { NavProductCartBadge } from "@/components/nav-product-cart-badge";
+import { NavGoodsWatchBadge } from "@/components/nav-goods-watch-badge";
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { mobileBrowserChromeBottomPx, readStandaloneDisplay } from "@/lib/browser-chrome-bottom";
 import {
@@ -718,6 +719,7 @@ function NavLinkItems({
               >
                 <NavRouteIcon href={link.href} />
                 {link.href === "/products" ? <NavProductCartBadge accountId={app.accountId} /> : null}
+                {link.href === "/calendar" ? <NavGoodsWatchBadge spreadsheetId={app.spreadsheetId} /> : null}
               </span>
               <span className="nav-label whitespace-nowrap">{link.label}</span>
             </span>

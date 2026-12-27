@@ -9,6 +9,7 @@ import { sheetsFailure } from "@/lib/sheets/messages";
 import {
   addGoodsWatch,
   listGoodsWatch,
+  readPoReceiptLines,
   removeGoodsWatch,
   updateGoodsWatchDate,
 } from "@/lib/sheets/goods-watch";
@@ -51,6 +52,16 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   try {
+    const poRecordId = new URL(request.url).searchParams.get("poRecordId")?.trim();
+    if (poRecordId) {
+      const lines = await readPoReceiptLines(session.accessToken, spreadsheetId, poRecordId);
+      if (!lines) {
+        logDone(guard.requestId, route, 404);
+        return NextResponse.json({ error: "ไม่พบใบสั่งซื้อ" }, { status: 404 });
+      }
+      logDone(guard.requestId, route, 200);
+      return NextResponse.json({ lines });
+    }
     const items = await listGoodsWatch(session.accessToken, spreadsheetId);
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ items });
