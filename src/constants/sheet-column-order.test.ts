@@ -9,6 +9,7 @@ import {
   HISTORY_HEADERS,
   ISSUED_DOC_KINDS,
   LINE_HEADERS,
+  PO_RECEIPT_HEADERS,
   PURCHASE_HEADERS,
   PURCHASE_LINE_HEADERS,
   QUOTE_HEADERS,
@@ -37,6 +38,7 @@ const CANONICAL_TAB_HEADERS = new Map<string, readonly string[]>([
   [TAB_NAMES.purchases, PURCHASE_HEADERS],
   [TAB_NAMES.purchaseLines, PURCHASE_LINE_HEADERS],
   [TAB_NAMES.goodsWatch, GOODS_WATCH_HEADERS],
+  [TAB_NAMES.poReceipts, PO_RECEIPT_HEADERS],
   ...ISSUED_DOC_KINDS.flatMap((kind) => {
     const doc = issuedDocTabTitle(kind);
     const line = issuedDocLineTabTitle(kind);
@@ -49,11 +51,11 @@ const CANONICAL_TAB_HEADERS = new Map<string, readonly string[]>([
 ]);
 
 describe("default sheet column order", () => {
-  it("covers all 25 system tabs with one canonical header list each", () => {
-    expect(REQUIRED_TABS.length).toBe(25);
-    expect(CANONICAL_TAB_HEADERS.size).toBe(25);
+  it("covers all 26 system tabs with one canonical header list each", () => {
+    expect(REQUIRED_TABS.length).toBe(26);
+    expect(CANONICAL_TAB_HEADERS.size).toBe(26);
     const titles = REQUIRED_TABS.map((tab) => tab.title);
-    expect(new Set(titles).size).toBe(25);
+    expect(new Set(titles).size).toBe(REQUIRED_TABS.length);
     for (const tab of REQUIRED_TABS) {
       const canonical = CANONICAL_TAB_HEADERS.get(tab.title);
       expect(canonical, tab.title).toBeDefined();
