@@ -1,12 +1,12 @@
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
+import { activeCompanyAccount, openCompanyDb, requireCompanyAccount } from "@/lib/companies/account-db";
 import { dataUrlToBlob, isUsableImageBlob, keptCompanyImageBlob } from "@/lib/companies/blob-data-url";
 import {
   rememberDeletedCompany,
   sheetCompanyDeletionBlocked,
 } from "@/lib/companies/deleted-from-sheet";
 import { companySheetRowPatch, type CompanySheetRowPatch } from "@/lib/companies/sheet-row";
-import { SEED_COMPANY, SEED_LOGO_PATH } from "@/lib/companies/seed";
-import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE, openAppDb } from "@/lib/offline/db";
+import { COMPANY_STORE, ISSUED_PO_STORE, ISSUED_QUOTE_STORE } from "@/lib/offline/db";
 import type { CompanyDocNumberRules } from "@/lib/po/doc-number-rules";
 import { defaultCompanyDocNumberRules } from "@/lib/po/doc-number-rules";
 import { storedCompanyIdentifierScalars } from "@/lib/format/stored-identifiers";
@@ -70,7 +70,6 @@ export type IssuedQuoteRecord = {
   createdAt: string;
 };
 
-const SEED_FLAG = "lnwcost:companies-seeded";
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -110,22 +109,28 @@ function hydrateCompany(record: CompanyRecord): CompanyRecord {
 }
 
 let companiesListCache: CompanyRecord[] | null = null;
+let companiesListCacheAccount = "";
 
 function bustCompaniesListCache() {
   companiesListCache = null;
+  companiesListCacheAccount = "";
 }
 
-export async function listCompanies(): Promise<CompanyRecord[]> {
-  if (companiesListCache) return companiesListCache;
-  const db = await openAppDb();
+export async function listCompanies(accountId = requireCompanyAccount()): Promise<CompanyRecord[]> {
+  if (companiesListCache && companiesListCacheAccount === accountId) return companiesListCache;
+  const db = await openCompanyDb(accountId);
   const rows = await requestToPromise(db.transaction(COMPANY_STORE).objectStore(COMPANY_STORE).getAll());
-  companiesListCache = (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
-  return companiesListCache;
+  const companies = (rows as CompanyRecord[]).map(hydrateCompany).sort(byName);
+  if (activeCompanyAccount() === accountId) {
+    companiesListCache = companies;
+    companiesListCacheAccount = accountId;
+  }
+  return companies;
 }
 
-export async function saveCompany(record: CompanyRecord): Promise<void> {
+export async function saveCompany(record: CompanyRecord, accountId = requireCompanyAccount()): Promise<void> {
   const normalized = storedCompanyIdentifierScalars(record);
-  const db = await openAppDb();
+  const db = await openCompanyDb(accountId);
   const tx = db.transaction(COMPANY_STORE, "readwrite");
   const store = tx.objectStore(COMPANY_STORE);
   const prior = (await requestToPromise(store.get(normalized.id))) as CompanyRecord | undefined;
@@ -147,13 +152,13 @@ export async function saveCompany(record: CompanyRecord): Promise<void> {
 
 export { forgetDeletedCompany } from "@/lib/companies/deleted-from-sheet";
 
-export async function deleteCompany(id: string): Promise<void> {
-  const db = await openAppDb();
+export async function deleteCompany(id: string, accountId = requireCompanyAccount()): Promise<void> {
+  const db = await openCompanyDb(accountId);
   const tx = db.transaction(COMPANY_STORE, "readwrite");
   const store = tx.objectStore(COMPANY_STORE);
   const all = (await requestToPromise(store.getAll())) as CompanyRecord[];
   const target = all.find((row) => row.id === id);
-  if (target) rememberDeletedCompany(target);
+  if (target) rememberDeletedCompany(target, accountId);
   store.delete(id);
   if (target?.isDefault) {
     const next = all.find((row) => row.id !== id);
@@ -163,61 +168,14 @@ export async function deleteCompany(id: string): Promise<void> {
   bustCompaniesListCache();
 }
 
-let boot: Promise<void> | null = null;
-
-async function collapseIdenticalCompanies(): Promise<void> {
-  const rows = await listCompanies();
-  const groups = new Map<string, CompanyRecord[]>();
-  for (const row of rows) {
-    const key = `${row.legalName}\n${row.taxId}\n${row.phone}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
-  for (const group of groups.values()) {
-    if (group.length < 2) continue;
-    const keep = group.find((row) => row.isDefault) ?? group[0];
-    if (!keep) continue;
-    for (const row of group) {
-      if (row.id !== keep.id) await deleteCompany(row.id);
-    }
-  }
-}
-
-async function seedCompanies(): Promise<void> {
-  await collapseIdenticalCompanies();
-  const existing = await listCompanies();
-  if (existing.length > 0) {
-    localStorage.setItem(SEED_FLAG, "1");
-    return;
-  }
-  let logo: Blob | undefined;
-  try {
-    const response = await fetch(SEED_LOGO_PATH);
-    if (response.ok) logo = await response.blob();
-  } catch {
-    logo = undefined;
-  }
-  const now = new Date().toISOString();
-  const record: CompanyRecord = {
-    id: crypto.randomUUID(),
-    ...SEED_COMPANY,
-    logo,
-    isDefault: true,
-    createdAt: now,
-    updatedAt: now,
-  };
-  await saveCompany(record);
-  localStorage.setItem(SEED_FLAG, "1");
-}
-
 /** ข้อมูลบริษัทในเครื่องแสดงได้เฉพาะหลังเข้าสู่ระบบ */
 export function ensureCompanies(signedIn: boolean): Promise<CompanyRecord[]> {
   if (!signedIn) return Promise.resolve([]);
-  boot ??= seedCompanies();
-  return boot.then(() => listCompanies());
+  return listCompanies();
 }
 
 export function resetCompaniesBoot(): void {
-  boot = null;
+  bustCompaniesListCache();
 }
 
 function taxDigits(value: string): string {
@@ -284,10 +242,12 @@ async function applyImageFromDataUrl(
 
 /** ผสานแถวชีต — เน้น docNumberRules ให้ตรงข้ามเครื่อง */
 export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]): Promise<number> {
-  const local = await listCompanies();
+  const accountId = requireCompanyAccount();
+  const local = await listCompanies(accountId);
   const now = new Date().toISOString();
   let merged = 0;
   for (const row of rows) {
+    if (activeCompanyAccount() !== accountId) break;
     const patch = companySheetRowPatch(row);
     if (!patch) continue;
     if (sheetCompanyDeletionBlocked(patch)) continue;
@@ -305,7 +265,7 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
         promptPayQr: keptCompanyImageBlob(next.promptPayQr, existing.promptPayQr),
       };
       next.updatedAt = now;
-      await saveCompany(next);
+      await saveCompany(next, accountId);
       merged += 1;
       continue;
     }
@@ -338,7 +298,7 @@ export async function mergeCompaniesFromSheetRows(rows: Record<string, string>[]
     imported = await applyImageFromDataUrl(imported, patch.promptPayQrDataUrl, "promptPayQr");
     imported = await applyImageFromDataUrl(imported, patch.logoDataUrl, "logo");
     imported = await applyImageFromDataUrl(imported, patch.signatureDataUrl, "signature");
-    await saveCompany(imported);
+    await saveCompany(imported, accountId);
     local.push(imported);
     merged += 1;
   }
@@ -373,7 +333,7 @@ export function emptyCompany(): CompanyRecord {
 }
 
 export async function listIssuedPos(companyId: string): Promise<IssuedPoRecord[]> {
-  const db = await openAppDb();
+  const db = await openCompanyDb();
   const rows = await requestToPromise(
     db.transaction(ISSUED_PO_STORE).objectStore(ISSUED_PO_STORE).index("companyId").getAll(companyId),
   );
@@ -381,21 +341,21 @@ export async function listIssuedPos(companyId: string): Promise<IssuedPoRecord[]
 }
 
 export async function rememberIssuedPo(record: IssuedPoRecord): Promise<void> {
-  const db = await openAppDb();
+  const db = await openCompanyDb();
   const tx = db.transaction(ISSUED_PO_STORE, "readwrite");
   tx.objectStore(ISSUED_PO_STORE).put(record);
   await txDone(tx);
 }
 
 export async function forgetIssuedPo(id: string): Promise<void> {
-  const db = await openAppDb();
+  const db = await openCompanyDb();
   const tx = db.transaction(ISSUED_PO_STORE, "readwrite");
   tx.objectStore(ISSUED_PO_STORE).delete(id);
   await txDone(tx);
 }
 
 export async function listIssuedQuotes(companyId: string): Promise<IssuedQuoteRecord[]> {
-  const db = await openAppDb();
+  const db = await openCompanyDb();
   const rows = await requestToPromise(
     db.transaction(ISSUED_QUOTE_STORE).objectStore(ISSUED_QUOTE_STORE).index("companyId").getAll(companyId),
   );
@@ -403,14 +363,14 @@ export async function listIssuedQuotes(companyId: string): Promise<IssuedQuoteRe
 }
 
 export async function rememberIssuedQuote(record: IssuedQuoteRecord): Promise<void> {
-  const db = await openAppDb();
+  const db = await openCompanyDb();
   const tx = db.transaction(ISSUED_QUOTE_STORE, "readwrite");
   tx.objectStore(ISSUED_QUOTE_STORE).put(record);
   await txDone(tx);
 }
 
 export async function forgetIssuedQuote(id: string): Promise<void> {
-  const db = await openAppDb();
+  const db = await openCompanyDb();
   const tx = db.transaction(ISSUED_QUOTE_STORE, "readwrite");
   tx.objectStore(ISSUED_QUOTE_STORE).delete(id);
   await txDone(tx);

@@ -11,6 +11,7 @@ import { FieldInlineError, OverlayCloseIconButton, SectionHead, focusRing, Glass
 import { ISSUED_DOC_KINDS, type IssuedDocKind } from "@/constants/sheets";
 import { useIssuedDocPreviewBlob } from "@/hooks/use-issued-doc-preview-blob";
 import { saveCompany, type CompanyRecord } from "@/lib/companies/store";
+import { activeCompanyAccount } from "@/lib/companies/account-db";
 import { buildIssuedDocFormatPreviewBlob } from "@/lib/po/build-issued-doc-format-preview-blob";
 import { loadPoFont } from "@/lib/po/pdf";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
@@ -77,6 +78,7 @@ function IssuedDocLayoutThumb({
     previewCacheEpoch,
   );
   const thumbKey = cacheKey ? `${cacheKey}:p1` : "";
+  const { accountId } = useApp();
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewBytes, setPreviewBytes] = useState<ArrayBuffer | null>(null);
@@ -102,14 +104,17 @@ function IssuedDocLayoutThumb({
   const resetPreviewZoom = useCallback(() => setPreviewZoom(1), []);
 
   const loadPreviewBytes = useCallback(async (): Promise<ArrayBuffer | null> => {
+    if (!accountId || activeCompanyAccount() !== accountId) return null;
     const font = await loadPoFont();
+    if (activeCompanyAccount() !== accountId) return null;
     const pdfBlob = await buildIssuedDocFormatPreviewBlob(company, previewKind, themeId, font);
+    if (activeCompanyAccount() !== accountId) return null;
     if (cacheKey) {
       rememberIssuedDocFormatPreview(cacheKey, pdfBlob);
       rememberStoredIssuedFormatPreviewPdf(cacheKey, pdfBlob);
     }
     return pdfBlob.arrayBuffer();
-  }, [cacheKey, company, previewKind, themeId]);
+  }, [accountId, cacheKey, company, previewKind, themeId]);
 
   useEffect(() => {
     if (!previewOpen) {
@@ -294,8 +299,9 @@ export function IssuedDocFormatsPanel({
     if (companiesProp) return;
     let cancelled = false;
     const load = () => {
+      if (!app.accountId || activeCompanyAccount() !== app.accountId) return;
       void ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn, { reconcile: false }).then((rows) => {
-        if (cancelled) return;
+        if (cancelled || activeCompanyAccount() !== app.accountId) return;
         const next = pickDefaultCompany(rows);
         setRailCompany((prev) => {
           if (!next) return null;
@@ -313,7 +319,7 @@ export function IssuedDocFormatsPanel({
       cancelled = true;
       window.removeEventListener("focus", onFocus);
     };
-  }, [app.signedIn, app.spreadsheetId, companiesProp]);
+  }, [app.accountId, app.signedIn, app.spreadsheetId, companiesProp]);
 
   const layoutIds = useMemo(() => issuedDocLayoutList().map((theme) => theme.id), []);
   const previewRevision = company ? issuedDocFormatPreviewRevision(company) : "";
@@ -325,6 +331,7 @@ export function IssuedDocFormatsPanel({
   const previewKindRef = useRef(previewKind);
 
   useLayoutEffect(() => {
+    if (!app.accountId || activeCompanyAccount() !== app.accountId) return;
     previewCompanyRef.current = company;
     previewKindRef.current = previewKind;
     const active = previewCompanyRef.current;
@@ -341,7 +348,7 @@ export function IssuedDocFormatsPanel({
 
     let timerCancelled = false;
     const timer = window.setTimeout(() => {
-      if (timerCancelled) return;
+      if (timerCancelled || activeCompanyAccount() !== app.accountId) return;
       const current = previewCompanyRef.current;
       if (!current?.id) return;
       const warmCompanyId = current.id;
@@ -350,7 +357,7 @@ export function IssuedDocFormatsPanel({
       void warmIssuedFormatPreviewCaches(current, warmKind, layoutIds)
         .catch(() => undefined)
         .then((didWork) => {
-          if (!didWork) return;
+          if (!didWork || activeCompanyAccount() !== app.accountId) return;
           if (previewCompanyRef.current?.id === warmCompanyId) {
             setPreviewCacheEpoch((value) => value + 1);
           }
@@ -361,15 +368,16 @@ export function IssuedDocFormatsPanel({
       timerCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [company, company?.id, layoutIds, previewRevision, previewKind, previewsActive]);
+  }, [app.accountId, company, company?.id, layoutIds, previewRevision, previewKind, previewsActive]);
 
   useLayoutEffect(() => {
+    if (!app.accountId || activeCompanyAccount() !== app.accountId) return;
     const active = previewCompanyRef.current;
     if (!active?.id) return;
     const retainCompanies = companiesProp ?? [active];
     const retainIds = collectIssuedFormatPreviewRetainRecordIds(retainCompanies, ISSUED_DOC_KINDS, layoutIds);
     void purgeIssuedFormatPreviewStore(retainIds).catch(() => undefined);
-  }, [companiesProp, company?.id, layoutIds, previewRevision]);
+  }, [app.accountId, companiesProp, company?.id, layoutIds, previewRevision]);
 
   const thumbClass = layout === "rail"
     ? "aspect-[3/4] min-h-[7.5rem] w-full"
@@ -377,15 +385,19 @@ export function IssuedDocFormatsPanel({
 
   async function persistCompany(patch: Partial<CompanyRecord>) {
     if (!company) return;
+    const accountId = app.accountId;
+    if (!accountId || activeCompanyAccount() !== accountId) return;
     const updated: CompanyRecord = {
       ...company,
       ...patch,
       updatedAt: new Date().toISOString(),
     };
-    await saveCompany(updated);
+    await saveCompany(updated, accountId);
+    if (activeCompanyAccount() !== accountId) return;
     if (app.signedIn && app.spreadsheetId?.trim()) {
       await pushCompaniesToSheet(app.spreadsheetId, [updated]);
     }
+    if (activeCompanyAccount() !== accountId) return;
     if (onCompanyUpdate) onCompanyUpdate(updated);
     else setRailCompany(updated);
     void refreshCompanies?.();

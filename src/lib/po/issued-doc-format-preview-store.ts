@@ -1,4 +1,5 @@
-import { ISSUED_FORMAT_PREVIEW_STORE, openAppDb } from "@/lib/offline/db";
+import { ISSUED_FORMAT_PREVIEW_STORE } from "@/lib/offline/db";
+import { activeCompanyAccount, openCompanyDb, requireCompanyAccount } from "@/lib/companies/account-db";
 import {
   ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV,
   pruneIssuedDocFormatPreviewMemoryCache,
@@ -32,7 +33,8 @@ export function shouldEvictIssuedFormatPreviewRecord(
 export async function purgeIssuedFormatPreviewStore(
   retainRecordIds?: ReadonlySet<string>,
 ): Promise<{ deleted: number; kept: number }> {
-  const db = await openAppDb();
+  const accountId = requireCompanyAccount();
+  const db = await openCompanyDb(accountId);
   const tx = db.transaction(ISSUED_FORMAT_PREVIEW_STORE, "readwrite");
   const store = tx.objectStore(ISSUED_FORMAT_PREVIEW_STORE);
   let deleted = 0;
@@ -62,7 +64,7 @@ export async function purgeIssuedFormatPreviewStore(
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  if (retainRecordIds && retainRecordIds.size > 0) {
+  if (activeCompanyAccount() === accountId && retainRecordIds && retainRecordIds.size > 0) {
     pruneIssuedDocFormatPreviewMemoryCache(retainRecordIds);
     const thumbRetain = new Set<string>();
     for (const id of retainRecordIds) thumbRetain.add(`${id}:p1`);
@@ -80,7 +82,7 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 async function readRecord(id: string): Promise<IssuedFormatPreviewRecord | null> {
-  const db = await openAppDb();
+  const db = await openCompanyDb();
   const row = await requestToPromise(
     db.transaction(ISSUED_FORMAT_PREVIEW_STORE, "readonly").objectStore(ISSUED_FORMAT_PREVIEW_STORE).get(id),
   );
@@ -88,7 +90,7 @@ async function readRecord(id: string): Promise<IssuedFormatPreviewRecord | null>
 }
 
 async function mergeRecord(patch: IssuedFormatPreviewRecord): Promise<void> {
-  const db = await openAppDb();
+  const db = await openCompanyDb();
   const tx = db.transaction(ISSUED_FORMAT_PREVIEW_STORE, "readwrite");
   const store = tx.objectStore(ISSUED_FORMAT_PREVIEW_STORE);
   const current = (await requestToPromise(store.get(patch.id))) as IssuedFormatPreviewRecord | undefined;

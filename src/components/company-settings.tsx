@@ -15,6 +15,7 @@ import {
   type CompanyFieldChange,
 } from "@/lib/companies/company-draft-diff";
 import { useApp } from "@/components/app-state";
+import { activeCompanyAccount } from "@/lib/companies/account-db";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -359,6 +360,8 @@ export function CompanySettings({
 
   async function persist() {
     if (!draft || saving) return;
+    const accountId = app.accountId;
+    if (!accountId || activeCompanyAccount() !== accountId) return;
     const legalName = draft.legalName.trim();
     const lnErr = validateCompanyLegalName(draft.legalName);
     const taxErr = validateCompanyTaxId(draft.taxId);
@@ -414,18 +417,21 @@ export function CompanySettings({
         updatedAt: new Date().toISOString(),
       };
       if (companies.length === 0) next.isDefault = true;
-      await saveCompany(next);
+      await saveCompany(next, accountId);
+      if (activeCompanyAccount() !== accountId) return;
       draftBaselineRef.current = snapshotFromCompany(next);
       let rows: CompanyRecord[];
       if (app.signedIn && app.spreadsheetId) {
         const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
+        if (activeCompanyAccount() !== accountId) return;
         // ใช้ IndexedDB หลังบันทึก — อย่า pull ชีดทันทีเพื่อกันทับด้วยแคช/แถวเก่า
-        rows = await listCompanies();
+        rows = await listCompanies(accountId);
         setNote(pushed ? "บันทึกบริษัทแล้ว" : COMPANY_SAVED_SHEET_PUSH_FAILED);
       } else {
-        rows = await listCompanies();
+        rows = await listCompanies(accountId);
         setNote("บันทึกบริษัทแล้ว");
       }
+      if (activeCompanyAccount() !== accountId) return;
       setCompanies(rows);
       closeCompanyDraft();
       setNeedCompany(false);
@@ -436,18 +442,24 @@ export function CompanySettings({
 
   async function remove() {
     if (!removeId || removing) return;
+    const accountId = app.accountId;
+    if (!accountId || activeCompanyAccount() !== accountId) return;
     setRemoving(true);
     try {
       const deleted =
-        companies.find((row) => row.id === removeId) ?? (await listCompanies()).find((row) => row.id === removeId);
-      await deleteCompany(removeId);
-      const rows = await listCompanies();
+        companies.find((row) => row.id === removeId) ?? (await listCompanies(accountId)).find((row) => row.id === removeId);
+      if (activeCompanyAccount() !== accountId) return;
+      await deleteCompany(removeId, accountId);
+      if (activeCompanyAccount() !== accountId) return;
+      const rows = await listCompanies(accountId);
+      if (activeCompanyAccount() !== accountId) return;
       setCompanies(rows);
       closeCompanyDraft();
       setRemoveId(null);
       if (app.signedIn && app.spreadsheetId) {
         const pushed = await pushCompaniesToSheet(app.spreadsheetId, rows, { replace: true });
-        if (pushed && deleted) forgetDeletedCompany(deleted);
+        if (activeCompanyAccount() !== accountId) return;
+        if (pushed && deleted) forgetDeletedCompany(deleted, accountId);
         setNote(pushed ? "ลบบริษัทแล้ว" : COMPANY_SAVED_SHEET_PUSH_FAILED);
       } else {
         setNote("ลบบริษัทแล้ว");
@@ -782,17 +794,22 @@ export function CompanySettings({
                       className="company-default-badge"
                       disabled={saving}
                       onClick={() => {
+                        const accountId = app.accountId;
+                        if (!accountId || activeCompanyAccount() !== accountId) return;
                         const next = { ...draft, isDefault: true, updatedAt: new Date().toISOString() };
                         setDraft(next);
-                        void saveCompany(next).then(async () => {
+                        void saveCompany(next, accountId).then(async () => {
+                          if (activeCompanyAccount() !== accountId) return;
                           let rows: CompanyRecord[];
                           if (app.signedIn && app.spreadsheetId) {
                             const pushed = await pushCompaniesToSheet(app.spreadsheetId, [next]);
+                            if (activeCompanyAccount() !== accountId) return;
                             if (!pushed) setNote(COMPANY_SAVED_SHEET_PUSH_FAILED);
-                            rows = await listCompanies();
+                            rows = await listCompanies(accountId);
                           } else {
-                            rows = await listCompanies();
+                            rows = await listCompanies(accountId);
                           }
+                          if (activeCompanyAccount() !== accountId) return;
                           setCompanies(rows);
                           draftBaselineRef.current = snapshotFromCompany(next);
                         });

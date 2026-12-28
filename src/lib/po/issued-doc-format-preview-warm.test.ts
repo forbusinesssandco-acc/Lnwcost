@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setActiveCompanyAccount } from "@/lib/companies/account-db";
 import type { IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { issuedDocFormatPreviewCacheKey, issuedDocFormatPreviewRevision } from "@/lib/po/issued-doc-format-preview";
@@ -32,7 +33,9 @@ const company = {
 } satisfies CompanyRecord;
 
 describe("warmIssuedFormatPreviewCaches", () => {
+  afterEach(() => setActiveCompanyAccount(""));
   it("skips work when thumbnails are already in memory", async () => {
+    setActiveCompanyAccount("preview-account");
     const revision = issuedDocFormatPreviewRevision(company);
     const cacheKey = issuedDocFormatPreviewCacheKey(company.id, "pqt", revision, "classic");
     setCachedPdfThumbnail(`${cacheKey}:p1`, { url: "data:,", width: 10, height: 10 });

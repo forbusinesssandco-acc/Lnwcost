@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { CompanyRecord } from "@/lib/companies/store";
 import {
   ensureCompaniesWithSheet,
@@ -12,13 +12,22 @@ import { listCompanies } from "@/lib/companies/store";
 export function useSettingsCompanies(
   spreadsheetId: string,
   signedIn: boolean,
+  accountId: string,
   options?: { onSheetNotFound?: (spreadsheetId: string) => void },
 ) {
-  const [companies, setCompanies] = useState<CompanyRecord[]>([]);
+  const [companyState, setCompanyState] = useState<{ accountId: string; rows: CompanyRecord[] }>({ accountId: "", rows: [] });
+  const companies = companyState.accountId === accountId ? companyState.rows : [];
+  const setCompanies: Dispatch<SetStateAction<CompanyRecord[]>> = useCallback((next) => {
+    setCompanyState((current) => ({
+      accountId,
+      rows: typeof next === "function" ? next(current.accountId === accountId ? current.rows : []) : next,
+    }));
+  }, [accountId]);
   const onSheetNotFound = options?.onSheetNotFound;
 
   useEffect(() => {
     let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) setCompanies([]); });
     void loadSettingsCompanies(
       spreadsheetId,
       signedIn,
@@ -32,7 +41,7 @@ export function useSettingsCompanies(
     return () => {
       cancelled = true;
     };
-  }, [spreadsheetId, signedIn, onSheetNotFound]);
+  }, [spreadsheetId, signedIn, accountId, onSheetNotFound, setCompanies]);
 
   const refreshCompanies = useCallback(async () => {
     try {
@@ -50,7 +59,7 @@ export function useSettingsCompanies(
       }
       throw error;
     }
-  }, [spreadsheetId, signedIn, onSheetNotFound]);
+  }, [spreadsheetId, signedIn, onSheetNotFound, setCompanies]);
 
   return { companies, setCompanies, refreshCompanies };
 }

@@ -623,6 +623,7 @@ export function PoForm({
 
   useEffect(() => {
     let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) setCompanies([]); });
     let seededPaymentTerms = false;
     queueMicrotask(() => {
       if (!cancelled) setCompaniesFieldReady(false);
@@ -662,7 +663,7 @@ export function PoForm({
     return () => {
       cancelled = true;
     };
-  }, [app.spreadsheetId, app.signedIn, docFields.paymentTerms, launch.companyId, modeConfig.issuedDocKind]);
+  }, [app.accountId, app.spreadsheetId, app.signedIn, docFields.paymentTerms, launch.companyId, modeConfig.issuedDocKind]);
 
   useEffect(() => {
     if (mode !== "po" || !docFields.customerReferenceNo || !app.signedIn || !app.spreadsheetId?.trim()) {

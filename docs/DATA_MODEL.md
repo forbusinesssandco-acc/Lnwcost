@@ -7,7 +7,8 @@
 | ชั้น | ที่อยู่ | เก็บอะไร | หมายเหตุ |
 |------|---------|----------|----------|
 | **Google Sheet** | สเปรดชีตที่ผู้ใช้เชื่อม | เอกสารจับ, บรรทัด, suppliers, history, เอกสารออก, purchases, companies | source of truth สำหรับข้อมูลจัดซื้อ. ดาวน์โหลด `.xlsx` (`GET /api/sheets/export-xlsx`) เป็นสำเนา |
-| **IndexedDB** | `src/lib/offline/db.ts` (`lnwcost` v5) | สโตร์ `queue`, `companies`, `issued_pos`, `issued_quotes`, `sheet_trash`, `issued_format_previews` | `accountId` มีเฉพาะ `queue` และ `sheet_trash` |
+| **IndexedDB** | `src/lib/offline/db.ts` (`lnwcost` v5) | สโตร์ `queue`, `sheet_trash`; สโตร์ `companies`, `issued_pos`, `issued_quotes`, `issued_format_previews` รุ่นเก่ายังคงอยู่แต่ไม่อ่านเพื่อไม่ให้ข้อมูลข้ามบัญชี และถูกล้างเมื่อผู้ใช้ออกจากระบบตามพฤติกรรมเดิม | `accountId` มีใน `queue` และ `sheet_trash` |
+| **IndexedDB ต่อบัญชี** | `src/lib/companies/account-db.ts` (`lnwcost-companies:<Google sub>`) | `companies`, `issued_pos`, `issued_quotes`, `issued_format_previews` | บัญชีใหม่เริ่มว่าง; ดึงบริษัทของตัวเองจากชีตที่เชื่อม ไม่มีการย้ายแถวเก่าที่ระบุเจ้าของไม่ได้โดยอัตโนมัติ |
 | **IndexedDB** | `src/lib/po/device-save-folder.ts` (`lnwcost-device-save`) | handle โฟลเดอร์บันทึกเอกสารออกลงเครื่อง | คนละฐานกับคิวซิงก์ |
 | **sessionStorage** | `lnwcost:home-import-queue` | กลุ่ม import บนหน้าหลัก | ไม่ใช่คิวซิงก์เต็มรูป |
 | **localStorage** | `lnwcost:sheets:${accountId}`, `lnwcost:consent:${accountId}`, คีย์ `lnwcost:*` อื่น | รายชื่อชีตที่ลิงก์, consent AI, แคชตัวอย่างรูปแบบ, โฟลเดอร์เอกสารออก, ร่างค่าใช้จ่ายโปรเจกต์ | รายการเต็มใน `docs/PRIVACY_INVENTORY.md` § เบราว์เซอร์ |

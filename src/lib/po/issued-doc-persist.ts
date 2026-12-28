@@ -5,6 +5,7 @@ import { pushIssuedDocToSheet } from "@/lib/sheets/push-issued-doc";
 import type { IssuedDocSheetInput } from "@/lib/sheets/build-issued-doc";
 import type { CompanyRecord } from "@/lib/companies/store";
 import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
+import { activeCompanyAccount } from "@/lib/companies/account-db";
 
 export async function uploadIssuedDocPdfToDrive(
   bytes: Uint8Array,
@@ -34,8 +35,12 @@ export async function pushIssuedDocSheetFromEditor(
   kindTarget?: { once?: boolean; sheetId?: string },
 ): Promise<{ ok: boolean; error?: string; kindError?: string }> {
   if (!spreadsheetId) return { ok: false, error: "ยังไม่ได้เชื่อมชีต" };
+  const accountChanged = () => !accountId || activeCompanyAccount() !== accountId;
+  if (accountChanged()) return { ok: false, error: "บัญชีเปลี่ยนระหว่างบันทึกเอกสาร" };
   const rows = await ensureCompaniesWithSheet(spreadsheetId, signedIn);
+  if (accountChanged()) return { ok: false, error: "บัญชีเปลี่ยนระหว่างบันทึกเอกสาร" };
   await pushCompaniesToSheet(spreadsheetId, rows, { replace: true });
+  if (accountChanged()) return { ok: false, error: "บัญชีเปลี่ยนระหว่างบันทึกเอกสาร" };
   return pushIssuedDocToSheet(spreadsheetId, document, {
     accountId,
     kindSheetId: kindTarget?.sheetId,
@@ -55,6 +60,9 @@ export async function persistIssuedDocPdfAndSheet(options: {
   kindTarget?: { once?: boolean; sheetId?: string };
   onSheetProgress?: () => void;
 }): Promise<{ ok: boolean; error?: string; kindError?: string; drive?: { id: string; url: string } }> {
+  if (!options.accountId || activeCompanyAccount() !== options.accountId) {
+    return { ok: false, error: "บัญชีเปลี่ยนระหว่างบันทึกเอกสาร" };
+  }
   const uploaded = await uploadIssuedDocPdfToDrive(
     options.bytes,
     issuedDocDrivePdfFileName(options.docNumber, options.sellerName),

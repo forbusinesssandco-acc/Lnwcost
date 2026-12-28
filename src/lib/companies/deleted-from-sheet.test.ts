@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setActiveCompanyAccount } from "@/lib/companies/account-db";
 import {
   forgetDeletedCompany,
   rememberDeletedCompany,
@@ -27,6 +28,7 @@ const patch = {
 
 describe("deleted-from-sheet", () => {
   beforeEach(() => {
+    setActiveCompanyAccount("account-a");
     const store: Record<string, string> = {};
     vi.stubGlobal("localStorage", {
       getItem(key: string) {
@@ -47,5 +49,13 @@ describe("deleted-from-sheet", () => {
     expect(sheetCompanyDeletionBlocked({ ...patch, id: "other-id" })).toBe(true);
     forgetDeletedCompany({ id: "gone-id", taxId: "1103702093769" });
     expect(sheetCompanyDeletionBlocked(patch)).toBe(false);
+  });
+
+  it("keeps deleted company markers in their own account", () => {
+    rememberDeletedCompany({ id: patch.id, taxId: patch.taxId });
+    setActiveCompanyAccount("account-b");
+    expect(sheetCompanyDeletionBlocked(patch)).toBe(false);
+    setActiveCompanyAccount("account-a");
+    expect(sheetCompanyDeletionBlocked(patch)).toBe(true);
   });
 });

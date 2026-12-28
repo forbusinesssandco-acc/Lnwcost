@@ -1,10 +1,12 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
 import { assignDocumentFacts, readLine } from "@/lib/draft";
 import { wipeClientDataOnLogout } from "@/lib/logged-out-client";
+import { setActiveCompanyAccount } from "@/lib/companies/account-db";
+import { resetCompaniesBoot } from "@/lib/companies/store";
 import { bufferToBase64 } from "@/lib/hash";
 import { scheduleAfterPaint } from "@/lib/idle";
 import { listQueue, putQueueItem, type QueueRecord } from "@/lib/offline/db";
@@ -144,6 +146,8 @@ function loadSession(force = false): Promise<void> {
           spreadsheetId = localStorage.getItem(`lnwcost:sheet:${sub}`) ?? spreadsheetId;
         }
         if (loadId !== sessionLoadId) return;
+        if (sessionState.sub !== sub) resetCompaniesBoot();
+        setActiveCompanyAccount(sub);
         sessionState = {
           ready: true,
           configured: Boolean(data.configured),
@@ -191,6 +195,8 @@ function clearSignedInSession() {
   sessionLoadId += 1;
   sessionRequest = null;
   const { configured, dbConfigured, visionConfigured, accounts } = sessionState;
+  setActiveCompanyAccount("");
+  resetCompaniesBoot();
   sessionState = {
     ready: true,
     configured,
@@ -456,6 +462,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       confirmLegalTerms,
       logout: async () => {
         const hadSub = Boolean(sessionState.sub);
+        const loggedOutSub = sessionState.sub;
         let ok = false;
         try {
           const response = await fetch("/api/auth/logout", { method: "POST" });
@@ -468,7 +475,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await refreshSession();
         if (sessionState.sub) return false;
         if (hadSub) {
-          await wipeClientDataOnLogout();
+          await wipeClientDataOnLogout(loggedOutSub);
           await refreshQueue("__local__", false);
         }
         return true;
@@ -490,7 +497,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return <AppContext.Provider value={value}><Fragment key={accountId}>{children}</Fragment></AppContext.Provider>;
 }
 
 export function useApp(): AppValue {

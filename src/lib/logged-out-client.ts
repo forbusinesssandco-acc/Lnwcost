@@ -1,6 +1,7 @@
 import { clearQuickCompareSessionStorage } from "@/components/quick-price-compare-session";
 import { clearProductCartSessionStorage } from "@/lib/product-cart";
 import { resetCompaniesBoot } from "@/lib/companies/store";
+import { wipeCompanyDb } from "@/lib/companies/account-db";
 import { clearHomeImportSessionStorage } from "@/lib/home-import-session";
 import { wipeAppIndexedDb } from "@/lib/offline/db";
 
@@ -22,8 +23,9 @@ export function clearLoggedOutClientStorage(): void {
 }
 
 /** ล้างแคชบนเครื่องถาวร — เรียกจาก logout หลังยืนยันเท่านั้น */
-export async function wipeClientDataOnLogout(): Promise<void> {
+export async function wipeClientDataOnLogout(accountId: string): Promise<void> {
   clearLoggedOutClientStorage();
   await wipeAppIndexedDb();
+  await wipeCompanyDb(accountId);
   resetCompaniesBoot();
 }

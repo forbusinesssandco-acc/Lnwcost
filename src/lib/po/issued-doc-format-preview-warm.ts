@@ -2,6 +2,7 @@
 
 import type { IssuedDocKind } from "@/constants/sheets";
 import type { CompanyRecord } from "@/lib/companies/store";
+import { activeCompanyAccount, requireCompanyAccount } from "@/lib/companies/account-db";
 import { buildIssuedDocFormatPreviewBlob } from "@/lib/po/build-issued-doc-format-preview-blob";
 import {
   readFormatPreviewThumbFromLocal,
@@ -90,6 +91,7 @@ export async function warmIssuedFormatPreviewCaches(
   kind: IssuedDocKind,
   layoutIds: IssuedDocLayoutId[],
 ): Promise<boolean> {
+  const accountId = requireCompanyAccount();
   const revision = issuedDocFormatPreviewRevision(company);
   const entries = layoutIds.map((layoutId) => {
     const cacheKey = issuedDocFormatPreviewCacheKey(company.id, kind, revision, layoutId);
@@ -103,6 +105,7 @@ export async function warmIssuedFormatPreviewCaches(
       if (stored) rememberIssuedDocFormatPreview(cacheKey, stored);
     }),
   );
+  if (activeCompanyAccount() !== accountId) return false;
 
   const thumbsReady = entries.every(({ thumbKey }) => Boolean(getCachedPdfThumbnail(thumbKey)));
   if (thumbsReady) return false;
@@ -112,12 +115,15 @@ export async function warmIssuedFormatPreviewCaches(
   if (!stillNeedsPdf && !stillNeedsThumb) return false;
 
   const font = stillNeedsPdf || stillNeedsThumb ? await loadPoFont() : null;
+  if (activeCompanyAccount() !== accountId) return false;
 
   for (const { layoutId, cacheKey, thumbKey } of entries) {
+    if (activeCompanyAccount() !== accountId) return false;
     try {
       let pdfBlob = readCachedIssuedDocFormatPreview(cacheKey);
       if (!pdfBlob && font) {
         pdfBlob = await buildIssuedDocFormatPreviewBlob(company, kind, layoutId, font);
+        if (activeCompanyAccount() !== accountId) return false;
         rememberIssuedDocFormatPreview(cacheKey, pdfBlob);
         rememberStoredIssuedFormatPreviewPdf(cacheKey, pdfBlob);
       }
@@ -125,6 +131,7 @@ export async function warmIssuedFormatPreviewCaches(
       if (getCachedPdfThumbnail(thumbKey) || !pdfBlob) continue;
 
       const { shot, jpeg } = await rasterFormatPreviewThumb(await pdfBlob.arrayBuffer());
+      if (activeCompanyAccount() !== accountId) return false;
       setCachedPdfThumbnail(thumbKey, shot);
       rememberStoredIssuedFormatPreviewThumb(thumbKey, shot, jpeg);
       await writeFormatPreviewThumbToLocal(company.id, kind, layoutId, revision, shot, jpeg);
@@ -133,6 +140,7 @@ export async function warmIssuedFormatPreviewCaches(
     }
   }
 
+  if (activeCompanyAccount() !== accountId) return false;
   const retain = collectIssuedFormatPreviewRetainRecordIds([company], [kind], layoutIds);
   void purgeIssuedFormatPreviewStore(retain).catch(() => undefined);
   return true;

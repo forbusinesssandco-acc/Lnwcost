@@ -1,4 +1,5 @@
 import type { CompanyRecord } from "@/lib/companies/store";
+import { activeCompanyAccount } from "@/lib/companies/account-db";
 import type { IssuedDocKind } from "@/constants/sheets";
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import type { IssuedDocLayoutId } from "@/lib/po/issued-doc-layouts";
@@ -21,7 +22,7 @@ export function issuedDocFormatPreviewCacheKey(
   revision: string,
   layoutId: string,
 ): string {
-  return `${companyId}:${kind}:${layoutId}:${revision}`;
+  return `${activeCompanyAccount()}:${companyId}:${kind}:${layoutId}:${revision}`;
 }
 
 /** คีย์ IndexedDB ที่ยังใช้สำหรับตัวอย่าง PDF ของบริษัทที่โหลดอยู่ */

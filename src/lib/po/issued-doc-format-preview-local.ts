@@ -1,11 +1,12 @@
 import type { ThumbnailShot } from "@/lib/pdf/thumbnail-cache";
+import { activeCompanyAccount, requireCompanyAccount } from "@/lib/companies/account-db";
 
 const LS_PREFIX = "lnwcost:fmt-thumb:";
 
 type LocalThumb = { w: number; h: number; b64: string; revision?: string };
 
 export function formatPreviewThumbLsKey(companyId: string, kind: string, layoutId: string): string {
-  return `${LS_PREFIX}${companyId}:${kind}:${layoutId}`;
+  return `${LS_PREFIX}${requireCompanyAccount()}:${companyId}:${kind}:${layoutId}`;
 }
 
 export function readFormatPreviewThumbFromLocal(
@@ -40,7 +41,9 @@ export async function writeFormatPreviewThumbToLocal(
   jpeg: Blob,
 ): Promise<void> {
   if (typeof window === "undefined") return;
+  const accountId = requireCompanyAccount();
   const buffer = await jpeg.arrayBuffer();
+  if (activeCompanyAccount() !== accountId) return;
   const bytes = new Uint8Array(buffer);
   let binary = "";
   for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]!);

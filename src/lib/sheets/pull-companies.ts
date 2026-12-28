@@ -1,4 +1,5 @@
 import { ensureCompanies, listCompanies, mergeCompaniesFromSheetRows, type CompanyRecord } from "@/lib/companies/store";
+import { activeCompanyAccount, requireCompanyAccount } from "@/lib/companies/account-db";
 import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
 
@@ -29,10 +30,11 @@ export function clearWorkbookReconcileSession(spreadsheetId: string) {
 export async function bootstrapCompaniesOnSheet(spreadsheetId: string): Promise<void> {
   const id = spreadsheetId.trim();
   if (!id) return;
+  const accountId = requireCompanyAccount();
   invalidateSpreadsheetClientCache(id);
   clearWorkbookReconcileSession(id);
   await reconcileCompaniesSheet(id);
-  if (typeof sessionStorage !== "undefined") {
+  if (activeCompanyAccount() === accountId && typeof sessionStorage !== "undefined") {
     sessionStorage.setItem(workbookReconcileSessionKey(id), "1");
   }
 }
@@ -40,13 +42,15 @@ export async function bootstrapCompaniesOnSheet(spreadsheetId: string): Promise<
 export async function pullCompaniesFromSheet(spreadsheetId: string): Promise<number> {
   const id = spreadsheetId.trim();
   if (!id) return 0;
-  return cachedClientFetch(companiesPullKey(id), async () => {
+  const accountId = requireCompanyAccount();
+  return cachedClientFetch(`${accountId}:${companiesPullKey(id)}`, async () => {
     const response = await fetch(`/api/sheets/companies?spreadsheetId=${encodeURIComponent(id)}`);
     const data = (await response.json().catch(() => ({}))) as { error?: string; rows?: Record<string, string>[] };
     if (!response.ok) {
       assertSheetResponse(id, response);
       return 0;
     }
+    if (activeCompanyAccount() !== accountId) return 0;
     return mergeCompaniesFromSheetRows(data.rows ?? []);
   });
 }
@@ -163,17 +167,26 @@ export async function reconcileCompaniesSheet(
 }> {
   const id = spreadsheetId.trim();
   if (!id) return { removed: 0, pushed: false };
-  if (!options?.migrateIdentifierDigits && (await workbookReconcileMarked(id))) {
-    return { removed: 0, pushed: false };
+  const accountId = requireCompanyAccount();
+  const assertAccount = () => {
+    if (activeCompanyAccount() !== accountId) throw new Error("company_account_changed");
+  };
+  if (!options?.migrateIdentifierDigits) {
+    const marked = await workbookReconcileMarked(id);
+    assertAccount();
+    if (marked) return { removed: 0, pushed: false };
   }
   let identifierCellsUpdated: number | undefined;
   if (options?.migrateIdentifierDigits) {
     const migrated = await migrateIdentifierDigitsOnSheet(id);
+    assertAccount();
     identifierCellsUpdated = migrated.updated;
   }
   try {
     await reorderColumnsOnSheet(id);
+    assertAccount();
   } catch (error) {
+    assertAccount();
     if (error instanceof LinkedSheetNotFoundError) throw error;
     /* เรียงคอลัมน์ไม่สำเร็จยัง reconcile ต่อได้ */
   }
@@ -181,14 +194,20 @@ export async function reconcileCompaniesSheet(
   let addressCellsUpdated: number | undefined;
   try {
     const migratedAddresses = await migrateThaiAddressesOnSheet(id);
+    assertAccount();
     addressCellsUpdated = migratedAddresses.updated;
   } catch (error) {
+    assertAccount();
     if (error instanceof LinkedSheetNotFoundError) throw error;
     addressOk = false;
   }
+  assertAccount();
   const removed = await repairCompaniesOnSheet(id);
+  assertAccount();
   await pullCompaniesFromSheet(id);
+  assertAccount();
   const pushed = await pushCompaniesToSheet(id);
+  assertAccount();
   if (addressOk) {
     try {
       await markWorkbookReconciled(id);
@@ -206,7 +225,9 @@ export async function ensureCompaniesWithSheet(
   options?: { reconcile?: boolean },
 ): Promise<Awaited<ReturnType<typeof ensureCompanies>>> {
   if (!signedIn) return [];
+  const accountId = requireCompanyAccount();
   await ensureCompanies(true);
+  if (activeCompanyAccount() !== accountId) return [];
   if (spreadsheetId?.trim()) {
     try {
       if (options?.reconcile) {
@@ -214,7 +235,7 @@ export async function ensureCompaniesWithSheet(
         const done = typeof sessionStorage !== "undefined" && sessionStorage.getItem(key);
         if (!done) {
           await reconcileCompaniesSheet(spreadsheetId);
-          if (typeof sessionStorage !== "undefined") sessionStorage.setItem(key, "1");
+          if (activeCompanyAccount() === accountId && typeof sessionStorage !== "undefined") sessionStorage.setItem(key, "1");
         } else {
           await pullCompaniesFromSheet(spreadsheetId);
         }
@@ -229,7 +250,8 @@ export async function ensureCompaniesWithSheet(
       /* offline / auth — ใช้ค่าในเครื่อง */
     }
   }
-  return listCompanies();
+  if (activeCompanyAccount() !== accountId) return [];
+  return listCompanies(accountId);
 }
 
 function workbookReconcileSessionKey(spreadsheetId: string) {
@@ -245,9 +267,10 @@ export function loadSettingsCompanies(
   onRows?: (rows: CompanyRecord[]) => void,
   onSheetNotFound?: (spreadsheetId: string) => void,
 ): Promise<CompanyRecord[]> {
-  const key = `${signedIn ? 1 : 0}:${spreadsheetId?.trim() ?? ""}`;
+  const key = `${activeCompanyAccount()}:${signedIn ? 1 : 0}:${spreadsheetId?.trim() ?? ""}`;
   const pending = settingsCompaniesInflight.get(key);
   if (pending) return pending;
+  const accountId = signedIn ? requireCompanyAccount() : "";
 
   const run = (async () => {
     if (!signedIn) {
@@ -255,15 +278,19 @@ export function loadSettingsCompanies(
       return [];
     }
     const local = await ensureCompanies(true);
+    if (activeCompanyAccount() !== accountId) return [];
     onRows?.(local);
     if (!spreadsheetId?.trim()) return local;
 
     let rows = local;
     try {
       await pullCompaniesFromSheet(spreadsheetId);
-      rows = await listCompanies();
+      if (activeCompanyAccount() !== accountId) return [];
+      rows = await listCompanies(accountId);
+      if (activeCompanyAccount() !== accountId) return [];
       onRows?.(rows);
     } catch (error) {
+      if (activeCompanyAccount() !== accountId) return [];
       if (error instanceof LinkedSheetNotFoundError) {
         onSheetNotFound?.(error.spreadsheetId);
         return local;
@@ -276,10 +303,13 @@ export function loadSettingsCompanies(
 
     try {
       await reconcileCompaniesSheet(spreadsheetId);
+      if (activeCompanyAccount() !== accountId) return [];
       if (typeof sessionStorage !== "undefined") sessionStorage.setItem(reconcileKey, "1");
-      rows = await listCompanies();
+      rows = await listCompanies(accountId);
+      if (activeCompanyAccount() !== accountId) return [];
       onRows?.(rows);
     } catch (error) {
+      if (activeCompanyAccount() !== accountId) return [];
       if (error instanceof LinkedSheetNotFoundError) {
         clearWorkbookReconcileSession(spreadsheetId);
         onSheetNotFound?.(error.spreadsheetId);
@@ -306,9 +336,10 @@ export function loadEditorCompanies(
   signedIn: boolean,
   onRows?: (rows: CompanyRecord[]) => void,
 ): Promise<CompanyRecord[]> {
-  const key = `editor:${signedIn ? 1 : 0}:${spreadsheetId?.trim() ?? ""}`;
+  const key = `editor:${activeCompanyAccount()}:${signedIn ? 1 : 0}:${spreadsheetId?.trim() ?? ""}`;
   const pending = editorCompaniesInflight.get(key);
   if (pending) return pending;
+  const accountId = signedIn ? requireCompanyAccount() : "";
 
   const run = (async () => {
     if (!signedIn) {
@@ -316,14 +347,18 @@ export function loadEditorCompanies(
       return [];
     }
     const local = await ensureCompanies(true);
+    if (activeCompanyAccount() !== accountId) return [];
     onRows?.(local);
     if (!spreadsheetId?.trim()) return local;
     try {
       await pullCompaniesFromSheet(spreadsheetId);
-      const rows = await listCompanies();
+      if (activeCompanyAccount() !== accountId) return [];
+      const rows = await listCompanies(accountId);
+      if (activeCompanyAccount() !== accountId) return [];
       onRows?.(rows);
       return rows;
     } catch (error) {
+      if (activeCompanyAccount() !== accountId) return [];
       if (error instanceof LinkedSheetNotFoundError) return local;
       return local;
     }

@@ -54,7 +54,8 @@
 
 | ที่เก็บ | ไฟล์อ้างอิง | หมายเหตุ |
 |---------|-------------|----------|
-| IndexedDB `lnwcost` | `src/lib/offline/db.ts` | คิวเอกสาร, บริษัท, เมตาเอกสารออก, ถังขยะชีต, แคชตัวอย่างรูปแบบเอกสาร |
+| IndexedDB `lnwcost` | `src/lib/offline/db.ts` | คิวเอกสารและถังขยะชีต; บริษัท เมตาเอกสารออก และแคชตัวอย่างรุ่นเก่าคงอยู่แต่ไม่อ่าน และถูกล้างเมื่อออกจากระบบ |
+| IndexedDB `lnwcost-companies:<Google sub>` | `src/lib/companies/account-db.ts` | บริษัท เมตาเอกสารออก และแคชตัวอย่างรูปแบบแยกตามบัญชี |
 | IndexedDB `lnwcost-device-save` | `src/lib/po/device-save-folder.ts` | handle โฟลเดอร์บันทึกเอกสารออกลงเครื่อง |
 | `localStorage` | `src/components/app-state.tsx`, `src/lib/cookie-consent/`, `src/lib/linked-sheets.ts` และคีย์ `lnwcost:*` อื่นใน client | consent, ชีตที่เชื่อม/ชีตหลัก, preference คุกกี้, แคชตัวอย่างรูปแบบ, โฟลเดอร์เอกสารออก, ร่างค่าใช้จ่ายโปรเจกต์ ฯลฯ |
 | `sessionStorage` | `src/lib/home-import-session.ts`, `src/components/quick-price-compare-session.tsx`, `src/lib/sheets/pull-companies.ts`, `src/lib/product-cart.ts` (`lnwcost:product-cart-launch` ชั่วคราวเมื่อเปิดเอกสารจากตระกร้า) | คิวนำเข้าบนแท็บ, เปรียบราคา, ธง reconcile บริษัท, ตระกร้าสินค้าต่อบัญชี (ราคา/ชื่ออ้างอิงจากชีตที่โหลดแล้ว) |

@@ -115,7 +115,7 @@ export function SettingsScreen() {
     },
     [app],
   );
-  const { companies, setCompanies, refreshCompanies } = useSettingsCompanies(app.spreadsheetId, app.signedIn, {
+  const { companies, setCompanies, refreshCompanies } = useSettingsCompanies(app.spreadsheetId, app.signedIn, app.accountId, {
     onSheetNotFound: detachStaleLinkedSheet,
   });
   const onCompanyUpdate = useCallback(
