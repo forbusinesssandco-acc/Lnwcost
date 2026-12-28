@@ -58,7 +58,7 @@ function toItem(header: string[], row: string[]): GoodsWatchItem | null {
 
 async function ensureTab(token: string, spreadsheetId: string): Promise<string[][]> {
   await ensureWorkbookTabs(token, spreadsheetId, [TAB]);
-  const rows = await readTabValues(token, spreadsheetId, TAB);
+  const rows = await readTabValues(token, spreadsheetId, TAB, true);
   if (rows.length === 0 || !rows[0]?.some((value) => value.trim())) {
     await appendTabValues(token, spreadsheetId, TAB, headerRowsForSchema(GOODS_WATCH_HEADERS));
     return headerRowsForSchema(GOODS_WATCH_HEADERS);
@@ -68,7 +68,7 @@ async function ensureTab(token: string, spreadsheetId: string): Promise<string[]
 
 async function ensureReceiptsTab(token: string, spreadsheetId: string): Promise<string[][]> {
   await ensureWorkbookTabs(token, spreadsheetId, [RECEIPTS_TAB]);
-  const rows = await readTabValues(token, spreadsheetId, RECEIPTS_TAB);
+  const rows = await readTabValues(token, spreadsheetId, RECEIPTS_TAB, true);
   if (rows.length === 0 || !rows[0]?.some((value) => value.trim())) {
     await appendTabValues(token, spreadsheetId, RECEIPTS_TAB, headerRowsForSchema(PO_RECEIPT_HEADERS));
     return headerRowsForSchema(PO_RECEIPT_HEADERS);
@@ -108,7 +108,16 @@ export async function readPoReceiptLines(
   return detail.lines.map((row, lineIndex) => {
     const id = row.item_row_id?.trim() || `${poRecordId}:line:${row.line_no?.trim() || lineIndex + 1}`;
     const name = row.item_name?.trim() || "รายการไม่มีชื่อ";
-    const lineHistory = history.filter((event) => event.itemRowId === id);
+    const seenReceipts = new Set<string>();
+    let acceptedQuantity = 0;
+    const orderedHistory = history.filter((event) => event.itemRowId === id);
+    const lineHistory = orderedHistory.filter((event) => {
+      if (seenReceipts.has(event.id)) return false;
+      seenReceipts.add(event.id);
+      if (acceptedQuantity + event.quantity > numeric(row.original_qty ?? "") + 1e-9) return false;
+      acceptedQuantity += event.quantity;
+      return true;
+    });
     const type = suggestPoReceiptType(name);
     return {
       id,
@@ -130,6 +139,12 @@ export async function addPoReceipt(
   createdBy: string,
   input: { poRecordId: string; itemRowId: string; quantity: number; unit: string; receivedDate: string; type: PoReceiptType; receiptId: string; actorSub: string },
 ): Promise<"ok" | "not-found" | "over-received"> {
+  const receiptRows = await ensureReceiptsTab(token, spreadsheetId);
+  const receiptHeader = receiptRows[0] ?? [];
+  if (receiptRows.slice(1).some((row) => cell(row, receiptHeader.indexOf("receipt_id")) === input.receiptId)) {
+    const previous = await readPoReceiptLines(token, spreadsheetId, input.poRecordId);
+    return previous?.some((line) => line.history.some((event) => event.id === input.receiptId)) ? "ok" : "over-received";
+  }
   const lines = await readPoReceiptLines(token, spreadsheetId, input.poRecordId);
   const line = lines?.find((item) => item.id === input.itemRowId);
   if (!line) return "not-found";
@@ -148,7 +163,8 @@ export async function addPoReceipt(
     received_by_sub: input.actorSub,
     created_at: new Date().toISOString(),
   })]);
-  return "ok";
+  const current = await readPoReceiptLines(token, spreadsheetId, input.poRecordId);
+  return current?.some((item) => item.history.some((event) => event.id === input.receiptId)) ? "ok" : "over-received";
 }
 
 export async function listGoodsWatch(token: string, spreadsheetId: string): Promise<GoodsWatchItem[]> {
@@ -159,7 +175,11 @@ export async function listGoodsWatch(token: string, spreadsheetId: string): Prom
   const header = rows[0] ?? [];
   const items: GoodsWatchItem[] = [];
   const seen = new Set<string>();
+  const seenIds = new Set<string>();
   for (const row of rows.slice(1)) {
+    const id = cell(row, header.indexOf("watch_id"));
+    if (id && seenIds.has(id)) continue;
+    if (id) seenIds.add(id);
     const po = cell(row, header.indexOf("po_record_id"));
     if (po && cell(row, header.indexOf("source")) === "po") {
       if (seen.has(po)) continue;
@@ -200,8 +220,9 @@ export async function addGoodsWatch(
   },
 ): Promise<void> {
   const rows = await ensureTab(token, spreadsheetId);
+  const header = rows[0] ?? [];
+  if (rows.slice(1).some((row) => cell(row, header.indexOf("watch_id")) === input.id)) return;
   if (input.source === "po") {
-    const header = rows[0];
     const existing = rows.slice(1).find((row) => cell(row, header.indexOf("source")) === "po"
       && cell(row, header.indexOf("po_record_id")) === input.poRecordId);
     if (existing) {
@@ -269,7 +290,7 @@ export async function removeGoodsWatch(
   if (kept.length === rows.length) return false;
   const width = Math.max(header.length, 1);
   const values = kept.map((row) => row.slice());
-  if (values.length < rows.length) values.push(Array.from({ length: width }, () => ""));
+  while (values.length < rows.length) values.push(Array.from({ length: width }, () => ""));
   await rewriteGoodsWatchRows(token, spreadsheetId, values);
   return true;
 }
@@ -294,5 +315,9 @@ export async function purgeGoodsWatchPoRecords(
     return !po || !wanted.has(po);
   });
   if (kept.length === rows.length) return;
-  await rewriteGoodsWatchRows(token, spreadsheetId, kept);
+  const clearedTail = [
+    ...kept,
+    ...Array.from({ length: rows.length - kept.length }, () => Array.from({ length: Math.max(header.length, 1) }, () => "")),
+  ];
+  await rewriteGoodsWatchRows(token, spreadsheetId, clearedTail);
 }

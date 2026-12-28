@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { isDbConfigured } from "@/lib/db/client";
+import { withSheetMutationLock } from "@/lib/db/sheet-mutation-lock";
 import { z } from "zod";
 import { isIsoDate } from "@/lib/goods-watch";
 import { guardRequest, logDone } from "@/lib/security/guard";
@@ -18,6 +19,7 @@ const isoDate = z.string().refine(isIsoDate, "วันตามของไม�
 
 const createSchema = z.object({
   spreadsheetId: z.string().min(1).max(200),
+  id: z.string().uuid(),
   source: z.enum(["po", "manual"]),
   poRecordId: z.string().max(200).optional(),
   title: z.string().trim().min(1).max(200),
@@ -89,15 +91,16 @@ export async function POST(request: Request) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: parsed.data.source === "po" ? "เลือกใบสั่งซื้อ" : "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
+  if (!isDbConfigured()) return NextResponse.json({ error: "ต้องตั้งค่า DATABASE_URL ก่อนบันทึกรายการตามของ" }, { status: 503 });
   try {
-    await addGoodsWatch(session.accessToken, spreadsheetId, session.sub, {
-      id: randomUUID(),
+    await withSheetMutationLock(spreadsheetId, () => addGoodsWatch(session.accessToken, spreadsheetId, session.sub, {
+      id: parsed.data.id,
       source: parsed.data.source,
       poRecordId: parsed.data.source === "po" ? poRecordId : "",
       title: parsed.data.title,
       supplierName: parsed.data.supplierName?.trim() ?? "",
       followUpDate: parsed.data.followUpDate,
-    });
+    }));
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ ok: true });
   } catch (error) {
@@ -119,8 +122,9 @@ export async function PATCH(request: Request) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "วันตามของไม่ถูกต้อง" }, { status: 400 });
   }
+  if (!isDbConfigured()) return NextResponse.json({ error: "ต้องตั้งค่า DATABASE_URL ก่อนเลื่อนวันตามของ" }, { status: 503 });
   try {
-    const updated = await updateGoodsWatchDate(session.accessToken, spreadsheetId, parsed.data.watchId, parsed.data.followUpDate, session.sub);
+    const updated = await withSheetMutationLock(spreadsheetId, () => updateGoodsWatchDate(session.accessToken, spreadsheetId, parsed.data.watchId, parsed.data.followUpDate, session.sub));
     if (!updated) {
       logDone(guard.requestId, route, 404);
       return NextResponse.json({ error: "ไม่พบรายการตามของ" }, { status: 404 });
@@ -146,8 +150,9 @@ export async function DELETE(request: Request) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ไม่พบรายการตามของ" }, { status: 400 });
   }
+  if (!isDbConfigured()) return NextResponse.json({ error: "ต้องตั้งค่า DATABASE_URL ก่อนปิดรายการตามของ" }, { status: 503 });
   try {
-    const removed = await removeGoodsWatch(session.accessToken, spreadsheetId, parsed.data.watchId, session.sub);
+    const removed = await withSheetMutationLock(spreadsheetId, () => removeGoodsWatch(session.accessToken, spreadsheetId, parsed.data.watchId, session.sub));
     if (!removed) {
       logDone(guard.requestId, route, 404);
       return NextResponse.json({ error: "ไม่พบรายการตามของ" }, { status: 404 });

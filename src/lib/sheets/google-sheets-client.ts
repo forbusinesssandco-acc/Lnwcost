@@ -22,6 +22,7 @@ interface SheetProps {
 
 const READ_RETRYABLE = new Set([429, 500, 502, 503, 504]);
 const WRITE_RETRYABLE = new Set([429, 500, 503]);
+const APPEND_RETRYABLE = new Set([429]);
 const READ_CACHE_MS = 20_000;
 const readCache = new Map<string, { at: number; text: string }>();
 const readInflight = new Map<string, Promise<unknown>>();
@@ -84,13 +85,13 @@ function googleReadCache(token: string, url: string): { cacheKey: string; epochP
   return { cacheKey: "", epochPrefix: "" };
 }
 
-export async function googleFetch<T>(token: string, url: string, init?: RequestInit): Promise<T> {
+export async function googleFetch<T>(token: string, url: string, init?: RequestInit, bypassCache = false): Promise<T> {
   if (!isGoogleApiUrl(url)) throw new SheetsError(400);
   const key = tokenKey(token);
   const method = (init?.method ?? "GET").toUpperCase();
   const spreadsheetId = spreadsheetIdFromUrl(url);
   const { cacheKey, epochPrefix } = googleReadCache(token, url);
-  if (method === "GET" && cacheKey) {
+  if (method === "GET" && cacheKey && !bypassCache) {
     const hit = readCache.get(cacheKey);
     if (hit && Date.now() - hit.at < READ_CACHE_MS) {
       if (!hit.text) return {} as T;
@@ -98,12 +99,12 @@ export async function googleFetch<T>(token: string, url: string, init?: RequestI
     }
     const pending = readInflight.get(`${cacheKey}#${readEpoch.get(epochPrefix) ?? 0}`);
     if (pending) return pending as Promise<T>;
-  } else {
+  } else if (method !== "GET") {
     dropCachedReads(token, spreadsheetId);
     if (!spreadsheetId) dropGoogleReads(token);
   }
   const epoch = epochPrefix ? (readEpoch.get(epochPrefix) ?? 0) : 0;
-  const retryable = method === "GET" ? READ_RETRYABLE : WRITE_RETRYABLE;
+  const retryable = method === "GET" ? READ_RETRYABLE : url.includes(":append?") ? APPEND_RETRYABLE : WRITE_RETRYABLE;
   const run = (async (): Promise<T> => {
     let lastStatus = 502;
     for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -129,7 +130,7 @@ export async function googleFetch<T>(token: string, url: string, init?: RequestI
       }
       const text = await response.text();
       if (response.ok) {
-        if (method === "GET" && cacheKey && (readEpoch.get(epochPrefix) ?? 0) === epoch) {
+        if (method === "GET" && cacheKey && !bypassCache && (readEpoch.get(epochPrefix) ?? 0) === epoch) {
           readCache.set(cacheKey, { at: Date.now(), text });
         }
         if (!text) return {} as T;
@@ -151,7 +152,7 @@ export async function googleFetch<T>(token: string, url: string, init?: RequestI
     }
     throw new SheetsError(lastStatus);
   })();
-  if (method === "GET" && cacheKey) {
+  if (method === "GET" && cacheKey && !bypassCache) {
     const inflightKey = `${cacheKey}#${epoch}`;
     readInflight.set(inflightKey, run);
     void run
@@ -212,9 +213,9 @@ export function gridCells(values: unknown[] | undefined): string[][] {
   return values.map((row) => (Array.isArray(row) ? row : []).map((cell) => String(cell ?? "")));
 }
 
-export async function readValues(token: string, spreadsheetId: string, tab: string): Promise<string[][]> {
+export async function readValues(token: string, spreadsheetId: string, tab: string, fresh = false): Promise<string[][]> {
   const range = encodeURIComponent(`${quotedSheet(tab)}!A:ZZ`);
-  const data = await googleFetch<{ values?: unknown[][] }>(token, `${SHEETS_V4}/${spreadsheetId}/values/${range}`);
+  const data = await googleFetch<{ values?: unknown[][] }>(token, `${SHEETS_V4}/${spreadsheetId}/values/${range}`, undefined, fresh);
   return gridCells(data.values);
 }
 

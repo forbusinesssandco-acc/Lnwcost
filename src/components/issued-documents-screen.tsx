@@ -450,6 +450,7 @@ export function IssuedDocumentsScreen() {
         error?: string;
         snapshot?: SheetDeleteSnapshot | null;
         trashId?: string | null;
+        calendarCleanupFailed?: boolean;
       };
       if (!response.ok) {
         setMessage(data.error ?? "ยกเลิกเอกสารไม่สำเร็จ");
@@ -492,6 +493,7 @@ export function IssuedDocumentsScreen() {
         return next;
       });
       setCancelProgressStep("ยกเลิกเอกสารแล้ว");
+      if (data.calendarCleanupFailed) setMessage("ยกเลิกใบสั่งซื้อแล้ว แต่ล้างรายการในปฏิทินไม่สำเร็จ กรุณาตรวจปฏิทิน");
       cancelSmooth.aim(100);
       closeDelay = 350;
     } finally {

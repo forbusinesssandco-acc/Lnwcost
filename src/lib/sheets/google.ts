@@ -737,8 +737,8 @@ export async function listWorkbookTabTitles(token: string, spreadsheetId: string
   return meta.sheets.map((sheet) => sheet.title).filter(Boolean);
 }
 
-export async function readTabValues(token: string, spreadsheetId: string, tab: string): Promise<string[][]> {
-  return readValues(token, spreadsheetId, tab);
+export async function readTabValues(token: string, spreadsheetId: string, tab: string, fresh = false): Promise<string[][]> {
+  return readValues(token, spreadsheetId, tab, fresh);
 }
 
 export async function appendTabValues(
@@ -749,21 +749,11 @@ export async function appendTabValues(
   valueInputOption: SheetsValueInputOption = "RAW",
 ): Promise<void> {
   if (rows.length === 0) return;
-  const existing = await readValues(token, spreadsheetId, tab);
-  const start = existing.length === 0 ? 1 : existing.length + 1;
-  const endRow = start + rows.length - 1;
-  const width = Math.max(...rows.map((row) => row.length), 1);
-  await writeRanges(
-    token,
-    spreadsheetId,
-    [
-      {
-        range: `${quotedSheet(tab)}!A${start}:${columnLetter(width)}${endRow}`,
-        values: rows,
-      },
-    ],
-    valueInputOption,
-  );
+  const range = encodeURIComponent(`${quotedSheet(tab)}!A1`);
+  await googleFetch(token, `${SHEETS_V4}/${spreadsheetId}/values/${range}:append?valueInputOption=${valueInputOption}&insertDataOption=INSERT_ROWS`, {
+    method: "POST",
+    body: JSON.stringify({ values: rows }),
+  });
 }
 
 export async function ensureWorkbookTabs(token: string, spreadsheetId: string, titles: string[]): Promise<void> {

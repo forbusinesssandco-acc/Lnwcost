@@ -26,6 +26,7 @@ const rows = [
     "u",
     new Date().toISOString(),
   ],
+  ["w3", "PO-OLD", "A", "po-deleted", "2026-12-03", "", "po", "u", new Date().toISOString()],
 ] as string[][];
 
 vi.mock("@/lib/sheets/google", () => ({
@@ -44,6 +45,8 @@ vi.mock("@/lib/sheets/google-sheets-client", () => ({
 
 it("drops goods_watch rows tied to deleted purchase orders", async () => {
   await purgeGoodsWatchPoRecords("token", "sheet", ["po-deleted"]);
-  expect(rows).toHaveLength(2);
+  expect(rows).toHaveLength(4);
   expect(rows[1]?.[3]).toBe("po-kept");
+  expect(rows[2]?.every((value) => value === "")).toBe(true);
+  expect(rows[3]?.every((value) => value === "")).toBe(true);
 });

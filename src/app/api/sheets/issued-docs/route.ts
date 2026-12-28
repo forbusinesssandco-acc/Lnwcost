@@ -19,6 +19,8 @@ import { safeGoogleHref } from "@/lib/google-external-links";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
+import { isDbConfigured } from "@/lib/db/client";
+import { withSheetMutationLock } from "@/lib/db/sheet-mutation-lock";
 import { cancelIssuedDocument, readIssuedSalesDocumentsCatalog, readPurchasePoRows } from "@/lib/issued-doc";
 import { poRecordIdsFromDeleteSnapshot, purgeGoodsWatchPoRecords } from "@/lib/sheets/goods-watch";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
@@ -264,6 +266,10 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   const salesDocId = parsed.data.salesDocId?.trim() ?? "";
+  if (parsed.data.kind === "po" && !isDbConfigured()) {
+    logDone(guard.requestId, route, 503);
+    return NextResponse.json({ error: "ต้องตั้งค่า DATABASE_URL ก่อนยกเลิกใบสั่งซื้อ" }, { status: 503 });
+  }
   const purchaseId = salesDocId.startsWith("purchase:")
     ? salesDocId.slice("purchase:".length).trim()
     : "";
@@ -276,7 +282,8 @@ export async function DELETE(request: Request) {
   ];
   const driveFileIdsForTrash = [parsed.data.driveFileId, ...attachmentDriveFileIds];
   try {
-    const { snapshot } = await cancelIssuedDocument(session.accessToken, spreadsheetId, {
+    const cancelAndClean = async () => {
+      const { snapshot } = await cancelIssuedDocument(session.accessToken, spreadsheetId, {
       createdBy: session.sub,
       docNumber: parsed.data.docNumber,
       kind: parsed.data.kind,
@@ -284,13 +291,23 @@ export async function DELETE(request: Request) {
       attachmentDriveFileIds,
       salesDocId: salesDocId || undefined,
       purchaseId: purchaseId || undefined,
-    });
-    if (parsed.data.kind === "po") {
-      const poIds = poRecordIdsFromDeleteSnapshot(snapshot);
-      if (poIds.length > 0) {
-        await purgeGoodsWatchPoRecords(session.accessToken, spreadsheetId, poIds).catch(() => undefined);
+      });
+      let calendarCleanupFailed = false;
+      if (parsed.data.kind === "po") {
+        const poIds = poRecordIdsFromDeleteSnapshot(snapshot);
+        if (poIds.length > 0) {
+          try {
+            await purgeGoodsWatchPoRecords(session.accessToken, spreadsheetId, poIds);
+          } catch {
+            calendarCleanupFailed = true;
+          }
+        }
       }
-    }
+      return { snapshot, calendarCleanupFailed };
+    };
+    const { snapshot, calendarCleanupFailed } = parsed.data.kind === "po"
+      ? await withSheetMutationLock(spreadsheetId, cancelAndClean)
+      : await cancelAndClean();
     let trashId: string | null = null;
     try {
       trashId = await insertSheetTrashEntry({
@@ -303,7 +320,7 @@ export async function DELETE(request: Request) {
       trashId = null;
     }
     logDone(guard.requestId, route, 200);
-    return NextResponse.json({ ok: true, snapshot, trashId });
+    return NextResponse.json({ ok: true, snapshot, trashId, calendarCleanupFailed });
   } catch (error) {
     const status =
       error instanceof Error &&

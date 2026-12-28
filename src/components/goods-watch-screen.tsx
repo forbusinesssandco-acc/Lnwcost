@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarCheck, CalendarDays, ClockAlert, PackageCheck } from "lucide-react";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -88,9 +88,10 @@ export function GoodsWatchScreen() {
   const [source, setSource] = useState<"po" | "manual">("po");
   const [pos, setPos] = useState<PoOption[]>([]);
   const [poId, setPoId] = useState("");
+  const poIdRef = useRef("");
   const [previewLines, setPreviewLines] = useState<PoReceiptLine[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewTypes, setPreviewTypes] = useState<Record<string, PoReceiptType>>({});
+  const [receiptRequestIds, setReceiptRequestIds] = useState<Record<string, string>>({});
   const [manualDrafts, setManualDrafts] = useState<ManualDraft[]>([{ id: "manual-initial", title: "", supplierName: "", followUpDate: "" }]);
   const [poDrafts, setPoDrafts] = useState<PoDraft[]>([{ id: "po-initial", poId: "", followUpDate: "" }]);
   const [followUpDate, setFollowUpDate] = useState("");
@@ -122,8 +123,8 @@ export function GoodsWatchScreen() {
     const iso = isoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
     setToday(iso);
     setFollowUpDate(iso);
-    setManualDrafts((rows) => rows.map((row) => ({ ...row, followUpDate: row.followUpDate || iso })));
-    setPoDrafts((rows) => rows.map((row) => ({ ...row, followUpDate: row.followUpDate || iso })));
+    setManualDrafts((rows) => rows.map((row) => ({ ...row, id: row.id === "manual-initial" ? crypto.randomUUID() : row.id, followUpDate: row.followUpDate || iso })));
+    setPoDrafts((rows) => rows.map((row) => ({ ...row, id: row.id === "po-initial" ? crypto.randomUUID() : row.id, followUpDate: row.followUpDate || iso })));
     setReceiptDate(iso);
     setSelected(iso);
     setCursor({ year: now.getFullYear(), month: now.getMonth() + 1 });
@@ -222,23 +223,26 @@ export function GoodsWatchScreen() {
   }
 
   async function pickPo(id: string) {
+    poIdRef.current = id;
     setPoId(id);
     setPreviewLines([]);
-    setPreviewTypes({});
     const po = pos.find((row) => row.salesDocId === id);
-    if (!po) return;
+    if (!po) {
+      setPreviewLoading(false);
+      return;
+    }
     setPreviewLoading(true);
     try {
       const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}&poRecordId=${encodeURIComponent(id)}`);
       const payload = await response.json();
+      if (id !== poIdRef.current) return;
       if (!response.ok) throw new Error(payload.error || "โหลดรายการในใบสั่งซื้อไม่สำเร็จ");
       const lines = (payload.lines ?? []) as PoReceiptLine[];
       setPreviewLines(lines);
-      setPreviewTypes(Object.fromEntries(lines.map((line) => [line.id, line.suggestedType])));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "โหลดรายการในใบสั่งซื้อไม่สำเร็จ");
+      if (id === poIdRef.current) setError(cause instanceof Error ? cause.message : "โหลดรายการในใบสั่งซื้อไม่สำเร็จ");
     } finally {
-      setPreviewLoading(false);
+      if (id === poIdRef.current) setPreviewLoading(false);
     }
   }
 
@@ -246,11 +250,12 @@ export function GoodsWatchScreen() {
     const drafts = source === "po"
       ? poDrafts.filter((row) => row.poId).map((row) => {
           const po = pos.find((entry) => entry.salesDocId === row.poId);
-          return { poRecordId: row.poId, title: po?.number ?? "", supplierName: po?.supplierName ?? "", followUpDate: row.followUpDate };
+          return { id: row.id, poRecordId: row.poId, title: po?.number ?? "", supplierName: po?.supplierName ?? "", followUpDate: row.followUpDate };
         })
       : manualDrafts.filter((row) => row.title.trim()).map((row) => ({ ...row, poRecordId: "" }));
     for (const draft of drafts) {
       const ok = await mutate("/api/sheets/goods-watch", "POST", {
+        id: draft.id,
         source,
         poRecordId: source === "po" ? draft.poRecordId : "",
         title: draft.title.trim(),
@@ -258,6 +263,8 @@ export function GoodsWatchScreen() {
         followUpDate: draft.followUpDate,
       });
       if (!ok) return;
+      if (source === "po") setPoDrafts((rows) => rows.filter((row) => row.id !== draft.id));
+      else setManualDrafts((rows) => rows.filter((row) => row.id !== draft.id));
     }
     if (source === "po") {
       setAdding(false);
@@ -295,7 +302,10 @@ export function GoodsWatchScreen() {
   async function saveReceipt(line: PoReceiptLine) {
     const quantity = Number(receiptQty[line.id]);
     if (!receiptTarget || !Number.isFinite(quantity) || quantity <= 0 || !receiptDate) return;
+    const requestId = receiptRequestIds[line.id] ?? crypto.randomUUID();
+    setReceiptRequestIds((current) => ({ ...current, [line.id]: requestId }));
     const ok = await mutate("/api/sheets/goods-watch/receipt", "POST", {
+      receiptId: requestId,
       poRecordId: receiptTarget.poRecordId,
       itemRowId: line.id,
       quantity,
@@ -304,6 +314,11 @@ export function GoodsWatchScreen() {
       type: receiptType[line.id] ?? line.suggestedType,
     });
     if (!ok) return;
+    setReceiptRequestIds((current) => {
+      const next = { ...current };
+      delete next[line.id];
+      return next;
+    });
     setReceiptQty((current) => ({ ...current, [line.id]: "" }));
     const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}&poRecordId=${encodeURIComponent(receiptTarget.poRecordId)}`);
     const payload = await response.json();
@@ -431,21 +446,13 @@ export function GoodsWatchScreen() {
               </div>) : null}
               {source === "po" && poId ? (
                 <div className="sm:col-span-2 lg:col-span-4">
-                  <p className="mb-1 text-sm text-muted">ตรวจรายการจาก PO และกำหนดประเภทได้ ชื่อกับจำนวนแก้ที่เอกสาร PO</p>
+                  <p className="mb-1 text-sm text-muted">ตรวจรายการจาก PO · ระบบแนะนำประเภทเบื้องต้น เลือกประเภทจริงตอนบันทึกรับของ</p>
                   {previewLoading ? <p className="text-sm text-muted">กำลังโหลดรายการ…</p> : null}
                   <ul className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] px-3">
                     {previewLines.map((line) => (
                       <li key={line.id} className="flex flex-wrap items-center gap-3 py-2">
                         <span className="min-w-36 flex-1 text-sm text-ink">{line.name} · {line.quantity} {line.unit}</span>
-                        <select
-                          aria-label={`ประเภท ${line.name}`}
-                          className={`glass-chip h-9 px-2 text-sm text-ink ${focusRing}`}
-                          value={previewTypes[line.id] ?? line.suggestedType}
-                          onChange={(event) => setPreviewTypes((current) => ({ ...current, [line.id]: event.target.value as PoReceiptType }))}
-                        >
-                          <option value="goods">สินค้า</option>
-                          <option value="shipping">ค่าขนส่ง</option>
-                        </select>
+                        <span className="text-sm text-muted">แนะนำ: {line.suggestedType === "shipping" ? "ค่าขนส่ง" : "สินค้า"}</span>
                       </li>
                     ))}
                     {!previewLoading && previewLines.length === 0 ? <li className="py-2 text-sm text-muted">ไม่พบรายการในใบสั่งซื้อนี้</li> : null}
@@ -471,7 +478,7 @@ export function GoodsWatchScreen() {
               เพิ่มรายการ
             </Button>
             <div className="flex justify-end">
-              <Button type="submit" disabled={busy || !(source === "po" ? poDrafts.some((row) => row.poId && row.followUpDate) : manualDrafts.some((row) => row.title.trim() && row.followUpDate))}>
+              <Button type="submit" disabled={busy || (source === "po" && previewLoading) || !(source === "po" ? poDrafts.some((row) => row.poId && row.followUpDate) : manualDrafts.some((row) => row.title.trim() && row.followUpDate))}>
                 {busy ? (
                   <LucideGlyph icon={UiIcons.loader} size={18} className="animate-spin" aria-hidden />
                 ) : (

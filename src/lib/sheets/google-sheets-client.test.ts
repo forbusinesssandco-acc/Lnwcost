@@ -9,6 +9,16 @@ afterEach(() => {
 });
 
 describe("googleFetch transport", () => {
+  it("does not retry an ambiguous append failure", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      calls += 1;
+      return new Response("server error", { status: 500 });
+    });
+    await expect(googleFetch("tok-append", `${sheetsUrl}:append?valueInputOption=RAW`, { method: "POST", body: JSON.stringify({ values: [["x"]] }) })).rejects.toMatchObject({ status: 500 });
+    expect(calls).toBe(1);
+  });
+
   it("retries a GET after Google answers 502", async () => {
     let calls = 0;
     vi.stubGlobal("fetch", async () => {
