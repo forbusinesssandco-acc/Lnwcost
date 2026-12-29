@@ -294,7 +294,7 @@ export function TrashScreen() {
                 <>
                   <Button
                     type="button"
-                    variant="quiet"
+                    variant={allSelected ? "cancel" : "quiet"}
                     className="min-h-11 rounded-2xl px-4"
                     disabled={restoreOpen || purgeBusy}
                     onClick={toggleSelectAll}

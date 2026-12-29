@@ -679,7 +679,7 @@ export function CompanyDocNumberRulesModal({
           <div className="flex justify-end gap-2">
           <Button
             type="button"
-            variant="danger"
+            variant="cancel"
             className="min-h-10 min-w-[5.5rem] rounded-2xl px-3 text-sm"
             disabled={pending}
             onClick={dismissWithoutSave}

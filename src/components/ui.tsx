@@ -125,7 +125,10 @@ export function Button({
   className = "",
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "quiet" | "danger" | "confirm" | "cancel" }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  /** cancel = ยกเลิก — ข้อความสีเข้ม (--color-foreground); ใช้เฉพาะข้อความยกเลิก/ปิดงาน ไม่ใช่กลับแก้ไขหรือเพิ่มแถว */
+  variant?: "primary" | "quiet" | "danger" | "confirm" | "cancel";
+}) {
   const styles = {
     primary: "glass-btn glass-btn-emphasis",
     quiet: "glass-btn glass-btn-quiet",

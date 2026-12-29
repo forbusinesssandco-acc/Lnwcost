@@ -158,7 +158,7 @@ export function CameraCaptureOverlay({
         <div className="mt-3 flex gap-2">
           <Button
             type="button"
-            variant="quiet"
+            variant="cancel"
             className="min-h-12 flex-1"
             disabled={shutterBusy}
             onClick={onDismiss}

@@ -1,6 +1,6 @@
 "use client";
 
-import { fileTabNames } from "@/lib/import/page-ref";
+import { fileTabNames, prefixPages } from "@/lib/import/page-ref";
 import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay, lnwOverlayPanelDefault } from "@/components/dismissible-overlay";
@@ -10,11 +10,13 @@ import { GlassSelect } from "@/components/glass-select";
 import { Button, Field, OverlayCloseIconButton, SectionHead, TextInput, focusRing } from "@/components/ui";
 import { headerLabelTh } from "@/constants/sheet-labels";
 import {
+  groupHeaderPages,
   mappedFieldIndexes,
   mappingReady,
   type ColumnPair,
   type HeaderGroup,
 } from "@/lib/import/column-map";
+import { xlsxHeaderPages } from "@/lib/import/xlsx-headers";
 import {
   destColumnMaps,
   destPairsNeedAsk,
@@ -288,38 +290,71 @@ export function ColumnImportDialog({
     openFilePicker(acceptForKind(value));
   }
 
+  async function previewXlsxHeadersLocally(): Promise<PreviewResponse> {
+    const merged = [];
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index]!;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      merged.push(...prefixPages(xlsxHeaderPages(bytes), index, file.name));
+    }
+    const label = files.length === 1 ? (files[0]?.name ?? "ไฟล์") : `${files.length} ไฟล์`;
+    return {
+      sourceKind: "xlsx",
+      sourceLabel: label,
+      groups: groupHeaderPages(merged),
+      usedAi: false,
+      usedVision: false,
+    };
+  }
+
   async function previewSource() {
     setPending(true);
     setError("");
     const progressTotal = kind === "sheet" ? 1 : Math.max(files.length, 1);
     const progressFileName = kind === "sheet" ? "ชีตต้นทาง" : files[0]?.name ?? "";
-    publishImportProgress({
-      index: 0,
-      total: progressTotal,
-      percent: 1,
-      fileName: progressFileName,
-      status: "processing",
-      step: "อ่านหัวคอลัมน์",
-      creepCap: 14,
-    });
+    const previewNeedsUpload = kind === "sheet" || kind === "pdf" || kind === "image";
+    if (previewNeedsUpload) {
+      publishImportProgress({
+        index: 0,
+        total: progressTotal,
+        percent: 1,
+        fileName: progressFileName,
+        status: "processing",
+        step: "อ่านหัวคอลัมน์",
+        creepCap: 14,
+      });
+    }
     try {
-      let response: Response;
-      if (kind === "sheet") {
-        response = await fetch("/api/import/preview", {
+      let data: PreviewResponse;
+      if (kind === "xlsx") {
+        data = await previewXlsxHeadersLocally();
+      } else if (kind === "sheet") {
+        const response = await fetch("/api/import/preview", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ kind: "sheet", input: sheetInput.trim(), allowAi: false }),
         });
+        data = (await response.json()) as PreviewResponse;
+        if (!response.ok || !data.groups?.length) {
+          setError(data.error ?? data.note ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
+          clearImportProgress();
+          return;
+        }
       } else {
         const form = new FormData();
         form.set("kind", kind);
-        form.set("allowAi", kind === "xlsx" ? "0" : isAiConsentOn(consent) ? "1" : "0");
+        form.set("allowAi", isAiConsentOn(consent) ? "1" : "0");
         for (const file of files) form.append("file", file);
-        response = await fetch("/api/import/preview", { method: "POST", body: form });
+        const response = await fetch("/api/import/preview", { method: "POST", body: form });
+        data = (await response.json()) as PreviewResponse;
+        if (!response.ok || !data.groups?.length) {
+          setError(data.error ?? data.note ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
+          clearImportProgress();
+          return;
+        }
       }
-      const data = (await response.json()) as PreviewResponse;
-      if (!response.ok || !data.groups?.length) {
-        setError(data.error ?? data.note ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
+      if (!data.groups?.length) {
+        setError(data.note ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
         clearImportProgress();
         return;
       }
@@ -981,7 +1016,7 @@ export function ColumnImportDialog({
           {step === "done" ? (
             <OverlayCloseIconButton disabled={pending} onClick={onDismiss} />
           ) : (
-            <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={onDismiss}>
+            <Button type="button" variant="cancel" className="min-h-11" disabled={pending} onClick={onDismiss}>
               ยกเลิก
             </Button>
           )}

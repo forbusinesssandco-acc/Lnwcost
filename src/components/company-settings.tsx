@@ -884,7 +884,7 @@ export function CompanySettings({
               <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-3">
                 <Button
                   type="button"
-                  variant="cancel"
+                  variant="quiet"
                   className="min-h-11 w-full rounded-2xl"
                   disabled={saving}
                   onClick={() => setUnsavedOpen(false)}

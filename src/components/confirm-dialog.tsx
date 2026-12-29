@@ -108,7 +108,7 @@ export function ConfirmDialog({
         <div className="grid grid-cols-2 gap-2 pt-0.5">
           <Button
             type="button"
-            variant="cancel"
+            variant="quiet"
             className="min-h-11 w-full rounded-2xl"
             disabled={pending}
             onClick={onDismiss}

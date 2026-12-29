@@ -2072,7 +2072,7 @@ export function PoForm({
                   ))}
                   <Button
                     type="button"
-                    variant="cancel"
+                    variant="quiet"
                     className="min-h-11"
                     onClick={() =>
                       setBillingIncludedInvoices([

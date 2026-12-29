@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { toMarkdownBytes } from "@firecrawl/anydoc";
 import { anydocFormatFromFileName } from "@/lib/anydoc/formats";
 import { AiNotConfiguredError } from "@/lib/ai/provider";
@@ -16,6 +15,7 @@ import { pdfFirstPagePng } from "@/lib/ocr/pdf-page-image";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { prefixPages } from "@/lib/import/page-ref";
 import { readSpreadsheetHeaderRows } from "@/lib/sheets/google";
+import { xlsxHeaderPages } from "@/lib/import/xlsx-headers";
 
 export type ImportSourceKind = "sheet" | "xlsx" | "pdf" | "image";
 
@@ -124,17 +124,7 @@ export async function previewGoogleSheet(
   };
 }
 
-export function xlsxHeaderPages(bytes: Uint8Array): HeaderPage[] {
-  const book = XLSX.read(bytes, { type: "array" });
-  return book.SheetNames.map((name) => {
-    const sheet = book.Sheets[name];
-    if (!sheet) return { id: name, title: name, headers: [] as string[] };
-    const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, defval: "", raw: false }) as string[][];
-    const headers = (rows[0] ?? []).map((cell) => String(cell ?? ""));
-    const sampleRows = rows.slice(1, 6).map((row) => row.map((cell) => String(cell ?? "")));
-    return { id: name, title: name, headers, sampleRows };
-  }).filter((page) => page.headers.some((header) => header.trim()));
-}
+export { xlsxHeaderPages } from "@/lib/import/xlsx-headers";
 
 export async function collectDocumentHeaderPages(
   bytes: Uint8Array,

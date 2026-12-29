@@ -41,7 +41,7 @@ export function SheetCreateDialog({
           />
         </Field>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="quiet" className="min-h-11" disabled={pending} onClick={onDismiss}>
+          <Button type="button" variant="cancel" className="min-h-11" disabled={pending} onClick={onDismiss}>
             ยกเลิก
           </Button>
           <Button type="button" className="min-h-11" disabled={pending || !name.trim()} onClick={onConfirm}>

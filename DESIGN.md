@@ -256,6 +256,7 @@ Nav items: `border-radius: 16px` inactive (`glass-btn-ghost`); active `nav-item-
 - **Quiet:** `glass-btn glass-btn-quiet` — transparent, borderless.
 - **Confirm (รับทราบ / ยืนยัน):** `glass-btn-confirm` — ข้อความสีเขียว (`--emerald-ink`), hover สเกลผ่าน `.glass-btn-label`.
 - **Danger (ลบ):** `glass-btn-danger` — ข้อความสีแดง (`--color-destructive`).
+- **Cancel (ยกเลิก):** `glass-btn-cancel` / `Button variant="cancel"` — ข้อความสีเข้ม (`--color-foreground`); ใช้เฉพาะการยกเลิก/ปิดงาน ไม่ใช่ «กลับไปแก้ไข» หรือปุ่มเพิ่มข้อมูล.
 - **`Button` (`ui.tsx`):** ห่อข้อความใน `.glass-btn-label` เพื่อให้ hover สเกลครบทุกปุ่มข้อความ.
 - **All `glass-btn`:** hover scales direct children + `.glass-btn-label` ด้วย **`--icon-hover-scale` (1.14)** — no fill, border, or lens.
 - **Quick compare / แผงแน่น:** **`--icon-hover-scale-dense` (1.22)**.

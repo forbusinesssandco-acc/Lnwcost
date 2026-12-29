@@ -352,7 +352,7 @@ button.glass-chip.glass-combobox-field {
 
 .glass-btn.glass-btn-cancel,
 .glass-btn.glass-btn-cancel > .glass-btn-label {
-  color: var(--muted) !important;
+  color: var(--color-foreground) !important;
 }
 
 /* Import stack toolbar — sheet sync (beside collapse): icon only, never a filled chip */
