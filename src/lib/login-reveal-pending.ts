@@ -14,6 +14,22 @@ export const LOGIN_REVEAL_COOKIE_MAX_AGE = 120;
 
 export const HOME_REVEAL_READY_EVENT = "lnwcost:home-reveal-ready";
 
+export type LoginRevealGate = "evaluating" | "play" | "app";
+
+/** ตัดสินก่อนเปิดแดชบอร์ด — ยังไม่ hydrate หรือยังไม่รู้เซสชันตอนมีคุกกี้ ห้ามเปิดแอป */
+export function resolveLoginRevealGate(input: {
+  hydrated: boolean;
+  pending: boolean;
+  authReady: boolean;
+  signedIn: boolean;
+}): LoginRevealGate {
+  if (!input.hydrated) return "evaluating";
+  if (!input.pending) return "app";
+  if (!input.authReady) return "evaluating";
+  if (input.signedIn) return "play";
+  return "app";
+}
+
 let revealVideoPreload: Promise<void> | null = null;
 
 const pendingListeners = new Set<() => void>();

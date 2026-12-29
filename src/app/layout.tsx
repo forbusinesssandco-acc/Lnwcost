@@ -76,6 +76,19 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="th" className={`${sarabun.variable} ${inter.variable} h-full`} suppressHydrationWarning>
+      <head>
+        <style
+          dangerouslySetInnerHTML={{
+            __html:
+              'html[data-login-reveal="1"],html[data-login-reveal="1"] body{background:#fff}html[data-login-reveal="1"] body{visibility:hidden}html[data-login-reveal="1"] .login-reveal-splash{visibility:visible}',
+          }}
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(document.cookie.split(";").some(function(p){return p.trim()==="${LOGIN_REVEAL_COOKIE}=1"})){document.documentElement.setAttribute("data-login-reveal","1");}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-full antialiased" suppressHydrationWarning>
         <Script
           id="lnwcost-login-reveal-pending"

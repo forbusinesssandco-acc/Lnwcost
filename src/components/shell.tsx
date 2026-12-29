@@ -769,7 +769,11 @@ function ShellRailSupport() {
 function FrameSuspenseFallback({ children }: { children: ReactNode }) {
   const blockShell = useLoginRevealBlocksShell();
   if (blockShell) {
-    return <div className="login-reveal-shell-hidden min-h-dvh min-w-0 bg-white" aria-hidden />;
+    return (
+      <div className="login-reveal-shell-hidden min-h-dvh min-w-0 bg-white" aria-hidden>
+        {children}
+      </div>
+    );
   }
   return <FrameBody pathname={null}>{children}</FrameBody>;
 }
@@ -852,7 +856,11 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
   const shellHiddenClass = blockLoginRevealShell ? "login-reveal-shell-hidden" : "";
 
   if (blockLoginRevealShell) {
-    return <div className="login-reveal-shell-hidden min-h-dvh min-w-0 bg-white" aria-hidden />;
+    return (
+      <div className="login-reveal-shell-hidden min-h-dvh min-w-0 bg-white" aria-hidden>
+        {children}
+      </div>
+    );
   }
 
   if (bare) {

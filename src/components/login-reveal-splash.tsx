@@ -28,7 +28,9 @@ import {
   isLoginRevealPending,
   preloadLoginRevealVideo,
   releaseLoginRevealBodyLock,
+  resolveLoginRevealGate,
   subscribeLoginRevealPending,
+  type LoginRevealGate,
 } from "@/lib/login-reveal-pending";
 
 interface LoginRevealContextValue {
@@ -38,15 +40,40 @@ interface LoginRevealContextValue {
 }
 
 const LoginRevealContext = createContext<LoginRevealContextValue | null>(null);
-const LoginRevealSsrPendingContext = createContext(false);
 
-export function useLoginRevealPending(): boolean {
-  const serverPending = useContext(LoginRevealSsrPendingContext);
+function useClientRevealGateReady(): boolean {
   return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+}
+
+function useRevealPendingFlag(): boolean {
+  const hydrated = useClientRevealGateReady();
+  const storePending = useSyncExternalStore(
     subscribeLoginRevealPending,
     getLoginRevealPendingSnapshot,
-    () => serverPending,
+    () => false,
   );
+  if (!hydrated) return false;
+  return storePending || isLoginRevealPending();
+}
+
+export function useLoginRevealGate(): LoginRevealGate {
+  const hydrated = useClientRevealGateReady();
+  const pending = useRevealPendingFlag();
+  const app = useApp();
+  return resolveLoginRevealGate({
+    hydrated,
+    pending,
+    authReady: app.ready,
+    signedIn: app.signedIn,
+  });
+}
+
+export function useLoginRevealPending(): boolean {
+  return useLoginRevealGate() !== "app";
 }
 
 export function useLoginReveal(): LoginRevealContextValue {
@@ -62,38 +89,37 @@ export function useLoginReveal(): LoginRevealContextValue {
 }
 
 export function useLoginRevealBlocksShell(): boolean {
-  const pending = useLoginRevealPending();
+  const gate = useLoginRevealGate();
   const { covering } = useLoginReveal();
-  return pending || covering;
+  return gate !== "app" || covering;
 }
 
 export function LoginRevealProvider({
   children,
-  initialPending = false,
 }: {
   children: ReactNode;
   initialPending?: boolean;
 }) {
-  return (
-    <LoginRevealSsrPendingContext.Provider value={initialPending}>
-      <LoginRevealProviderInner>{children}</LoginRevealProviderInner>
-    </LoginRevealSsrPendingContext.Provider>
-  );
+  return <LoginRevealProviderInner>{children}</LoginRevealProviderInner>;
 }
 
 function LoginRevealProviderInner({ children }: { children: ReactNode }) {
-  const pending = useLoginRevealPending();
+  const gate = useLoginRevealGate();
+  const pending = useRevealPendingFlag();
   const [phase, setPhaseState] = useState<LoginRevealPhase>("idle");
   const setPhase = useCallback((next: LoginRevealPhase) => {
     setPhaseState((prev) => (prev === next ? prev : next));
     syncLoginRevealPhase(next);
   }, []);
-  const covering = pending || phase === "show" || phase === "exit";
+  const covering = gate !== "app" || phase === "show" || phase === "exit";
 
   useLayoutEffect(() => {
-    if (isLoginRevealPending() || phase === "show" || phase === "exit") applyLoginRevealBodyLock();
-    else releaseLoginRevealBodyLock();
-  }, [pending, phase]);
+    if (gate !== "app" || pending || phase === "show" || phase === "exit") {
+      applyLoginRevealBodyLock();
+      return;
+    }
+    releaseLoginRevealBodyLock();
+  }, [gate, pending, phase]);
 
   const value = useMemo(
     () => ({ phase, covering, setPhase }),
@@ -146,13 +172,10 @@ function LoginRevealSplash({
 export function LoginRevealOverlay() {
   const app = useApp();
   const reduceMotion = useReducedMotion();
-  const pending = useLoginRevealPending();
+  const gate = useLoginRevealGate();
+  const pending = useRevealPendingFlag();
   const { phase, setPhase } = useLoginReveal();
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
+  const mounted = useClientRevealGateReady();
   const shownAtRef = useRef(0);
   const failsafeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitDoneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -165,28 +188,28 @@ export function LoginRevealOverlay() {
   }, [setPhase]);
 
   useLayoutEffect(() => {
-    if (!pending) return;
+    if (gate === "app" && phase !== "exit") return;
     applyLoginRevealBodyLock();
-    preloadLoginRevealVideo();
-  }, [pending]);
+    if (pending) preloadLoginRevealVideo();
+  }, [gate, pending, phase]);
 
   useEffect(() => {
-    if (!pending || !app.ready) return;
-    if (app.signedIn) {
-      if (!shownAtRef.current) shownAtRef.current = Date.now();
-      setPhase("show");
-      return;
-    }
+    if (gate !== "play") return;
+    if (!shownAtRef.current) shownAtRef.current = Date.now();
+    setPhase("show");
+  }, [gate, setPhase]);
+
+  useEffect(() => {
+    if (!pending || !app.ready || app.signedIn) return;
     finishExit();
-  }, [pending, app.ready, app.signedIn, finishExit, setPhase]);
+  }, [pending, app.ready, app.signedIn, finishExit]);
 
   const endReveal = useCallback(() => {
     setPhase("exit");
   }, [setPhase]);
 
   useEffect(() => {
-    if (!app.ready || !app.signedIn || !pending) return;
-    if (phase === "exit") return;
+    if (gate !== "play" || phase === "exit") return;
     if (!shownAtRef.current) shownAtRef.current = Date.now();
     const elapsed = Date.now() - shownAtRef.current;
     const failsafe = Math.max(0, LOGIN_REVEAL_FAILSAFE_MS - elapsed);
@@ -194,7 +217,7 @@ export function LoginRevealOverlay() {
     return () => {
       if (failsafeTimerRef.current) clearTimeout(failsafeTimerRef.current);
     };
-  }, [app.ready, app.signedIn, pending, phase, setPhase]);
+  }, [gate, phase, setPhase]);
 
   useEffect(() => {
     if (phase !== "exit") return;
@@ -213,9 +236,9 @@ export function LoginRevealOverlay() {
     [],
   );
 
-  if (!pending && phase !== "show" && phase !== "exit") return null;
+  if (gate === "app" && phase !== "show" && phase !== "exit") return null;
 
-  const playVideo = mounted && app.ready && app.signedIn && (pending || phase === "show" || phase === "exit");
+  const playVideo = gate === "play" || phase === "show" || phase === "exit";
   const node = playVideo ? (
     <LoginRevealSplash exiting={phase === "exit"} onEnded={endReveal} />
   ) : (
