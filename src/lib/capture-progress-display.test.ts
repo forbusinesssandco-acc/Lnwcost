@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  capturePhaseIconCaption,
   captureProgressPhaseIndex,
   captureStepUserLabel,
   capturePhaseState,
@@ -19,6 +20,17 @@ describe("captureProgressPhaseIndex", () => {
 
   it("maps column-import header read to the read phase", () => {
     expect(captureProgressPhaseIndex({ step: "อ่านหัวคอลัมน์", status: "processing" })).toBe(1);
+  });
+
+  it("maps merge spreadsheet write to the read phase", () => {
+    expect(captureProgressPhaseIndex({ step: "อ่านไฟล์และบันทึกลงชีต", status: "processing" })).toBe(1);
+  });
+});
+
+describe("capturePhaseIconCaption", () => {
+  it("shows the live step detail on the active phase only", () => {
+    expect(capturePhaseIconCaption(1, 1, "อ่านไฟล์และบันทึกลงชีต")).toBe("อ่านไฟล์และบันทึกลงชีต");
+    expect(capturePhaseIconCaption(0, 1, "อ่านไฟล์และบันทึกลงชีต")).toBe("เตรียมไฟล์");
   });
 });
 

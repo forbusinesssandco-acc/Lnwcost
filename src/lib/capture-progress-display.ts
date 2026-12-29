@@ -1,16 +1,18 @@
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 
 export const CAPTURE_PROGRESS_PHASES = [
-  { id: "prepare", label: "เตรียมไฟล์" },
-  { id: "read", label: "อ่านข้อมูล" },
-  { id: "save", label: "บันทึกคิว" },
-  { id: "finish", label: "เสร็จ" },
+  { id: "prepare", label: "เตรียมไฟล์", caption: "เตรียมไฟล์" },
+  { id: "read", label: "อ่านข้อมูล", caption: "อ่านข้อมูล" },
+  { id: "save", label: "บันทึกคิว", caption: "บันทึกข้อมูล" },
+  { id: "finish", label: "เสร็จ", caption: "เสร็จแล้ว" },
 ] as const;
 
 const STEP_PHASE_INDEX: Record<string, number> = {
   "เตรียมไฟล์": 0,
   "ย่อขนาดรูป": 0,
   "เริ่มนำเข้า": 0,
+  "อัปโหลดลง Drive": 0,
+  "เก็บไฟล์ใน Drive แล้ว": 0,
   "อ่านหัวคอลัมน์": 1,
   "อ่านข้อความ (PaddleOCR)": 1,
   "อ่านข้อความ (Vision)": 1,
@@ -19,6 +21,10 @@ const STEP_PHASE_INDEX: Record<string, number> = {
   "แปลงเอกสาร": 1,
   "อ่านด้วย AI": 1,
   "วิเคราะห์ไฟล์และบันทึกชีต": 1,
+  "อ่านไฟล์และบันทึกลงชีต": 1,
+  "อ่านชีตต้นทาง": 1,
+  "บันทึกลงชีตแล้ว": 3,
+  "บันทึกชีตแล้ว": 3,
   "เพิ่มรายชื่อซัพพลายเออร์": 2,
   "บันทึกลงคิว": 2,
   "เสร็จแล้ว": 3,
@@ -30,6 +36,12 @@ const STEP_USER_LABEL: Record<string, string> = {
   "เริ่มนำเข้า": "เริ่มนำเข้า",
   "อ่านหัวคอลัมน์": "อ่านหัวคอลัมน์",
   "วิเคราะห์ไฟล์และบันทึกชีต": "วิเคราะห์ไฟล์และบันทึกชีต",
+  "อ่านไฟล์และบันทึกลงชีต": "อ่านไฟล์และบันทึกลงชีต",
+  "อ่านชีตต้นทาง": "อ่านชีตต้นทาง",
+  "บันทึกลงชีตแล้ว": "บันทึกลงชีตแล้ว",
+  "บันทึกชีตแล้ว": "บันทึกลงชีตแล้ว",
+  "อัปโหลดลง Drive": "อัปโหลดไฟล์ขึ้น Drive",
+  "เก็บไฟล์ใน Drive แล้ว": "เก็บไฟล์ใน Drive แล้ว",
   "เพิ่มรายชื่อซัพพลายเออร์": "เพิ่มรายชื่อซัพพลายเออร์",
   "ย่อขนาดรูป": "ปรับขนาดรูปให้เหมาะกับการอ่าน",
   "อ่านข้อความ (PaddleOCR)": "อ่านข้อความจากรูป",
@@ -66,4 +78,13 @@ export function capturePhaseState(phaseIndex: number, activePhase: number): Capt
   if (phaseIndex < activePhase) return "done";
   if (phaseIndex === activePhase) return "active";
   return "upcoming";
+}
+
+/** ข้อความใต้ไอคอนขั้นตอน — ขั้นที่กำลังทำแสดงรายละเอียดปัจจุบัน */
+export function capturePhaseIconCaption(phaseIndex: number, activePhase: number, stepDetail: string): string {
+  const phase = CAPTURE_PROGRESS_PHASES[phaseIndex];
+  if (!phase) return "";
+  const detail = stepDetail.trim();
+  if (phaseIndex === activePhase && detail) return detail;
+  return phase.caption;
 }

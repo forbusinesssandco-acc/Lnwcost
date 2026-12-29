@@ -5,6 +5,7 @@ import { SettingsListDialogShell } from "@/components/settings-list-dialog-shell
 import { SettingsResourceRow } from "@/components/settings-resource-row";
 import { Button, GlassHintIconButton, TextInput, focusRing } from "@/components/ui";
 import type { LinkedSheet } from "@/lib/linked-sheets";
+import { splitLinkedSheetSchema } from "@/lib/sheets/schema-client";
 
 export function SettingsSheetListDialog({
   open,
@@ -28,10 +29,12 @@ export function SettingsSheetListDialog({
   settingMainId,
   downloadingSheetId,
   activeSpreadsheetId,
+  accountId,
 }: {
   open: boolean;
   onDismiss: () => void;
   titleId: string;
+  accountId: string;
   refreshing?: boolean;
   onRefresh?: () => void;
   activeSpreadsheetId: string;
@@ -52,6 +55,11 @@ export function SettingsSheetListDialog({
   downloadingSheetId?: string | null;
 }) {
   const compatible = schemaCompatibleIds ? new Set(schemaCompatibleIds) : null;
+  const sheetCanBeMain = (sheetId: string) => {
+    if (compatible?.has(sheetId)) return true;
+    if (compatible !== null) return false;
+    return splitLinkedSheetSchema(accountId, [sheetId]).matches.includes(sheetId);
+  };
   const empty =
     !listLoading && sheets !== null && sheets.length === 0
       ? "ยังไม่มีชีต Google ใน Drive"
@@ -87,7 +95,7 @@ export function SettingsSheetListDialog({
             const editing = editingId === sheet.id;
             const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
             const isMain = Boolean(activeSpreadsheetId) && sheet.id === activeSpreadsheetId;
-            const appReady = compatible === null ? false : compatible.has(sheet.id);
+            const appReady = sheetCanBeMain(sheet.id);
             return (
               <SettingsResourceRow
                 key={sheet.id}

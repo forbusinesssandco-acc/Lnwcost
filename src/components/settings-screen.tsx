@@ -192,6 +192,12 @@ export function SettingsScreen() {
   async function syncSheetListFromDrive(recheckSchema = false) {
     if (!app.signedIn) return;
     setSheetListRefreshing(true);
+    const seedSheets = driveSheetList.length > 0 ? driveSheetList : linkedSheets;
+    const seedIds = seedSheets.map((sheet) => sheet.id);
+    if (seedIds.length > 0) {
+      setSchemaIds(splitLinkedSheetSchema(app.accountId, seedIds).matches);
+      void checkDriveSheetSchemas(seedIds, recheckSchema);
+    }
     try {
       invalidateSheetFileList();
       const data = await fetchSpreadsheetFiles();
@@ -215,11 +221,18 @@ export function SettingsScreen() {
   }
 
   useEffect(() => {
-    if (!sheetListOpen) {
-      queueMicrotask(() => setSchemaIds(null));
-      return;
-    }
+    queueMicrotask(() => setSchemaIds(null));
+  }, [app.accountId]);
+
+  useEffect(() => {
     if (!app.signedIn) return;
+    const ids = linkedSheets.map((sheet) => sheet.id);
+    if (ids.length === 0) return;
+    void fetchLinkedSheetSchemaIds(app.accountId, ids);
+  }, [app.signedIn, app.accountId, linkedSheets]);
+
+  useEffect(() => {
+    if (!sheetListOpen || !app.signedIn) return;
     queueMicrotask(() => {
       void syncSheetListFromDrive(false);
     });
@@ -681,6 +694,7 @@ export function SettingsScreen() {
         open={sheetListOpen}
         onDismiss={() => setSheetListOpen(false)}
         titleId={sheetListTitleId}
+        accountId={app.accountId}
         activeSpreadsheetId={app.spreadsheetId}
         refreshing={sheetListRefreshing}
         onRefresh={() => void syncSheetListFromDrive(true)}

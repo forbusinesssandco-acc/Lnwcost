@@ -5,6 +5,7 @@ import type { CaptureBatchProgress } from "@/lib/capture-ingest";
 import {
   CAPTURE_PROGRESS_PHASES,
   capturePhaseState,
+  capturePhaseIconCaption,
   captureProgressPhaseIndex,
   captureStepUserLabel,
 } from "@/lib/capture-progress-display";
@@ -52,57 +53,83 @@ function CaptureProgressStepper({
   activePhase,
   reversing,
   compact,
+  stepDetail,
 }: {
   activePhase: number;
   reversing: boolean;
   compact?: boolean;
+  stepDetail: string;
 }) {
   const chipSize = compact ? "size-8" : "size-10";
   const glyphSize = compact ? 15 : 18;
+  const captionClass = compact ? "text-[0.625rem] leading-snug" : "text-xs leading-snug";
   return (
-    <ol className="flex min-w-0 items-center gap-1" aria-label="ขั้นตอนการนำเข้า">
-      {CAPTURE_PROGRESS_PHASES.map((phase, index) => {
-        const state = capturePhaseState(index, activePhase);
-        const isLast = index === CAPTURE_PROGRESS_PHASES.length - 1;
-        const dotActive = state === "active" && !reversing;
-        const dotDone = state === "done" && !reversing;
-        const dotDanger = reversing && state === "active";
-        const showCheck = dotDone && !dotDanger;
-        const icon = showCheck ? UiIcons.check : PHASE_UI_ICON[phase.id];
-        return (
-          <li
-            key={phase.id}
-            className={`flex min-w-0 flex-1 items-center ${isLast ? "" : "gap-1"}`}
-            aria-label={phase.label}
-            aria-current={dotActive || dotDanger ? "step" : undefined}
-          >
-            <span
-              className={`relative inline-flex shrink-0 items-center justify-center rounded-2xl ${chipSize} ${
-                dotDanger
-                  ? "bg-[color-mix(in_srgb,var(--color-destructive)_14%,transparent)] text-[var(--color-destructive)] ring-2 ring-[color-mix(in_srgb,var(--color-destructive)_28%,transparent)]"
-                  : dotDone
-                    ? "bg-[color-mix(in_srgb,var(--emerald)_16%,transparent)] text-[var(--emerald)]"
-                    : dotActive
-                      ? "bg-[color-mix(in_srgb,var(--emerald)_14%,transparent)] text-ink ring-2 ring-[color-mix(in_srgb,var(--emerald)_32%,transparent)]"
-                      : "glass-chip text-muted"
-              }`}
+    <div className="min-w-0 space-y-1.5">
+      <ol className="flex min-w-0 items-center gap-1" aria-label="ขั้นตอนการนำเข้า">
+        {CAPTURE_PROGRESS_PHASES.map((phase, index) => {
+          const state = capturePhaseState(index, activePhase);
+          const isLast = index === CAPTURE_PROGRESS_PHASES.length - 1;
+          const dotActive = state === "active" && !reversing;
+          const dotDone = state === "done" && !reversing;
+          const dotDanger = reversing && state === "active";
+          const showCheck = dotDone && !dotDanger;
+          const icon = showCheck ? UiIcons.check : PHASE_UI_ICON[phase.id];
+          const caption = capturePhaseIconCaption(index, activePhase, stepDetail);
+          return (
+            <li
+              key={phase.id}
+              className={`flex min-w-0 flex-1 flex-col items-stretch gap-1.5 ${isLast ? "" : "gap-1"}`}
+              aria-label={`${phase.label}: ${caption}`}
+              aria-current={dotActive || dotDanger ? "step" : undefined}
             >
-              <LucideGlyph icon={icon} size={glyphSize} className={dotActive && !reversing ? "text-ink" : undefined} />
-            </span>
-            {!isLast ? (
-              <span
-                className={`h-0.5 min-w-[0.375rem] flex-1 rounded-full ${
-                  index < activePhase && !reversing
-                    ? "bg-[color-mix(in_srgb,var(--emerald)_50%,var(--line))]"
-                    : "bg-[var(--line)]"
+              <div className="flex min-w-0 items-center gap-1">
+                <span
+                  className={`relative inline-flex shrink-0 items-center justify-center rounded-2xl ${chipSize} ${
+                    dotDanger
+                      ? "bg-[color-mix(in_srgb,var(--color-destructive)_14%,transparent)] text-[var(--color-destructive)] ring-2 ring-[color-mix(in_srgb,var(--color-destructive)_28%,transparent)]"
+                      : dotDone
+                        ? "bg-[color-mix(in_srgb,var(--emerald)_16%,transparent)] text-[var(--emerald)]"
+                        : dotActive
+                          ? "bg-[color-mix(in_srgb,var(--emerald)_14%,transparent)] text-ink ring-2 ring-[color-mix(in_srgb,var(--emerald)_32%,transparent)]"
+                          : "glass-chip text-muted"
+                  }`}
+                >
+                  <LucideGlyph
+                    icon={icon}
+                    size={glyphSize}
+                    className={dotActive && !reversing ? "text-ink" : undefined}
+                  />
+                </span>
+                {!isLast ? (
+                  <span
+                    className={`h-0.5 min-w-[0.375rem] flex-1 rounded-full ${
+                      index < activePhase && !reversing
+                        ? "bg-[color-mix(in_srgb,var(--emerald)_50%,var(--line))]"
+                        : "bg-[var(--line)]"
+                    }`}
+                    aria-hidden
+                  />
+                ) : null}
+              </div>
+              <p
+                className={`line-clamp-2 w-full text-balance text-center ${captionClass} ${
+                  dotDanger
+                    ? "text-[var(--color-destructive)]"
+                    : dotActive
+                      ? "text-ink"
+                      : dotDone
+                        ? "text-muted"
+                        : "text-muted opacity-80"
                 }`}
                 aria-hidden
-              />
-            ) : null}
-          </li>
-        );
-      })}
-    </ol>
+              >
+                {caption}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
@@ -304,7 +331,12 @@ export function HomeImportProgress({
         )}
       </header>
 
-      <CaptureProgressStepper activePhase={activePhase} reversing={reversing} compact={plain} />
+      <CaptureProgressStepper
+        activePhase={activePhase}
+        reversing={reversing}
+        compact={plain}
+        stepDetail={stepDetail}
+      />
 
       <div className="space-y-2">
         <div
