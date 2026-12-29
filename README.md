@@ -120,7 +120,7 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 — deploy บน 
 | เอกสาร | เนื้อหา |
 |--------|---------|
 | [`docs/README.md`](docs/README.md) | ดัชนีเอกสาร + ลำดับอ่านสำหรับ AI |
-| [`AGENTS.md`](AGENTS.md) | คู่มือ AI agent / Cursor (อ่านก่อนแก้โค้ด) |
+| [`AGENTS.md`](AGENTS.md) | กฎหลัก AI / Grok Build (อ่านก่อนแก้โค้ด; sync → `.cursor/rules/lnwcost-laws.mdc`) |
 | [`CONTEXT.md`](CONTEXT.md) | คำศัพท์โดเมน |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | สถาปัตยกรรม routes และ API |
 | [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) | แท็บชีต คิว offline ความสัมพันธ์ข้อมูล |

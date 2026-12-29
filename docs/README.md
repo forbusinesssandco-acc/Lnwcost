@@ -13,7 +13,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | 5 | [`docs/SPEC.md`](SPEC.md) | สัญญาพฤติกรรม — footnote `[^g*]` **ชนะ** ข้อความหลักเมื่อขัด (รูปแบบเอกสารออก: § 4.5) |
 | 6 | [`docs/OCR.md`](OCR.md) | แตะ capture / parse / OCR (บังคับอัปเดตคู่กับโค้ด) |
 
-จุดเริ่มสั้น ๆ ใน repo: [`AGENTS.md`](../AGENTS.md) (อ้างอิงตารางนี้ + pitfalls + Cursor rules)
+จุดเริ่มสั้น ๆ ใน repo: [`AGENTS.md`](../AGENTS.md) — **กฎหลัก** (sync ไป Grok Build เป็น `.cursor/rules/lnwcost-laws.mdc` ผ่าน `npm run laws:sync`)
 
 ## แผนที่ระบบ (สั้น)
 
@@ -31,7 +31,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | ไฟล์ | เนื้อหา |
 |------|---------|
 | [`README.md`](../README.md) | ภาพรวมผู้ใช้ PWA ติดตั้ง คำสั่ง dev |
-| [`AGENTS.md`](../AGENTS.md) | Onboarding Cursor/Composer, rules, skills, env |
+| [`AGENTS.md`](../AGENTS.md) | กฎหลัก AI/Cursor/Grok Build, skills, env |
 | [`CONTEXT.md`](../CONTEXT.md) | อภิธานโดเมน (canonical terms) |
 | [`PRODUCT.md`](../PRODUCT.md) | วัตถุประสงค์ ข้อจำกัด Operate surfaces |
 | [`DESIGN.md`](../DESIGN.md) | โทนภาพ Impeccable + tokens |
@@ -47,7 +47,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | [`agents/README.md`](agents/README.md) | Issues, triage, คู่มืออภิธานสำหรับ skill |
 | [`adr/README.md`](adr/README.md) | ADR: เหตุผลของ seam และการตัดสินใจที่ต้องจำข้าม PR |
 
-เลเยอร์ชีต + UI map + ดัชนี API: **[`ARCHITECTURE.md`](ARCHITECTURE.md)** เท่านั้น (อย่าซ้ำตารางหรือจำนวน route ที่นี่). Layout repo + Cursor rules: **[`AGENTS.md`](../AGENTS.md)**.
+เลเยอร์ชีต + UI map + ดัชนี API: **[`ARCHITECTURE.md`](ARCHITECTURE.md)** เท่านั้น (อย่าซ้ำตารางหรือจำนวน route ที่นี่). Layout repo + กฎ Grok Build: **[`AGENTS.md`](../AGENTS.md)** (+ `lnwcost-laws.mdc` sync อัตโนมัติ).
 
 ## คุณภาพก่อนปิดงาน
 

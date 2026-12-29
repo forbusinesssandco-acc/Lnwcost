@@ -502,21 +502,17 @@ export function CompanySettings({
             >
               <span className="flex w-full min-w-0 items-start gap-3">
                 <CompanyMark logo={company.logo ?? undefined} />
-                <span className="company-row-text grid min-w-0 flex-1 grid-cols-1 gap-x-2 gap-y-0.5 md:grid-cols-[minmax(0,1fr)_auto]">
-                  <span className="text-sm text-ink break-words md:col-start-1 md:row-start-1">
-                    {company.legalName}
+                <span className="company-row-text grid min-w-0 flex-1 grid-cols-1 gap-y-0.5">
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="min-w-0 text-sm text-ink break-words">{company.legalName}</span>
+                    {company.isDefault ? (
+                      <span className="company-default-badge w-fit shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] leading-none">
+                        ค่าเริ่มต้น
+                      </span>
+                    ) : null}
                   </span>
                   {company.branch ? (
-                    <span className="max-md:col-start-1 max-md:row-start-2 md:col-span-2 md:row-start-2 block truncate text-xs text-muted">
-                      {company.branch}
-                    </span>
-                  ) : null}
-                  {company.isDefault ? (
-                    <span
-                      className={`company-default-badge w-fit whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] leading-none max-md:col-start-1 max-md:mt-0.5 md:col-start-2 md:row-start-1 md:mt-0 md:self-center ${company.branch ? "max-md:row-start-3" : "max-md:row-start-2"}`}
-                    >
-                      ค่าเริ่มต้น
-                    </span>
+                    <span className="block truncate text-xs text-muted">{company.branch}</span>
                   ) : null}
                 </span>
               </span>

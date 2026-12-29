@@ -1,20 +1,27 @@
 "use client";
 
 import { fileTabNames } from "@/lib/import/page-ref";
-
 import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DismissibleOverlay } from "@/components/dismissible-overlay";
-import { GlassHint, GlassHintTruncated } from "@/components/glass-hint";
-import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
+import { DismissibleOverlay, lnwOverlayPanelDefault } from "@/components/dismissible-overlay";
+import { GlassHint } from "@/components/glass-hint";
+import { LucideGlyph, UiIcons } from "@/components/icons";
 import { GlassSelect } from "@/components/glass-select";
 import { Button, Field, OverlayCloseIconButton, SectionHead, TextInput, focusRing } from "@/components/ui";
+import { headerLabelTh } from "@/constants/sheet-labels";
 import {
   mappedFieldIndexes,
   mappingReady,
   type ColumnPair,
   type HeaderGroup,
 } from "@/lib/import/column-map";
+import {
+  destColumnMaps,
+  destPairsNeedAsk,
+  pairDestHeaders,
+  sourcePairsNeedAsk,
+  SUPPLIER_APPEND_FIELDS,
+} from "@/lib/import/supplier-sheet-merge";
 import { HomeImportProgress } from "@/components/home-import-progress";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
@@ -26,7 +33,7 @@ import { defaultSheetBase } from "@/lib/sheet-title";
 import type { LinkedSheet } from "@/lib/linked-sheets";
 import { isAiConsentOn, type AiConsent } from "@/types/procurement";
 
-type Step = "source" | "done";
+type Step = "source" | "map" | "done";
 type SourceKind = "sheet" | "xlsx" | "pdf" | "image";
 
 type PreviewResponse = {
@@ -55,6 +62,31 @@ function importDelay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function destMapStorageKey(accountId: string, sheetId: string, tab: string): string {
+  return `lnwcost:import-dest-map:${accountId}:${sheetId}:${tab}`;
+}
+
+function readRememberedDestMap(accountId: string, sheetId: string, tab: string): Record<string, string> | undefined {
+  if (!accountId || !sheetId || !tab) return undefined;
+  try {
+    const raw = localStorage.getItem(destMapStorageKey(accountId, sheetId, tab));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    return parsed && typeof parsed === "object" ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeRememberedDestMap(accountId: string, sheetId: string, tab: string, pairs: ColumnPair[]) {
+  if (!accountId || !sheetId || !tab) return;
+  const remembered: Record<string, string> = {};
+  for (const pair of pairs) {
+    if (pair.field && pair.sourceHeader.trim()) remembered[pair.sourceHeader] = pair.field;
+  }
+  localStorage.setItem(destMapStorageKey(accountId, sheetId, tab), JSON.stringify(remembered));
+}
+
 /** Same edge as glass-chip inputs. Selected keeps a green tint. */
 function choiceBtnClass(selected: boolean, disabled = false): string {
   const base = `glass-chip min-h-11 w-full rounded-xl px-3 text-sm text-ink touch-manipulation ${focusRing}`;
@@ -71,6 +103,7 @@ export function ColumnImportDialog({
   consent,
   linkedSheets,
   activeSpreadsheetId,
+  accountId,
   onImported,
 }: {
   open: boolean;
@@ -78,7 +111,15 @@ export function ColumnImportDialog({
   consent: AiConsent;
   linkedSheets: LinkedSheet[];
   activeSpreadsheetId: string;
-  onImported: (result: { spreadsheetId: string; title: string; written: number; skipped: number }) => void;
+  accountId: string;
+  onImported: (result: {
+    spreadsheetId: string;
+    title: string;
+    written: number;
+    skipped: number;
+    mainSpreadsheetId?: string;
+    mainTitle?: string;
+  }) => void;
 }) {
   const titleId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -99,8 +140,11 @@ export function ColumnImportDialog({
   const [schemaIds, setSchemaIds] = useState<string[] | null>(null);
   const [resultNote, setResultNote] = useState("");
   const [duplicateOpen, setDuplicateOpen] = useState(false);
-  const [fileRemoveKey, setFileRemoveKey] = useState<string | null>(null);
   const [importProgress, setImportProgress] = useState<CaptureBatchProgress | null>(null);
+  const [destTabs, setDestTabs] = useState<{ title: string; headers: string[] }[]>([]);
+  const [destTab, setDestTab] = useState("");
+  const [destPairs, setDestPairs] = useState<ColumnPair[]>([]);
+  const [mapGroupIndex, setMapGroupIndex] = useState(0);
   useEffect(() => {
     if (!open) return;
     queueMicrotask(() => {
@@ -119,6 +163,10 @@ export function ColumnImportDialog({
       setResultNote("");
       setDuplicateOpen(false);
       setImportProgress(null);
+      setDestTabs([]);
+      setDestTab("");
+      setDestPairs([]);
+      setMapGroupIndex(0);
       importPercentRef.current = 0;
       importAbortRef.current = null;
       importCancellingRef.current = false;
@@ -151,9 +199,18 @@ export function ColumnImportDialog({
   const importInputReady = kind === "sheet" ? hasSheetLink : hasFiles;
   const importBlockedByAi = kind === "image" && !isAiConsentOn(consent);
   const compatibleSheets = linkedSheets.filter((sheet) => schemaIds?.includes(sheet.id));
-  const mergeDestDisabled = schemaIds === null || compatibleSheets.length === 0;
+  const supplierAppendKind = kind === "sheet" || kind === "xlsx";
+  const mergeSheets = supplierAppendKind ? linkedSheets : compatibleSheets;
+  const mergeDestDisabled = schemaIds === null || mergeSheets.length === 0;
+  const mergeDestHint =
+    linkedSheets.length === 0
+      ? "ยังไม่มีชีตบันทึกในแอป — สร้างชีตใหม่ก่อน"
+      : "รวมเข้าชีตเดิมไม่ได้ — เลือกสร้างชีตใหม่";
   const destMergeActive = destMode === "merge" && !mergeDestDisabled;
-  const destReady = !destMergeActive || Boolean(destSpreadsheetId.trim());
+  const destIsAppSchema = Boolean(schemaIds?.includes(destSpreadsheetId));
+  const destIsMain = Boolean(activeSpreadsheetId) && destSpreadsheetId === activeSpreadsheetId;
+  const supplierAppendMerge = destMergeActive && supplierAppendKind && !destIsAppSchema && !destIsMain;
+  const destReady = !destMergeActive || (Boolean(destSpreadsheetId.trim()) && (!supplierAppendMerge || Boolean(destTab)));
   const destNewSelected = !destMergeActive;
   const sourceProceedReady =
     kind === "sheet"
@@ -163,15 +220,58 @@ export function ColumnImportDialog({
   useEffect(() => {
     if (schemaIds === null) return;
     queueMicrotask(() => {
-      if (compatibleSheets.length === 0) {
+      if (mergeSheets.length === 0) {
         setDestMode("new");
         return;
       }
-      if (!compatibleSheets.some((sheet) => sheet.id === destSpreadsheetId)) {
-        setDestSpreadsheetId(compatibleSheets[0]?.id ?? "");
+      if (!mergeSheets.some((sheet) => sheet.id === destSpreadsheetId)) {
+        setDestSpreadsheetId(mergeSheets[0]?.id ?? "");
       }
     });
-  }, [schemaIds, compatibleSheets, destSpreadsheetId]);
+  }, [schemaIds, mergeSheets, destSpreadsheetId]);
+
+  useEffect(() => {
+    if (!open || !supplierAppendMerge || !destSpreadsheetId) {
+      queueMicrotask(() => {
+        setDestTabs([]);
+        setDestTab("");
+        setDestPairs([]);
+      });
+      return;
+    }
+    let cancelled = false;
+    void fetch("/api/import/dest-tabs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spreadsheetId: destSpreadsheetId }),
+    })
+      .then(async (response) => {
+        const data = (await response.json()) as { tabs?: { title: string; headers: string[] }[]; error?: string };
+        if (cancelled) return;
+        if (!response.ok || !data.tabs) {
+          setError(data.error ?? "อ่านแท็บชีตปลายทางไม่สำเร็จ");
+          setDestTabs([]);
+          return;
+        }
+        setDestTabs(data.tabs);
+        setDestTab((prev) => (data.tabs!.some((tab) => tab.title === prev) ? prev : data.tabs![0]?.title ?? ""));
+      })
+      .catch(() => {
+        if (!cancelled) setError("อ่านแท็บชีตปลายทางไม่สำเร็จ");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, supplierAppendMerge, destSpreadsheetId]);
+
+  useEffect(() => {
+    if (!destTab) return;
+    const tab = destTabs.find((item) => item.title === destTab);
+    if (!tab) return;
+    queueMicrotask(() => {
+      setDestPairs(pairDestHeaders(tab.headers, readRememberedDestMap(accountId, destSpreadsheetId, destTab)));
+    });
+  }, [accountId, destSpreadsheetId, destTab, destTabs]);
 
   function openFilePicker(accept: string) {
     const input = fileRef.current;
@@ -189,44 +289,94 @@ export function ColumnImportDialog({
     openFilePicker(acceptForKind(value));
   }
 
-  function removeFile(key: string) {
-    setFiles((prev) => prev.filter((item) => importFileKey(item) !== key));
-    setError("");
-  }
-
   async function previewSource() {
     setPending(true);
     setError("");
+    const progressTotal = kind === "sheet" ? 1 : Math.max(files.length, 1);
+    const progressFileName = kind === "sheet" ? "ชีตต้นทาง" : files[0]?.name ?? "";
+    publishImportProgress({
+      index: 0,
+      total: progressTotal,
+      percent: 1,
+      fileName: progressFileName,
+      status: "processing",
+      step: "อ่านหัวคอลัมน์",
+      creepCap: 14,
+    });
     try {
       let response: Response;
       if (kind === "sheet") {
         response = await fetch("/api/import/preview", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ kind: "sheet", input: sheetInput.trim(), allowAi: isAiConsentOn(consent) }),
+          body: JSON.stringify({ kind: "sheet", input: sheetInput.trim(), allowAi: false }),
         });
       } else {
         const form = new FormData();
         form.set("kind", kind);
-        form.set("allowAi", isAiConsentOn(consent) ? "1" : "0");
+        form.set("allowAi", kind === "xlsx" ? "0" : isAiConsentOn(consent) ? "1" : "0");
         for (const file of files) form.append("file", file);
         response = await fetch("/api/import/preview", { method: "POST", body: form });
       }
       const data = (await response.json()) as PreviewResponse;
       if (!response.ok || !data.groups?.length) {
         setError(data.error ?? data.note ?? "อ่านหัวคอลัมน์ไม่สำเร็จ");
+        clearImportProgress();
         return;
       }
       const pairs = data.groups.map((group) => group.pairs);
       if (!pairs.some((groupPairs) => mappingReady(groupPairs))) {
         setError("ต้องมีคอลัมน์「ชื่อซัพพลายเออร์」หรือ「เลขที่ใบ」ในไฟล์");
+        clearImportProgress();
         return;
       }
       setPreview(data);
       setGroupPairs(pairs);
+      if (supplierAppendMerge) {
+        const tab = destTabs.find((item) => item.title === destTab);
+        const nextDestPairs = pairDestHeaders(
+          tab?.headers ?? [],
+          readRememberedDestMap(accountId, destSpreadsheetId, destTab),
+        );
+        setDestPairs(nextDestPairs);
+        if (!tab || !tab.headers.some((header) => header.trim())) {
+          setError("แท็บปลายทางยังไม่มีหัวคอลัมน์ — ใส่หัวคอลัมน์ก่อน หรือสร้างชีตใหม่");
+          clearImportProgress();
+          return;
+        }
+        if (!nextDestPairs.some((pair) => pair.field === "supplier_name")) {
+          setError("แท็บปลายทางต้องมีคอลัมน์ชื่อซัพพลายเออร์");
+          clearImportProgress();
+          return;
+        }
+        if (pairs.some((group) => sourcePairsNeedAsk(group)) || destPairsNeedAsk(nextDestPairs)) {
+          setMapGroupIndex(0);
+          setStep("map");
+          clearImportProgress();
+          return;
+        }
+        await runSupplierAppend({ preview: data, groupPairs: pairs, destPairs: nextDestPairs });
+        return;
+      }
+      if (pairs.some((group) => sourcePairsNeedAsk(group))) {
+        setMapGroupIndex(0);
+        setStep("map");
+        clearImportProgress();
+        return;
+      }
+      publishImportProgress({
+        index: 0,
+        total: progressTotal,
+        percent: 12,
+        fileName: progressFileName,
+        status: "processing",
+        step: "เริ่มนำเข้า",
+        creepCap: undefined,
+      });
       await runImport({ preview: data, groupPairs: pairs });
     } catch {
       setError("อ่านหัวคอลัมน์ไม่สำเร็จ");
+      clearImportProgress();
     } finally {
       setPending(false);
     }
@@ -252,8 +402,9 @@ export function ColumnImportDialog({
     const pairsByGroup = importCtx?.groupPairs ?? groupPairs;
     const form = new FormData();
     form.set("kind", kind);
-    const dest = spreadsheetId ? "merge" : destMode === "merge" && compatibleSheets.length > 0 ? "merge" : "new";
+    const dest = spreadsheetId ? "merge" : destMode === "merge" && mergeSheets.length > 0 ? "merge" : "new";
     form.set("destMode", dest);
+    form.set("mainSpreadsheetId", activeSpreadsheetId);
     const importTitleBase = defaultSheetBase();
     form.set(
       "destTitle",
@@ -346,15 +497,96 @@ export function ColumnImportDialog({
     return { ...data, ok: response.ok, status: response.status };
   }
 
+  async function runSupplierAppend(importCtx: {
+    preview: PreviewResponse;
+    groupPairs: ColumnPair[][];
+    destPairs: ColumnPair[];
+  }) {
+    setPending(true);
+    setError("");
+    const progressFileName = kind === "sheet" ? "ชีตต้นทาง" : files[0]?.name ?? "";
+    publishImportProgress({
+      index: 0,
+      total: kind === "sheet" ? 1 : Math.max(files.length, 1),
+      percent: 8,
+      fileName: progressFileName,
+      status: "processing",
+      step: "เพิ่มรายชื่อซัพพลายเออร์",
+    });
+    try {
+      const tab = destTabs.find((item) => item.title === destTab);
+      const form = new FormData();
+      form.set("kind", kind);
+      form.set("destSpreadsheetId", destSpreadsheetId);
+      form.set("destTab", destTab);
+      form.set("mainSpreadsheetId", activeSpreadsheetId);
+      form.set("input", sheetInput.trim());
+      form.set(
+        "mappings",
+        JSON.stringify(
+          (importCtx.preview.groups ?? []).map((group, index) => ({
+            pageTitles: group.pages.map((page) => page.title),
+            headers: group.headers,
+            fields: mappedFieldIndexes(importCtx.groupPairs[index] ?? []),
+          })),
+        ),
+      );
+      form.set("destMaps", JSON.stringify(destColumnMaps(tab?.headers ?? [], importCtx.destPairs)));
+      if (kind === "xlsx") {
+        for (const file of files) form.append("file", file);
+      }
+      const response = await fetch("/api/import/suppliers-append", { method: "POST", body: form });
+      const data = (await response.json()) as FullImportResponse & {
+        mainSpreadsheetId?: string;
+        mainTitle?: string;
+      };
+      if (!response.ok) {
+        setError(data.error ?? "นำเข้าไม่สำเร็จ");
+        clearImportProgress();
+        return;
+      }
+      writeRememberedDestMap(accountId, destSpreadsheetId, destTab, importCtx.destPairs);
+      await finishImportProgress(progressFileName, 0, 1);
+      setResultNote(`เพิ่ม ${data.written ?? 0} รายการ ข้ามซ้ำ ${data.skipped ?? 0} รายการ`);
+      setStep("done");
+      onImported({
+        spreadsheetId: destSpreadsheetId,
+        title: linkedSheets.find((sheet) => sheet.id === destSpreadsheetId)?.title ?? destTab,
+        written: data.written ?? 0,
+        skipped: data.skipped ?? 0,
+        mainSpreadsheetId: data.mainSpreadsheetId,
+        mainTitle: data.mainTitle,
+      });
+    } catch {
+      setError("นำเข้าไม่สำเร็จ");
+      clearImportProgress();
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function runImport(importCtx?: { preview: PreviewResponse; groupPairs: ColumnPair[][] }) {
     setPending(true);
     setError("");
     importAbortRef.current = new AbortController();
     const signal = importAbortRef.current.signal;
     importCancellingRef.current = false;
+    if (kind !== "sheet" && kind !== "xlsx") {
+      publishImportProgress({
+        index: 0,
+        total: Math.max(files.length, 1),
+        percent: 1,
+        fileName: files[0]?.name ?? "",
+        status: "processing",
+        step: "วิเคราะห์ไฟล์และบันทึกชีต",
+      });
+    }
     try {
       let spreadsheetId = destMode === "merge" ? destSpreadsheetId : "";
-      let sheetTitle = destTitle;
+      let sheetTitle =
+        destMode === "merge"
+          ? linkedSheets.find((sheet) => sheet.id === destSpreadsheetId)?.title || destTitle
+          : destTitle;
       let written = 0;
       let skipped = 0;
       const blockedNotes: string[] = [];
@@ -619,35 +851,6 @@ export function ColumnImportDialog({
                     </span>
                   )}
                 </div>
-                {hasFiles ? (
-                  <ul className="max-h-[min(12rem,40vh)] space-y-1.5 overflow-y-auto rounded-2xl border border-[var(--line)] bg-white p-2" aria-label="ไฟล์ที่เลือก">
-                    {files.map((item) => {
-                      const key = importFileKey(item);
-                      return (
-                        <li
-                          key={key}
-                          className="flex min-h-10 items-center gap-2 rounded-xl bg-[var(--tone-positive-bg)] px-2 py-1.5"
-                        >
-                          <GlassHintTruncated
-                            text={item.name}
-                            className="min-w-0 flex-1 truncate text-sm text-ink"
-                            wrapperClassName="min-w-0 flex-1"
-                          />
-                          <GlassHint hint="ลบไฟล์" wrapperClassName="shrink-0">
-                            <button
-                              type="button"
-                              className={`glass-btn glass-btn-danger flex size-9 shrink-0 items-center justify-center rounded-xl touch-manipulation ${focusRing}`}
-                              aria-label={`ลบ ${item.name}`}
-                              onClick={() => setFileRemoveKey(key)}
-                            >
-                              <DeleteTrashGlyph size={16} />
-                            </button>
-                          </GlassHint>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
               </div>
             )}
             {!isAiConsentOn(consent) && kind === "image" ? (
@@ -665,8 +868,8 @@ export function ColumnImportDialog({
                 สร้างชีตใหม่
               </button>
               <GlassHint
-                hint="ไม่มีชีตที่หัวคอลัมน์ตรงกับแอป"
-                showHint={mergeDestDisabled}
+                hint={mergeDestHint}
+                showHint={mergeDestDisabled && schemaIds !== null}
                 wrapperClassName="relative block min-w-0 w-full"
               >
                 <button
@@ -681,13 +884,24 @@ export function ColumnImportDialog({
               </GlassHint>
             </div>
             {destMergeActive ? (
+              <>
               <Field label="ชีตที่จะรวมข้อมูล">
                 <GlassSelect
                   value={destSpreadsheetId}
-                  options={compatibleSheets.map((sheet) => ({ value: sheet.id, label: sheet.title }))}
+                  options={mergeSheets.map((sheet) => ({ value: sheet.id, label: sheet.title }))}
                   onChange={setDestSpreadsheetId}
                 />
               </Field>
+              {supplierAppendMerge ? (
+                <Field label="แท็บปลายทาง">
+                  <GlassSelect
+                    value={destTab}
+                    options={destTabs.map((tab) => ({ value: tab.title, label: tab.title }))}
+                    onChange={setDestTab}
+                  />
+                </Field>
+              ) : null}
+              </>
             ) : (
               <Field label="ชื่อชีต (ไม่บังคับ)">
                 <TextInput
@@ -697,29 +911,68 @@ export function ColumnImportDialog({
                 />
               </Field>
             )}
-            {schemaIds === null && linkedSheets.length > 0 ? (
-              <p className="text-xs text-muted">กำลังตรวจสอบชีตที่เชื่อมไว้…</p>
-            ) : null}
-            {schemaIds !== null && linkedSheets.length > 0 && compatibleSheets.length === 0 ? (
-              <p className="text-xs text-amber">ชีตที่เชื่อมไว้ยังไม่ใช่โครงของแอป — เลือกสร้างชีตใหม่แทน</p>
-            ) : null}
             </section>
+          </div>
+        ) : null}
+
+        {step === "map" ? (
+          <div className="space-y-4">
+            <p className="text-sm text-ink">จับคู่คอลัมน์ที่ระบบยังไม่รู้จัก แล้วกดนำเข้า</p>
+            {(groupPairs[mapGroupIndex] ?? []).map((pair, pairIndex) =>
+              pair.field && pair.confidence === "sure" ? null : (
+              <Field key={`src-${pair.sourceIndex}`} label={`ต้นทาง: ${pair.sourceHeader || "คอลัมน์ว่าง"}`}>
+                <GlassSelect
+                  value={pair.field ?? ""}
+                  options={[
+                    { value: "", label: "ไม่ใช้คอลัมน์นี้" },
+                    ...SUPPLIER_APPEND_FIELDS.map((field) => ({ value: field, label: headerLabelTh(field) })),
+                  ]}
+                  onChange={(value) => {
+                    setGroupPairs((prev) =>
+                      prev.map((group, groupIndex) =>
+                        groupIndex !== mapGroupIndex
+                          ? group
+                          : group.map((item, index) =>
+                              index === pairIndex
+                                ? { ...item, field: value || null, section: value ? "suppliers" : null }
+                                : item,
+                            ),
+                      ),
+                    );
+                  }}
+                />
+              </Field>
+              ),
+            )}
+            {supplierAppendMerge
+              ? destPairs.map((pair, pairIndex) =>
+                  pair.field && pair.confidence === "sure" ? null : (
+                    <Field key={`dest-${pair.sourceIndex}`} label={`ปลายทาง: ${pair.sourceHeader || "คอลัมน์ว่าง"}`}>
+                      <GlassSelect
+                        value={pair.field ?? ""}
+                        options={[
+                          { value: "", label: "ไม่ใช้คอลัมน์นี้" },
+                          ...SUPPLIER_APPEND_FIELDS.map((field) => ({ value: field, label: headerLabelTh(field) })),
+                        ]}
+                        onChange={(value) => {
+                          setDestPairs((prev) =>
+                            prev.map((item, index) =>
+                              index === pairIndex
+                                ? { ...item, field: value || null, section: value ? "suppliers" : null }
+                                : item,
+                            ),
+                          );
+                        }}
+                      />
+                    </Field>
+                  ),
+                )
+              : null}
           </div>
         ) : null}
 
         {step === "done" ? (
           <div className="rounded-2xl bg-[var(--tone-positive-bg)] px-4 py-3 text-sm text-ink">{resultNote}</div>
-        ) : null}
-
-        {importProgress ? (
-          <HomeImportProgress
-            progress={importProgress}
-            lead={importProgressLead}
-            plain
-            progressLabel={destMode === "merge" && linkedSheets.length > 0 ? "ความคืบหน้าการรวมข้อมูล" : "ความคืบหน้าการนำเข้า"}
-            onCancel={pending && importProgress.status === "processing" ? cancelImportProgress : undefined}
-            onReverseComplete={handleImportReverseComplete}
-          />
         ) : null}
 
         {error ? <p className="text-sm text-amber">{error}</p> : null}
@@ -733,6 +986,25 @@ export function ColumnImportDialog({
               ยกเลิก
             </Button>
           )}
+          {step === "map" ? (
+            <Button
+              type="button"
+              variant="primary"
+              className="min-h-11"
+              disabled={pending || (supplierAppendMerge && !destPairs.some((pair) => pair.field === "supplier_name"))}
+              onClick={() => {
+                if (!preview) return;
+                if (mapGroupIndex + 1 < (preview.groups.length || 1) && sourcePairsNeedAsk(groupPairs[mapGroupIndex + 1] ?? [])) {
+                  setMapGroupIndex((index) => index + 1);
+                  return;
+                }
+                if (supplierAppendMerge) void runSupplierAppend({ preview, groupPairs, destPairs });
+                else void runImport({ preview, groupPairs });
+              }}
+            >
+              นำเข้า
+            </Button>
+          ) : null}
           {step === "source" ? (
             <>
               <Button
@@ -745,13 +1017,35 @@ export function ColumnImportDialog({
                 {pending
                   ? importProgress
                     ? `${importProgressLead} ${Math.round(importProgress.percent)}%`
-                    : "กำลังนำเข้า…"
+                    : `${importProgressLead}…`
                   : "นำเข้า"}
               </Button>
             </>
           ) : null}
         </footer>
       </div>
+    </DismissibleOverlay>
+    <DismissibleOverlay
+      open={importProgress != null}
+      onDismiss={() => undefined}
+      zIndexClass="z-[130]"
+      dismissOnEscape={false}
+      dismissOnScrim={false}
+      contentClassName={lnwOverlayPanelDefault}
+    >
+      {importProgress ? (
+        <div role="dialog" aria-modal="true" aria-busy="true" aria-label="ความคืบหน้าการนำเข้า">
+          <HomeImportProgress
+            progress={importProgress}
+            lead={importProgressLead}
+            progressLabel={
+              destMode === "merge" && linkedSheets.length > 0 ? "ความคืบหน้าการรวมข้อมูล" : "ความคืบหน้าการนำเข้า"
+            }
+            onCancel={pending && importProgress.status === "processing" ? cancelImportProgress : undefined}
+            onReverseComplete={handleImportReverseComplete}
+          />
+        </div>
+      ) : null}
     </DismissibleOverlay>
     <ConfirmDialog
       open={duplicateOpen}
@@ -770,16 +1064,6 @@ export function ColumnImportDialog({
       confirmLabel="รับทราบ"
       tone="notice"
       noticeKind="warn"
-    />
-    <ConfirmDialog
-      open={fileRemoveKey != null}
-      onDismiss={() => setFileRemoveKey(null)}
-      title="ลบไฟล์นี้จากรายการ?"
-      confirmLabel="ลบ"
-      onConfirm={() => {
-        if (fileRemoveKey) removeFile(fileRemoveKey);
-        setFileRemoveKey(null);
-      }}
     />
     </>
   );

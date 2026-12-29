@@ -65,6 +65,7 @@ export interface HeaderPage {
   id: string;
   title: string;
   headers: string[];
+  sampleRows?: string[][];
 }
 
 export interface HeaderGroup {
@@ -142,6 +143,27 @@ const MANUAL_ALIASES: Record<string, string> = {
   ผู้ให้บริการ: "supplier_name",
   ผู้ผลิต: "supplier_name",
   ตัวแทนจำหน่าย: "supplier_name",
+  ผู้ขายสินค้า: "supplier_name",
+  ชื่อผู้ประกอบการ: "supplier_name",
+  ผู้ประกอบการ: "supplier_name",
+  หจก: "supplier_name",
+  ห้างหุ้นส่วน: "supplier_name",
+  บจก: "supplier_name",
+  บมจ: "supplier_name",
+  vendorcode: "supplier_name",
+  vendorid: "supplier_name",
+  supp: "supplier_name",
+  suppiler: "supplier_name",
+  suplier: "supplier_name",
+  suppliernm: "supplier_name",
+  vendor_name: "supplier_name",
+  supplier_nm: "supplier_name",
+  payee: "supplier_name",
+  creditor: "supplier_name",
+  soldby: "supplier_name",
+  sold_by: "supplier_name",
+  fromcompany: "supplier_name",
+  from_company: "supplier_name",
   taxid: "tax_id",
   taxno: "tax_id",
   taxnumber: "tax_id",
@@ -163,6 +185,26 @@ const MANUAL_ALIASES: Record<string, string> = {
   เลขทะเบียน: "tax_id",
   เลขทะเบียนนิติบุคคล: "tax_id",
   ทะเบียนนิติบุคคล: "tax_id",
+  tax: "tax_id",
+  vatno: "tax_id",
+  vatid: "tax_id",
+  tax_id: "tax_id",
+  taxidno: "tax_id",
+  เลขผู้เสียภาษีอากร: "tax_id",
+  เลขประจำตัวผู้เสียภาษีอากร: "tax_id",
+  เลข13หลัก: "tax_id",
+  เลขสิบสามหลัก: "tax_id",
+  branch: "branch",
+  สาขา: "branch",
+  สาขาผู้ขาย: "branch",
+  สาขาซัพพลายเออร์: "branch",
+  branchname: "branch",
+  branch_name: "branch",
+  branchno: "branch_code",
+  branchcode: "branch_code",
+  branch_code: "branch_code",
+  รหัสสาขา: "branch_code",
+  รหัสสาขาผู้ขาย: "branch_code",
   address: "address",
   ที่อยู่: "address",
   addr: "address",
@@ -231,6 +273,13 @@ const MANUAL_ALIASES: Record<string, string> = {
   เบอร์โทร: "phone",
   เบอร์ติดต่อ: "phone",
   โทรศัพท์: "phone",
+  เบอร์: "phone",
+  เบอร์โทรศัพท์: "phone",
+  โทรศัพท์ผู้ขาย: "phone",
+  telno: "phone",
+  tel_no: "phone",
+  phone_no: "phone",
+  contact: "phone",
   phoneno: "phone",
   phonenumber: "phone",
   contactno: "phone",
@@ -245,6 +294,9 @@ const MANUAL_ALIASES: Record<string, string> = {
   mail: "email",
   อีเมล: "email",
   อีเมล์: "email",
+  อีเมลผู้ขาย: "email",
+  e_mail: "email",
+  email_address: "email",
   emailaddress: "email",
   contactemail: "email",
   mailaddress: "email",
@@ -255,6 +307,11 @@ const MANUAL_ALIASES: Record<string, string> = {
   webaddress: "website",
   เว็บไซต์: "website",
   เว็บ: "website",
+  เว็ป: "website",
+  เวป: "website",
+  websiteurl: "website",
+  web_site: "website",
+  homepageurl: "website",
   sellerwebsite: "seller_website",
   note: "note",
   notes: "note",
@@ -791,6 +848,32 @@ export function headersFingerprint(headers: string[]): string {
   return headers.map((header) => normalizeHeader(header)).join("\u001f");
 }
 
+const EMAIL_CELL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const URL_CELL = /^(https?:\/\/|www\.)\S+$/i;
+
+function unlabeledField(values: string[]): string | null {
+  if (values.length === 0) return null;
+  if (values.every((value) => EMAIL_CELL.test(value))) return "email";
+  if (values.every((value) => URL_CELL.test(value))) return "website";
+  return null;
+}
+
+/** คอลัมน์ไม่มีหัว แต่ค่าในแถวตัวอย่างเป็นอีเมลหรือเว็บ — จับคู่ให้โดยไม่ทิ้ง */
+export function inferUnlabeledPairs(pairs: ColumnPair[], sampleRows: string[][]): ColumnPair[] {
+  const used = new Set(pairs.filter((pair) => pair.field).map((pair) => pair.field!));
+  return pairs.map((pair) => {
+    if (pair.field || pair.sourceHeader.trim()) return pair;
+    const values = sampleRows.map((row) => String(row[pair.sourceIndex] ?? "").trim()).filter(Boolean);
+    if (values.length === 0) return pair;
+    const field = unlabeledField(values);
+    if (field && !used.has(field)) {
+      used.add(field);
+      return { ...pair, field, section: sectionOfField(field), confidence: "unsure" };
+    }
+    return { ...pair, confidence: "unsure" };
+  });
+}
+
 export function pairHeaders(headers: string[]): ColumnPair[] {
   const used = new Set<string>();
   return headers.map((sourceHeader, sourceIndex) => {
@@ -850,7 +933,7 @@ export function groupHeaderPages(pages: HeaderPage[]): HeaderGroup[] {
       id: `group-${groups.size + 1}`,
       headers: [...page.headers],
       pages: [page],
-      pairs: pairHeaders(page.headers),
+      pairs: inferUnlabeledPairs(pairHeaders(page.headers), page.sampleRows ?? []),
     });
   }
   return [...groups.values()];

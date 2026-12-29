@@ -150,7 +150,7 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 - **OCR:** Vision/Paddle/Tesseract ตาม env และ consent — ไม่เก็บรูปถาวรบนเซิร์ฟเวอร์
 - **Drive:** อัปโหลด/คัดลอก/ดาวน์โหลด PDF (`src/app/api/drive/*`); ดาวน์โหลดชีตเป็น `.xlsx` (`GET /api/sheets/export-xlsx` → `exportSpreadsheetAsXlsx` ใน `src/lib/drive/files.ts`) จากหน้าตั้งค่า — สำเนาชั่วคราว ชีตยังเป็นแหล่งความจริง
 - **บันทึกลงเครื่อง (loopback):** `/api/device/*` เลือกโฟลเดอร์ Windows, หาพาธ, อ่านโฟลเดอร์ดาวน์โหลด, เขียน PDF/PNG (`src/lib/po/device-save-folder.ts`, `local-device-folder.ts`). โฮสต์ที่ไม่ใช่ localhost ได้ 403 หรือ `path: null`. `guardRequest` บนเส้นทางเหล่านี้ใช้ `mutate: false`
-- **Import:** `POST /api/import/preview` และ `POST /api/import/full` — นำเข้าคอลัมน์จากชีต/ไฟล์ใน settings (`commitGoogleSheetImport` อยู่ใน `full` ไม่มี route `commit`)
+- **Import:** `POST /api/import/preview` และ `POST /api/import/full` — นำเข้าคอลัมน์จากชีต/ไฟล์ใน settings (`commitGoogleSheetImport` อยู่ใน `full` ไม่มี route `commit`). ชีตผู้ใช้ที่โครงไม่ครบใช้ `POST /api/import/dest-tabs` และ `POST /api/import/suppliers-append` เพื่อเพิ่มเฉพาะแถวซัพพลายเออร์ แล้วซิงก์รายชื่อเข้าชีตหลัก
 - **Sync:** `POST /api/sheets/sync` และ endpoints เฉพาะด้านล่าง
 - **User meta (optional Postgres):** `PUT /api/user/spreadsheet` — ชีตเริ่มต้นต่อ user; `GET/POST /api/user/terms` — สถานะและการยอมรับข้อกำหนด
 - **Admin:** `GET/POST /api/admin/abuse` — ดู activity และระงับบัญชี เฉพาะอีเมลใน `ADMIN_EMAILS`

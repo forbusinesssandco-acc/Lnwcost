@@ -15,7 +15,11 @@
     "build:thai-areas": "node scripts/build-thai-areas.mjs",
     "build:thai-areas:refresh": "node scripts/build-thai-areas.mjs --refresh",
     "check:thai-areas": "node scripts/check-thai-areas.mjs",
-    "check:merge-markers": "node scripts/check-merge-markers.mjs"
+    "check:merge-markers": "node scripts/check-merge-markers.mjs",
+    "skills:link-humanizer": "node scripts/link-humanizer-skill.mjs",
+    "laws:sync": "node scripts/sync-lnwcost-laws.mjs",
+    "laws:check": "node scripts/sync-lnwcost-laws.mjs --check",
+    "postinstall": "node scripts/link-humanizer-skill.mjs && node scripts/sync-lnwcost-laws.mjs"
   },
   "dependencies": {
     "@firecrawl/anydoc": "^0.2.5",

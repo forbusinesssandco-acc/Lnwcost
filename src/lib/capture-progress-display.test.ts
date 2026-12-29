@@ -16,6 +16,10 @@ describe("captureProgressPhaseIndex", () => {
   it("lands on finish when the batch completes", () => {
     expect(captureProgressPhaseIndex({ step: "เสร็จแล้ว", status: "done" })).toBe(3);
   });
+
+  it("maps column-import header read to the read phase", () => {
+    expect(captureProgressPhaseIndex({ step: "อ่านหัวคอลัมน์", status: "processing" })).toBe(1);
+  });
 });
 
 describe("captureStepUserLabel", () => {

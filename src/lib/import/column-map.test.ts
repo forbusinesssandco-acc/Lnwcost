@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applySuggestedPairs,
   groupHeaderPages,
+  inferUnlabeledPairs,
   mappingReady,
   pairHeaders,
   resolveAlias,
@@ -22,6 +23,16 @@ describe("column-map", () => {
     expect(resolveAlias("Qty Ordered")).toBe("original_qty");
     expect(resolveAlias("เลขใบกำกับ")).toBe("doc_number");
     expect(resolveAlias("printed unit price")).toBe("printed_unit_price");
+    expect(resolveAlias("เว็ป")).toBe("website");
+  });
+
+  it("maps an unlabeled email column from sample values", () => {
+    const pairs = inferUnlabeledPairs(pairHeaders(["ชื่อบริษัท", "", "เว็ป", "หมายเหตุ"]), [
+      ["ร้าน", "a@gmail.com", "www.google.com", "ทดสอบ"],
+    ]);
+    expect(pairs[1]).toMatchObject({ field: "email", confidence: "unsure" });
+    expect(pairs[2]).toMatchObject({ field: "website", confidence: "sure" });
+    expect(pairs[3]).toMatchObject({ field: "note", confidence: "sure" });
   });
 
   it("marks sure pairs and leaves unknown headers unsure", () => {

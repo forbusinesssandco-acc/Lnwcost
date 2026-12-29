@@ -111,7 +111,7 @@ export async function previewGoogleSheet(
   const read = await readSpreadsheetHeaderRows(token, spreadsheetId);
   const pages: HeaderPage[] = read.tabs
     .filter((tab) => tab.headers.some((header) => header.trim()))
-    .map((tab) => ({ id: tab.title, title: tab.title, headers: tab.headers }));
+    .map((tab) => ({ id: tab.title, title: tab.title, headers: tab.headers, sampleRows: tab.sampleRows }));
   const grouped = groupHeaderPages(pages);
   const { groups, usedAi } = await enrichGroupsWithAi(grouped, allowAi);
   return {
@@ -131,7 +131,8 @@ export function xlsxHeaderPages(bytes: Uint8Array): HeaderPage[] {
     if (!sheet) return { id: name, title: name, headers: [] as string[] };
     const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, defval: "", raw: false }) as string[][];
     const headers = (rows[0] ?? []).map((cell) => String(cell ?? ""));
-    return { id: name, title: name, headers };
+    const sampleRows = rows.slice(1, 6).map((row) => row.map((cell) => String(cell ?? "")));
+    return { id: name, title: name, headers, sampleRows };
   }).filter((page) => page.headers.some((header) => header.trim()));
 }
 

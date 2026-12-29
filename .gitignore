@@ -54,6 +54,9 @@ __pycache__/
 *.tsbuildinfo
 next-env.d.ts
 
+# Cursor reads Humanizer through a link created by scripts/link-humanizer-skill.mjs
+/.cursor/skills/humanizer
+
 # impeccable-ignore-start
 # Ephemeral output, runtime state, and per-dev overrides.
 # Shared artifacts stay tracked: config.json, live/config.json,

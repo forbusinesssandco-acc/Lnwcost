@@ -12,6 +12,41 @@ import { appDialogShellClassName } from "@/components/app-dialog-shell";
 import { Button, GlassHintIconButton } from "@/components/ui";
 import { DismissCloseGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { useSmoothPercent } from "@/hooks/use-smooth-percent";
+import type { LucideIcon } from "lucide-react";
+
+const PHASE_UI_ICON: Record<(typeof CAPTURE_PROGRESS_PHASES)[number]["id"], LucideIcon> = {
+  prepare: UiIcons.uploadFile,
+  read: UiIcons.fileSheet,
+  save: UiIcons.syncSheet,
+  finish: UiIcons.check,
+};
+
+const STEP_UI_ICON: Partial<Record<string, LucideIcon>> = {
+  "เตรียมไฟล์": UiIcons.uploadFile,
+  "เริ่มนำเข้า": UiIcons.uploadFile,
+  "ย่อขนาดรูป": UiIcons.image,
+  "อ่านหัวคอลัมน์": UiIcons.sheetList,
+  "อ่านตารางในไฟล์": UiIcons.fileSheet,
+  "อ่านข้อความ (PaddleOCR)": UiIcons.image,
+  "อ่านข้อความ (Vision)": UiIcons.image,
+  "อ่านข้อความในเครื่อง": UiIcons.image,
+  "แปลงเอกสาร": UiIcons.filePdf,
+  "อ่านด้วย AI": UiIcons.matchAi,
+  "วิเคราะห์ไฟล์และบันทึกชีต": UiIcons.fileSpreadsheet,
+  "เพิ่มรายชื่อซัพพลายเออร์": UiIcons.suppliers,
+  "บันทึกลงคิว": UiIcons.syncSheet,
+  "เสร็จแล้ว": UiIcons.check,
+  "ไม่สำเร็จ": UiIcons.alert,
+  "กำลังยกเลิก": UiIcons.rotateCcw,
+};
+
+function stepActivityIcon(step: string | undefined, activePhase: number, reversing: boolean): LucideIcon {
+  if (reversing) return UiIcons.rotateCcw;
+  const key = step?.trim() ?? "";
+  if (STEP_UI_ICON[key]) return STEP_UI_ICON[key]!;
+  const phase = CAPTURE_PROGRESS_PHASES[activePhase];
+  return phase ? PHASE_UI_ICON[phase.id] : UiIcons.loader;
+}
 
 function CaptureProgressStepper({
   activePhase,
@@ -22,44 +57,44 @@ function CaptureProgressStepper({
   reversing: boolean;
   compact?: boolean;
 }) {
+  const chipSize = compact ? "size-8" : "size-10";
+  const glyphSize = compact ? 15 : 18;
   return (
-    <ol
-      className={`flex min-w-0 items-start ${compact ? "gap-0.5" : "gap-1"}`}
-      aria-label="ขั้นตอนการนำเข้า"
-    >
+    <ol className="flex min-w-0 items-center gap-1" aria-label="ขั้นตอนการนำเข้า">
       {CAPTURE_PROGRESS_PHASES.map((phase, index) => {
         const state = capturePhaseState(index, activePhase);
         const isLast = index === CAPTURE_PROGRESS_PHASES.length - 1;
         const dotActive = state === "active" && !reversing;
         const dotDone = state === "done" && !reversing;
         const dotDanger = reversing && state === "active";
+        const showCheck = dotDone && !dotDanger;
+        const icon = showCheck ? UiIcons.check : PHASE_UI_ICON[phase.id];
         return (
-          <li key={phase.id} className={`flex min-w-0 flex-1 items-start ${isLast ? "" : "gap-1"}`}>
-            <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
-              <span
-                className={`block size-2 shrink-0 rounded-full ${
-                  dotDanger
-                    ? "bg-[var(--color-destructive)]"
-                    : dotDone
-                      ? "bg-[var(--emerald)]"
-                      : dotActive
-                        ? "bg-[var(--emerald)] ring-4 ring-[color-mix(in_srgb,var(--emerald)_22%,transparent)]"
-                        : "bg-[var(--line)]"
-                }`}
-                aria-hidden
-              />
-              <span
-                className={`w-full truncate leading-tight ${
-                  compact ? "text-[0.625rem]" : "text-[0.6875rem]"
-                } ${state === "active" ? "text-ink" : state === "done" ? "text-muted" : "text-muted/80"}`}
-              >
-                {phase.label}
-              </span>
-            </div>
+          <li
+            key={phase.id}
+            className={`flex min-w-0 flex-1 items-center ${isLast ? "" : "gap-1"}`}
+            aria-label={phase.label}
+            aria-current={dotActive || dotDanger ? "step" : undefined}
+          >
+            <span
+              className={`relative inline-flex shrink-0 items-center justify-center rounded-2xl ${chipSize} ${
+                dotDanger
+                  ? "bg-[color-mix(in_srgb,var(--color-destructive)_14%,transparent)] text-[var(--color-destructive)] ring-2 ring-[color-mix(in_srgb,var(--color-destructive)_28%,transparent)]"
+                  : dotDone
+                    ? "bg-[color-mix(in_srgb,var(--emerald)_16%,transparent)] text-[var(--emerald)]"
+                    : dotActive
+                      ? "bg-[color-mix(in_srgb,var(--emerald)_14%,transparent)] text-ink ring-2 ring-[color-mix(in_srgb,var(--emerald)_32%,transparent)]"
+                      : "glass-chip text-muted"
+              }`}
+            >
+              <LucideGlyph icon={icon} size={glyphSize} className={dotActive && !reversing ? "text-ink" : undefined} />
+            </span>
             {!isLast ? (
               <span
-                className={`mt-[0.1875rem] h-px min-w-[0.5rem] flex-1 ${
-                  index < activePhase && !reversing ? "bg-[color-mix(in_srgb,var(--emerald)_45%,var(--line))]" : "bg-[var(--line)]"
+                className={`h-0.5 min-w-[0.375rem] flex-1 rounded-full ${
+                  index < activePhase && !reversing
+                    ? "bg-[color-mix(in_srgb,var(--emerald)_50%,var(--line))]"
+                    : "bg-[var(--line)]"
                 }`}
                 aria-hidden
               />
@@ -204,6 +239,7 @@ export function HomeImportProgress({
   const heading = reversing ? "กำลังยกเลิกการนำเข้า" : lead;
   const fileOrdinal = Math.min(view.index + (view.status === "processing" ? 1 : 0), view.total);
   const fileMeta = `ไฟล์ ${fileOrdinal} จาก ${view.total}`;
+  const activityIcon = stepActivityIcon(reversing ? "กำลังยกเลิก" : view.step, activePhase, reversing);
 
   const body = (
     <>
@@ -285,17 +321,33 @@ export function HomeImportProgress({
             style={playToEnd ? undefined : { width: `${percent}%` }}
           />
         </div>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <p className={`min-w-0 flex-1 text-pretty leading-snug ${plain ? "text-xs" : "text-sm"} ${reversing ? "text-[var(--color-destructive)]" : "text-ink"}`}>
+        <div className="flex items-center justify-between gap-3">
+          <div
+            className={`inline-flex shrink-0 items-center justify-center rounded-2xl ${
+              plain ? "size-9" : "size-10"
+            } ${
+              reversing
+                ? "bg-[color-mix(in_srgb,var(--color-destructive)_12%,transparent)] text-[var(--color-destructive)]"
+                : "glass-chip text-ink"
+            }`}
+            aria-hidden
+          >
+            <LucideGlyph icon={activityIcon} size={plain ? 17 : 19} />
+          </div>
+          <span className="sr-only" aria-live="polite">
             {stepDetail}
-          </p>
-          {plain ? (
-            <p className="shrink-0 text-xs text-muted">
-              {view.total > 1 ? `ไฟล์ ${fileOrdinal} จาก ${view.total}` : null}
-            </p>
-          ) : null}
+          </span>
+          <span
+            className="ml-auto inline-flex items-center gap-1.5 text-muted"
+            aria-label={fileMeta}
+            title={fileMeta}
+          >
+            <LucideGlyph icon={UiIcons.fileSpreadsheet} size={plain ? 14 : 15} className="shrink-0 opacity-80" />
+            <span className={`num tabular-nums ${plain ? "text-xs" : "text-sm"}`}>
+              {fileOrdinal}/{view.total}
+            </span>
+          </span>
         </div>
-        {!plain ? <p className="text-xs text-muted">{fileMeta}</p> : null}
       </div>
 
       {!plain && cancelable ? (

@@ -143,20 +143,21 @@ export async function spreadsheetMatchesAppSchema(token: string, spreadsheetId: 
 export async function readSpreadsheetHeaderRows(
   token: string,
   spreadsheetId: string,
-): Promise<{ title: string; tabs: { title: string; headers: string[] }[] }> {
+): Promise<{ title: string; tabs: { title: string; headers: string[]; sampleRows: string[][] }[] }> {
   const meta = await spreadsheetMeta(token, spreadsheetId);
   const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
   if (titles.length === 0) return { title: meta.title, tabs: [] };
   const grids = await batchGetRanges(
     token,
     spreadsheetId,
-    titles.map((title) => `${quotedSheet(title)}!1:1`),
+    titles.map((title) => `${quotedSheet(title)}!1:6`),
   );
   return {
     title: meta.title,
     tabs: titles.map((title, index) => ({
       title,
       headers: grids[index]?.[0] ?? [],
+      sampleRows: (grids[index] ?? []).slice(1),
     })),
   };
 }

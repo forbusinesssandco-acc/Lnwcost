@@ -15,6 +15,7 @@ import { requireSessionForApp } from "@/lib/security/require-legal";
 import {
   activeSpreadsheetTitleNames,
   createSpreadsheet,
+  readSpreadsheetTitle,
   spreadsheetMatchesAppSchema,
   uniqueSheetTitle,
 } from "@/lib/sheets/google";
@@ -28,10 +29,8 @@ async function destination(
   if (mode === "merge") {
     const spreadsheetId = String(form.get("destSpreadsheetId") ?? "").trim();
     if (!spreadsheetId) throw new Error("เลือกชีตปลายทางก่อน");
-    return {
-      spreadsheetId,
-      title: String(form.get("destTitle") ?? spreadsheetId),
-    };
+    const title = (await readSpreadsheetTitle(token, spreadsheetId)).trim() || spreadsheetId;
+    return { spreadsheetId, title };
   }
   const requested = String(form.get("destTitle") ?? "").trim();
   const fallback = String(form.get("sourceLabel") ?? "").trim();
@@ -92,10 +91,11 @@ export async function POST(request: Request) {
     const destMode = String(form.get("destMode") ?? "merge");
     if (destMode === "merge") {
       const destId = String(form.get("destSpreadsheetId") ?? "").trim();
+      const mainId = String(form.get("mainSpreadsheetId") ?? "").trim();
       const matches = destId
         ? await spreadsheetMatchesAppSchema(session.accessToken, destId)
         : false;
-      if (!matches) {
+      if (!matches && destId !== mainId) {
         logDone(guard.requestId, route, 400);
         return NextResponse.json(
           { error: "ชีตปลายทางหัวคอลัมน์ไม่ตรงกับระบบ สร้างชีตใหม่แทน" },

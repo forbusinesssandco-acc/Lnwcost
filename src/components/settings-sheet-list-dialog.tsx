@@ -88,13 +88,12 @@ export function SettingsSheetListDialog({
             const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
             const isMain = Boolean(activeSpreadsheetId) && sheet.id === activeSpreadsheetId;
             const appReady = compatible === null ? false : compatible.has(sheet.id);
-            const showMain = isMain && appReady;
             return (
               <SettingsResourceRow
                 key={sheet.id}
                 label={label}
                 badge={
-                  showMain ? (
+                  isMain ? (
                     <span className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--tone-positive-bg)] px-2 py-0.5 text-xs text-ink">
                       ชีตหลัก
                     </span>

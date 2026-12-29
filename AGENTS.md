@@ -8,7 +8,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-# Lnwcost agent instructions
+# กฎ Lnwcost (สำหรับ AI และทีมพัฒนา)
+
+เอกสารนี้คือ **กฎ** — ไม่ใช่คำแนะนำเสริมหรือทางเลือก ต้องปฏิบัติตามเมื่อทำงานใน repo นี้
+
+| ชั้น | ที่อยู่ | บทบาท |
+|------|--------|--------|
+| กฎหลัก | `AGENTS.md` | แหล่งความจริงเดียว — แก้ที่นี่ก่อน |
+| กฎ Grok Build | `.cursor/rules/lnwcost-laws.mdc` | สร้างอัตโนมัติจากไฟล์นี้; Grok Build โหลดทุก session |
+| กฎเฉพาะเรื่อง | `.cursor/rules/*.mdc` อื่น | UI, copy, OCR ฯลฯ — ชนะเมื่อเฉพาะกว่ากฎหลัก |
+
+**อัปเดตกฎ:** แก้ `AGENTS.md` แล้วรัน `npm run laws:sync` — Grok Build อ่านจาก `.cursor/rules/lnwcost-laws.mdc` (ไม่เปลี่ยนเองตอน save; ต้อง sync ก่อน แล้วเปิดแชท/session ใหม่หากยังเห็นกฎเก่า). อย่าแก้ `lnwcost-laws.mdc` มือ — จะถูกเขียนทับ
 
 ## 1. วิธีทำงาน
 
@@ -41,13 +51,14 @@ Pilot ใช้ 4 Engineering Solution flows; ช่วง pilot ทุกฟี
 - Google Sheet เป็นแหล่งข้อมูลจริง; IndexedDB เป็นคิวและสำเนาข้อมูลบางชนิด ไม่ใช่ ledger. `.xlsx` เป็นสำเนา
 - คำนวณราคา/VAT ด้วย `src/lib/pricing-engine.ts` เท่านั้น ห้ามใช้ AI; ห้าม sync เมื่อ `canSync` ไม่ผ่าน/`total_mismatch`. `totals_match` เป็น string และต้องเทียบกับ `"true"` อย่างชัดเจน
 - `/history` อ่าน `quotes_and_bills`; `/products` อ่าน `price_history`; ห้ามสับกัน
+- `/calendar` อ่าน `goods_watch`; รับของเพิ่มแถวใน `po_receipts` ห้ามเขียนทับประวัติเดิม
 - Product cart อยู่ `sessionStorage` ต่อบัญชี ไม่ sync จนเปิด `PoForm` และบันทึกเอกสาร
 - Project expense กรอกมือเท่านั้น ห้ามเติมจากเอกสารจับ (`project-expense-manual-only.mdc`)
 - `preflightCapturedDraft` มีนโยบาย `sync-api`, `import`, `review` ที่ต่างกันโดยเจตนา แก้เฉพาะนโยบายที่เกี่ยว ดู `docs/adr/0001-workflow-seams.md`
 - `lnwcostSheetKind` เป็นชีตแยกตามชนิดเอกสารออก ไม่ใช่ชีตหลัก quote/bill
 - การโหลดบริษัทใน `PoForm` ใช้ `loadEditorCompanies`; ตั้งค่าใช้ `loadSettingsCompanies`
 - โหลดข้อมูลตอน mount ให้ห่อ state update ใน `queueMicrotask` ภายใน `useEffect` ตาม `react-hooks/set-state-in-effect`
-- `DATABASE_URL` เป็น optional; หากไม่มีถังขยะอยู่ในเครื่องและโควตา OCR ต่อบัญชีไม่ทำงาน (ยังจำกัดต่อ IP). `ADMIN_EMAILS` เปิด `/api/admin/abuse`; `BANNED_GOOGLE_SUBS` ใช้ระงับบัญชี; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` เป็น optional
+- `DATABASE_URL` เป็น optional สำหรับถังขยะข้ามเครื่องและโควตา OCR ต่อบัญชี; หากไม่มีถังขยะอยู่ในเครื่องและโควตา OCR ต่อบัญชีไม่ทำงาน (ยังจำกัดต่อ IP). ตามของถึง รับของ และยกเลิก PO ใช้ `sheet_mutation_locks` จึงต้องมี `DATABASE_URL`. `ADMIN_EMAILS` เปิด `/api/admin/abuse`; `BANNED_GOOGLE_SUBS` ใช้ระงับบัญชี; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` เป็น optional
 - AI ใช้กับรูป/สแกนเมื่อมี consent; PDF/XLSX/CSV ไม่ใช้ AI. ห้ามเก็บภาพบิลลง server disk
 - `/api/device/*` ทำงานเฉพาะ loopback สำหรับบันทึก PDF/PNG ลงเครื่อง ไม่ใช้บน Vercel
 
@@ -57,10 +68,10 @@ Pilot ใช้ 4 Engineering Solution flows; ช่วง pilot ทุกฟี
 |---|---|
 | `src/app/` | pages และ `api/**/route.ts` |
 | `src/components/` | screens, shell, UI, overlays, editors |
-| `src/lib/` | domain logic: `sheets/`, `issued-doc/`, `po/`, `home-import/`, `parse/`, `ocr/`, `anydoc/`, `offline/`, `import/`, `drive/`, `companies/`, `projects/`, `purchase/`, `geo/`, `ai/`, `pdf/`, `security/`, `db/`, `legal/`, `cookie-consent/`, `pricing-engine` |
+| `src/lib/` | domain logic: `sheets/`, `issued-doc/`, `po/`, `home-import/`, `parse/`, `ocr/`, `anydoc/`, `offline/`, `import/`, `drive/`, `companies/`, `projects/`, `purchase/`, `parties/`, `format/`, `geo/`, `ai/`, `pdf/`, `security/`, `db/`, `legal/`, `cookie-consent/`, `pricing-engine` |
 | `src/hooks/`, `src/types/`, `src/constants/` | client hooks, shared types, tab/column constants |
 | `design-system/lnwcost/` | design tokens และ `MASTER.md` |
-| `.cursor/rules/`, `.cursor/skills/`, `.agents/skills/` | project rules และ skills |
+| `.cursor/rules/`, `.cursor/skills/`, `.agents/skills/` | กฎ Grok Build และ skills |
 
 Routes ฉบับจริงอยู่ `docs/ARCHITECTURE.md` ห้ามทำรายการซ้ำที่อาจล้าสมัย Shell links: `/`, `/projects`, `/documents`, `/calendar`, `/suppliers`, `/products`, `/trash`, `/settings`. Routes ที่ไม่มีในแถบ: `/review`, `/history`, `/projects/[title]`, `/welcome`, `/privacy`, `/terms`; `/captured` redirect ไป `/suppliers`.
 
@@ -77,9 +88,9 @@ Routes ฉบับจริงอยู่ `docs/ARCHITECTURE.md` ห้าม�
 - ใช้ `AppMotion`/`RouteMotion`/shared springs; เคารพ reduced motion. Lucide ใช้ `LucideGlyph`/`NavRouteIcon` เป็น bare glyph; Simple Icons ใช้เฉพาะ `SIMPLE_ICON_ALLOWLIST`
 - รักษา responsive, touch target, focus ring และ accessibility. ข้อความ UI ภาษาไทย; notice ระบุชนิดเอกสารเมื่อเกี่ยวข้อง
 - คง backdrop blur 6px ของหน้าต่างหลัก/ย่อย/แบนเนอร์ เว้นผู้ใช้สั่งเปลี่ยน; หน้าต่างบนสุดคมชัด; แบนเนอร์ในหน้า blur เฉพาะพื้นใต้แบนเนอร์
-- Cursor rules: `ponytail` (ทุกงาน), `impeccable` (UI), `ui-ux-pro-max`, `confirm-before-delete`, `humanizer-copy`, `notice-overlay-copy`, `ocr-pipeline`, `issued-doc-format-preview`, `company-issued-doc-profile`, `project-expense-manual-only`, `plain-end-summary` ใน `.cursor/rules/`
+- กฎ Grok Build เฉพาะเรื่อง: `ponytail` (ทุกงาน), `impeccable` (UI), `ui-ux-pro-max`, `confirm-before-delete`, `humanizer-copy`, `notice-overlay-copy`, `ocr-pipeline`, `issued-doc-format-preview`, `company-issued-doc-profile`, `project-expense-manual-only`, `plain-end-summary` ใน `.cursor/rules/` (ร่วมกับ `lnwcost-laws.mdc` จากไฟล์นี้)
 - Impeccable skill: `.cursor/skills/impeccable`; context command `.\.cursor\skills\impeccable\scripts\impeccable.cmd context --target <page>`; shortcuts `/audit`, `/critique`
-- Responsive: `.agents/skills/responsive-design` + `DESIGN.md`. Stageshow ใช้ marketing art ไม่ใช่แทน `src/app/**`. Landing นอกแอป: `landing-page-design` (ถ้าต้องการ). Humanizer ใช้ prose. Anydoc ใช้ `@firecrawl/anydoc`; OCR scanned docs ใช้ Firecrawl/Vision ตาม consent
+- Responsive: `.agents/skills/responsive-design` + `DESIGN.md`. Stageshow ใช้ marketing art ไม่ใช่แทน `src/app/**`. Landing นอกแอป: `landing-page-design` (ถ้าต้องการ). Humanizer ใช้ prose; ต้นฉบับอยู่ `.agents/skills/humanizer` และ `.cursor/skills/humanizer` เป็นลิงก์ — หลังอัปเดต skill ให้รัน `npm run skills:link-humanizer`. Anydoc ใช้ `@firecrawl/anydoc`; OCR scanned docs ใช้ Firecrawl/Vision ตาม consent
 - Issue tracker repo `forbusinesssandco-acc/Lnwcost` ผ่าน `gh`; อ่าน `docs/agents/issue-tracker.md`. Git push/เขียน gh ใช้ login `forbusinesssandco-acc` (`docs/agents/github-accounts.md`). Labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`). Domain guide `docs/agents/domain.md`; DNS `docs/WEB_DOMAIN.md`; playbooks `docs/agents/README.md`
 
 ## 6. ตรวจงานและปิดงาน
@@ -92,6 +103,7 @@ Quality checks ตามขอบเขตงาน:
 - `npm run build`
 - `npm run check:thai-areas`
 - `npm run check:merge-markers`
+- `npm run laws:check` (หลังแก้กฎในไฟล์นี้)
 - UI: `npm run impeccable:detect`
 - URL gate หลัง build และ `next start` port 3010: `npm run impeccable:detect:live`
 
@@ -101,9 +113,10 @@ Quality checks ตามขอบเขตงาน:
 
 1. เก็บกวาดโค้ด/ไฟล์ที่ยืนยันว่าไม่มีผู้เรียกทางตรง ทางอ้อม หรือระบบภายนอก ห้ามลบฟีเจอร์ที่เพียงไม่ค่อยถูกใช้
 2. รัน tests และ quality checks ที่เกี่ยวข้องให้ครบ แก้ error/warning จากงานนี้ และตรวจ build
-3. อัปเดตเอกสารให้ตรงโค้ดและพฤติกรรมปัจจุบัน
+3. อัปเดตเอกสารให้ตรงโค้ดและพฤติกรรมปัจจุบัน; ถ้าแก้กฎใน `AGENTS.md` ให้รัน `npm run laws:sync` แล้ว commit `.cursor/rules/lnwcost-laws.mdc` ด้วย (ก่อน push อาจรัน `npm run laws:check` — CI รันขั้นนี้อยู่แล้ว)
 4. ตรวจ diff/Git status รักษาการแก้เดิมของผู้ใช้ ห้ามลบหรือเปลี่ยนพฤติกรรมที่ยังมีผู้เรียก
 5. เมื่อ checks ผ่าน commit; ตรวจ branch และ remote ก่อน sync/push ห้าม force-push; ตรวจผล sync/deploy หากดูได้
 6. หากขั้นใดทำไม่ได้ ให้ระบุสาเหตุและห้ามอ้างว่างานเสร็จในขั้นนั้น
+7. **สรุปให้ผู้ใช้ (ท้ายข้อความปิดงาน):** ถ้าในงานนี้มี diff ที่ `AGENTS.md` ให้แจ้งชัดหนึ่งบรรทัดว่ามีการแก้กฎ — ให้ผู้ใช้หรือ agent รัน `npm run laws:sync` แล้ว commit คู่ `AGENTS.md` กับ `.cursor/rules/lnwcost-laws.mdc` ก่อน push (ถ้าไม่ได้แก้ `AGENTS.md` ในงานนี้ ไม่ต้องพูดเรื่องนี้)
 
-เพื่อใช้ข้าม AI/โปรแกรม ให้ AI อ่าน `AGENTS.md` ก่อนเริ่มงาน หากไม่ได้อ่านไฟล์นี้ จะไม่ถือว่าได้รับกติกาโดยอัตโนมัติ
+เพื่อใช้ข้าม AI/โปรแกรม ให้ AI อ่าน `AGENTS.md` (หรือ `lnwcost-laws.mdc` ที่ sync จากไฟล์นี้) ก่อนเริ่มงาน หากไม่ได้อ่าน จะไม่ถือว่าได้รับกฎโดยอัตโนมัติ

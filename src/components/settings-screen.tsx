@@ -143,6 +143,21 @@ export function SettingsScreen() {
     }
     const load = () => setLinkedSheets(readLinkedSheets(app.accountId));
     load();
+    void fetchSpreadsheetFiles().then((data) => {
+      if (!data) return;
+      const live = new Map(data.files.map((file) => [file.id, file.title.trim()]));
+      let next = readLinkedSheets(app.accountId);
+      let changed = false;
+      next = next.map((row) => {
+        const title = live.get(row.id);
+        if (!title || title === row.title) return row;
+        changed = true;
+        return { id: row.id, title };
+      });
+      if (!changed) return;
+      writeLinkedSheets(app.accountId, next);
+      setLinkedSheets(next);
+    });
     const onChange = (event: Event) => {
       const detail = (event as CustomEvent<string>).detail;
       if (!detail || detail === app.accountId) load();
@@ -636,15 +651,26 @@ export function SettingsScreen() {
         consent={app.consent}
         linkedSheets={linkedSheets}
         activeSpreadsheetId={app.spreadsheetId}
+        accountId={app.accountId}
         onImported={(result) => {
           const sheetId = result.spreadsheetId;
           const title = result.title.trim() || "ชีต";
           setLinkedSheets(rememberSheet(app.accountId, { id: sheetId, title: result.title }));
+          if (result.mainSpreadsheetId) {
+            setLinkedSheets(
+              rememberSheet(app.accountId, {
+                id: result.mainSpreadsheetId,
+                title: result.mainTitle?.trim() || "ฐานข้อมูลรวม",
+              }),
+            );
+            if (!app.spreadsheetId) app.setSpreadsheetId(result.mainSpreadsheetId);
+          }
           dropLinkedSheetSchemaCache(app.accountId);
           setMessage(`เพิ่ม ${title} ในรายการชีตแล้ว บันทึก ${result.written} ข้ามซ้ำ ${result.skipped}`);
           setSheetConnectOpen(false);
-          if (app.spreadsheetId === sheetId) {
-            void bootstrapCompaniesOnSheet(sheetId)
+          const mainId = result.mainSpreadsheetId || app.spreadsheetId;
+          if (mainId && (app.spreadsheetId === sheetId || app.spreadsheetId === mainId || !app.spreadsheetId)) {
+            void bootstrapCompaniesOnSheet(mainId)
               .then(() => refreshCompanies())
               .catch(() => undefined);
           }
