@@ -298,11 +298,6 @@ export async function syncSupplierRecords(
   return { ok: true };
 }
 
-function gridObjects(grid: TabGrid | undefined): Record<string, string>[] {
-  const headers = grid?.headers ?? [];
-  return (grid?.rows ?? []).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""])));
-}
-
 function sameSupplierOrCompanyGrids(
   left: Record<string, TabGrid>,
   right: Record<string, TabGrid>,

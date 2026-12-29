@@ -23,7 +23,6 @@ describe("xlsx header preview bench (ไฟล์จริง)", () => {
     const serverMs = performance.now() - t0;
     expect(client.groups).toBeGreaterThan(0);
     expect(server.groups.length).toBe(client.groups);
-    // eslint-disable-next-line no-console -- รายงานเวลาวัดให้ผู้ใช้
     console.log(
       [
         `Book1.xlsx (${(bytes.length / 1024).toFixed(1)} KiB)`,
