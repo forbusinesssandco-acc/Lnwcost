@@ -79,7 +79,7 @@ Routes ฉบับจริงอยู่ `docs/ARCHITECTURE.md` ห้าม�
 - คง backdrop blur 6px ของหน้าต่างหลัก/ย่อย/แบนเนอร์ เว้นผู้ใช้สั่งเปลี่ยน; หน้าต่างบนสุดคมชัด; แบนเนอร์ในหน้า blur เฉพาะพื้นใต้แบนเนอร์
 - Cursor rules: `ponytail` (ทุกงาน), `impeccable` (UI), `ui-ux-pro-max`, `confirm-before-delete`, `humanizer-copy`, `notice-overlay-copy`, `ocr-pipeline`, `issued-doc-format-preview`, `company-issued-doc-profile`, `project-expense-manual-only`, `plain-end-summary` ใน `.cursor/rules/`
 - Impeccable skill: `.cursor/skills/impeccable`; context command `.\.cursor\skills\impeccable\scripts\impeccable.cmd context --target <page>`; shortcuts `/audit`, `/critique`
-- Responsive: `.agents/skills/responsive-design` + `DESIGN.md`. Hallmark (upstream skill) ใช้ audit/polish เท่านั้น ไม่แทน Impeccable บน Operate. Stageshow ใช้ marketing art ไม่ใช่แทน `src/app/**`. Taste ใช้ landing นอกแอป. Humanizer ใช้ prose. Anydoc ใช้ `@firecrawl/anydoc`; OCR scanned docs ใช้ Firecrawl/Vision ตาม consent
+- Responsive: `.agents/skills/responsive-design` + `DESIGN.md`. Stageshow ใช้ marketing art ไม่ใช่แทน `src/app/**`. Landing นอกแอป: `landing-page-design` (ถ้าต้องการ). Humanizer ใช้ prose. Anydoc ใช้ `@firecrawl/anydoc`; OCR scanned docs ใช้ Firecrawl/Vision ตาม consent
 - Issue tracker repo `forbusinesssandco-acc/Lnwcost` ผ่าน `gh`; อ่าน `docs/agents/issue-tracker.md`. Git push/เขียน gh ใช้ login `forbusinesssandco-acc` (`docs/agents/github-accounts.md`). Labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`). Domain guide `docs/agents/domain.md`; DNS `docs/WEB_DOMAIN.md`; playbooks `docs/agents/README.md`
 
 ## 6. ตรวจงานและปิดงาน
