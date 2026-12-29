@@ -27,7 +27,7 @@
 | --- | --- |
 | `src/app/**` Operate routes (`/`, `/review`, `/settings`, …) | Impeccable + tokens; Hallmark **audit/polish only** on user request |
 | `src/components/**` shared UI | Same |
-| Marketing / OG / docs heroes | Stageshow (`stageshow-lnwcost`) or Persuade pages — **no** `theme.mjs deal` |
+| Marketing / OG / docs heroes | Stageshow (`.agents/skills/stageshow`) + `design-system/stageshow/` or Persuade pages — **no** `theme.mjs deal` |
 | Net-new static persuasion page (rare) | Hallmark with **custom** + imports from `tokens.css`; still no catalog theme that replaces glass |
 
 ## Integration rules

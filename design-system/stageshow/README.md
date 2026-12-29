@@ -21,4 +21,4 @@ Open the playground, add `?capture=<example>`, film per upstream `SKILL.md`. For
 
 ## Agent
 
-See `.cursor/skills/stageshow-lnwcost/SKILL.md` and rule `.cursor/rules/stageshow-lnwcost.mdc`.
+See `.agents/skills/stageshow/SKILL.md` (mirror: `.cursor/skills/stageshow/SKILL.md`).
