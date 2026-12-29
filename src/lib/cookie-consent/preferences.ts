@@ -1,35 +1,18 @@
-import {
-  COOKIE_CONSENT_OPEN_EVENT,
-  COOKIE_CONSENT_STORAGE_KEY,
-  COOKIE_CONSENT_VERSION,
-} from "@/lib/cookie-consent/constants";
+import { COOKIE_CONSENT_STORAGE_KEY, COOKIE_CONSENT_VERSION } from "@/lib/cookie-consent/constants";
 
 export type CookieConsentRecord = {
   version: string;
   /** Always true — required for login and security cookies. */
   necessary: true;
-  analytics: boolean;
-  marketing: boolean;
   savedAt: string;
 };
 
-export function createCookieConsent(analytics: boolean, marketing: boolean): CookieConsentRecord {
+export function necessaryOnlyConsent(): CookieConsentRecord {
   return {
     version: COOKIE_CONSENT_VERSION,
     necessary: true,
-    analytics,
-    marketing,
     savedAt: new Date().toISOString(),
   };
-}
-
-export function necessaryOnlyConsent(): CookieConsentRecord {
-  return createCookieConsent(false, false);
-}
-
-/** User chose “accept all” optional categories (storage reflects intent even if not wired yet). */
-export function fullCookieConsent(): CookieConsentRecord {
-  return createCookieConsent(true, true);
 }
 
 export function isCookieConsentCurrent(record: CookieConsentRecord | null | undefined): boolean {
@@ -50,9 +33,4 @@ export function parseCookieConsentRaw(raw: string | null): CookieConsentRecord |
 export function writeCookieConsent(record: CookieConsentRecord): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, JSON.stringify(record));
-}
-
-export function openCookiePreferences(): void {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(COOKIE_CONSENT_OPEN_EVENT));
 }

@@ -67,13 +67,16 @@ function patchCompanyRecord(list: CompanyRecord[], record: CompanyRecord): Compa
 export function SettingsScreen() {
   const app = useApp();
   const [sheetConnectOpen, setSheetConnectOpen] = useState(false);
-  const [message, setMessage] = useState(() => {
-    if (typeof window === "undefined") return "";
-    const error = new URLSearchParams(window.location.search).get("error");
-    if (error === "banned") return "บัญชีนี้ถูกระงับ";
-    if (error === "oauth") return "เข้าสู่ระบบไม่สำเร็จ ตรวจ Google OAuth และ SESSION_SECRET บนเซิร์ฟเวอร์";
-    return "";
-  });
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      const error = new URLSearchParams(window.location.search).get("error");
+      if (error === "banned") setMessage("บัญชีนี้ถูกระงับ");
+      else if (error === "oauth")
+        setMessage("เข้าสู่ระบบไม่สำเร็จ ตรวจ Google OAuth และ SESSION_SECRET บนเซิร์ฟเวอร์");
+    });
+  }, []);
   const [sheetListOpen, setSheetListOpen] = useState(false);
   const [sheetListRefreshing, setSheetListRefreshing] = useState(false);
   const [schemaIds, setSchemaIds] = useState<string[] | null>(null);

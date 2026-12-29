@@ -4,7 +4,7 @@ import localFont from "next/font/local";
 import { Shell } from "@/components/shell";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 import { brand, brandUrl, pwa } from "@/config/brand";
-import { LOGIN_REVEAL_BODY_CLASS, LOGIN_REVEAL_SESSION_KEY } from "@/lib/login-reveal-pending";
+import { LOGIN_REVEAL_COOKIE } from "@/lib/login-reveal-pending";
 import "./globals.css";
 
 const sarabun = localFont({
@@ -75,13 +75,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="th" className={`${sarabun.variable} ${inter.variable} h-full`}>
+    <html lang="th" className={`${sarabun.variable} ${inter.variable} h-full`} suppressHydrationWarning>
       <body className="min-h-full antialiased" suppressHydrationWarning>
         <Script
           id="lnwcost-login-reveal-pending"
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(sessionStorage.getItem(${JSON.stringify(LOGIN_REVEAL_SESSION_KEY)})==="1")document.body.classList.add(${JSON.stringify(LOGIN_REVEAL_BODY_CLASS)});}catch(e){}})();`,
+            __html: `(function(){try{if(document.cookie.split(";").some(function(p){return p.trim()==="${LOGIN_REVEAL_COOKIE}=1"})){document.documentElement.setAttribute("data-login-reveal","1");}}catch(e){}})();`,
           }}
         />
         <Shell>{children}</Shell>

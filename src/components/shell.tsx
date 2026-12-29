@@ -22,14 +22,17 @@ import { AnimatedWifiGlyph, ChevronEnd, LucideGlyph, NavRouteIcon, UiIcons } fro
 import { focusRing } from "@/components/ui-surface";
 import { AppMotion, RouteMotion, lnwSpringLayout, motion } from "@/components/motion-provider";
 import { AnimatePresence, useReducedMotion } from "framer-motion";
-import { LoginRevealOverlay, LoginRevealProvider } from "@/components/login-reveal-splash";
+import {
+  LoginRevealOverlay,
+  LoginRevealProvider,
+  useLoginRevealBlocksShell,
+} from "@/components/login-reveal-splash";
 import { brand } from "@/config/brand";
 import {
   MOBILE_NAV_CHIP_TOP_Y,
   mobileNavChipVisible,
   mobileNavScrollCompactStep,
 } from "@/lib/mobile-nav-chip";
-import { markLoginRevealPending } from "@/lib/login-reveal-pending";
 import { ProductCartFlyLayer } from "@/components/product-cart-fly-layer";
 import { NavProductCartBadge } from "@/components/nav-product-cart-badge";
 import { NavGoodsWatchBadge } from "@/components/nav-goods-watch-badge";
@@ -489,7 +492,6 @@ function ShellAccountAccess({
                   href="/api/auth/google"
                   role="menuitem"
                   className={`account-menu-item justify-between gap-2 text-sm touch-manipulation ${focusRing}`}
-                  onClick={() => markLoginRevealPending()}
                 >
                   <span className="flex min-w-0 flex-1 items-center gap-2">
                     <LucideGlyph icon={UiIcons.signIn} size={20} className="shrink-0 text-ink" />
@@ -764,9 +766,17 @@ function ShellRailSupport() {
   );
 }
 
+function FrameSuspenseFallback({ children }: { children: ReactNode }) {
+  const blockShell = useLoginRevealBlocksShell();
+  if (blockShell) {
+    return <div className="login-reveal-shell-hidden min-h-dvh min-w-0 bg-white" aria-hidden />;
+  }
+  return <FrameBody pathname={null}>{children}</FrameBody>;
+}
+
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<FrameBody pathname={null}>{children}</FrameBody>}>
+    <Suspense fallback={<FrameSuspenseFallback>{children}</FrameSuspenseFallback>}>
       <FrameResolved>{children}</FrameResolved>
     </Suspense>
   );
@@ -780,6 +790,7 @@ function FrameResolved({ children }: { children: ReactNode }) {
 function FrameBody({ pathname, children }: { pathname: string | null; children: ReactNode }) {
   const chip = useMobileNavChip();
   const app = useApp();
+  const blockLoginRevealShell = useLoginRevealBlocksShell();
   const mobileNavRef = useRef<HTMLElement>(null);
   const [motionReady, setMotionReady] = useState(false);
   const legalRead =
@@ -787,6 +798,8 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
   const bare =
     pathname === "/welcome" || (legalRead && !(app.ready && app.signedIn));
   const account = !app.ready ? "…" : app.signedIn ? app.email : "ยังไม่ได้เข้าสู่ระบบ";
+  const cookieConsent =
+    app.ready && app.signedIn && !blockLoginRevealShell ? <CookieConsentHost /> : null;
 
   useEffect(() => {
     scheduleAfterPaint(() => setMotionReady(true));
@@ -836,13 +849,19 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
     };
   }, []);
 
+  const shellHiddenClass = blockLoginRevealShell ? "login-reveal-shell-hidden" : "";
+
+  if (blockLoginRevealShell) {
+    return <div className="login-reveal-shell-hidden min-h-dvh min-w-0 bg-white" aria-hidden />;
+  }
+
   if (bare) {
     const mainClass = legalRead
       ? "min-h-dvh min-w-0 mx-auto w-full max-w-3xl px-4 sm:px-6"
       : "min-h-dvh min-w-0";
     return (
-      <div className="min-h-dvh min-w-0">
-        <CookieConsentHost />
+      <div className={`login-reveal-app-root min-h-dvh min-w-0 ${shellHiddenClass}`}>
+        {cookieConsent}
         <a href="#content" className="fixed left-2 top-2 z-50 -translate-y-[150%] rounded-xl px-3 py-2 focus:translate-y-0 glass-chip">
           ข้ามไปเนื้อหา
         </a>
@@ -862,8 +881,10 @@ function FrameBody({ pathname, children }: { pathname: string | null; children: 
   );
 
   const frame = (
-    <div className="shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)]">
-      <CookieConsentHost />
+    <div
+      className={`login-reveal-app-root shell-frame min-h-dvh min-w-0 max-w-full md:pl-[var(--shell-content-pl)] ${shellHiddenClass}`}
+    >
+      {cookieConsent}
       <LegalTermsGate />
       <a href="#content" className="fixed left-2 top-2 z-50 -translate-y-[150%] rounded-xl px-3 py-2 focus:translate-y-0 glass-chip">
         ข้ามไปเนื้อหา

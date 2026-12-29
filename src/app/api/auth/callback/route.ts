@@ -9,6 +9,10 @@ import { exchangeCode, fetchProfile } from "@/lib/security/google-auth";
 import { appOrigin, guardRequest, logDone } from "@/lib/security/guard";
 import { oauthErrorHref, oauthReturnPath } from "@/lib/security/oauth-return";
 import {
+  LOGIN_REVEAL_COOKIE,
+  LOGIN_REVEAL_COOKIE_MAX_AGE,
+} from "@/lib/login-reveal-pending";
+import {
   clearOAuthState,
   readOAuthState,
   rememberSession,
@@ -85,7 +89,15 @@ export async function GET(request: Request) {
       expiresAt: tokens.expiresAt,
     });
     logDone(guard.requestId, "/api/auth/callback", 302);
-    return NextResponse.redirect(new URL("/", origin));
+    const redirect = NextResponse.redirect(new URL("/", origin));
+    redirect.cookies.set(LOGIN_REVEAL_COOKIE, "1", {
+      path: "/",
+      maxAge: LOGIN_REVEAL_COOKIE_MAX_AGE,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: false,
+    });
+    return redirect;
   } catch {
     logDone(guard.requestId, "/api/auth/callback", 302);
     return NextResponse.redirect(new URL(oauthErrorHref(fail, "oauth"), origin));

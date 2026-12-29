@@ -1607,6 +1607,8 @@ select:not([multiple]):not([size]) {
 }
 
 /* ก่อน hydrate — กันหน้าหลักแว็บใต้ splash (คู่กับสคริปต์ใน layout) */
+html[data-login-reveal="1"]::before,
+html.login-reveal-pending::before,
 body.login-reveal-pending::before {
   content: "";
   position: fixed;
@@ -1614,6 +1616,16 @@ body.login-reveal-pending::before {
   z-index: 199;
   background: #fff;
   pointer-events: none;
+}
+
+html[data-login-reveal="1"] .shell-frame,
+html[data-login-reveal="1"] .login-reveal-app-root,
+html.login-reveal-pending .shell-frame,
+html.login-reveal-pending .login-reveal-app-root,
+body.login-reveal-pending .shell-frame,
+body.login-reveal-pending .login-reveal-app-root,
+.login-reveal-shell-hidden {
+  visibility: hidden;
 }
 
 .login-reveal-splash {
@@ -1977,15 +1989,24 @@ body.login-reveal-pending::before {
 }
 
 .cookie-consent-banner {
-  transform: translateY(0.75rem);
+  opacity: 0;
+  transition: opacity var(--motion-fade-ms) var(--motion-ease-out);
+}
+
+.cookie-consent-banner[data-open="true"] {
+  opacity: 1;
+}
+
+.cookie-consent-banner > .glass {
+  transform: translateY(0.5rem) scale(0.98);
   opacity: 0;
   transition:
     transform var(--motion-overlay-ms) var(--motion-ease-out),
     opacity var(--motion-fade-ms) var(--motion-ease-out);
 }
 
-.cookie-consent-banner[data-open="true"] {
-  transform: translateY(0);
+.cookie-consent-banner[data-open="true"] > .glass {
+  transform: translateY(0) scale(1);
   opacity: 1;
 }
 
@@ -3693,6 +3714,7 @@ body:has(.cookie-consent-banner) .site-legal-footer {
   nav.mobile-shell-nav.glass-pill .nav-item,
   .lnw-fold,
   .cookie-consent-banner,
+  .cookie-consent-banner > .glass,
   details.group\/fold::details-content,
   details.home-import-seller::details-content,
   .import-lines-chevron,
