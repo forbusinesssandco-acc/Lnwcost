@@ -14,15 +14,17 @@ export async function GET(request: Request) {
     "เข้าสู่ระบบด้วย Google ก่อน",
   );
   if (session instanceof NextResponse) return session;
+  const includeTrashed = new URL(request.url).searchParams.get("includeTrashed") !== "0";
   try {
     const [files, trashed] = await Promise.all([
       listAppSpreadsheets(session.accessToken, false),
-      listAppSpreadsheets(session.accessToken, true),
+      includeTrashed ? listAppSpreadsheets(session.accessToken, true) : Promise.resolve([]),
     ]);
+    const trashedIds = trashed.map((file) => file.id);
     logDone(guard.requestId, route, 200);
     return NextResponse.json({
       files,
-      trashedIds: trashed.map((file) => file.id),
+      trashedIds,
     });
   } catch (error) {
     const failure = sheetsFailure(error);

@@ -31,6 +31,7 @@ import { driveFolderTitle, linkedSheetTitle } from "@/lib/sync-target-labels";
 import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
 import { defaultSheetBase } from "@/lib/sheet-title";
 import type { LinkedSheet } from "@/lib/linked-sheets";
+import { fetchLinkedSheetSchemaIds } from "@/lib/sheets/schema-client";
 import { isAiConsentOn, type AiConsent } from "@/types/procurement";
 
 type Step = "source" | "map" | "done";
@@ -176,14 +177,12 @@ export function ColumnImportDialog({
   useEffect(() => {
     if (!open || linkedSheets.length === 0) return;
     let cancelled = false;
-    void fetch("/api/sheets/schema", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: linkedSheets.map((sheet) => sheet.id) }),
-    })
-      .then(async (response) => {
-        const data = (await response.json()) as { ids?: string[] };
-        if (!cancelled) setSchemaIds(response.ok && data.ids ? data.ids : []);
+    void fetchLinkedSheetSchemaIds(
+      accountId,
+      linkedSheets.map((sheet) => sheet.id),
+    )
+      .then((ids) => {
+        if (!cancelled) setSchemaIds(ids);
       })
       .catch(() => {
         if (!cancelled) setSchemaIds([]);
@@ -191,7 +190,7 @@ export function ColumnImportDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, linkedSheets]);
+  }, [open, linkedSheets, accountId]);
 
   const hasFiles = files.length > 0;
   const sheetIdParsed = parseSpreadsheetId(sheetInput);

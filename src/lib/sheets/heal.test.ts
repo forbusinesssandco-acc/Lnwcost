@@ -10,7 +10,7 @@ import {
   SUPPLIER_HEADERS,
   TAB_NAMES,
 } from "@/constants/sheets";
-import { conflictSheetTitles, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
+import { conflictSheetTitles, gridsCanBeMainDatabase, gridsMatchAppSchema, planSheetHeal, workbookCellsAreEmpty } from "@/lib/sheets/heal";
 import { headerRowsForSchema } from "@/lib/sheets/sheet-header-rows";
 
 describe("sheet schema", () => {
@@ -94,6 +94,21 @@ describe("gridsMatchAppSchema", () => {
     expect(gridsMatchAppSchema(full)).toBe(true);
     expect(gridsMatchAppSchema(full.slice(0, 2))).toBe(false);
     expect(gridsMatchAppSchema([{ title: TAB_NAMES.quotes, headers: ["doc_id"] }])).toBe(false);
+  });
+});
+
+describe("gridsCanBeMainDatabase", () => {
+  it("accepts a database workbook that is missing a newer required tab", () => {
+    const withoutReceipts = REQUIRED_TABS.filter((tab) => tab.title !== TAB_NAMES.poReceipts).map((tab) => ({
+      title: tab.title,
+      headers: [...tab.headers],
+    }));
+    expect(gridsMatchAppSchema(withoutReceipts)).toBe(false);
+    expect(gridsCanBeMainDatabase(withoutReceipts)).toBe(true);
+  });
+
+  it("rejects issued-kind or incomplete workbooks", () => {
+    expect(gridsCanBeMainDatabase([{ title: "po_documents", headers: ["doc_id"] }])).toBe(false);
   });
 });
 

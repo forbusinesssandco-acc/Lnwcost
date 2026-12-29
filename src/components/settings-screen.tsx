@@ -37,6 +37,8 @@ import { invalidateMarkedDriveFolders, listMarkedDriveFolders } from "@/lib/driv
 import {
   dropLinkedSheetSchemaCache,
   fetchLinkedSheetSchemaIds,
+  linkedSheetCanBeMain,
+  linkedSheetSchemaMatches,
   splitLinkedSheetSchema,
 } from "@/lib/sheets/schema-client";
 import { invalidateClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
@@ -80,6 +82,7 @@ export function SettingsScreen() {
   const [sheetListOpen, setSheetListOpen] = useState(false);
   const [sheetListRefreshing, setSheetListRefreshing] = useState(false);
   const [schemaIds, setSchemaIds] = useState<string[] | null>(null);
+  const [schemaChecking, setSchemaChecking] = useState(false);
   const [folderListOpen, setFolderListOpen] = useState(false);
   const [folderListRefreshing, setFolderListRefreshing] = useState(false);
   const [folders, setFolders] = useState<{ id: string; name: string; url: string }[]>(
@@ -143,7 +146,7 @@ export function SettingsScreen() {
     }
     const load = () => setLinkedSheets(readLinkedSheets(app.accountId));
     load();
-    void fetchSpreadsheetFiles().then((data) => {
+    void fetchSpreadsheetFiles({ includeTrashed: false }).then((data) => {
       if (!data) return;
       const live = new Map(data.files.map((file) => [file.id, file.title.trim()]));
       let next = readLinkedSheets(app.accountId);
@@ -154,9 +157,12 @@ export function SettingsScreen() {
         changed = true;
         return { id: row.id, title };
       });
-      if (!changed) return;
-      writeLinkedSheets(app.accountId, next);
-      setLinkedSheets(next);
+      if (changed) {
+        writeLinkedSheets(app.accountId, next);
+        setLinkedSheets(next);
+      }
+      const ids = (changed ? next : readLinkedSheets(app.accountId)).map((sheet) => sheet.id);
+      if (ids.length > 0) void fetchLinkedSheetSchemaIds(app.accountId, ids);
     });
     const onChange = (event: Event) => {
       const detail = (event as CustomEvent<string>).detail;
@@ -173,20 +179,36 @@ export function SettingsScreen() {
     };
   }, [app.signedIn, app.accountId, app.spreadsheetId]);
 
-  async function checkDriveSheetSchemas(sheetIds: string[], recheckSchema: boolean) {
+  async function checkDriveSheetSchemas(sheetIds: string[], recheckSchema: boolean, reprobeMisses = false) {
     if (sheetIds.length === 0) {
       setSchemaIds([]);
       return;
     }
     if (recheckSchema) dropLinkedSheetSchemaCache(app.accountId);
-    const cached = splitLinkedSheetSchema(app.accountId, sheetIds);
+    const splitOpts = { reprobeMisses: recheckSchema || reprobeMisses };
+    const cached = splitLinkedSheetSchema(app.accountId, sheetIds, Date.now(), splitOpts);
     setSchemaIds(cached.matches);
     const needsSchema = recheckSchema || cached.pending.length > 0;
     if (!needsSchema) return;
-    const ids = await fetchLinkedSheetSchemaIds(app.accountId, sheetIds, (matches) => {
-      setSchemaIds(matches);
-    }).catch(() => cached.matches);
-    setSchemaIds(ids);
+    const preferIds = [
+      app.spreadsheetId,
+      ...linkedSheets.map((sheet) => sheet.id),
+    ];
+    setSchemaChecking(true);
+    try {
+      const ids = await fetchLinkedSheetSchemaIds(
+        app.accountId,
+        sheetIds,
+        (matches) => {
+          setSchemaIds(matches);
+        },
+        preferIds,
+        splitOpts,
+      ).catch(() => linkedSheetSchemaMatches(app.accountId, sheetIds));
+      setSchemaIds(ids);
+    } finally {
+      setSchemaChecking(false);
+    }
   }
 
   async function syncSheetListFromDrive(recheckSchema = false) {
@@ -196,11 +218,10 @@ export function SettingsScreen() {
     const seedIds = seedSheets.map((sheet) => sheet.id);
     if (seedIds.length > 0) {
       setSchemaIds(splitLinkedSheetSchema(app.accountId, seedIds).matches);
-      void checkDriveSheetSchemas(seedIds, recheckSchema);
     }
     try {
-      invalidateSheetFileList();
-      const data = await fetchSpreadsheetFiles();
+      if (recheckSchema) invalidateSheetFileList();
+      const data = await fetchSpreadsheetFiles({ includeTrashed: false });
       if (!data) {
         setMessage("อ่านรายการชีตจาก Drive ไม่ได้");
         return;
@@ -214,6 +235,7 @@ export function SettingsScreen() {
       void checkDriveSheetSchemas(
         list.map((sheet) => sheet.id),
         recheckSchema,
+        !recheckSchema,
       );
     } finally {
       setSheetListRefreshing(false);
@@ -223,13 +245,6 @@ export function SettingsScreen() {
   useEffect(() => {
     queueMicrotask(() => setSchemaIds(null));
   }, [app.accountId]);
-
-  useEffect(() => {
-    if (!app.signedIn) return;
-    const ids = linkedSheets.map((sheet) => sheet.id);
-    if (ids.length === 0) return;
-    void fetchLinkedSheetSchemaIds(app.accountId, ids);
-  }, [app.signedIn, app.accountId, linkedSheets]);
 
   useEffect(() => {
     if (!sheetListOpen || !app.signedIn) return;
@@ -298,7 +313,7 @@ export function SettingsScreen() {
 
   async function refreshSheetsFromDrive() {
     if (!app.signedIn) return;
-    const data = await fetchSpreadsheetFiles();
+    const data = await fetchSpreadsheetFiles({ includeTrashed: false });
     if (!data) return;
     const next: LinkedSheet[] = [];
     for (const file of data.files) {
@@ -382,14 +397,25 @@ export function SettingsScreen() {
 
   async function setMainLinkedSheet(sheet: LinkedSheet) {
     if (app.spreadsheetId === sheet.id || settingMainId) return;
-    if (schemaIds && !schemaIds.includes(sheet.id)) {
+    if (!linkedSheetCanBeMain(app.accountId, sheet.id, schemaIds)) {
       setMessage("ชีตนี้หัวคอลัมน์ไม่ตรงกับแอป ตั้งเป็นชีตหลักไม่ได้");
       return;
     }
     setSettingMainId(sheet.id);
     try {
+      const response = await fetch("/api/sheets/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: sheet.id }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setMessage(data.error || "ตั้งชีตหลักไม่สำเร็จ ลองอีกครั้ง");
+        return;
+      }
       app.setSpreadsheetId(sheet.id);
       setLinkedSheets(rememberSheet(app.accountId, sheet));
+      invalidateSpreadsheetClientCache(sheet.id);
       const label = sheet.title.trim() && sheet.title !== sheet.id ? sheet.title : "ชีต";
       setMessage(`ตั้ง ${label} เป็นชีตหลักแล้ว`);
     } finally {
@@ -700,6 +726,7 @@ export function SettingsScreen() {
         onRefresh={() => void syncSheetListFromDrive(true)}
         sheets={sheetListRefreshing && driveSheetList.length === 0 ? null : driveSheetList}
         schemaCompatibleIds={schemaIds}
+        schemaChecking={schemaChecking}
         listLoading={sheetListRefreshing && driveSheetList.length === 0}
         editingId={editingId}
         editingName={editingName}

@@ -40,7 +40,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 5. `docs/SPEC.md` — สัญญาพฤติกรรม; footnote `[^g*]` เป็นข้อยกเว้นบังคับเมื่อขัดกับข้อความหลัก
 6. `docs/OCR.md` — ต้องอ่านและอัปเดตเมื่อแก้ capture, parse หรือ OCR
 
-อ่านเพิ่มตามเรื่อง: `docs/README.md` (ดัชนี), `docs/ISSUED_DOC_FORMAT.md` (PDF/preview), `docs/API_ROUTE_AUDIT.md` (auth/privacy ทุก API route), `docs/PRIVACY_INVENTORY.md`, `docs/ROUTE_MAP.md`, `docs/adr/README.md` และ ADR ที่เกี่ยวข้อง
+อ่านเพิ่มตามเรื่อง: `docs/README.md` (ดัชนี), `docs/ISSUED_DOC_FORMAT.md` (PDF/preview), `docs/API_ROUTE_AUDIT.md` (auth/privacy ทุก API route), `docs/PRIVACY_INVENTORY.md`, `docs/ROUTE_MAP.md`, `docs/adr/README.md` และ ADR ที่เกี่ยวข้อง; แก้ UI/API ที่อ่านชีตหรือ Drive จาก browser → `docs/agents/sheet-read-performance.md`
 
 Pilot ใช้ 4 Engineering Solution flows; ช่วง pilot ทุกฟีเจอร์ใช้ฟรี ดู `docs/SPEC.md` `[^g21]`–`[^g22]`.
 
@@ -61,6 +61,7 @@ Pilot ใช้ 4 Engineering Solution flows; ช่วง pilot ทุกฟี
 - `DATABASE_URL` เป็น optional สำหรับถังขยะข้ามเครื่องและโควตา OCR ต่อบัญชี; หากไม่มีถังขยะอยู่ในเครื่องและโควตา OCR ต่อบัญชีไม่ทำงาน (ยังจำกัดต่อ IP). ตามของถึง รับของ และยกเลิก PO ใช้ `sheet_mutation_locks` จึงต้องมี `DATABASE_URL`. `ADMIN_EMAILS` เปิด `/api/admin/abuse`; `BANNED_GOOGLE_SUBS` ใช้ระงับบัญชี; `GOOGLE_VISION_API_KEY`, `FIRECRAWL_API_KEY`, `AI_*` เป็น optional
 - AI ใช้กับรูป/สแกนเมื่อมี consent; PDF/XLSX/CSV ไม่ใช้ AI. ห้ามเก็บภาพบิลลง server disk
 - `/api/device/*` ทำงานเฉพาะ loopback สำหรับบันทึก PDF/PNG ลงเครื่อง ไม่ใช้บน Vercel
+- อ่านชีต/Drive จาก browser: ใช้ `fetchSpreadsheetFiles`, `fetchLinkedSheetSchemaIds`, `cachedClientFetch` — ห้าม `fetch` ตรง `/api/sheets/files` หรือ `/api/sheets/schema` นอก seam; หลังแก้ดู `docs/agents/sheet-read-performance.md` และ `npm run check:sheet-read-seams`
 
 ## 4. โครงสร้างและข้อห้าม
 
@@ -103,6 +104,7 @@ Quality checks ตามขอบเขตงาน:
 - `npm run build`
 - `npm run check:thai-areas`
 - `npm run check:merge-markers`
+- `npm run check:sheet-read-seams` (หลังแตะ seam อ่านชีตจาก browser)
 - `npm run laws:check` (หลังแก้กฎในไฟล์นี้)
 - UI: `npm run impeccable:detect`
 - URL gate หลัง build และ `next start` port 3010: `npm run impeccable:detect:live`

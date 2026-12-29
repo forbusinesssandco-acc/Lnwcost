@@ -6,6 +6,7 @@ import type { GoodsWatchItem, GoodsWatchSource } from "@/lib/goods-watch";
 import { suggestPoReceiptType, type PoReceiptEvent, type PoReceiptLine, type PoReceiptType } from "@/lib/goods-watch";
 import { appendTabValues, ensureWorkbookTabs, readTabValues } from "@/lib/sheets/google";
 import { columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
+import { tokenKey } from "@/lib/sheets/quota";
 import { cellsFor } from "@/lib/sheets/rows";
 import { blankDocId } from "@/lib/sheets/blank-doc-schema";
 import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
@@ -56,9 +57,23 @@ function toItem(header: string[], row: string[]): GoodsWatchItem | null {
   };
 }
 
+const LIST_CACHE_MS = 20_000;
+const listCache = new Map<string, { at: number; value: GoodsWatchItem[] }>();
+const listInflight = new Map<string, Promise<GoodsWatchItem[]>>();
+
+function listCacheKey(token: string, spreadsheetId: string) {
+  return `${tokenKey(token)}:${spreadsheetId}`;
+}
+
+function dropGoodsWatchListCache(token: string, spreadsheetId: string) {
+  const key = listCacheKey(token, spreadsheetId);
+  listCache.delete(key);
+  listInflight.delete(key);
+}
+
 async function ensureTab(token: string, spreadsheetId: string): Promise<string[][]> {
   await ensureWorkbookTabs(token, spreadsheetId, [TAB]);
-  const rows = await readTabValues(token, spreadsheetId, TAB, true);
+  const rows = await readTabValues(token, spreadsheetId, TAB);
   if (rows.length === 0 || !rows[0]?.some((value) => value.trim())) {
     await appendTabValues(token, spreadsheetId, TAB, headerRowsForSchema(GOODS_WATCH_HEADERS));
     return headerRowsForSchema(GOODS_WATCH_HEADERS);
@@ -68,7 +83,7 @@ async function ensureTab(token: string, spreadsheetId: string): Promise<string[]
 
 async function ensureReceiptsTab(token: string, spreadsheetId: string): Promise<string[][]> {
   await ensureWorkbookTabs(token, spreadsheetId, [RECEIPTS_TAB]);
-  const rows = await readTabValues(token, spreadsheetId, RECEIPTS_TAB, true);
+  const rows = await readTabValues(token, spreadsheetId, RECEIPTS_TAB);
   if (rows.length === 0 || !rows[0]?.some((value) => value.trim())) {
     await appendTabValues(token, spreadsheetId, RECEIPTS_TAB, headerRowsForSchema(PO_RECEIPT_HEADERS));
     return headerRowsForSchema(PO_RECEIPT_HEADERS);
@@ -168,6 +183,24 @@ export async function addPoReceipt(
 }
 
 export async function listGoodsWatch(token: string, spreadsheetId: string): Promise<GoodsWatchItem[]> {
+  const key = listCacheKey(token, spreadsheetId);
+  const cached = listCache.get(key);
+  if (cached && Date.now() - cached.at < LIST_CACHE_MS) return cached.value;
+  const pending = listInflight.get(key);
+  if (pending) return pending;
+  const run = loadGoodsWatchList(token, spreadsheetId)
+    .then((value) => {
+      listCache.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => {
+      if (listInflight.get(key) === run) listInflight.delete(key);
+    });
+  listInflight.set(key, run);
+  return run;
+}
+
+async function loadGoodsWatchList(token: string, spreadsheetId: string): Promise<GoodsWatchItem[]> {
   const [rows, documents] = await Promise.all([
     ensureTab(token, spreadsheetId),
     readIssuedSalesDocumentsCatalog(token, spreadsheetId, ["po"]),
@@ -219,6 +252,7 @@ export async function addGoodsWatch(
     followUpDate: string;
   },
 ): Promise<void> {
+  dropGoodsWatchListCache(token, spreadsheetId);
   const rows = await ensureTab(token, spreadsheetId);
   const header = rows[0] ?? [];
   if (rows.slice(1).some((row) => cell(row, header.indexOf("watch_id")) === input.id)) return;
@@ -242,6 +276,7 @@ export async function addGoodsWatch(
       created_at: new Date().toISOString(),
     }),
   ]);
+  dropGoodsWatchListCache(token, spreadsheetId);
 }
 
 export async function updateGoodsWatchDate(
@@ -251,6 +286,7 @@ export async function updateGoodsWatchDate(
   followUpDate: string,
   createdBy: string,
 ): Promise<boolean> {
+  dropGoodsWatchListCache(token, spreadsheetId);
   const rows = await ensureTab(token, spreadsheetId);
   const header = rows[0] ?? [];
   const idCol = header.indexOf("watch_id");
@@ -270,6 +306,7 @@ export async function updateGoodsWatchDate(
     range: `${quotedSheet(TAB)}!A${rowIndex + 1}:${columnLetter(next.length - 1)}${rowIndex + 1}`,
     values: [next],
   }]);
+  dropGoodsWatchListCache(token, spreadsheetId);
   return true;
 }
 
@@ -279,6 +316,7 @@ export async function removeGoodsWatch(
   watchId: string,
   createdBy: string,
 ): Promise<boolean> {
+  dropGoodsWatchListCache(token, spreadsheetId);
   const rows = await ensureTab(token, spreadsheetId);
   const header = rows[0] ?? [];
   const idCol = header.indexOf("watch_id");
@@ -292,6 +330,7 @@ export async function removeGoodsWatch(
   const values = kept.map((row) => row.slice());
   while (values.length < rows.length) values.push(Array.from({ length: width }, () => ""));
   await rewriteGoodsWatchRows(token, spreadsheetId, values);
+  dropGoodsWatchListCache(token, spreadsheetId);
   return true;
 }
 
@@ -303,6 +342,7 @@ export async function purgeGoodsWatchPoRecords(
 ): Promise<void> {
   const wanted = new Set(poRecordIds.map((id) => id.trim()).filter(Boolean));
   if (wanted.size === 0) return;
+  dropGoodsWatchListCache(token, spreadsheetId);
   const rows = await ensureTab(token, spreadsheetId);
   const header = rows[0] ?? [];
   const poCol = header.indexOf("po_record_id");
@@ -320,4 +360,5 @@ export async function purgeGoodsWatchPoRecords(
     ...Array.from({ length: rows.length - kept.length }, () => Array.from({ length: Math.max(header.length, 1) }, () => "")),
   ];
   await rewriteGoodsWatchRows(token, spreadsheetId, clearedTail);
+  dropGoodsWatchListCache(token, spreadsheetId);
 }

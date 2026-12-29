@@ -7,7 +7,7 @@ import {
   issuedDocTabTitle,
 } from "@/lib/sheets/issued-doc-tabs";
 import { uniqueSheetTitle } from "@/lib/sheet-title";
-import { gridsMatchAppSchema } from "@/lib/sheets/heal";
+import { gridsCanBeMainDatabase } from "@/lib/sheets/heal";
 import {
   applyCompanies,
   replaceCompanies,
@@ -31,7 +31,7 @@ import {
   listPurchasedLineKeys,
   listWholeDocPurchasedSourceIds,
 } from "@/lib/sheets/purchase";
-import { quoteBusinessKey } from "@/lib/quote-data-key";
+import { quoteIsAlreadyOnSheet } from "@/lib/sheets/quote-sheet-duplicate";
 import {
   driveFolderIdFromUrl,
   trashDriveFolder,
@@ -122,21 +122,22 @@ export async function readSheetPrefix(
   return gridCells(data.values);
 }
 
-/** True when the workbook already has the app tabs and headers. Does not write. */
+/** True when the workbook is an app database sheet. Missing tabs that heal can add still pass. Does not write. */
 export async function spreadsheetMatchesAppSchema(token: string, spreadsheetId: string): Promise<boolean> {
   const meta = await spreadsheetMeta(token, spreadsheetId);
-  const titles = meta.sheets.map((sheet) => sheet.title).filter(Boolean);
-  if (!REQUIRED_TABS.every((tab) => titles.includes(tab.title))) return false;
+  const titles = new Set(meta.sheets.map((sheet) => sheet.title).filter(Boolean));
+  const present = REQUIRED_TABS.filter((tab) => titles.has(tab.title));
+  if (present.length === 0) return false;
   const grids = await batchGetRanges(
     token,
     spreadsheetId,
-    REQUIRED_TABS.map((tab) => `${quotedSheet(tab.title)}!1:1`),
+    present.map((tab) => `${quotedSheet(tab.title)}!1:1`),
   );
-  const tabs = REQUIRED_TABS.map((tab, index) => ({
+  const tabs = present.map((tab, index) => ({
     title: tab.title,
     headers: grids[index]?.[0] ?? [],
   }));
-  return gridsMatchAppSchema(tabs);
+  return gridsCanBeMainDatabase(tabs);
 }
 
 /** First row only of every tab — for import column mapping, never heals the workbook. */
@@ -302,20 +303,6 @@ function gridObjects(grid: TabGrid | undefined): Record<string, string>[] {
   return (grid?.rows ?? []).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""])));
 }
 
-function matchesSavedQuote(grids: Record<string, TabGrid>, records: SyncRecords): boolean {
-  const docId = records.quote.doc_id ?? "";
-  const key = quoteBusinessKey(records.quote, records.lines, records.payments ?? []);
-  const quotes = gridObjects(grids[TAB_NAMES.quotes]);
-  const lines = gridObjects(grids[TAB_NAMES.lines]);
-  const banks = gridObjects(grids[TAB_NAMES.banks]);
-  return quotes.some((quote) => {
-    if (!quote.doc_id || quote.doc_id === docId) return false;
-    const docLines = lines.filter((line) => line.doc_id === quote.doc_id);
-    const docBanks = banks.filter((row) => row.doc_id === quote.doc_id);
-    return quoteBusinessKey(quote, docLines, docBanks) === key;
-  });
-}
-
 function sameSupplierOrCompanyGrids(
   left: Record<string, TabGrid>,
   right: Record<string, TabGrid>,
@@ -338,7 +325,7 @@ export async function syncRecords(
   const results: DocumentWriteResult[] = [];
   for (const records of documents) {
     const docId = records.quote.doc_id ?? "";
-    if (matchesSavedQuote(prepared.grids, records)) {
+    if (quoteIsAlreadyOnSheet(prepared.grids, records)) {
       const suppliersBefore = cloneGrids({
         [TAB_NAMES.suppliers]: prepared.grids[TAB_NAMES.suppliers] ?? { headers: [], rows: [] },
       });

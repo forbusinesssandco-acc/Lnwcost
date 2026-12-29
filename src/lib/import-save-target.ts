@@ -1,4 +1,5 @@
 import {
+  fetchSpreadsheetFiles,
   forgetSheet,
   isRetiredBundleLinkedSheet,
   readLinkedSheets,
@@ -70,19 +71,6 @@ function pruneLinkedSheetsAbsentFromDrive(
   }
 }
 
-async function fetchDriveSpreadsheetListing(): Promise<{
-  files: { id: string; title: string }[];
-  trashedIds: string[];
-} | null> {
-  const filesResponse = await fetch("/api/sheets/files");
-  const filesData = (await filesResponse.json().catch(() => ({}))) as {
-    files?: { id: string; title: string }[];
-    trashedIds?: string[];
-  };
-  if (!filesResponse.ok || !filesData.files) return null;
-  return { files: filesData.files, trashedIds: filesData.trashedIds ?? [] };
-}
-
 export async function listCompatibleImportSheets(
   accountId: string,
   activeSpreadsheetId: string,
@@ -95,7 +83,7 @@ export async function listCompatibleImportSheets(
   );
   const idSet = new Set(matchingIds);
   let compatible = candidates.filter((row) => idSet.has(row.id));
-  const drive = await fetchDriveSpreadsheetListing();
+  const drive = await fetchSpreadsheetFiles();
   if (drive) {
     pruneLinkedSheetsAbsentFromDrive(accountId, drive.files, drive.trashedIds);
     compatible = filterLinkedSheetsOnDrive(compatible, drive.files, drive.trashedIds);
@@ -124,12 +112,9 @@ export async function spreadsheetReachable(spreadsheetId: string): Promise<boole
 export async function ensureDatabaseSpreadsheetId(deps: ImportSaveTargetDeps): Promise<string | null> {
   const title = DATABASE_SHEET_TITLE;
   const linked = readLinkedSheets(deps.accountId);
-  const filesResponse = await fetch("/api/sheets/files");
-  const filesData = (await filesResponse.json().catch(() => ({}))) as {
-    files?: { id: string; title: string }[];
-    trashedIds?: string[];
-  };
-  const trashed = new Set(filesData.trashedIds ?? []);
+  const filesData = await fetchSpreadsheetFiles();
+  if (!filesData) return null;
+  const trashed = new Set(filesData.trashedIds);
   const candidate = (id: string | undefined) => Boolean(id?.trim() && !trashed.has(id.trim()));
 
   const byTitle = linked.find((row) => row.title.trim() === title);

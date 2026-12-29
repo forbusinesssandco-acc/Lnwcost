@@ -16,6 +16,7 @@
     "build:thai-areas:refresh": "node scripts/build-thai-areas.mjs --refresh",
     "check:thai-areas": "node scripts/check-thai-areas.mjs",
     "check:merge-markers": "node scripts/check-merge-markers.mjs",
+    "check:sheet-read-seams": "node scripts/check-sheet-read-seams.mjs",
     "skills:link-humanizer": "node scripts/link-humanizer-skill.mjs",
     "laws:sync": "node scripts/sync-lnwcost-laws.mjs",
     "laws:check": "node scripts/sync-lnwcost-laws.mjs --check",

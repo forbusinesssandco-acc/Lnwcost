@@ -43,6 +43,19 @@ export function gridsMatchAppSchema(found: SheetSnapshot[]): boolean {
   });
 }
 
+const MAIN_DATABASE_CORE_TABS = ["companies", "suppliers", "quotes_and_bills", "line_items"] as const;
+
+/** Database workbook that heal can finish — missing new tabs such as po_receipts still count. */
+export function gridsCanBeMainDatabase(found: SheetSnapshot[]): boolean {
+  const byTitle = new Map(found.map((sheet) => [sheet.title, new Set(sheet.headers)]));
+  if (!MAIN_DATABASE_CORE_TABS.every((title) => byTitle.has(title))) return false;
+  return REQUIRED_TABS.every((tab) => {
+    const present = byTitle.get(tab.title);
+    if (!present) return true;
+    return tab.headers.every((header) => present.has(header));
+  });
+}
+
 export function planSheetHeal(found: SheetSnapshot[]): HealPlan {
   const byTitle = new Map(found.map((sheet) => [sheet.title, sheet.headers]));
   const createTabs: string[] = [];

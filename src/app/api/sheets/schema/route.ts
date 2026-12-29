@@ -25,25 +25,29 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "ส่งรหัสชีตไม่ถูกต้อง" }, { status: 400 });
   }
   const ids = parsed.data.ids;
-  const concurrency = 4;
+  const concurrency = 8;
   const matches: string[] = [];
+  const checked: string[] = [];
   for (let start = 0; start < ids.length; start += concurrency) {
     const chunk = ids.slice(start, start + concurrency);
-    const checked = await Promise.all(
+    const results = await Promise.all(
       chunk.map(async (id) => {
         try {
-          return (await spreadsheetMatchesAppSchema(session.accessToken, id))
-            ? id
-            : null;
+          return {
+            id,
+            ok: await spreadsheetMatchesAppSchema(session.accessToken, id),
+          };
         } catch {
-          return null;
+          return { id, ok: null };
         }
       }),
     );
-    for (const id of checked) {
-      if (id) matches.push(id);
+    for (const row of results) {
+      if (row.ok === null) continue;
+      checked.push(row.id);
+      if (row.ok) matches.push(row.id);
     }
   }
   logDone(guard.requestId, route, 200);
-  return NextResponse.json({ ids: matches });
+  return NextResponse.json({ ids: matches, checked });
 }

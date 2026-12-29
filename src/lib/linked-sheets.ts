@@ -15,6 +15,7 @@ export function sheetOwnerCacheKey(spreadsheetId: string) {
 
 export function invalidateSheetFileList(): void {
   invalidateClientFetch(SHEET_FILES_KEY);
+  invalidateClientFetch(SHEET_FILES_LITE_KEY);
 }
 
 /** Owner title for one spreadsheet. Shared by home and settings for 20s. */
@@ -34,10 +35,17 @@ export async function fetchSheetOwner(
   });
 }
 
+const SHEET_FILES_LITE_KEY = "sheets:files:lite";
+
 /** Live spreadsheet names. Successful reads are shared for 20s. */
-export async function fetchSpreadsheetFiles(): Promise<SpreadsheetFileList | null> {
-  return cachedClientFetch(SHEET_FILES_KEY, async () => {
-    const response = await fetch("/api/sheets/files");
+export async function fetchSpreadsheetFiles(
+  options: { includeTrashed?: boolean } = {},
+): Promise<SpreadsheetFileList | null> {
+  const includeTrashed = options.includeTrashed !== false;
+  const cacheKey = includeTrashed ? SHEET_FILES_KEY : SHEET_FILES_LITE_KEY;
+  return cachedClientFetch(cacheKey, async () => {
+    const suffix = includeTrashed ? "" : "?includeTrashed=0";
+    const response = await fetch(`/api/sheets/files${suffix}`);
     const data = (await response.json().catch(() => ({}))) as {
       files?: { id: string; title: string }[];
       trashedIds?: string[];
@@ -129,7 +137,7 @@ export function sheetsForAccount(accountId: string, currentId: string): LinkedSh
 
 /** ชื่อชีตที่ยังอยู่ใน Drive — ไม่นับรายการ local ที่ลบไปแล้ว */
 export async function fetchActiveSpreadsheetTitleNames(): Promise<string[] | null> {
-  const data = await fetchSpreadsheetFiles();
+  const data = await fetchSpreadsheetFiles({ includeTrashed: false });
   if (!data) return null;
   return data.files
     .map((file) => file.title.trim())

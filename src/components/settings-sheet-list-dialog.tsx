@@ -5,7 +5,7 @@ import { SettingsListDialogShell } from "@/components/settings-list-dialog-shell
 import { SettingsResourceRow } from "@/components/settings-resource-row";
 import { Button, GlassHintIconButton, TextInput, focusRing } from "@/components/ui";
 import type { LinkedSheet } from "@/lib/linked-sheets";
-import { splitLinkedSheetSchema } from "@/lib/sheets/schema-client";
+import { linkedSheetCanBeMain, linkedSheetSchemaPending } from "@/lib/sheets/schema-client";
 
 export function SettingsSheetListDialog({
   open,
@@ -15,6 +15,7 @@ export function SettingsSheetListDialog({
   onRefresh,
   sheets,
   schemaCompatibleIds,
+  schemaChecking,
   listLoading,
   editingId,
   editingName,
@@ -40,6 +41,7 @@ export function SettingsSheetListDialog({
   activeSpreadsheetId: string;
   sheets: LinkedSheet[] | null;
   schemaCompatibleIds: string[] | null;
+  schemaChecking?: boolean;
   listLoading?: boolean;
   editingId: string | null;
   editingName: string;
@@ -54,12 +56,8 @@ export function SettingsSheetListDialog({
   settingMainId?: string | null;
   downloadingSheetId?: string | null;
 }) {
-  const compatible = schemaCompatibleIds ? new Set(schemaCompatibleIds) : null;
-  const sheetCanBeMain = (sheetId: string) => {
-    if (compatible?.has(sheetId)) return true;
-    if (compatible !== null) return false;
-    return splitLinkedSheetSchema(accountId, [sheetId]).matches.includes(sheetId);
-  };
+  const sheetCanBeMain = (sheetId: string) =>
+    linkedSheetCanBeMain(accountId, sheetId, schemaCompatibleIds);
   const empty =
     !listLoading && sheets !== null && sheets.length === 0
       ? "ยังไม่มีชีต Google ใน Drive"
@@ -96,6 +94,8 @@ export function SettingsSheetListDialog({
             const label = sheet.title && sheet.title !== sheet.id ? sheet.title : "กำลังอ่านชื่อชีต";
             const isMain = Boolean(activeSpreadsheetId) && sheet.id === activeSpreadsheetId;
             const appReady = sheetCanBeMain(sheet.id);
+            const schemaPending = linkedSheetSchemaPending(accountId, sheet.id);
+            const showSetMain = !isMain && (appReady || (schemaChecking && schemaPending));
             return (
               <SettingsResourceRow
                 key={sheet.id}
@@ -132,15 +132,19 @@ export function SettingsSheetListDialog({
                 }
                 actions={
                   <>
-                    {!isMain && appReady ? (
+                    {showSetMain ? (
                       <Button
                         type="button"
                         variant="quiet"
-                        className="min-h-11 shrink-0 px-2.5 text-xs"
-                        disabled={renaming || Boolean(settingMainId)}
+                        className="max-w-[9.5rem] shrink-0 whitespace-normal px-2.5 py-1.5 text-xs leading-snug"
+                        disabled={renaming || Boolean(settingMainId) || (schemaChecking && !appReady)}
                         onClick={() => onSetMain(sheet)}
                       >
-                        {settingMainId === sheet.id ? "กำลังตั้ง…" : "ตั้งเป็นชีตหลัก"}
+                        {settingMainId === sheet.id
+                          ? "กำลังตั้ง…"
+                          : schemaChecking && !appReady
+                            ? "กำลังตรวจ…"
+                            : "ตั้งเป็นชีตหลัก"}
                       </Button>
                     ) : null}
                     <GlassHintIconButton

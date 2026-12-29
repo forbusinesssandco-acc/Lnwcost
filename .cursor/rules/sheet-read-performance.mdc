@@ -1,0 +1,41 @@
+---
+description: อ่านชีต/Drive จาก browser — ใช้ seam + แคช ห้ามทำให้ช้าซ้ำ
+globs:
+  - src/components/settings-screen.tsx
+  - src/components/settings-sheet-list-dialog.tsx
+  - src/components/nav-goods-watch-badge.tsx
+  - src/components/goods-watch-screen.tsx
+  - src/components/captured-screen.tsx
+  - src/components/column-import-dialog.tsx
+  - src/lib/linked-sheets.ts
+  - src/lib/import-save-target.ts
+  - src/lib/sheets/schema-client.ts
+  - src/lib/sheets/client-fetch-cache.ts
+  - src/lib/sheets/goods-watch.ts
+  - src/app/api/sheets/files/**
+  - src/app/api/sheets/schema/**
+  - src/app/api/sheets/goods-watch/**
+alwaysApply: false
+---
+
+# Sheet read performance (regression guard)
+
+ก่อนแก้ไฟล์ใน globs นี้ อ่าน `docs/agents/sheet-read-performance.md`
+
+## Must
+
+- รายการ Drive → `fetchSpreadsheetFiles` เท่านั้น (`linked-sheets.ts`)
+- Schema → `fetchLinkedSheetSchemaIds` เท่านั้น (`schema-client.ts`)
+- โหลดรายการชีตซ้ำในหน้า → `cachedClientFetch` key `sheet:<spreadsheetId>:<kind>`
+- เปิดรายการชีตตั้งค่า → `includeTrashed: false`; ไม่ `invalidateSheetFileList()` ยกเว้นรีเฟรช/สร้าง-ลบไฟล์
+- รายการ goods-watch บน shell/ปฏิทิน → แคช key `sheet:<id>:goods-watch` (เซิร์ฟเวอร์แคชใน `goods-watch.ts`)
+
+## Must not
+
+- `fetch('/api/sheets/files')` หรือ `POST /api/sheets/schema` ใน component ใหม่
+- ยิง API หนักทุก mount ทุกหน้าโดยไม่ผ่านแคชหรือ inflight dedupe
+- เคลียร์ schema / รายการไฟล์ทั้งก้อนเมื่อปิด dialog อย่างเดียว
+
+## Verify
+
+`npm run check:sheet-read-seams` — ขยายสคริปต์เมื่อเพิ่ม anti-pattern ใหม่

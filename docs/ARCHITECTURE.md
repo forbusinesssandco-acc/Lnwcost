@@ -67,6 +67,9 @@
 | โมดูล | บทบาท | ใช้เมื่อ |
 |--------|--------|---------|
 | `google-sheets-client.ts` | HTTP Sheets/Drive, cache, `SheetsError`, `batchRead`, `batchGetRanges`, `writeRanges` | ชั้น API ต่ำ — อ่านช่วงเซลล์ผ่าน `batchGetRanges` อย่าประกอบ `values:batchGet` ใหม่ใน `google.ts` |
+| `client-fetch-cache.ts` | `cachedClientFetch` / `invalidateSpreadsheetClientCache` (TTL ~20s, dedupe inflight) | ทุก **อ่าน** ชีตจาก browser ที่โหลดซ้ำได้ — ห้าม `fetch('/api/sheets/...')` ตรงใน component ถ้ามีแคชได้ |
+| `linked-sheets.ts` | `fetchSpreadsheetFiles`, `fetchSheetOwner` | รายการชีต Drive — `includeTrashed: false` สำหรับ UI; full (+trashed) สำหรับนำเข้า/กู้คำรอง |
+| `schema-client.ts` | `fetchLinkedSheetSchemaIds`, localStorage แคช schema | ห้าม `POST /api/sheets/schema` นอกไฟล์นี้ |
 | `google-workbook-core.ts` | `prepareWorkbook`, ชีตชนิด (`findKindSpreadsheet`, `stampKindSpreadsheet`, `createIssuedKindSpreadsheet`), `flushGrids`, `ISSUED_SALES_SYNC_TABS` | เตรียมเวิร์กบุ๊ก / kind โดยไม่ผ่าน `google.ts` |
 | `google-workbook-internals.ts` | re-export **client + core** เท่านั้น — seam สำหรับ issued-sales | import จากฟีเจอร์เอกสารออกฝั่งเซิร์ฟเวอร์ |
 | `google-issued-sales.ts` | อ่านแคตตาล็อก, sync, ยกเลิก, mirror ข้ามชีตหลัก + ชีต `lnwcostSheetKind` | CRUD เอกสารออกบนชีต |
@@ -228,6 +231,7 @@ npx tsc --noEmit
 npm run build
 npm run check:thai-areas        # CI รันด้วย
 npm run check:merge-markers     # CI รันด้วย
+npm run check:sheet-read-seams  # ห้าม fetch อ่านชีตตรงใน component — CI รันด้วย
 npm run impeccable:detect       # แก้ UI ใน src/
 npm run impeccable:detect:live  # หลัง npm run build; next start พอร์ต 3010 (ดู scripts/impeccable-detect-live.mjs)
 ```
