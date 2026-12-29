@@ -3386,7 +3386,7 @@ body:has(.cookie-consent-banner) .site-legal-footer {
 
 @media (min-width: 1024px) {
   .po-editor-shell .po-editor-grid {
-    grid-template-columns: minmax(0, 27.5rem) minmax(0, 22.5rem) minmax(15rem, 27rem);
+    grid-template-columns: minmax(0, 27.5rem) minmax(0, 22.5rem) minmax(15rem, 23.5rem);
     justify-content: start;
     column-gap: 1.25rem;
     row-gap: 1rem;

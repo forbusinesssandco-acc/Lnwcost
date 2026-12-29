@@ -178,6 +178,13 @@ export function resetCompaniesBoot(): void {
   bustCompaniesListCache();
 }
 
+/** รายการล่าสุดจาก `listCompanies` ต่อบัญชี — ใช้แสดงทันทีก่อนเปิด IndexedDB อีกครั้ง */
+export function peekCachedCompaniesList(accountId: string): CompanyRecord[] | null {
+  const id = accountId.trim();
+  if (!id || companiesListCacheAccount !== id || !companiesListCache) return null;
+  return companiesListCache;
+}
+
 function taxDigits(value: string): string {
   return value.replace(/\D/g, "");
 }

@@ -172,16 +172,39 @@ const ALL_STORES = [
   ISSUED_FORMAT_PREVIEW_STORE,
 ] as const;
 
-/** ล้างข้อมูลแอปใน IndexedDB บนเครื่องนี้ — ใช้ตอนออกจากระบบหลังยืนยัน */
-export async function wipeAppIndexedDb(): Promise<void> {
-  if (typeof indexedDB === "undefined") return;
-  const db = await openAppDb();
+async function clearAllAppDbStores(db: IDBDatabase): Promise<void> {
   const tx = db.transaction(ALL_STORES, "readwrite");
   for (const name of ALL_STORES) tx.objectStore(name).clear();
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+/** ล้างข้อมูลแอปใน IndexedDB บนเครื่องนี้ — ใช้ตอนออกจากระบบหลังยืนยัน */
+export async function wipeAppIndexedDb(): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  if (openAppDbInflight) {
+    try {
+      await openAppDbInflight;
+    } catch {
+      /* opening failed — still try delete/clear */
+    }
+  }
+  if (sharedAppDb) {
+    sharedAppDb.close();
+    sharedAppDb = null;
+  }
+  openAppDbInflight = null;
+  const deleted = await new Promise<boolean>((resolve) => {
+    const request = indexedDB.deleteDatabase(DB_NAME);
+    request.onsuccess = () => resolve(true);
+    request.onerror = () => resolve(false);
+    request.onblocked = () => resolve(false);
+  });
+  if (deleted) return;
+  const db = await openAppDb();
+  await clearAllAppDbStores(db);
   db.close();
   sharedAppDb = null;
   openAppDbInflight = null;

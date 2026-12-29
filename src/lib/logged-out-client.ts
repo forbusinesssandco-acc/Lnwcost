@@ -25,7 +25,6 @@ export function clearLoggedOutClientStorage(): void {
 /** ล้างแคชบนเครื่องถาวร — เรียกจาก logout หลังยืนยันเท่านั้น */
 export async function wipeClientDataOnLogout(accountId: string): Promise<void> {
   clearLoggedOutClientStorage();
-  await wipeAppIndexedDb();
-  await wipeCompanyDb(accountId);
+  await Promise.all([wipeAppIndexedDb(), wipeCompanyDb(accountId)]);
   resetCompaniesBoot();
 }

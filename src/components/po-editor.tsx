@@ -2395,7 +2395,7 @@ export function PoForm({
         onDismiss={() => {
           if (!busy && !previewOpen && !orderProgressOpen) onClose();
         }}
-        contentClassName="mx-auto w-full max-w-[min(82rem,calc(100%-0.5rem))]"
+        contentClassName="mx-auto w-full max-w-[min(76rem,calc(100%-0.5rem))]"
       >
         {editorShell}
       </DismissibleOverlay>

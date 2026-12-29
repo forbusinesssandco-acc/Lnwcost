@@ -1,4 +1,10 @@
-import { ensureCompanies, listCompanies, mergeCompaniesFromSheetRows, type CompanyRecord } from "@/lib/companies/store";
+import {
+  ensureCompanies,
+  listCompanies,
+  mergeCompaniesFromSheetRows,
+  peekCachedCompaniesList,
+  type CompanyRecord,
+} from "@/lib/companies/store";
 import { activeCompanyAccount, requireCompanyAccount } from "@/lib/companies/account-db";
 import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 import { pushCompaniesToSheet } from "@/lib/sheets/push-companies";
@@ -259,6 +265,41 @@ function workbookReconcileSessionKey(spreadsheetId: string) {
 }
 
 const settingsCompaniesInflight = new Map<string, Promise<CompanyRecord[]>>();
+const settingsReconcileInflight = new Map<string, Promise<void>>();
+
+function scheduleSettingsReconcile(
+  spreadsheetId: string,
+  accountId: string,
+  onRows?: (rows: CompanyRecord[]) => void,
+  onSheetNotFound?: (spreadsheetId: string) => void,
+): void {
+  const id = spreadsheetId.trim();
+  if (!id) return;
+  const reconcileKey = workbookReconcileSessionKey(id);
+  if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(reconcileKey)) return;
+  const inflightKey = `${accountId}:${id}`;
+  if (settingsReconcileInflight.has(inflightKey)) return;
+  const job = (async () => {
+    try {
+      if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(reconcileKey)) return;
+      await reconcileCompaniesSheet(id);
+      if (activeCompanyAccount() !== accountId) return;
+      if (typeof sessionStorage !== "undefined") sessionStorage.setItem(reconcileKey, "1");
+      const rows = await listCompanies(accountId);
+      if (activeCompanyAccount() !== accountId) return;
+      onRows?.(rows);
+    } catch (error) {
+      if (activeCompanyAccount() !== accountId) return;
+      if (error instanceof LinkedSheetNotFoundError) {
+        clearWorkbookReconcileSession(spreadsheetId);
+        onSheetNotFound?.(error.spreadsheetId);
+      }
+    }
+  })().finally(() => {
+    if (settingsReconcileInflight.get(inflightKey) === job) settingsReconcileInflight.delete(inflightKey);
+  });
+  settingsReconcileInflight.set(inflightKey, job);
+}
 
 /** ตั้งค่า: แสดงจากเครื่องก่อน ดึงชีต แล้ว reconcile ครั้งเดียวต่อเซสชันในพื้นหลัง */
 export function loadSettingsCompanies(
@@ -277,6 +318,8 @@ export function loadSettingsCompanies(
       onRows?.([]);
       return [];
     }
+    const cached = peekCachedCompaniesList(accountId);
+    if (cached) onRows?.(cached);
     const local = await ensureCompanies(true);
     if (activeCompanyAccount() !== accountId) return [];
     onRows?.(local);
@@ -298,24 +341,7 @@ export function loadSettingsCompanies(
       return local;
     }
 
-    const reconcileKey = workbookReconcileSessionKey(spreadsheetId);
-    if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(reconcileKey)) return rows;
-
-    try {
-      await reconcileCompaniesSheet(spreadsheetId);
-      if (activeCompanyAccount() !== accountId) return [];
-      if (typeof sessionStorage !== "undefined") sessionStorage.setItem(reconcileKey, "1");
-      rows = await listCompanies(accountId);
-      if (activeCompanyAccount() !== accountId) return [];
-      onRows?.(rows);
-    } catch (error) {
-      if (activeCompanyAccount() !== accountId) return [];
-      if (error instanceof LinkedSheetNotFoundError) {
-        clearWorkbookReconcileSession(spreadsheetId);
-        onSheetNotFound?.(error.spreadsheetId);
-      }
-      /* offline / auth */
-    }
+    scheduleSettingsReconcile(spreadsheetId, accountId, onRows, onSheetNotFound);
     return rows;
   })().finally(() => {
     if (settingsCompaniesInflight.get(key) === run) settingsCompaniesInflight.delete(key);

@@ -7,7 +7,7 @@ import {
   LinkedSheetNotFoundError,
   loadSettingsCompanies,
 } from "@/lib/sheets/pull-companies";
-import { listCompanies } from "@/lib/companies/store";
+import { listCompanies, peekCachedCompaniesList } from "@/lib/companies/store";
 
 export function useSettingsCompanies(
   spreadsheetId: string,
@@ -15,7 +15,10 @@ export function useSettingsCompanies(
   accountId: string,
   options?: { onSheetNotFound?: (spreadsheetId: string) => void },
 ) {
-  const [companyState, setCompanyState] = useState<{ accountId: string; rows: CompanyRecord[] }>({ accountId: "", rows: [] });
+  const [companyState, setCompanyState] = useState<{ accountId: string; rows: CompanyRecord[] }>(() => ({
+    accountId,
+    rows: accountId ? peekCachedCompaniesList(accountId) ?? [] : [],
+  }));
   const companies = companyState.accountId === accountId ? companyState.rows : [];
   const setCompanies: Dispatch<SetStateAction<CompanyRecord[]>> = useCallback((next) => {
     setCompanyState((current) => ({
@@ -27,7 +30,14 @@ export function useSettingsCompanies(
 
   useEffect(() => {
     let cancelled = false;
-    queueMicrotask(() => { if (!cancelled) setCompanies([]); });
+    if (accountId) {
+      const cached = peekCachedCompaniesList(accountId);
+      if (cached?.length) {
+        queueMicrotask(() => {
+          if (!cancelled) setCompanyState({ accountId, rows: cached });
+        });
+      }
+    }
     void loadSettingsCompanies(
       spreadsheetId,
       signedIn,

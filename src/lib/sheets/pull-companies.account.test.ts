@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setActiveCompanyAccount } from "@/lib/companies/account-db";
 
-const { ensureCompanies, listCompanies, mergeCompaniesFromSheetRows } = vi.hoisted(() => ({
+const { ensureCompanies, listCompanies, mergeCompaniesFromSheetRows, peekCachedCompaniesList } = vi.hoisted(() => ({
   ensureCompanies: vi.fn(),
   listCompanies: vi.fn(),
   mergeCompaniesFromSheetRows: vi.fn(),
+  peekCachedCompaniesList: vi.fn(() => null),
 }));
-
 vi.mock("@/lib/companies/store", () => ({
   ensureCompanies,
   listCompanies,
   mergeCompaniesFromSheetRows,
+  peekCachedCompaniesList,
 }));
 vi.mock("@/lib/sheets/client-fetch-cache", () => ({
   cachedClientFetch: (_key: string, load: () => Promise<unknown>) => load(),

@@ -268,9 +268,16 @@ let queueState: QueueState = { key: "", items: [], localItems: [], localCount: 0
 const queueListeners = new Set<Listener>();
 
 let refreshChain: Promise<void> = Promise.resolve();
+let clientWipeInflight: Promise<void> | null = null;
+
+function resetQueueForLoggedOut(): void {
+  queueState = { key: "__local__", items: [], localItems: [], localCount: 0 };
+  emit(queueListeners);
+}
 
 async function refreshQueue(accountId: string, signedIn: boolean) {
   const run = refreshChain.then(async () => {
+    if (clientWipeInflight) await clientWipeInflight;
     if (!signedIn) {
       const guest = await listQueue("__local__");
       queueState = {
@@ -472,11 +479,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         if (!ok) return false;
         clearSignedInSession();
-        await refreshSession();
-        if (sessionState.sub) return false;
-        if (hadSub) {
-          await wipeClientDataOnLogout(loggedOutSub);
-          await refreshQueue("__local__", false);
+        resetQueueForLoggedOut();
+        if (hadSub && loggedOutSub) {
+          const wipe = wipeClientDataOnLogout(loggedOutSub);
+          clientWipeInflight = wipe;
+          try {
+            await wipe;
+          } finally {
+            if (clientWipeInflight === wipe) clientWipeInflight = null;
+          }
         }
         return true;
       },

@@ -25,7 +25,7 @@ export type HomeSalesDocEditorsProps = {
   onHostDismissBlockedChange?: (blocked: boolean) => void;
 };
 
-const editorOverlayWidth = "mx-auto w-full max-w-[min(82rem,calc(100%-0.5rem))]";
+const editorOverlayWidth = "mx-auto w-full max-w-[min(76rem,calc(100%-0.5rem))]";
 
 type EditorsComponent = ComponentType<HomeSalesDocEditorsProps>;
 
