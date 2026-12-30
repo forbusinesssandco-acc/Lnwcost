@@ -1523,7 +1523,7 @@ export function HomeImportStack({
                     <span>รายการ</span>
                   </span>
                 </summary>
-                <div className="flex flex-col gap-3 border-t border-line/50 bg-canvas/50 p-3 md:gap-4 md:p-4">
+                <div className="flex flex-col gap-3 bg-canvas/50 p-3 md:gap-4 md:p-4">
                   {group.quotes.map((quote) => (
                     <div
                       key={quote.id}
