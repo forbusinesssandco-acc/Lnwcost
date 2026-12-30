@@ -5,6 +5,7 @@ import {
   cleanPartyAddress,
   extractInterleavedSellerName,
   extractLabeledVendorName,
+  extractStackedParty,
   normalizePdfThaiText,
   normalizeThaiCompanySuffix,
   normalizeThaiPartyOcr,
@@ -155,6 +156,16 @@ describe("extractLabeledVendorName", () => {
       "ซัพพลǨยเออร์Swift engineering and serviceผู้ติดต่อกัญทิมา\ncompany limitedโทร098-995-3993";
     expect(repairThaiQuoteOcr(raw)).toContain("ซัพพลายเออร์Swift");
     expect(extractLabeledVendorName(raw).toLowerCase()).toContain("swift engineering");
+  });
+});
+
+describe("extractStackedParty", () => {
+  it("does not treat customer โทรศัพท์ as stacked seller โทร", () => {
+    expect(extractStackedParty("โทรศัพท์\n091-1930412 /061-6495551").phone).toBe("");
+    expect(extractStackedParty("โทรศัพท์091-1930412 / 061-6495551").phone).toBe("");
+    expect(extractStackedParty("ซัพพลายเออร์Swift engineering\nโทร098-995-3993").sellerName).toContain(
+      "Swift",
+    );
   });
 });
 

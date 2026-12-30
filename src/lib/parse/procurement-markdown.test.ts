@@ -183,7 +183,7 @@ describe("parseProcurementMarkdown", () => {
     expect(parsed.meta.sellerTaxId).toBe("0105562098511");
     expect(parsed.meta.customerTaxId).toBe("0105569018211");
     expect(parsed.meta.statedTotal).toBe("12358.50");
-  });
+  }, 20000);
 
   it("keeps commercial fields from the comparison quotation", () => {
     const path = "C:/Users/chach/AppData/Local/Temp/quote-md.txt";

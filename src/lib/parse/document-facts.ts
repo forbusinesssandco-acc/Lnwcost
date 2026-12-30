@@ -444,13 +444,14 @@ function partyLines(markdown: string): string[] {
 }
 
 function valueAfterLabel(lines: string[], label: string): string {
+  const gluedVendor = (VENDOR_PARTY_LABELS as readonly string[]).includes(label);
   const index = lines.findIndex(
     (line) =>
       line === label ||
       line.startsWith(`${label} `) ||
       line.startsWith(`${label}:`) ||
       line.startsWith(`${label}：`) ||
-      (line.startsWith(label) && line.length > label.length),
+      (gluedVendor && line.startsWith(label) && line.length > label.length),
   );
   if (index < 0) return "";
   const sameLine = lines[index]!.slice(label.length).replace(/^[:：\s]+/, "").trim();
