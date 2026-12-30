@@ -64,6 +64,17 @@ describe("detachOwnCompany", () => {
     expect(result.supplierName).toBe("ร้านอะไหล่");
   });
 
+  it("keeps a different supplier name when the seller tax id was filled with our company tax", () => {
+    const result = detachOwnCompany(
+      draft({
+        supplierName: "Swift engineering and service company limited",
+        sellerTaxId: "0105562098511",
+      }),
+      [company],
+    );
+    expect(result.supplierName).toContain("Swift");
+  });
+
   it("keeps vendor tax and address when only the parsed seller name matches the configured company", () => {
     const result = detachOwnCompany(
       draft({

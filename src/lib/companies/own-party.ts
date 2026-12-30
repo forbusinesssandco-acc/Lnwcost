@@ -20,10 +20,13 @@ export function matchesCompany(name: string, taxId: string, companies: CompanyId
   const tax = digits(taxId);
   const key = partyKey(name);
   return companies.some((company) => {
-    const companyTax = digits(company.taxId);
-    if (tax.length === 13 && companyTax.length === 13 && tax === companyTax) return true;
     const companyKey = partyKey(company.legalName);
-    return key.length >= 4 && companyKey.length >= 4 && key === companyKey;
+    const nameHit = key.length >= 4 && companyKey.length >= 4 && key === companyKey;
+    if (nameHit) return true;
+    const companyTax = digits(company.taxId);
+    const taxHit = tax.length === 13 && companyTax.length === 13 && tax === companyTax;
+    // เลขภาษีอย่างเดียวยังไม่พอเมื่อชื่อเป็นคนละนิติบุคคล (ใบสั่งซื้อออกเองมักใส่เลขเราในช่องผู้ขาย)
+    return taxHit && key.length < 4;
   });
 }
 

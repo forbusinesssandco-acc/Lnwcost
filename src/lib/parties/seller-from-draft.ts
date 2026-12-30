@@ -36,6 +36,7 @@ export function isPoorSupplierLabel(value: string, draft: DraftDocument, fileNam
   if (draft.docNumber && text === draft.docNumber.trim()) return true;
   if (/\.(pdf|png|jpe?g|xlsx?|csv|docx?)$/i.test(text)) return true;
   if (/^(?:PO|PQT|QT|QUO|INV)[\w.-]*$/i.test(text) && !/บริษัท|จำกัด|ห้าง/i.test(text)) return true;
+  if (/^(?:ผู้สั่งซื้อ|ผู้ขาย|ซัพพลายเออร์|ผู้มีอำนาจ.*|ผู้อนุมัติ.*)$/.test(text)) return true;
   return false;
 }
 

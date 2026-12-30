@@ -83,7 +83,8 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 | ฟิลด์ | แหล่งหลัก |
 |-------|-----------|
-| ซัพพลายเออร์ | หัว `บริษัท…` / **`extractQuoteHeaderSeller`** (ชื่อก่อนป้าย `ชื่อลูกค้า`) / **`extractInterleavedSellerName`** (`**Seller : …**` + `**company limited**` บนบรรทัดเดียวจาก Anydoc) / `extractLabeledVendorName` / **`extractEnglishSupplierName`** (บรรทัด `… CO., LTD` สะอาด ก่อนป้าย `Company` — ข้ามบรรทัดที่ปน `**Doc.` โทร อีเมล) |
+| ซัพพลายเออร์ | หัว `บริษัท…` / **`extractQuoteHeaderSeller`** (ชื่อก่อนป้าย `ชื่อลูกค้า`) / **`extractInterleavedSellerName`** (`**Seller : …**` + `**company limited**` บนบรรทัดเดียวจาก Anydoc) / **`extractLabeledVendorName`** — ป้าย **`ผู้ขาย`** หรือ **`ซัพพลายเออร์`** (ใบสั่งซื้อที่ออกเอง ตรง PDF) แบบคนละบรรทัดหรือติดชื่อบนบรรทัดเดียวจาก pdfjs; ตัดชื่อที่ป้าย `ผู้ติดต่อ` ติดมา; **`repairThaiQuoteOcr`** (`repairIssuedDocPdfGlyphs`) แก้ฟอนต์เพี้ยนในเลเยอร์ข้อความ PDF เอกสารออก / **`extractEnglishSupplierName`** (บรรทัด `… CO., LTD` สะอาด ก่อนป้าย `Company` — ข้ามบรรทัดที่ปน `**Doc.` โทร อีเมล) |
+| เลขภาษีซัพพลายเออร์ | รับทั้ง 13 หลักและแบบมีขีด `0-0000-00000-00-0`; บนใบสั่งซื้อที่ออกเอง เลขในหัวใบเป็นของผู้ซื้อ (`customerTaxId`) เลขใต้ป้ายซัพพลายเออร์เป็นของผู้ขาย — ห้ามใช้เลขบริษัทเราเป็น `sellerTaxId` |
 | เลขที่ | `เลขที่`, `Doc No`, **`Ref No`**, `QO-…`, `OMT-…` |
 | วันที่ | `Issue Date`, `dd/mm/yyyy`, **`dd-Month-yyyy`**, วันที่ไทยยาว, `วันที่ 22 ธันวาคม 2569` |
 | ยอดรวม | `จำนวนเงินรวม`, ยอด **`THB` ตัวสุดท้าย** หลัง `Sub Total`/`Total` (ใบอังกฤษ), `Total Amount` |

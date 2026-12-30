@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { appDialogShellClassName } from "@/components/app-dialog-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useApp } from "@/components/app-state";
 import { prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
 import { DismissibleOverlay, lnwOverlayPanelFit, lnwOverlayPanelWide } from "@/components/dismissible-overlay";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { Button, GlassHintIconButton, OverlayCloseIconButton, QtyStepper } from "@/components/ui";
 import { IconActionButton } from "@/components/ui-surface";
 import { useProductCart } from "@/hooks/use-product-cart";
-import { ensureCompanies } from "@/lib/companies/store";
+import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 import { formatDisplayDate } from "@/lib/dates";
 import {
   PRODUCT_CART_EX_VAT_LABEL,
@@ -121,6 +122,7 @@ export function ProductCartOverlay({
   accountId: string;
   signedIn: boolean;
 }) {
+  const app = useApp();
   const router = useRouter();
   const cart = useProductCart(accountId);
   const [pending, setPending] = useState(false);
@@ -147,7 +149,7 @@ export function ProductCartOverlay({
     setPending(true);
     setNote("");
     try {
-      const rows = await ensureCompanies(true);
+      const rows = await ensureCompaniesWithSheet(app.spreadsheetId, signedIn);
       if (rows.length === 0) {
         setDocPickOpen(false);
         onDismiss();

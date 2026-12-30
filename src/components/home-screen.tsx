@@ -23,7 +23,7 @@ import {
 } from "@/components/quick-price-compare-session";
 import { DismissibleOverlay, lnwOverlayPanelDefault, lnwOverlayPanelFit } from "@/components/dismissible-overlay";
 import { HomeSalesDocHost, prefetchSalesDocEditors } from "@/components/home-sales-doc-host";
-import { ensureCompanies } from "@/lib/companies/store";
+import { ensureCompaniesWithSheet } from "@/lib/sheets/pull-companies";
 const HomeImportStack = dynamic(
   () => import("@/components/home-import-stack").then((m) => ({ default: m.HomeImportStack })),
   { ssr: false },
@@ -175,13 +175,13 @@ export function HomeScreen() {
     if (cart.length === 0) return;
     const launch = buildPoLaunchFromProductCart(modeRaw, cart);
     clearProductCart(app.accountId);
-    void ensureCompanies(true).then((rows) => {
+    void ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn).then((rows) => {
       if (rows.length === 0) return;
       prefetchSalesDocEditors();
       closeBlankSalesDocs();
       openSalesDoc(modeRaw, launch);
     });
-  }, [app.accountId, app.signedIn, closeBlankSalesDocs, openSalesDoc]);
+  }, [app.accountId, app.signedIn, app.spreadsheetId, closeBlankSalesDocs, openSalesDoc]);
 
   useEffect(() => {
     consumeProductCartLaunch();
@@ -267,7 +267,7 @@ export function HomeScreen() {
         setUploadMessage("สร้างเอกสารต้องเข้าสู่ระบบด้วย Google ก่อน");
         return;
       }
-      void ensureCompanies(true).then((rows) => {
+      void ensureCompaniesWithSheet(app.spreadsheetId, app.signedIn).then((rows) => {
         if (rows.length === 0) {
           router.push("/settings?company=required");
           return;
@@ -276,7 +276,7 @@ export function HomeScreen() {
         open();
       });
     },
-    [app.signedIn, closeBlankSalesDocs, router],
+    [app.signedIn, app.spreadsheetId, closeBlankSalesDocs, router],
   );
 
   const promoteQuickCompare = useCallback(
@@ -461,7 +461,7 @@ export function HomeScreen() {
 
       {importQueueReady ? (
         <BentoTile plain span="bento-span-6" id={HOME_IMPORT_STACKS_HEAD_ID} className="home-stacks-head scroll-mt-24">
-          <SectionHead icon={UiIcons.importFromFiles} title="กลุ่มที่รอบันทึก" />
+          <SectionHead title="กลุ่มที่รอบันทึก" />
         </BentoTile>
       ) : null}
 

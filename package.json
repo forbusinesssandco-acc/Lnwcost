@@ -20,6 +20,7 @@
     "skills:link-humanizer": "node scripts/link-humanizer-skill.mjs",
     "laws:sync": "node scripts/sync-lnwcost-laws.mjs",
     "laws:check": "node scripts/sync-lnwcost-laws.mjs --check",
+    "e2e:blank-sales-doc": "node scripts/e2e-blank-sales-doc.mjs",
     "postinstall": "node scripts/link-humanizer-skill.mjs && node scripts/sync-lnwcost-laws.mjs"
   },
   "dependencies": {

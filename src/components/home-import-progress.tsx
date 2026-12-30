@@ -337,7 +337,7 @@ export function HomeImportProgress({
 
       {!plain && cancelable ? (
         <div className="border-t border-[var(--line)] pt-4">
-          <Button type="button" variant="cancel" className="min-h-11 w-full rounded-2xl" onClick={onCancel}>
+          <Button type="button" variant="danger" className="min-h-11 w-full rounded-2xl" onClick={onCancel}>
             ยกเลิกการนำเข้า
           </Button>
         </div>

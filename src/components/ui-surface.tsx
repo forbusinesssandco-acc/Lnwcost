@@ -57,7 +57,7 @@ export function SectionHead({
         </span>
       ) : null}
       <div className="min-w-0">
-        <h2 id={titleId} className="truncate font-normal leading-none">
+        <h2 id={titleId} className="truncate font-normal leading-snug">
           {title}
         </h2>
         {hint ? <p className="mt-1 text-xs leading-normal text-muted">{hint}</p> : null}

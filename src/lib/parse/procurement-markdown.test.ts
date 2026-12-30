@@ -3,11 +3,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { toMarkdownBytes, formatFromPath } from "@firecrawl/anydoc";
 import { parseProcurementDocuments, parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
+import { pdfLayoutPlainText } from "@/lib/pdf/layout-text";
 
 const qoPath =
   "c:/Users/chach/.cursor/projects/c-Projects-Lnwcost/attachments/258a33dc-2992-4c98-b388-22f4da4bd161/QO-20261100016_4_ENGINEERING.pdf";
 const qtPath =
   "c:/Users/chach/.cursor/projects/c-Projects-Lnwcost/attachments/258a33dc-2992-4c98-b388-22f4da4bd161/___.____________________QT2026110059_______________.pdf";
+const po691Path =
+  "C:/Users/chach/.cursor/projects/c-Projects-Lnwcost/attachments/a0605cca-b4e4-4c22-bd37-4f8577abe1e6/PO691222-01.pdf";
 
 describe("parseProcurementMarkdown", () => {
   it("reads Swift quotation lines and seller metadata", async () => {
@@ -136,6 +139,50 @@ describe("parseProcurementMarkdown", () => {
     expect(parsed.meta.supplierName).toContain("สหรุ่งเรือง");
     expect(parsed.meta.sellerTaxId).toBe("0243556001142");
     expect(parsed.meta.sellerAddress).toContain("12130");
+  });
+
+  it("reads supplier from issued PO party label ซัพพลายเออร์ (stacked and glued pdf text)", () => {
+    const stacked = [
+      "บริษัท โฟร์ เอ็นจิเนียริ่ง โซลูชั่นส์ จำกัด",
+      "ใบสั่งซื้อ",
+      "เลขที่ PO691222-01",
+      "ซัพพลายเออร์",
+      "หจก. สหรุ่งเรืองวิศวกรรม",
+      "ผู้ติดต่อ",
+      "คุณไอยารัช",
+      "|1|Shaft|2|เส้น|1300|2600|",
+    ].join("\n");
+    expect(parseProcurementMarkdown(stacked).meta.supplierName).toContain("สหรุ่งเรือง");
+
+    const glued =
+      "ซัพพลǨยเออร์Swift engineering and serviceผู้ติดต่อกัญทิมา\ncompany limitedโทร098-995-3993\n|1|mat|1|ชิˣน|100|100|";
+    const fromGlued = parseProcurementMarkdown(glued);
+    expect(fromGlued.meta.supplierName.toLowerCase()).toContain("swift engineering");
+  });
+
+  it("prefers ซัพพลายเออร์ over our header on issued PO even when QO appears in doc number", () => {
+    const md = [
+      "บริษัท โฟร์ เอ็นจิเนียริ่ง โซลูชั่นส์ จำกัด",
+      "ใบสั่งซื้อ",
+      "เลขที่ QO691222-01",
+      "เลขที่ PO691222-01",
+      "ซัพพลายเออร์",
+      "Swift engineering and service company limited",
+    ].join("\n");
+    const parsed = parseProcurementMarkdown(md);
+    expect(parsed.meta.supplierName.toLowerCase()).toContain("swift");
+    expect(parsed.meta.supplierName).not.toMatch(/โฟร์/);
+  });
+
+  it("reads supplier from PO691222-01.pdf text layer", async () => {
+    if (!existsSync(po691Path)) return;
+    const text = await pdfLayoutPlainText(new Uint8Array(readFileSync(po691Path)));
+    const parsed = parseProcurementMarkdown(text);
+    expect(parsed.meta.supplierName.toLowerCase()).toContain("swift");
+    expect(parsed.meta.supplierName).not.toMatch(/ผู้ติดต่อ/);
+    expect(parsed.meta.sellerTaxId).toBe("0105562098511");
+    expect(parsed.meta.customerTaxId).toBe("0105569018211");
+    expect(parsed.meta.statedTotal).toBe("12358.50");
   });
 
   it("keeps commercial fields from the comparison quotation", () => {

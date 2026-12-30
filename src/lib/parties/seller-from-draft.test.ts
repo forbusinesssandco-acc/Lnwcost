@@ -46,6 +46,20 @@ describe("seller-from-draft", () => {
     expect(isPoorSupplierLabel("PO691120-01.pdf", base, "PO691120-01.pdf")).toBe(true);
     expect(isPoorSupplierLabel("PO691120-01", base)).toBe(true);
     expect(isPoorSupplierLabel("บริษัท เอ จำกัด", base)).toBe(false);
+    expect(isPoorSupplierLabel("ผู้มีอำนาจอนุมัติสั่งซื้อ", base)).toBe(true);
+  });
+
+  it("keeps Swift when seller tax id matches the configured company", () => {
+    const party = resolveSellerParty(
+      draft({
+        supplierName: "Swift engineering and service company limited",
+        sellerTaxId: "0105562098511",
+      }),
+      "PO691222-01.pdf",
+      [{ legalName: "บริษัท สยาม พรีซิชั่น จำกัด", taxId: "0105562098511" }],
+    );
+    expect(party.name.toLowerCase()).toContain("swift");
+    expect(party.taxId).toBe("");
   });
 
   it("resolves vendor from payments when supplier name is empty", () => {

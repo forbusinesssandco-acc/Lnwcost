@@ -1,7 +1,13 @@
+import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { normalizeFlexibleDate } from "@/lib/dates";
 import { parseBranchFromText, parseListedVendorOffices, type ListedPartyOffice } from "@/lib/party-branch";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import type { DraftPayment } from "@/types/procurement";
+
+const VENDOR_PARTY_LABELS = ["ผู้ขาย", SUPPLIER_LABEL] as const;
+
+const COUNTERPARTY_FIELD_STOP =
+  /(?:ผู้ติดต่อ|ที่อยู่|(?<![A-Za-z])โทร|อีเมล|เลขประจำตัว|เงื่อนไข|company\s+limited)/i;
 
 export interface DocumentFacts {
   sellerAddress: string;
@@ -124,9 +130,30 @@ export function normalizePdfThaiText(text: string): string {
     .replace(/\u0E4D([\u0E48-\u0E4B])\u0E32/g, "$1ำ");
 }
 
+/** เลเยอร์ข้อความ PDF เอกสารออกเอง (ฟอนต์ไทยบางชุดใช้ Latin stand-in เช่น ˠ Ǩ) */
+function repairIssuedDocPdfGlyphs(text: string): string {
+  return text
+    .replace(/ซัพพล[\u01E8Ǩˠˣ\u0E48-\u0E4B]*ยเออร์/g, SUPPLIER_LABEL)
+    .replace(/ใบสั[\u02E0ˠˣ]?งซื[\u02E0ˣˠ]?อ/g, "ใบสั่งซื้อ")
+    .replace(/เลขที[\u02E0ˠ]/g, "เลขที่")
+    .replace(/วันที[\u02E0ˠ]/g, "วันที่")
+    .replace(/ที[\u02E0ˠ]อยู่/g, "ที่อยู่")
+    .replace(/อ้[\u01E8Ǩˠ]งอิง/g, "อ้างอิง")
+    .replace(/ชิ[\u02E0ˣˠ]น/g, "ชิ้น")
+    .replace(/เอ็นจิเนียริ[\u02E0ˠ]ง/g, "เอ็นจิเนียริ่ง")
+    .replace(/โซลูชั[\u02E0ˠ]นส์/g, "โซลูชั่นส์")
+    .replace(/จำ[\u01E8Ǩˠ]กัด/g, "จำกัด")
+    .replace(/มห[\u01E8Ǩˠ]นคร/g, "มหานคร")
+    .replace(/ทับย[\u01E8Ǩˠ]ว/g, "ทับยาว")
+    .replace(/เขตล[\u01E8Ǩˠ]ดกระบัง/g, "เขตลาดกระบัง")
+    .replace(/ประจำ[\u01E8Ǩˠ]ตัว/g, "ประจำตัว")
+    .replace(/เสียภ[\u01E8Ǩˠ]ษี/g, "เสียภาษี")
+    .replace(/สำ[\u01E8Ǩˠ]นักง[\u01E8Ǩˠ]น/g, "สำนักงาน");
+}
+
 /** คำที่ PaddleOCR อ่านเพี้ยนซ้ำบนใบเสนอราคาไทย */
 export function repairThaiQuoteOcr(text: string): string {
-  return normalizePdfThaiText(text)
+  return repairIssuedDocPdfGlyphs(normalizePdfThaiText(text))
     .replace(/จนนหลวงแพ่ง/g, "ถนนหลวงแพ่ง")
     .replace(/กรุงเทพมหานกร/g, "กรุงเทพมหานคร")
     .replace(/ปทุมรานี/g, "ปทุมธานี")
@@ -280,6 +307,7 @@ export function splitProductSpec(name: string): { name: string; spec: string } {
 
 const PARTY_LABELS = new Set([
   "ผู้ขาย",
+  SUPPLIER_LABEL,
   "ที่อยู่",
   "เลขประจำตัวผู้เสียภาษี",
   "โทร",
@@ -416,13 +444,68 @@ function partyLines(markdown: string): string[] {
 }
 
 function valueAfterLabel(lines: string[], label: string): string {
-  const index = lines.findIndex((line) => line === label || line.startsWith(`${label} `) || line.startsWith(`${label}:`) || line.startsWith(`${label}：`));
+  const index = lines.findIndex(
+    (line) =>
+      line === label ||
+      line.startsWith(`${label} `) ||
+      line.startsWith(`${label}:`) ||
+      line.startsWith(`${label}：`) ||
+      (line.startsWith(label) && line.length > label.length),
+  );
   if (index < 0) return "";
-  const sameLine = lines[index]!.replace(label, "").replace(/^[:：\s]+/, "").trim();
+  const sameLine = lines[index]!.slice(label.length).replace(/^[:：\s]+/, "").trim();
   if (sameLine && sameLine !== "—" && sameLine !== "-" && !PARTY_LABELS.has(sameLine)) return sameLine;
   const next = lines[index + 1]?.trim() ?? "";
   if (!next || next === "—" || next === "-" || PARTY_LABELS.has(next)) return "";
   return next;
+}
+
+function vendorPartyBlockStart(markdown: string): number {
+  const indexes = VENDOR_PARTY_LABELS.map((label) => markdown.search(new RegExp(label, "i"))).filter((i) => i >= 0);
+  return indexes.length > 0 ? Math.min(...indexes) : -1;
+}
+
+function taxIdDigits(raw: string): string {
+  const dashed = raw.match(/\d-\d{4}-\d{5}-\d{2}-\d/)?.[0];
+  if (dashed) return dashed.replace(/\D/g, "");
+  const digits = raw.replace(/\D/g, "");
+  return digits.length === 13 ? digits : "";
+}
+
+function clipVendorPartyName(name: string): string {
+  return name.split(/ผู้ติดต่อ/)[0]?.replace(/\s+/g, " ").trim() ?? name.trim();
+}
+
+function appendEnglishCompanyLimited(name: string, following: string): string {
+  const trimmed = name.replace(/\s+/g, " ").trim();
+  if (!trimmed || /\b(?:co\.?,?\s*)?ltd\.?\b/i.test(trimmed)) return trimmed;
+  const suffix = following.match(/^\s*(company\s+limited)\b/i)?.[1];
+  return suffix ? `${trimmed} ${suffix}` : trimmed;
+}
+
+/** ใบออกเอง — ป้ายซัพพลายเออร์/ผู้ขายติดชื่อบนบรรทัดเดียวจาก pdfjs */
+function extractGluedSupplierLabelName(markdown: string): string {
+  const text = repairThaiQuoteOcr(markdown);
+  for (const label of VENDOR_PARTY_LABELS) {
+    const idx = text.search(new RegExp(label, "i"));
+    if (idx < 0) continue;
+    const tail = text.slice(idx + label.length).replace(/^[:：\s]+/, "");
+    const match = tail.match(new RegExp(`^([^\\n|]{2,160}?)(?=${COUNTERPARTY_FIELD_STOP.source})`, "i"));
+    if (!match?.[1]) continue;
+    const raw = match[1].replace(/\s+/g, " ").trim();
+    if (raw.length >= 2 && !PARTY_LABELS.has(raw)) {
+      return appendEnglishCompanyLimited(clipVendorPartyName(raw), text.slice(idx + label.length + raw.length));
+    }
+  }
+  return "";
+}
+
+function stackedVendorName(lines: string[]): string {
+  for (const label of VENDOR_PARTY_LABELS) {
+    const name = clipVendorPartyName(valueAfterLabel(lines, label));
+    if (name.length >= 2) return name;
+  }
+  return "";
 }
 
 /** ใบที่แอปสร้างเองวางป้ายกับค่าคนละบรรทัด ไม่มีโคลอน */
@@ -434,30 +517,35 @@ export function extractStackedParty(markdown: string): {
   contact: string;
 } {
   const lines = partyLines(markdown);
-  const taxRaw = valueAfterLabel(lines, "เลขประจำตัวผู้เสียภาษี");
+  const vendorAt = lines.findIndex((line) => VENDOR_PARTY_LABELS.some((label) => line.includes(label)));
+  const taxLines = vendorAt >= 0 ? lines.slice(vendorAt) : lines;
+  const taxRaw = valueAfterLabel(taxLines, "เลขประจำตัวผู้เสียภาษี");
   return {
-    sellerName: valueAfterLabel(lines, "ผู้ขาย"),
-    address: valueAfterLabel(lines, "ที่อยู่"),
-    taxId: taxRaw.replace(/\D/g, "").length === 13 ? taxRaw.replace(/\D/g, "") : taxRaw,
-    phone: valueAfterLabel(lines, "โทร"),
-    contact: contactPersonOnly(valueAfterLabel(lines, "ผู้ติดต่อ")),
+    sellerName: stackedVendorName(lines),
+    address: valueAfterLabel(vendorAt >= 0 ? taxLines : lines, "ที่อยู่"),
+    taxId: taxIdDigits(taxRaw) || taxRaw,
+    phone: valueAfterLabel(vendorAt >= 0 ? taxLines : lines, "โทร"),
+    contact: contactPersonOnly(valueAfterLabel(vendorAt >= 0 ? taxLines : lines, "ผู้ติดต่อ")),
   };
 }
 
-/** ชื่อคู่ค้าจากบรรทัด ผู้ขาย / Vendor บนใบสั่งซื้อหรือใบเสนอราคา */
+/** ชื่อคู่ค้าจากบรรทัด ผู้ขาย / ซัพพลายเออร์ / Vendor บนใบสั่งซื้อหรือใบเสนอราคา */
 export function extractLabeledVendorName(markdown: string): string {
   const stacked = extractStackedParty(markdown).sellerName;
   if (stacked.length >= 2) return stacked;
+  const glued = extractGluedSupplierLabelName(markdown);
+  if (glued.length >= 2) return glued;
   const patterns = [
     /ผู้ขาย\s*[:：]\s*([^\n|]{3,160})/,
+    /ซัพพลายเออร์\s*[:：]\s*([^\n|]{3,160})/,
     /ชื่อผู้ขาย\s*[:：]\s*([^\n|]{3,160})/,
-    /ชื่อ\s*(?:บริษัท|หจก\.?)\s*ผู้ขาย\s*[:：]\s*([^\n|]{3,160})/,
+    /ชื่อ\s*(?:บริษัท|หจก\.?)\s*(?:ผู้ขาย|ซัพพลายเออร์)\s*[:：]\s*([^\n|]{3,160})/,
     /Vendor\s*[:：]\s*([^\n|]{3,160})/i,
     /Supplier\s*[:：]\s*([^\n|]{3,160})/i,
   ];
   for (const pattern of patterns) {
     const match = markdown.match(pattern)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
-    if (match.length >= 3) return match;
+    if (match.length >= 3) return clipVendorPartyName(match);
   }
   if (/ใบสั่งซื้อ|ใบสั่งของ|purchase\s*order/i.test(markdown)) {
     const headings = [...markdown.matchAll(/^#{1,4}\s*((?:บริษัท|หจก\.)\s*.+)$/gim)].map(
@@ -470,10 +558,10 @@ export function extractLabeledVendorName(markdown: string): string {
 
 function enrichVendorBlock(facts: DocumentFacts, markdown: string, vendorName: string): void {
   if (!vendorName) return;
-  const start = markdown.search(/ผู้ขาย/i);
+  const start = vendorPartyBlockStart(markdown);
   const slice = start >= 0 ? markdown.slice(start, start + 900) : "";
   if (!slice) return;
-  const blockTax = slice.match(/(?<!\d)(\d{13})(?!\d)/)?.[1] ?? "";
+  const blockTax = taxIdDigits(slice);
   if (blockTax) facts.sellerTaxId = blockTax;
   const blockPhone =
     slice.match(/(?<!\d)(0\d{2}-?\d{6,7}|0\d{2}-?\d{3}-?\d{4})(?!\d)/)?.[1]
@@ -648,6 +736,13 @@ export function readDocumentFacts(
   if (stacked.taxId.replace(/\D/g, "").length === 13) facts.sellerTaxId = stacked.taxId.replace(/\D/g, "");
   if (stacked.phone) facts.sellerPhone = stacked.phone;
   if (stacked.contact) facts.salesperson = normalizeThaiPersonOcr(stacked.contact);
+  const issuedPo = /ใบสั่งซื้อ|ใบสั่งของ|purchase\s*order/i.test(markdown);
+  if (issuedPo && taxIds[0] && facts.sellerTaxId && facts.sellerTaxId !== taxIds[0]) {
+    facts.customerTaxId = taxIds[0];
+  } else if (issuedPo && taxIds[0] && facts.sellerTaxId === taxIds[0] && taxIds[1]) {
+    facts.sellerTaxId = taxIds[1];
+    facts.customerTaxId = taxIds[0];
+  }
 
   const labeledCustomer = markdown.match(/[ซช]ื่?อลูกค้า\s*:?\s*([\s\S]{0,240}?จำกัด(?:\s*\([^)\n]{0,24}\))?)/)?.[1];
   const afterCustomer = markdown.split(/ลูกค้า|Customer\s*:/i).slice(1).join("\n");

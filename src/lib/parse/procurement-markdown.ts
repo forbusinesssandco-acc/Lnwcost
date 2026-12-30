@@ -207,13 +207,22 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
   const labeledVendor = extractLabeledVendorName(markdown);
   const docNumberTrim = docNumberRaw?.trim().replace(/\s+/g, "") ?? "";
   const purchaseOrder =
-    /ใบสั่งซื้อ|ใบสั่งของ|purchase\s*order/i.test(markdown) || /^PO[\d-]+$/i.test(docNumberTrim);
+    /ใบสั่งซื้อ|ใบสั่งของ|purchase\s*order/i.test(markdown) ||
+    /^PO[\d-]+$/i.test(docNumberTrim) ||
+    /(?:เลขที|เลขที่)\s*[:：]?\s*PO[\d-]+/i.test(markdown);
   const interleavedSeller = extractInterleavedSellerName(markdown);
   const englishSupplier = extractEnglishSupplierName(markdown);
   const headerSeller = extractQuoteHeaderSeller(markdown);
   let supplierName = interleavedSeller || englishSupplier || headerSeller || headerSupplier;
   if (labeledVendor) {
     if (purchaseOrder || !headerSupplier || labeledVendor !== headerSupplier) supplierName = labeledVendor;
+  } else if (purchaseOrder && headerSupplier && supplierName) {
+    const fold = (value: string) =>
+      value
+        .replace(/\s+/g, "")
+        .toLowerCase()
+        .replace(/บริษัท|จำกัด|ห้างหุ้นส่วน/g, "");
+    if (fold(supplierName) === fold(headerSupplier)) supplierName = "";
   }
 
   let total = cleanMoney(statedTotal);

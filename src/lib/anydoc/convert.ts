@@ -2,7 +2,7 @@ import { toMarkdownBytes } from "@firecrawl/anydoc";
 import { anydocFormatFromFileName } from "@/lib/anydoc/formats";
 import { convertWithGoogleVision } from "@/lib/ocr/vision-document";
 import { needsVisionRead, readScore } from "@/lib/ocr/extraction-quality";
-import { presentDocumentFields } from "@/lib/parse/document-facts";
+import { extractLabeledVendorName, presentDocumentFields, repairThaiQuoteOcr } from "@/lib/parse/document-facts";
 import { parseProcurementDocuments, parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { preferProcurementParse } from "@/lib/ocr/choose-parse";
 import { pdfLayoutPlainText } from "@/lib/pdf/layout-text";
@@ -72,6 +72,26 @@ export type DocumentConvertResult = {
   documents?: DocumentConvertResult[];
 };
 
+async function withPdfLayoutVendor(
+  bytes: Uint8Array,
+  result: DocumentConvertResult,
+): Promise<DocumentConvertResult> {
+  try {
+    const layerText = await pdfLayoutPlainText(bytes);
+    if (!extractLabeledVendorName(repairThaiQuoteOcr(layerText))) return result;
+    const layer = parseProcurementMarkdown(layerText);
+    if (!layer.meta.supplierName.trim()) return result;
+    return {
+      ...result,
+      supplierName: layer.meta.supplierName,
+      sellerTaxId: layer.meta.sellerTaxId || result.sellerTaxId,
+      customerTaxId: layer.meta.customerTaxId || result.customerTaxId,
+    };
+  } catch {
+    return result;
+  }
+}
+
 function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[number]): DocumentConvertResult {
   const note = [
     parsed.lines.length > 0
@@ -112,7 +132,20 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
           const layerDocs = parseProcurementDocuments(layerText);
           parsedList = parsedList.map((doc, index) => {
             const layerDoc = layerDocs[index] ?? parseProcurementMarkdown(layerText);
-            return preferProcurementParse(doc, layerDoc);
+            const merged = preferProcurementParse(doc, layerDoc);
+            // shortcut: ป้ายซัพพลายเออร์อ่านจากข้อความทั้งไฟล์, แยกต่อใบเมื่อ PDF รวมหลายใบที่มีป้ายคนละชื่อ
+            if (!extractLabeledVendorName(repairThaiQuoteOcr(layerText)) || !layerDoc.meta.supplierName) {
+              return merged;
+            }
+            return {
+              ...merged,
+              meta: {
+                ...merged.meta,
+                supplierName: layerDoc.meta.supplierName,
+                sellerTaxId: layerDoc.meta.sellerTaxId || merged.meta.sellerTaxId,
+                customerTaxId: layerDoc.meta.customerTaxId || merged.meta.customerTaxId,
+              },
+            };
           });
         }
       } catch {
@@ -126,18 +159,18 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
     if (format === "pdf" && (nothingRead || singleUnclear)) {
       const vision = await convertWithGoogleVision(bytes, fileName);
       if (vision && vision.lines.length > 0 && (documents.length > 1 || readScore(vision) > readScore(base))) {
-        return vision;
+        return withPdfLayoutVendor(bytes, vision);
       }
     }
     if (documents.length > 1) {
       return { ...base, documents };
     }
-    return base;
+    return format === "pdf" ? withPdfLayoutVendor(bytes, base) : base;
   } catch (error) {
     const err = error as ConvertErr;
     if (err.code === "needsOcr" && format === "pdf") {
       const vision = await convertWithGoogleVision(bytes, fileName);
-      if (vision) return vision;
+      if (vision) return withPdfLayoutVendor(bytes, vision);
       return {
         lines: [],
         warnings: [],

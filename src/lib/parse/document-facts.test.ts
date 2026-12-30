@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   cleanPartyAddress,
   extractInterleavedSellerName,
+  extractLabeledVendorName,
   normalizePdfThaiText,
   normalizeThaiCompanySuffix,
   normalizeThaiPartyOcr,
@@ -11,6 +12,7 @@ import {
   stripSalesDepartmentLabel,
   presentDocumentFields,
   readDocumentFacts,
+  repairThaiQuoteOcr,
 } from "@/lib/parse/document-facts";
 
 describe("normalizeThaiPersonOcr", () => {
@@ -144,6 +146,15 @@ Bangkok Thailand 10520
     expect(facts.sellerAddress).toContain("10400");
     expect(facts.sellerAddress).not.toContain("10520");
     expect(facts.sellerAddress).not.toMatch(/ขนส่งโดย|TRANSFER BY/i);
+  });
+});
+
+describe("extractLabeledVendorName", () => {
+  it("reads glued ซัพพลายเออร์ before ผู้ติดต่อ after issued-doc PDF glyph repair", () => {
+    const raw =
+      "ซัพพลǨยเออร์Swift engineering and serviceผู้ติดต่อกัญทิมา\ncompany limitedโทร098-995-3993";
+    expect(repairThaiQuoteOcr(raw)).toContain("ซัพพลายเออร์Swift");
+    expect(extractLabeledVendorName(raw).toLowerCase()).toContain("swift engineering");
   });
 });
 

@@ -106,7 +106,8 @@ import {
   fetchSheetDocIds,
   SHEET_PRESENCE_GRACE_MS,
 } from "@/lib/home-import/sheet-presence-client";
-import { refillMissingVendor } from "@/lib/home-import/refill-vendor";
+import { isUnknownSupplierName } from "@/constants/supplier-display";
+import { refillMissingVendor, VENDOR_PARSE_REFILL_REV } from "@/lib/home-import/refill-vendor";
 import { launchFromQuote, referenceDocsForGroup } from "@/lib/home-import/launch-from-quote";
 import { quotePurchaseState } from "@/lib/home-import/purchase-state";
 import { resolveImportSaveFlow, syncCapturedQueueToSheet } from "@/lib/home-import/save-to-sheet";
@@ -417,7 +418,7 @@ export function HomeImportStack({
   useEffect(() => {
     let cancelled = false;
     const byId = new Map(app.items.map((item) => [item.id, item]));
-    const fillKey = `${app.signedIn ? 1 : 0}|${app.online ? 1 : 0}|${app.spreadsheetId}|${queueIds.join("\n")}`;
+    const fillKey = `${VENDOR_PARSE_REFILL_REV}|${app.signedIn ? 1 : 0}|${app.online ? 1 : 0}|${app.spreadsheetId}|${queueIds.join("\n")}`;
     void (async () => {
       const missing = queueIds.filter((id) => !byId.has(id));
       if (missing.length > 0) {
@@ -429,7 +430,6 @@ export function HomeImportStack({
         taxId: row.taxId,
       }));
       if (cancelled) return;
-      // จำนวนซัพพลายเออร์ต้องขึ้นก่อนดึงชีต — ชื่อที่ยังว่างค่อยเติมทีหลัง
       const painted: QuoteView[] = [];
       for (const id of queueIds) {
         const item = byId.get(id);
@@ -438,12 +438,14 @@ export function HomeImportStack({
       }
       if (cancelled) return;
       if (painted.length > 0) setQuotes(painted);
-      // shortcut: refill PDF/sheet only when expanded; collapsed header uses local queue only
+
+      const needsVendorRefill = painted.some((quote) => isUnknownSupplierName(quote.seller));
+      const shouldRefillSheet = app.online && (expanded || needsVendorRefill);
       if (
         cancelled ||
-        !expanded ||
-        sheetFillDoneRef.current === fillKey ||
-        sheetFillFlightRef.current === fillKey
+        !shouldRefillSheet ||
+        sheetFillFlightRef.current === fillKey ||
+        (!needsVendorRefill && sheetFillDoneRef.current === fillKey)
       ) {
         return;
       }
@@ -457,7 +459,11 @@ export function HomeImportStack({
         for (const id of queueIds) {
           const item = byId.get(id);
           if (!item) continue;
-          const ready = app.online ? await refillMissingVendor(item, companies, app.spreadsheetId) : item;
+          const preview = queueRecordToQuoteView(item, companies);
+          const ready =
+            expanded || isUnknownSupplierName(preview.seller)
+              ? await refillMissingVendor(item, companies, app.spreadsheetId)
+              : item;
           if (cancelled) return;
           next.push(queueRecordToQuoteView(ready, companies));
         }
