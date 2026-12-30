@@ -6,9 +6,12 @@ import {
   PURCHASE_SCOPE_WHOLE,
   TAB_NAMES,
 } from "@/constants/sheets";
+import { Decimal, money, tryDec } from "@/lib/money";
 import type { TabGrid } from "@/lib/sheets/mutate";
 import { storedBranchCode } from "@/lib/party-branch";
 import { cellsFor } from "@/lib/sheets/rows";
+
+const VAT_MULTIPLIER = new Decimal(107).div(100);
 
 export type PurchaseApplyResult =
   | { ok: true; purchaseId: string; unchanged?: false; scope: string; lineCount: number }
@@ -142,17 +145,59 @@ export function listPurchasedLineKeys(
   return [...keys];
 }
 
+function parseAmount(value?: string): Decimal | null {
+  const cleaned = text(value).replace(/,/g, "");
+  if (!cleaned) return null;
+  return tryDec(cleaned);
+}
+
+function quoteDocTotal(quote: Record<string, string>): string {
+  return text(quote.calculated_total) || text(quote.stated_total) || text(quote.payment_amount);
+}
+
+function vatModeOf(quote: Record<string, string>): string {
+  return text(quote.vat_mode).toLowerCase();
+}
+
 export function sumLineAmounts(lines: Record<string, string>[]): string {
-  let total = 0;
+  let total = new Decimal(0);
   let any = false;
   for (const line of lines) {
-    const amount = Number.parseFloat(text(line.line_amount).replace(/,/g, ""));
-    if (!Number.isFinite(amount)) continue;
-    total += amount;
+    const amount = parseAmount(line.line_amount);
+    if (!amount) continue;
+    total = total.plus(amount);
     any = true;
   }
   if (!any) return "";
-  return String(Math.round(total * 100) / 100);
+  return money(total);
+}
+
+/** Line amounts follow the captured bill: exclusive is pre-VAT, inclusive already includes VAT. */
+function purchaseTotal(options: {
+  quote: Record<string, string>;
+  lines: Record<string, string>[];
+  scope: typeof PURCHASE_SCOPE_WHOLE | typeof PURCHASE_SCOPE_LINES;
+  includeVat?: boolean;
+  useDocTotal?: boolean;
+}): string {
+  const lineTotal = sumLineAmounts(options.lines);
+  const docTotal = quoteDocTotal(options.quote);
+  if (!options.includeVat) return lineTotal || docTotal;
+
+  const mode = vatModeOf(options.quote);
+  if (options.scope === PURCHASE_SCOPE_WHOLE && options.useDocTotal !== false) {
+    const docAmount = parseAmount(docTotal);
+    if (docAmount) return money(docAmount);
+  }
+
+  const linesAmount = parseAmount(lineTotal);
+  if (linesAmount) {
+    if (mode === "inclusive" || mode === "none") return money(linesAmount);
+    return money(linesAmount.mul(VAT_MULTIPLIER));
+  }
+
+  const docAmount = parseAmount(docTotal);
+  return docAmount ? money(docAmount) : docTotal;
 }
 
 export function buildPurchase(options: {
@@ -167,15 +212,10 @@ export function buildPurchase(options: {
   folderUrl?: string;
   note?: string;
   includeVat?: boolean;
+  /** Whole-doc buy at original qty: use the synced bill total instead of re-adding VAT. */
+  useDocTotal?: boolean;
 }): { purchase: Record<string, string>; lines: Record<string, string>[] } {
-  const quoteTotal =
-    text(options.quote.calculated_total) ||
-    text(options.quote.stated_total) ||
-    text(options.quote.payment_amount);
-  const lineTotal = sumLineAmounts(options.lines);
-  const base = Number.parseFloat(lineTotal || quoteTotal);
-  const withVat = options.includeVat && Number.isFinite(base) ? Math.round(base * 1.07 * 100) / 100 : null;
-  const total = withVat != null ? String(withVat) : lineTotal || quoteTotal;
+  const total = purchaseTotal(options);
   const purchase = filled(PURCHASE_HEADERS, {
     purchase_id: options.purchaseId,
     created_by: options.createdBy,
@@ -273,6 +313,7 @@ export function applyPurchase(
 
   if (!selectingLines) {
     const qtyOverrides = options.qtyByItemRowId ?? {};
+    const hasQtyOverride = allLines.some((line) => qtyOverrides[text(line.item_row_id)]);
     const adjustedAll = allLines.map((line) => {
       const id = text(line.item_row_id);
       const override = qtyOverrides[id];
@@ -290,6 +331,7 @@ export function applyPurchase(
       folderUrl: options.folderUrl,
       note: options.note,
       includeVat: options.includeVat,
+      useDocTotal: !hasQtyOverride,
     });
     appendPurchase(purchases, purchaseLines, built);
     return { ok: true, purchaseId: options.purchaseId, scope: PURCHASE_SCOPE_WHOLE, lineCount: allLines.length };
@@ -327,6 +369,7 @@ export function applyPurchase(
     folderUrl: options.folderUrl,
     note: options.note,
     includeVat: options.includeVat,
+    useDocTotal: scope === PURCHASE_SCOPE_WHOLE && !hasQtyOverride,
   });
   appendPurchase(purchases, purchaseLines, built);
   return { ok: true, purchaseId: options.purchaseId, scope, lineCount: selected.length };

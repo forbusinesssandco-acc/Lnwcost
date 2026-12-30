@@ -2,12 +2,15 @@ import { composeAddress } from "@/lib/geo/structured-address";
 import { foldBranchNameIntoBranch } from "@/lib/party-branch";
 import type { IssuedDocKind } from "@/constants/sheets";
 import { todayIsoDate } from "@/lib/dates";
+import { Decimal, money, tryDec, unitPrice } from "@/lib/money";
 import { parseBillingIncludedInvoicesJson } from "@/lib/po/billing-note";
 import { issuedDocFields } from "@/lib/po/issued-doc-fields";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { splitPoLineDescription } from "@/lib/line-item-display";
 import { formatPartyPhoneDisplay } from "@/lib/parties/format-phones";
 import type { PoLaunch, PoLaunchLine } from "@/lib/po/types";
+
+const VAT_MULTIPLIER = new Decimal(107).div(100);
 
 export type IssuedDocDetailPayload = {
   salesDocId: string;
@@ -72,8 +75,22 @@ function mergeRemarks(sourceKind: string, sourceNumber: string, existing: string
   return `${ref}\n${prior}`;
 }
 
+function vatModeOf(vatMode: string | undefined): string {
+  return text(vatMode).toLowerCase();
+}
+
 function vatInclusiveFromMode(vatMode: string | undefined): boolean {
-  return text(vatMode) !== "none";
+  return vatModeOf(vatMode) !== "none";
+}
+
+/** Issued docs price exclusive; inclusive sheet rows store VAT-in unit prices. */
+function exclusiveAmountFromMode(value: string, vatMode: string | undefined, asUnitPrice: boolean): string {
+  if (vatModeOf(vatMode) !== "inclusive") return value;
+  if (!text(value)) return value;
+  const amount = tryDec(value.replace(/,/g, ""));
+  if (!amount) return value;
+  const exclusive = amount.div(VAT_MULTIPLIER);
+  return asUnitPrice ? unitPrice(exclusive) : money(exclusive);
 }
 
 /** แถวชีต → payload สำหรับ client (ใช้ทั้ง API และทดสอบ) */
@@ -98,7 +115,7 @@ export function issuedDocDetailFromSheetRows(
     docNumber: text(document.doc_number),
     docDate: text(document.doc_date),
     includeVat: vatInclusiveFromMode(document.vat_mode),
-    billDiscount: text(document.bill_discount) || "0",
+    billDiscount: exclusiveAmountFromMode(text(document.bill_discount) || "0", document.vat_mode, false),
     paymentTerms: text(document.payment_terms),
     dueDate: text(document.due_date),
     customerReferenceNo: text(document.reference_no),
@@ -138,8 +155,8 @@ export function issuedDocDetailFromSheetRows(
       description: text(row.item_name),
       quantity: text(row.original_qty) || "1",
       unit: text(row.original_unit),
-      unitPrice: text(row.printed_unit_price),
-      discount: text(row.line_discount) || "0",
+      unitPrice: exclusiveAmountFromMode(text(row.printed_unit_price), document.vat_mode, true),
+      discount: exclusiveAmountFromMode(text(row.line_discount) || "0", document.vat_mode, false),
       itemKind: text(row.item_kind),
       itemCategory: text(row.item_category),
     })),

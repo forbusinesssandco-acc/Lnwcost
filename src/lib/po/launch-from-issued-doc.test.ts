@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { issuedDocDetailFromSheetRows, launchFromIssuedDoc } from "@/lib/po/launch-from-issued-doc";
+import { poTotals } from "@/lib/po/money";
 
 describe("launchFromIssuedDoc", () => {
   it("maps sheet rows to a locked launch with reference remarks", () => {
@@ -124,5 +125,43 @@ describe("launchFromIssuedDoc", () => {
     expect(launch.sourceDocId).toBeUndefined();
     expect(launch.companyId).toBe("co");
     expect(launch.remarks).toBe("");
+  });
+
+  it("converts inclusive sheet prices to exclusive before VAT is applied again", () => {
+    const detail = issuedDocDetailFromSheetRows(
+      "po",
+      {
+        doc_id: "co:PO-INC",
+        doc_number: "PO-INC",
+        vat_mode: "inclusive",
+        bill_discount: "10.70",
+        stated_total: "107.00",
+      },
+      [
+        {
+          item_name: "เหล็ก",
+          original_qty: "1",
+          printed_unit_price: "117.70",
+          line_discount: "0",
+        },
+      ],
+    );
+    expect(detail.includeVat).toBe(true);
+    expect(detail.billDiscount).toBe("10.00");
+    expect(detail.lines[0]?.unitPrice).toBe("110.0000");
+    const launch = launchFromIssuedDoc(detail);
+    expect(launch.includeVat).toBe(true);
+    expect(launch.lines[0]?.unitPrice).toBe("110.0000");
+    expect(launch.billDiscount).toBe("10.00");
+    const totals = poTotals(
+      launch.lines.map((line) => ({
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        discount: line.discount,
+      })),
+      launch.billDiscount,
+      launch.includeVat,
+    );
+    expect(totals.net).toBe("107.00");
   });
 });

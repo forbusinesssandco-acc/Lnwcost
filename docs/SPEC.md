@@ -98,6 +98,8 @@ Implementation map and file index: [`ISSUED_DOC_FORMAT.md`](ISSUED_DOC_FORMAT.md
 
 `[^g23]` เอกสารออกเอง: UI ใช้ป้ายตาม `CONTEXT.md` (PQT ≠ ใบเสนอราคาจับ, UI «ซัพพลายเออร์»). ตั้งค่าเลขที่/เลย์เอาต์เอกสารอยู่แผงรูปแบบเอกสารเท่านั้น — ห้ามย้ายเข้าฟอร์มบริษัท. แก้เลย์เอาต์ PDF ตัวอย่างโดยไม่ bump `ISSUED_DOC_FORMAT_PREVIEW_LAYOUT_REV` ห้าม ship.
 
+`[^g25]` เอกสารออกคิดราคาแบบแยกภาษี (`vat_mode` เป็น `exclusive` หรือ `none` ตอนบันทึก). ถ้าอ่านแถวที่ `vat_mode` เป็น `inclusive` ให้แปลงราคาต่อหน่วย ส่วนลดแถว และส่วนลดท้ายบิลเป็นก่อน VAT แล้วค่อยคิด 7% — ห้ามบวก 7% ซ้ำ. บันทึกการซื้อทั้งใบใช้ `calculated_total`/`stated_total` เมื่อจำนวนไม่ถูกแก้; ห้ามคูณ 1.07 กับยอดที่รวม VAT แล้ว.
+
 ### 4.6 Products catalog and cart
 
 - Shell route `/products` (`ProductsScreen`); Impeccable brief: `.impeccable/surfaces/src-app-products-page-tsx.md`.

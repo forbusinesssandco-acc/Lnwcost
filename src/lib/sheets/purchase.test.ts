@@ -11,6 +11,7 @@ import {
   applyPurchase,
   applySelectedLinesPurchase,
   applyWholeDocPurchase,
+  buildPurchase,
   buildWholeDocPurchase,
   findWholeDocPurchase,
   listPurchasedItemRowIds,
@@ -86,7 +87,94 @@ describe("buildWholeDocPurchase", () => {
     expect(built.lines).toHaveLength(1);
     expect(built.lines[0]?.source_item_row_id).toBe("line-1");
     expect(built.lines[0]?.spec).toBe("SS400");
-    expect(built.purchase.total).toBe("1000");
+    expect(built.purchase.total).toBe("1000.00");
+  });
+});
+
+describe("buildPurchase VAT", () => {
+  const lines = [
+    {
+      item_row_id: "line-1",
+      item_name: "เหล็ก",
+      original_qty: "1",
+      original_unit: "เส้น",
+      effective_unit_price: "100",
+      line_amount: "100",
+    },
+  ];
+
+  it("keeps exclusive calculated_total when includeVat is on", () => {
+    const built = buildPurchase({
+      purchaseId: "p-vat",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      quote: {
+        doc_id: "doc-vat",
+        calculated_total: "107.00",
+        stated_total: "107.00",
+        vat_mode: "exclusive",
+      },
+      lines,
+      scope: PURCHASE_SCOPE_WHOLE,
+      includeVat: true,
+    });
+    expect(built.purchase.total).toBe("107.00");
+  });
+
+  it("uses calculated_total when the purchase has no line amounts", () => {
+    const built = buildPurchase({
+      purchaseId: "p-noline",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      quote: {
+        doc_id: "doc-vat",
+        calculated_total: "107.00",
+        vat_mode: "exclusive",
+      },
+      lines: [],
+      scope: PURCHASE_SCOPE_WHOLE,
+      includeVat: true,
+    });
+    expect(built.purchase.total).toBe("107.00");
+  });
+
+  it("does not add VAT when vat_mode is none", () => {
+    const built = buildPurchase({
+      purchaseId: "p-none",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      quote: {
+        doc_id: "doc-none",
+        calculated_total: "100.00",
+        vat_mode: "none",
+      },
+      lines,
+      scope: PURCHASE_SCOPE_LINES,
+      includeVat: true,
+    });
+    expect(built.purchase.total).toBe("100.00");
+  });
+
+  it("does not multiply inclusive line amounts again", () => {
+    const built = buildPurchase({
+      purchaseId: "p-inc",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      quote: {
+        doc_id: "doc-inc",
+        calculated_total: "107.00",
+        stated_total: "107.00",
+        vat_mode: "inclusive",
+      },
+      lines: [{ ...lines[0]!, line_amount: "107.00" }],
+      scope: PURCHASE_SCOPE_LINES,
+      includeVat: true,
+    });
+    expect(built.purchase.total).toBe("107.00");
   });
 });
 
@@ -148,6 +236,38 @@ describe("applyWholeDocPurchase", () => {
     const grids = sampleGrids();
     expect(listWholeDocPurchasedSourceIds(grids[TAB_NAMES.purchases], "user-a")).toEqual([]);
     expect(findWholeDocPurchase(grids[TAB_NAMES.purchases], "doc-1", "user-a")).toBeNull();
+  });
+
+  it("stores the synced exclusive total without adding VAT again", () => {
+    const grids = sampleGrids();
+    const quote = grids[TAB_NAMES.quotes]!;
+    quote.headers = [...quote.headers, "vat_mode"];
+    quote.rows[0] = ["doc-1", "QT-1", "sup-1", "ร้านเอ", "THB", "107.00", "107.00", "exclusive"];
+    grids[TAB_NAMES.lines] = grid(
+      [
+        "doc_id",
+        "item_row_id",
+        "item_name",
+        "original_qty",
+        "original_unit",
+        "effective_unit_price",
+        "line_amount",
+        "match_key",
+        "sku",
+      ],
+      [["doc-1", "line-1", "เหล็ก", "1", "เส้น", "100", "100", "steel", "S1"]],
+    );
+    const result = applyPurchase(grids, {
+      purchaseId: "p-vat",
+      createdBy: "user-a",
+      purchasedAt: "2026-11-24",
+      now: "now",
+      sourceDocId: "doc-1",
+      includeVat: true,
+    });
+    expect(result).toMatchObject({ ok: true, purchaseId: "p-vat" });
+    const totalIndex = grids[TAB_NAMES.purchases]!.headers.indexOf("total");
+    expect(grids[TAB_NAMES.purchases]!.rows[0]?.[totalIndex]).toBe("107.00");
   });
 });
 
