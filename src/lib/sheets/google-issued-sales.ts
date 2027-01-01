@@ -34,6 +34,13 @@ import {
   type SheetDeleteSnapshot,
 } from "@/lib/sheets/mutate";
 import { revertPurchase, revertPurchasesByPoNumber } from "@/lib/sheets/purchase";
+import { tokenKey } from "@/lib/sheets/quota";
+import {
+  catalogEpoch,
+  ISSUED_CATALOG_CACHE_MS,
+  issuedCatalogCache,
+  issuedCatalogInflight,
+} from "@/lib/sheets/google-sheets-client";
 
 /** ใบที่ออกจากแอป (issued_*) และมีลิงก์ Drive */
 export async function readIssuedSalesDocuments(
@@ -46,11 +53,10 @@ export async function readIssuedSalesDocuments(
   return rows.filter((row) => (row.source ?? "").startsWith("issued_") && (row.drive_url ?? "").trim());
 }
 
-/** ฐานข้อมูลรวม + ชีตชนิดเอกสาร (lnwcostSheetKind) — ไม่ซ้ำตาม Drive file id */
-export async function readIssuedSalesDocumentsCatalog(
+async function loadIssuedSalesDocumentsCatalog(
   token: string,
   mainSpreadsheetId: string,
-  kinds: readonly (typeof ISSUED_DOC_KINDS)[number][] = ISSUED_DOC_KINDS,
+  kinds: readonly (typeof ISSUED_DOC_KINDS)[number][],
 ): Promise<Record<string, string>[]> {
   const tabs = kinds.map((kind) => issuedDocTabTitle(kind)!);
   const [mainRows, kindSheets] = await Promise.all([
@@ -69,6 +75,31 @@ export async function readIssuedSalesDocumentsCatalog(
     }),
   );
   return dedupeIssuedCatalogRows([mainRows, ...kindRows].flat(), driveFileIdFromUrl);
+}
+
+/** ฐานข้อมูลรวม + ชีตชนิดเอกสาร (lnwcostSheetKind) — ไม่ซ้ำตาม Drive file id */
+export function readIssuedSalesDocumentsCatalog(
+  token: string,
+  mainSpreadsheetId: string,
+  kinds: readonly (typeof ISSUED_DOC_KINDS)[number][] = ISSUED_DOC_KINDS,
+): Promise<Record<string, string>[]> {
+  const key = `${tokenKey(token)}:${mainSpreadsheetId}:issued-catalog:${kinds.join(",")}`;
+  const cached = issuedCatalogCache.get(key);
+  if (cached && Date.now() - cached.at < ISSUED_CATALOG_CACHE_MS) return Promise.resolve(cached.value);
+  const pending = issuedCatalogInflight.get(key);
+  if (pending) return pending;
+  const epochKey = `${tokenKey(token)}:${mainSpreadsheetId}:catalog`;
+  const epoch = catalogEpoch.get(epochKey) ?? 0;
+  const run = loadIssuedSalesDocumentsCatalog(token, mainSpreadsheetId, kinds)
+    .then((value) => {
+      if ((catalogEpoch.get(epochKey) ?? 0) === epoch) issuedCatalogCache.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => {
+      if (issuedCatalogInflight.get(key) === run) issuedCatalogInflight.delete(key);
+    });
+  issuedCatalogInflight.set(key, run);
+  return run;
 }
 
 /** หัวใบ + รายการจากแท็บตามชนิด — สำหรับแปลงเป็นขั้นถัดไป */

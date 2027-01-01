@@ -15,7 +15,7 @@ Playbook สำหรับ agent เมื่อแตะ UI ที่โหล
 |--------|-----|------|
 | รายการไฟล์ชีต Drive | `fetchSpreadsheetFiles()` ใน `src/lib/linked-sheets.ts` | `fetch('/api/sheets/files')` นอกไฟล์นี้ |
 | Schema Lnwcost | `fetchLinkedSheetSchemaIds()` ใน `src/lib/sheets/schema-client.ts` | `POST /api/sheets/schema` นอกไฟล์นี้ |
-| อ่านซ้ำได้ต่อชีต (captured, products, history, projects, goods-watch รายการ) | `cachedClientFetch(\`sheet:${id}:…\`, …)` ใน `src/lib/sheets/client-fetch-cache.ts` | `fetch` รายการหลักใน component โดยไม่มี `cachedClientFetch` |
+| อ่านซ้ำได้ต่อชีต (captured, products, history, projects, goods-watch รายการ, issued-docs) | `cachedClientFetch(\`sheet:${id}:…\`, …)` ใน `src/lib/sheets/client-fetch-cache.ts` | `fetch` รายการหลักใน component โดยไม่มี `cachedClientFetch` |
 
 หลัง **เขียน** ชีตสำเร็จ ใช้ `invalidateSpreadsheetClientCache(spreadsheetId)` — อย่าเรียก `invalidateSheetFileList()` ยกเว้นผู้ใช้กดรีเฟรชรายการชีตหรือสร้าง/ลบไฟล์ Drive
 

@@ -98,7 +98,7 @@
 | `VatMode` | `inclusive` \| `exclusive` \| `none` |
 | `SourceKind` | `camera`, `image`, `pdf`, `xlsx`, `csv`, `document`, `manual` |
 
-คำนวณเงิน: `src/lib/pricing-engine.ts` เท่านั้น — ผลลงคอลัมน์เช่น `effective_unit_price`, `calculated_total`, `totals_match` ตอนซิงก์.
+คำนวณเงิน: `src/lib/pricing-engine.ts` เท่านั้น — ผลลงคอลัมน์เช่น `effective_unit_price`, `calculated_total`, `totals_match` ตอนซิงก์. ชีตเก็บ `totals_match` เป็น `TRUE`/`FALSE`; `GET /api/sheets/history` ส่ง `totalsMatch` เป็น `"true"` เมื่อยอดตรง.
 
 ## คิว offline
 

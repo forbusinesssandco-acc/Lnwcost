@@ -8,6 +8,7 @@ import {
   readSpreadsheetTitle,
 } from "@/lib/sheets/google";
 import { sheetsFailure } from "@/lib/sheets/messages";
+import { sheetFlagTrue } from "@/lib/sheets/sheet-flag";
 
 export async function GET(request: Request) {
   const guard = guardRequest(request, "standard", false);
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
         docDate: row.doc_date ?? "",
         statedTotal: row.stated_total ?? "",
         calculatedTotal: row.calculated_total ?? "",
-        totalsMatch: row.totals_match ?? "",
+        totalsMatch: sheetFlagTrue(row.totals_match) ? "true" : "false",
         createdBy: row.created_by ?? "",
       })),
       suppliers: bundle.suppliers.map((row) => ({

@@ -42,6 +42,9 @@ export const historyCache = new Map<string, { at: number; value: HistoryTables }
 export const historyInflight = new Map<string, Promise<HistoryTables>>();
 export const historyEpoch = new Map<string, number>();
 export const catalogEpoch = new Map<string, number>();
+export const issuedCatalogCache = new Map<string, { at: number; value: Record<string, string>[] }>();
+export const issuedCatalogInflight = new Map<string, Promise<Record<string, string>[]>>();
+export const ISSUED_CATALOG_CACHE_MS = 20_000;
 
 function spreadsheetIdFromUrl(url: string): string | null {
   return url.match(/spreadsheets\/([a-zA-Z0-9-_]+)/)?.[1] ?? null;
@@ -62,6 +65,12 @@ function dropCachedReads(token: string, spreadsheetId: string | null): void {
     historyEpoch.set(key, (historyEpoch.get(key) ?? 0) + 1);
   }
   catalogEpoch.set(`${prefix}catalog`, (catalogEpoch.get(`${prefix}catalog`) ?? 0) + 1);
+  for (const cacheKey of [...issuedCatalogCache.keys()]) {
+    if (cacheKey.startsWith(prefix)) issuedCatalogCache.delete(cacheKey);
+  }
+  for (const cacheKey of [...issuedCatalogInflight.keys()]) {
+    if (cacheKey.startsWith(prefix)) issuedCatalogInflight.delete(cacheKey);
+  }
 }
 
 function dropGoogleReads(token: string): void {

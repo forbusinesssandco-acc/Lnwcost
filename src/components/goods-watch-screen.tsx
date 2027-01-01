@@ -170,8 +170,12 @@ export function GoodsWatchScreen() {
   useEffect(() => {
     if (!adding || addMode !== "issued" || !sheets.spreadsheetId) return;
     let cancel = false;
-    void fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`)
-      .then((response) => response.json())
+    void cachedClientFetch(`sheet:${sheets.spreadsheetId}:issued-docs`, async () => {
+      const response = await fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "โหลดเอกสารที่ออกไม่สำเร็จ");
+      return data as { documents?: IssuedOption[] };
+    })
       .then((data) => {
         if (cancel) return;
         const options: IssuedOption[] = (data.documents ?? [])
@@ -372,8 +376,12 @@ export function GoodsWatchScreen() {
   async function openIssuedPreview(item: GoodsWatchItem) {
     let fileId = item.driveFileId;
     if (!fileId && sheets.spreadsheetId) {
-      const response = await fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
-      const payload = await response.json();
+      const payload = await cachedClientFetch(`sheet:${sheets.spreadsheetId}:issued-docs`, async () => {
+        const response = await fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "โหลดเอกสารที่ออกไม่สำเร็จ");
+        return data as { documents?: { salesDocId?: string; driveFileId?: string }[] };
+      });
       const match = (payload.documents ?? []).find((row: { salesDocId?: string }) => row.salesDocId === item.docId);
       fileId = match?.driveFileId ?? "";
     }
