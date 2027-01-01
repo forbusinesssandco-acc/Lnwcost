@@ -3,6 +3,7 @@ import { isDbConfigured } from "@/lib/db/client";
 import { withSheetMutationLock } from "@/lib/db/sheet-mutation-lock";
 import { z } from "zod";
 import { isIsoDate } from "@/lib/goods-watch";
+import { WORK_STATUS_CARD_TONES } from "@/lib/work-status-card-tone";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
@@ -37,6 +38,7 @@ const createSchema = z.object({
   docId: z.string().trim().max(200).optional(),
   docNumber: z.string().trim().max(80).optional(),
   driveFileId: z.string().trim().max(128).optional(),
+  detail: z.string().trim().max(500).optional(),
 });
 
 const dateSchema = z.object({
@@ -87,6 +89,7 @@ const statusSave = z.object({
     id: z.string().trim().min(1).max(80),
     label: z.string().trim().min(1).max(80),
     isDone: z.boolean(),
+    tone: z.enum(WORK_STATUS_CARD_TONES).optional(),
   })).min(1).max(20),
 });
 
@@ -224,6 +227,7 @@ export async function POST(request: Request) {
       docId: docId || poRecordId,
       docNumber: parsed.data.docNumber,
       driveFileId: parsed.data.driveFileId,
+      detail: parsed.data.detail,
     }));
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ ok: true });

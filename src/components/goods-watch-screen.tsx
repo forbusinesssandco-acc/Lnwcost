@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarCheck, CalendarDays, ClockAlert, ListFilter, Settings2 } from "lucide-react";
+import { CalendarCheck, CalendarDays, ClockAlert, Search, Settings2 } from "lucide-react";
 import { GlassSelect, type GlassSelectOption } from "@/components/glass-select";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -18,10 +18,13 @@ import {
   focusRing,
   operateRecordListClass,
 } from "@/components/ui";
+import { IconActionButton } from "@/components/ui-surface";
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { formatDisplayDate } from "@/lib/dates";
 import {
+  GOODS_WATCH_LINK_ISSUED_LABEL,
+  GOODS_WATCH_MANUAL_LABEL,
   isoDate,
   isOverdue,
   isWorkItemDone,
@@ -36,6 +39,7 @@ import {
 } from "@/lib/goods-watch";
 import { capturedDocTypeLabel } from "@/lib/notice-copy";
 import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
+import { WorkStatusTonePicker } from "@/components/work-status-tone-picker";
 import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
 type IssuedOption = { salesDocId: string; kind: string; number: string; counterpartyName: string; driveFileId: string };
@@ -48,9 +52,13 @@ const composeDateClass = "min-h-11 !h-11 !max-h-11 !px-2 text-center text-sm";
 const WEEKDAYS = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const EMPTY_BOARD: WorkBoard = { items: [], checklist: [], events: [], statuses: [] };
+const COMPOSE_NO_ISSUED_DOCS_MSG = "ยังไม่มีเอกสารที่ออกในชีตนี้";
+const COMPOSE_NO_ISSUED_IN_KIND_MSG = "ไม่มีเอกสารในชนิดนี้";
+const COMPOSE_PICK_ISSUED_KIND_FIRST_MSG = "เลือกชนิดเอกสารก่อน";
+const COMPOSE_NO_PROJECTS_MSG = "ยังไม่มีโปรเจกต์ในชีตนี้";
 
 function kindLabel(item: GoodsWatchItem): string {
-  if (item.source === "manual") return "งานที่พิมพ์เอง";
+  if (item.source === "manual") return GOODS_WATCH_MANUAL_LABEL;
   if (item.source === "captured") return capturedDocTypeLabel(item.docKind === "bill" ? "bill" : "quote");
   return issuedDocKindLabel(item.docKind || (item.source === "po" ? "po" : item.docKind));
 }
@@ -66,10 +74,11 @@ export function GoodsWatchScreen() {
   const [composeMounted, setComposeMounted] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [addMode, setAddMode] = useState<AddMode | "">("");
-  const [issuedKind, setIssuedKind] = useState("po");
+  const [issuedKind, setIssuedKind] = useState("");
   const [issuedDocs, setIssuedDocs] = useState<IssuedOption[]>([]);
   const [issuedId, setIssuedId] = useState("");
   const [manualTitle, setManualTitle] = useState("");
+  const [manualDetail, setManualDetail] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
   const [projectTitle, setProjectTitle] = useState("");
   const [projects, setProjects] = useState<string[]>([]);
@@ -187,8 +196,64 @@ export function GoodsWatchScreen() {
   const kindFilterOptions = useMemo<GlassSelectOption[]>(() => [
     { value: "", label: "ทุกชนิด" },
     ...ISSUED_DOC_KINDS.map((kind) => ({ value: kind, label: issuedDocKindLabel(kind) })),
-    { value: "manual", label: "งานที่พิมพ์เอง" },
+    { value: "manual", label: GOODS_WATCH_MANUAL_LABEL },
   ], []);
+
+  const issuedKindsWithDocs = useMemo(
+    () => {
+      const kinds = new Set(issuedDocs.map((row) => row.kind));
+      return ISSUED_DOC_KINDS.filter((kind) => kinds.has(kind));
+    },
+    [issuedDocs],
+  );
+
+  const issuedKindOptions = useMemo<GlassSelectOption[]>(
+    () => issuedKindsWithDocs.map((kind) => ({ value: kind, label: issuedDocKindLabel(kind) })),
+    [issuedKindsWithDocs],
+  );
+
+  const issuedDocSelectOptions = useMemo<GlassSelectOption[]>(
+    () =>
+      issuedDocs
+        .filter((row) => row.kind === issuedKind)
+        .map((row) => ({
+          value: row.salesDocId,
+          label: row.number,
+          detail: row.counterpartyName || undefined,
+        })),
+    [issuedDocs, issuedKind],
+  );
+
+  useEffect(() => {
+    if (addMode !== "issued") return;
+    queueMicrotask(() => {
+      if (issuedKindsWithDocs.length === 0) {
+        if (issuedKind) setIssuedKind("");
+        setIssuedId("");
+        return;
+      }
+      if (issuedKind && !(issuedKindsWithDocs as readonly string[]).includes(issuedKind)) {
+        setIssuedKind("");
+        setIssuedId("");
+        return;
+      }
+      if (!issuedKind) {
+        setIssuedId("");
+        return;
+      }
+      if (issuedId && !issuedDocSelectOptions.some((option) => option.value === issuedId)) {
+        setIssuedId("");
+      }
+    });
+  }, [addMode, issuedKind, issuedId, issuedKindsWithDocs, issuedDocSelectOptions]);
+
+  const composeProjectOptions = useMemo<GlassSelectOption[]>(
+    () => [
+      ...(projects.length > 0 ? [{ value: "", label: "ไม่ผูกโปรเจกต์" }] : []),
+      ...projects.map((title) => ({ value: title, label: title })),
+    ],
+    [projects],
+  );
 
   const statusFilterOptions = useMemo<GlassSelectOption[]>(
     () => [
@@ -268,11 +333,13 @@ export function GoodsWatchScreen() {
         id: crypto.randomUUID(),
         source: "manual",
         title: manualTitle.trim(),
+        detail: manualDetail.trim(),
         followUpDate,
         projectTitle,
       });
       if (ok) {
         setManualTitle("");
+        setManualDetail("");
         setAdding(false);
       }
       return;
@@ -294,6 +361,7 @@ export function GoodsWatchScreen() {
         driveFileId: doc.driveFileId,
       });
       if (ok) {
+        setIssuedKind("");
         setIssuedId("");
         setAdding(false);
       }
@@ -387,12 +455,19 @@ export function GoodsWatchScreen() {
         <div className="work-screen-primary-actions grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
           <Button
             type="button"
-            className="min-h-14 w-full rounded-2xl px-5 text-base"
+            className={`work-compose-toggle-btn min-h-14 w-full rounded-2xl px-5 text-base${adding ? " work-compose-toggle-btn--open" : ""}`}
             aria-expanded={adding}
+            aria-label={adding ? "ปิดฟอร์มรายการ" : "เพิ่มรายการติดตาม"}
             onClick={() => setAdding((open) => !open)}
           >
-            <LucideGlyph icon={adding ? UiIcons.close : UiIcons.plus} size={22} />
-            {adding ? "ปิดฟอร์มเพิ่มรายการ" : "เพิ่มรายการติดตาม"}
+            <span className="work-compose-toggle-stack work-compose-toggle-icons" aria-hidden>
+              <LucideGlyph icon={UiIcons.plus} size={22} className={adding ? "work-compose-toggle-layer is-out" : "work-compose-toggle-layer is-in"} />
+              <LucideGlyph icon={UiIcons.close} size={22} className={adding ? "work-compose-toggle-layer is-in" : "work-compose-toggle-layer is-out"} />
+            </span>
+            <span className="work-compose-toggle-stack work-compose-toggle-copy" aria-hidden>
+              <span className={adding ? "work-compose-toggle-layer is-out" : "work-compose-toggle-layer is-in"}>เพิ่มรายการติดตาม</span>
+              <span className={adding ? "work-compose-toggle-layer is-in" : "work-compose-toggle-layer is-out"}>ปิดฟอร์มรายการ</span>
+            </span>
           </Button>
           <Button
             type="button"
@@ -416,7 +491,7 @@ export function GoodsWatchScreen() {
                   type="button"
                   variant="quiet"
                   className="min-h-10 rounded-xl px-3 text-sm"
-                  onClick={() => setStatusDraft((rows) => [...rows, { id: crypto.randomUUID(), label: "", isDone: false, sort: rows.length + 1 }])}
+                  onClick={() => setStatusDraft((rows) => [...rows, { id: crypto.randomUUID(), label: "", isDone: false, sort: rows.length + 1, tone: "neutral" }])}
                 >
                   เพิ่มสถานะ
                 </Button>
@@ -424,43 +499,58 @@ export function GoodsWatchScreen() {
                   type="button"
                   className="min-h-10 rounded-xl px-3 text-sm"
                   disabled={busy || statusDraft.some((row) => !row.label.trim())}
-                  onClick={() => void mutate("POST", { action: "statuses", statuses: statusDraft.map((row) => ({ id: row.id, label: row.label.trim(), isDone: row.isDone })) }).then((ok) => { if (ok) setEditingStatus(false); })}
+                  onClick={() => void mutate("POST", { action: "statuses", statuses: statusDraft.map((row) => ({ id: row.id, label: row.label.trim(), isDone: row.isDone, tone: row.tone })) }).then((ok) => { if (ok) setEditingStatus(false); })}
                 >
                   บันทึก
                 </Button>
               </div>
             </div>
-            <ul className="mt-2 flex flex-col gap-1" aria-label="สถานะทีม">
+            <ul className="work-status-card-grid mt-3" aria-label="สถานะทีม">
               {statusDraft.map((status, index) => (
-                <li key={status.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+                <li key={status.id} className={`work-status-card work-status-card--${status.tone}`}>
                   <TextInput
                     className={statusRowInputClass}
                     aria-label={`ชื่อสถานะ ${index + 1}`}
                     value={status.label}
                     onChange={(event) => setStatusDraft((rows) => rows.map((row) => row.id === status.id ? { ...row, label: event.target.value } : row))}
                   />
-                  <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      checked={status.isDone}
-                      aria-label={`ถือว่าเสร็จ — ${status.label.trim() || `สถานะ ${index + 1}`}`}
-                      onChange={(event) => setStatusDraft((rows) => rows.map((row) => row.id === status.id ? { ...row, isDone: event.target.checked } : row))}
-                    />
-                    เสร็จ
-                  </label>
-                  <GlassHintIconButton
-                    hint="ลบสถานะ"
-                    ariaLabel={`ลบสถานะ ${status.label.trim() || index + 1}`}
-                    className="!size-9 shrink-0 rounded-xl"
-                    disabled={statusDraft.length <= 1}
-                    onClick={() => setPending({
-                      kind: "status",
-                      id: status.id,
-                      title: status.label.trim() || `สถานะ ${index + 1}`,
-                    })}
-                  >
-                    <DeleteTrashGlyph size={16} />
-                  </GlassHintIconButton>
+                  <div className="mt-auto flex items-center justify-between gap-1">
+                    <div
+                      className={`work-status-done-toggle ${status.isDone ? "work-status-done-toggle--on" : ""}`}
+                    >
+                      <span className="work-status-done-toggle__label">เสร็จ</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={status.isDone}
+                        className={`work-status-done-switch ${status.isDone ? "work-status-done-switch--on" : ""} ${focusRing}`}
+                        aria-label={`ถือว่าเสร็จ — ${status.label.trim() || `สถานะ ${index + 1}`}`}
+                        onClick={() => setStatusDraft((rows) => rows.map((row) => (row.id === status.id ? { ...row, isDone: !row.isDone } : row)))}
+                      >
+                        <span className="work-status-done-switch__thumb" aria-hidden />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-0.5">
+                      <WorkStatusTonePicker
+                        tone={status.tone}
+                        ariaName={status.label.trim() || `สถานะ ${index + 1}`}
+                        onChange={(nextTone) => setStatusDraft((rows) => rows.map((row) => (row.id === status.id ? { ...row, tone: nextTone } : row)))}
+                      />
+                      <GlassHintIconButton
+                        hint="ลบสถานะ"
+                        ariaLabel={`ลบสถานะ ${status.label.trim() || index + 1}`}
+                        className="!size-8 shrink-0 rounded-xl"
+                        disabled={statusDraft.length <= 1}
+                        onClick={() => setPending({
+                          kind: "status",
+                          id: status.id,
+                          title: status.label.trim() || `สถานะ ${index + 1}`,
+                        })}
+                      >
+                        <DeleteTrashGlyph size={16} />
+                      </GlassHintIconButton>
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -487,50 +577,114 @@ export function GoodsWatchScreen() {
           >
             <SectionHead icon={UiIcons.plus} title="เพิ่มรายการติดตาม" />
             {!addMode ? (
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="quiet" onClick={() => setAddMode("issued")}>ผูกเอกสารที่ออก</Button>
-                <Button type="button" variant="quiet" onClick={() => setAddMode("manual")}>งานที่พิมพ์เอง</Button>
+              <div className="calendar-compose-mode-actions">
+                <IconActionButton
+                  emphasis
+                  icon={UiIcons.issueDoc}
+                  iconClassName="text-emerald"
+                  label={GOODS_WATCH_LINK_ISSUED_LABEL}
+                  className="home-bento-action-btn"
+                  onClick={() => setAddMode("issued")}
+                />
+                <IconActionButton
+                  emphasis
+                  icon={UiIcons.pencilLine}
+                  iconClassName="text-amber"
+                  label={GOODS_WATCH_MANUAL_LABEL}
+                  className="home-bento-action-btn"
+                  onClick={() => setAddMode("manual")}
+                />
               </div>
             ) : (
               <>
-                <Button type="button" variant="quiet" className="self-start" onClick={() => setAddMode("")}>เลือกประเภทใหม่</Button>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  className="self-start"
+                  onClick={() => {
+                    setAddMode("");
+                    setIssuedKind("");
+                    setIssuedId("");
+                    setManualTitle("");
+                    setManualDetail("");
+                  }}
+                >
+                  <LucideGlyph icon={UiIcons.chevronLeft} size={20} />
+                  เลือกประเภทใหม่
+                </Button>
                 {addMode === "issued" ? (
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <label className="flex flex-col gap-1 text-sm text-ink">
+                    <div className="flex flex-col gap-1 text-sm text-ink">
                       <span>ชนิดเอกสาร</span>
-                      <select className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={issuedKind} onChange={(event) => { setIssuedKind(event.target.value); setIssuedId(""); }}>
-                        {ISSUED_DOC_KINDS.map((kind) => <option key={kind} value={kind}>{issuedDocKindLabel(kind)}</option>)}
-                      </select>
-                    </label>
-                    <label className="flex flex-col gap-1 text-sm text-ink">
+                      <GlassSelect
+                        value={issuedKind}
+                        options={issuedKindOptions}
+                        placeholder="เลือกชนิดเอกสาร"
+                        emptyMenuMessage={COMPOSE_NO_ISSUED_DOCS_MSG}
+                        aria-label="ชนิดเอกสาร"
+                        menuMinWidth={240}
+                        onChange={(kind) => {
+                          setIssuedKind(kind);
+                          setIssuedId("");
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1 text-sm text-ink">
                       <span>เอกสาร</span>
-                      <select className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={issuedId} onChange={(event) => setIssuedId(event.target.value)}>
-                        <option value="">เลือกเอกสาร</option>
-                        {issuedDocs.filter((row) => row.kind === issuedKind).map((row) => (
-                          <option key={row.salesDocId} value={row.salesDocId}>{row.number}{row.counterpartyName ? ` · ${row.counterpartyName}` : ""}</option>
-                        ))}
-                      </select>
-                    </label>
+                      <GlassSelect
+                        value={issuedId}
+                        options={issuedDocSelectOptions}
+                        placeholder="เลือกเอกสาร"
+                        emptyMenuMessage={
+                          issuedKindsWithDocs.length === 0
+                            ? COMPOSE_NO_ISSUED_DOCS_MSG
+                            : !issuedKind
+                              ? COMPOSE_PICK_ISSUED_KIND_FIRST_MSG
+                              : COMPOSE_NO_ISSUED_IN_KIND_MSG
+                        }
+                        aria-label="เอกสาร"
+                        menuMinWidth={280}
+                        onChange={setIssuedId}
+                      />
+                    </div>
                   </div>
                 ) : null}
                 {addMode === "manual" ? (
-                  <label className="flex flex-col gap-1 text-sm text-ink">
-                    <span>ชื่องาน</span>
-                    <TextInput className={composeFieldClass} value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} />
-                  </label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-sm text-ink">
+                      <span>ชื่องาน</span>
+                      <TextInput className={composeFieldClass} value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm text-ink">
+                      <span>รายละเอียด</span>
+                      <TextInput className={composeFieldClass} value={manualDetail} onChange={(event) => setManualDetail(event.target.value)} />
+                    </label>
+                  </div>
                 ) : null}
                 <div className="grid gap-2 sm:grid-cols-2">
                   <label className="flex flex-col gap-1 text-sm text-ink"><span>วันติดตาม</span><ThaiDateInput className="w-full" inputClassName={composeDateClass} value={followUpDate} onChange={(date) => date && setFollowUpDate(date)} /></label>
-                  <label className="flex flex-col gap-1 text-sm text-ink">
+                  <div className="flex flex-col gap-1 text-sm text-ink">
                     <span>โปรเจกต์ (ไม่บังคับ)</span>
-                    <select className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)}>
-                      <option value="">ไม่ผูกโปรเจกต์</option>
-                      {projects.map((title) => <option key={title} value={title}>{title}</option>)}
-                    </select>
-                  </label>
+                    <GlassSelect
+                      value={projectTitle}
+                      options={composeProjectOptions}
+                      placeholder="ไม่ผูกโปรเจกต์"
+                      emptyMenuMessage={COMPOSE_NO_PROJECTS_MSG}
+                      aria-label="โปรเจกต์"
+                      menuMinWidth={220}
+                      onChange={setProjectTitle}
+                    />
+                  </div>
                 </div>
                 <div className="flex justify-end">
-                  <Button type="submit" disabled={busy || !followUpDate || (addMode === "manual" ? !manualTitle.trim() : !issuedId)}>
+                  <Button
+                    type="submit"
+                    disabled={
+                      busy
+                      || !followUpDate
+                      || (addMode === "manual" ? !manualTitle.trim() : addMode === "issued" ? !issuedKind || !issuedId : true)
+                    }
+                  >
                     {busy ? "กำลังบันทึก…" : "บันทึก"}
                   </Button>
                 </div>
@@ -544,8 +698,8 @@ export function GoodsWatchScreen() {
 
       <BentoTile span="bento-span-6" className="work-filter-panel">
         <SectionHead
-          icon={ListFilter}
-          title="กรองรายการ"
+          icon={Search}
+          title="ตัวกรอง"
           hint={filtersActive ? "กำลังกรอง — เลือก «ทุก…» เพื่อล้าง" : undefined}
         />
         <div className="work-filter-fields mt-4 grid gap-3 sm:grid-cols-3">
@@ -604,7 +758,7 @@ export function GoodsWatchScreen() {
             {calendarReady ? `${MONTHS[cursor.month - 1]} ${cursor.year + 543}` : "กำลังโหลด"}
           </h2>
           <GlassHintIconButton hint="วันนี้" ariaLabel="ไปวันนี้" disabled={!calendarReady || !today} onClick={jumpToToday}>
-            <LucideGlyph icon={CalendarDays} size={20} />
+            <LucideGlyph icon={UiIcons.rotateCcw} size={20} />
           </GlassHintIconButton>
           <GlassHintIconButton hint="เดือนก่อน" ariaLabel="เดือนก่อน" disabled={!calendarReady} onClick={() => shiftMonth(-1)}>
             <LucideGlyph icon={UiIcons.chevronLeft} size={20} />
@@ -619,7 +773,7 @@ export function GoodsWatchScreen() {
             มีรายการติดตาม
           </li>
           <li className="inline-flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full bg-amber" aria-hidden />
+            <span className="size-1.5 rounded-full bg-[var(--color-destructive)]" aria-hidden />
             วันที่เกินกำหนด
           </li>
         </ul>
@@ -657,7 +811,7 @@ export function GoodsWatchScreen() {
                         {Array.from({ length: Math.min(count, 3) }, (_, dot) => (
                           <span
                             key={dot}
-                            className={`size-1 rounded-full ${overdueDay ? "bg-amber" : "bg-emerald"}`}
+                            className={`size-1 rounded-full ${overdueDay ? "bg-[var(--color-destructive)]" : "bg-emerald"}`}
                           />
                         ))}
                       </span>
@@ -836,6 +990,11 @@ function WorkDetail({
   onEventDate: (value: string) => void;
   onAddEvent: () => void;
 }) {
+  const statusSelectOptions = useMemo<GlassSelectOption[]>(
+    () => statuses.map((status) => ({ value: status.id, label: status.label })),
+    [statuses],
+  );
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
@@ -846,12 +1005,18 @@ function WorkDetail({
       </div>
       {item.docMissing ? <p className="text-sm text-[var(--amber-ink)]">เอกสารถูกถอนแล้ว การ์ดนี้ยังติดตามต่อได้</p> : null}
       {item.supplierName ? <p className="text-sm text-muted">{item.supplierName}</p> : null}
-      <label className="flex flex-col gap-1 text-sm text-ink">
+      {item.detail ? <p className="text-sm text-muted">{item.detail}</p> : null}
+      <div className="flex flex-col gap-1 text-sm text-ink">
         <span>สถานะ</span>
-        <select className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={item.statusId} disabled={busy} onChange={(event) => onPatch({ statusId: event.target.value })}>
-          {statuses.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}
-        </select>
-      </label>
+        <GlassSelect
+          value={item.statusId}
+          options={statusSelectOptions}
+          disabled={busy}
+          aria-label="สถานะรายการ"
+          menuMinWidth={200}
+          onChange={(statusId) => onPatch({ statusId })}
+        />
+      </div>
       <label className="flex flex-col gap-1 text-sm text-ink">
         <span>วันติดตามหลัก</span>
         <ThaiDateInput className="w-full" inputClassName={composeDateClass} value={item.followUpDate} onChange={(date) => date && onPatch({ followUpDate: date })} />

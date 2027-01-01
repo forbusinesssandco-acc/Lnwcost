@@ -123,6 +123,6 @@ describe("default sheet column order", () => {
     expect(GOODS_WATCH_HEADERS[0]).toBe("watch_id");
     expect(PURCHASE_LINE_HEADERS[0]).toBe("purchase_id");
     expect(PURCHASE_HEADERS.at(-1)).toBe("created_at");
-    expect(GOODS_WATCH_HEADERS.at(-1)).toBe("doc_missing");
+    expect(GOODS_WATCH_HEADERS.at(-1)).toBe("detail");
   });
 });

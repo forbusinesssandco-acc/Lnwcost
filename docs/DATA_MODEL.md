@@ -39,7 +39,7 @@
 | `bn_documents` / `bn_document_lines` | — | ใบวางบิล |
 | `rcpt_documents` / `rcpt_document_lines` | — | ใบเสร็จรับเงิน |
 | `purchases` / `purchase_lines` | purchases | บันทึกการซื้อผูกเอกสารจับ (ไม่ใช่ PO ที่ออก) |
-| `goods_watch` | goodsWatch | หน้า `/work` ติดตามงานจากเอกสารออก เอกสารจับ หรืองานพิมพ์เอง แถวเก่ายังใช้ `po_record_id`; คอลัมน์ใหม่ `status_id` `project_title` `doc_kind` `doc_id` `doc_number` `drive_file_id` `doc_missing` |
+| `goods_watch` | goodsWatch | หน้า `/work` ติดตามงานจากเอกสารออก เอกสารจับ หรืองานกำหนดเอง แถวเก่ายังใช้ `po_record_id`; คอลัมน์ใหม่ `status_id` `project_title` `doc_kind` `doc_id` `doc_number` `drive_file_id` `doc_missing` `detail` (งานกำหนดเอง) |
 | `work_checklist` | workChecklist | งานย่อยของการ์ดติดตาม แต่ละข้อมีวันและสถานะติ๊ก |
 | `work_events` | workEvents | บันทึกความคืบหน้า (วันที่ + ข้อความ) เพิ่มแถวใหม่ทุกครั้ง |
 | `work_statuses` | workStatuses | ป้ายสถานะทีม ใช้ร่วมกันทั้งชีต |

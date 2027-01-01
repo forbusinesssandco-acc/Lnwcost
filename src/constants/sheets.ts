@@ -34,6 +34,7 @@ export const GOODS_WATCH_HEADERS = [
   "doc_number",
   "drive_file_id",
   "doc_missing",
+  "detail",
 ] as const;
 
 export const WORK_CHECKLIST_HEADERS = [
@@ -60,6 +61,7 @@ export const WORK_STATUS_HEADERS = [
   "label",
   "is_done",
   "sort",
+  "card_tone",
 ] as const;
 
 /** ประวัติรับของ/ค่าขนส่งจาก PO — เพิ่มแถวใหม่ทุกครั้ง ไม่เขียนทับประวัติเดิม */

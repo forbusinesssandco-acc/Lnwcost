@@ -10,7 +10,7 @@
 | `/projects` | รายการแท็บงานในชีต — `ProjectsScreen` | ใช่ |
 | `/projects/[title]` | กริดค่าใช้จ่ายงาน (กรอกมือเท่านั้น) — `ProjectExpenseGrid` | ไม่ |
 | `/documents` | รายการเอกสารที่ออกเอง (ชีต + Drive) — `IssuedDocumentsScreen` | ใช่ |
-| `/work` | ติดตามงานจากเอกสารออก เอกสารจับ หรืองานพิมพ์เอง — `GoodsWatchScreen` | ใช่ |
+| `/work` | ติดตามงานจากเอกสารออก เอกสารจับ หรืองานกำหนดเอง — `GoodsWatchScreen` | ใช่ |
 | `/calendar` | ส่งต่อไป `/work` | ไม่ |
 | `/suppliers` | เอกสารที่จับจากซัพพลายเออร์ — `CapturedScreen` | ใช่ |
 | `/products` | ค้นหาสินค้าจากประวัติราคาในชีต — `ProductsScreen` | ใช่ |

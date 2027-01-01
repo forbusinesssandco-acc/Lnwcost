@@ -21,6 +21,7 @@ import {
   type WorkStatus,
 } from "@/lib/goods-watch";
 import { suggestPoReceiptType, type PoReceiptEvent, type PoReceiptLine, type PoReceiptType } from "@/lib/goods-watch";
+import { normalizeWorkStatusCardTone } from "@/lib/work-status-card-tone";
 import { appendTabValues, ensureWorkbookTabs, readTabValues } from "@/lib/sheets/google";
 import { columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
 import { tokenKey } from "@/lib/sheets/quota";
@@ -99,6 +100,7 @@ function toItem(header: string[], row: string[]): GoodsWatchItem | null {
     docNumber: cell(row, index("doc_number")) || title,
     driveFileId: cell(row, index("drive_file_id")),
     docMissing: cell(row, index("doc_missing")) === "true",
+    detail: cell(row, index("detail")),
   };
 }
 
@@ -293,6 +295,7 @@ function parseStatuses(rows: string[][]): WorkStatus[] {
       label,
       isDone: cell(row, index("is_done")) === "true",
       sort: Number(cell(row, index("sort"))) || 0,
+      tone: normalizeWorkStatusCardTone(cell(row, index("card_tone"))),
     }];
   });
   return statuses.sort((a, b) => a.sort - b.sort);
@@ -306,6 +309,7 @@ async function seedStatuses(token: string, spreadsheetId: string, rows: string[]
     label: status.label,
     is_done: status.isDone ? "true" : "false",
     sort: String(status.sort),
+    card_tone: status.tone,
   })));
   return DEFAULT_WORK_STATUSES;
 }
@@ -470,6 +474,7 @@ export async function addGoodsWatch(
     docId?: string;
     docNumber?: string;
     driveFileId?: string;
+    detail?: string;
   },
 ): Promise<void> {
   dropGoodsWatchListCache(token, spreadsheetId);
@@ -493,6 +498,7 @@ export async function addGoodsWatch(
       doc_number: input.docNumber?.trim() || input.title,
       drive_file_id: input.driveFileId?.trim() ?? "",
       doc_missing: "",
+      detail: input.detail?.trim() ?? "",
     }),
   ]);
   dropGoodsWatchListCache(token, spreadsheetId);
@@ -701,7 +707,7 @@ export async function addWorkEvent(
 export async function saveWorkStatuses(
   token: string,
   spreadsheetId: string,
-  statuses: { id: string; label: string; isDone: boolean }[],
+  statuses: { id: string; label: string; isDone: boolean; tone?: string }[],
 ): Promise<void> {
   dropGoodsWatchListCache(token, spreadsheetId);
   await ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workStatuses, WORK_STATUS_HEADERS);
@@ -712,6 +718,7 @@ export async function saveWorkStatuses(
       label: status.label,
       is_done: status.isDone ? "true" : "false",
       sort: String(index + 1),
+      card_tone: normalizeWorkStatusCardTone(status.tone),
     })),
   ];
   await rewriteTabRows(token, spreadsheetId, TAB_NAMES.workStatuses, values);

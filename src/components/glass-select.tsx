@@ -35,6 +35,8 @@ export function GlassSelect({
   className = "",
   menuMinWidth,
   icon,
+  emptyMenuMessage,
+  triggerLabel,
 }: {
   value: string;
   options: GlassSelectOption[];
@@ -48,6 +50,10 @@ export function GlassSelect({
   menuMinWidth?: number;
   /** ปุ่มไอคอนอย่างเดียว (ไม่ใช้ชิป combobox) */
   icon?: LucideIcon;
+  /** เมื่อ options ว่าง — ข้อความในเมนูแทนรายการ */
+  emptyMenuMessage?: string;
+  /** ข้อความบนปุ่มเมื่อ value ไม่อยู่ใน options (เช่น ยังโหลดหรือไม่มีข้อมูล) */
+  triggerLabel?: string;
 }) {
   const autoId = useId();
   const listboxId = `${id ?? autoId}-listbox`;
@@ -69,7 +75,7 @@ export function GlassSelect({
     if (!anchor) return;
     const rect = anchor.getBoundingClientRect();
     const gap = 4;
-    const count = Math.min(options.length, 12);
+    const count = Math.min(Math.max(options.length, emptyMenuMessage ? 1 : 0), 12);
     const height = menuRef.current?.offsetHeight || Math.min(288, 16 + count * 44);
     const spaceBelow = window.innerHeight - rect.bottom - 8;
     const spaceAbove = rect.top - 8;
@@ -81,7 +87,7 @@ export function GlassSelect({
       left: Math.round(rect.left),
       width,
     });
-  }, [menuMinWidth, options.length]);
+  }, [emptyMenuMessage, menuMinWidth, options.length]);
 
   useEffect(() => {
     queueMicrotask(() => { setPortalReady(true); });
@@ -126,6 +132,11 @@ export function GlassSelect({
 
   const listbox = (
     <ul ref={menuRef} id={listboxId} role="listbox" className={menuClass}>
+      {options.length === 0 && emptyMenuMessage ? (
+        <li className="px-3 py-3 text-sm leading-normal text-muted" role="presentation">
+          {emptyMenuMessage}
+        </li>
+      ) : null}
       {options.map((option) => {
         const isSelected = option.value === value;
         return (
@@ -178,7 +189,7 @@ export function GlassSelect({
                   : "truncate text-base leading-normal"
             }`}
           >
-            {selected?.label ?? placeholder}
+            {selected?.label ?? triggerLabel ?? placeholder}
           </span>
         )}
       </button>

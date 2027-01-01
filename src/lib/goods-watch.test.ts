@@ -30,10 +30,11 @@ describe("work item completion", () => {
     docNumber: "",
     driveFileId: "",
     docMissing: false,
+    detail: "",
   };
   const statuses = [
-    { id: "todo", label: "รอดำเนินการ", isDone: false, sort: 1 },
-    { id: "done", label: "เสร็จแล้ว", isDone: true, sort: 2 },
+    { id: "todo", label: "รอดำเนินการ", isDone: false, sort: 1, tone: "neutral" as const },
+    { id: "done", label: "เสร็จแล้ว", isDone: true, sort: 2, tone: "positive" as const },
   ];
 
   it("counts checklist dates and treats a finished status or full checklist as done", () => {

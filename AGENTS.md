@@ -51,7 +51,7 @@ Pilot ใช้ 4 Engineering Solution flows; ช่วง pilot ทุกฟี
 - Google Sheet เป็นแหล่งข้อมูลจริง; IndexedDB เป็นคิวและสำเนาข้อมูลบางชนิด ไม่ใช่ ledger. `.xlsx` เป็นสำเนา
 - คำนวณราคา/VAT ด้วย `src/lib/pricing-engine.ts` เท่านั้น ห้ามใช้ AI; ห้าม sync เมื่อ `canSync` ไม่ผ่าน/`total_mismatch`. `totals_match` เป็น string และต้องเทียบกับ `"true"` อย่างชัดเจน
 - `/history` อ่าน `quotes_and_bills`; `/products` อ่าน `price_history`; ห้ามสับกัน
-- `/work` อ่าน `goods_watch` (ติดตามงานจากเอกสารออกทุกชนิด เอกสารจับ หรืองานพิมพ์เอง); `/calendar` ส่งต่อไป `/work`; ประวัติรับของเก่ายังอยู่ใน `po_receipts` ห้ามเขียนทับ; บันทึกความคืบหน้าใหม่อยู่ `work_events`
+- `/work` อ่าน `goods_watch` (ติดตามงานจากเอกสารออกทุกชนิด เอกสารจับ หรืองานกำหนดเอง); `/calendar` ส่งต่อไป `/work`; ประวัติรับของเก่ายังอยู่ใน `po_receipts` ห้ามเขียนทับ; บันทึกความคืบหน้าใหม่อยู่ `work_events`
 - Product cart อยู่ `sessionStorage` ต่อบัญชี ไม่ sync จนเปิด `PoForm` และบันทึกเอกสาร
 - Project expense กรอกมือเท่านั้น ห้ามเติมจากเอกสารจับ (`project-expense-manual-only.mdc`)
 - `preflightCapturedDraft` มีนโยบาย `sync-api`, `import`, `review` ที่ต่างกันโดยเจตนา แก้เฉพาะนโยบายที่เกี่ยว ดู `docs/adr/0001-workflow-seams.md`

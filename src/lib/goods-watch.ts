@@ -1,4 +1,9 @@
+import type { WorkStatusCardTone } from "@/lib/work-status-card-tone";
+
 export type GoodsWatchSource = "po" | "manual" | "issued" | "captured";
+
+export const GOODS_WATCH_LINK_ISSUED_LABEL = "เชื่อมเอกสาร";
+export const GOODS_WATCH_MANUAL_LABEL = "กำหนดเอง";
 
 export type GoodsWatchItem = {
   id: string;
@@ -14,6 +19,7 @@ export type GoodsWatchItem = {
   docNumber: string;
   driveFileId: string;
   docMissing: boolean;
+  detail: string;
 };
 
 export type WorkChecklistItem = {
@@ -38,6 +44,7 @@ export type WorkStatus = {
   label: string;
   isDone: boolean;
   sort: number;
+  tone: WorkStatusCardTone;
 };
 
 export type WorkBoard = {
@@ -48,9 +55,9 @@ export type WorkBoard = {
 };
 
 export const DEFAULT_WORK_STATUSES: WorkStatus[] = [
-  { id: "todo", label: "รอดำเนินการ", isDone: false, sort: 1 },
-  { id: "doing", label: "กำลังทำ", isDone: false, sort: 2 },
-  { id: "done", label: "เสร็จแล้ว", isDone: true, sort: 3 },
+  { id: "todo", label: "รอดำเนินการ", isDone: false, sort: 1, tone: "neutral" },
+  { id: "doing", label: "กำลังทำ", isDone: false, sort: 2, tone: "mint" },
+  { id: "done", label: "เสร็จแล้ว", isDone: true, sort: 3, tone: "positive" },
 ];
 
 export function workItemDates(item: GoodsWatchItem, checklist: WorkChecklistItem[]): string[] {
