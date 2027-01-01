@@ -15,6 +15,7 @@ import { draftHasIssuableLines } from "@/lib/quote-data-key";
 import { parseTabular } from "@/lib/parse/tabular";
 import { VISION_LOGIN_NOTE, visionRequiresLogin } from "@/lib/ocr/vision-login-copy";
 import type { AiConsent } from "@/types/procurement";
+import { IMPORT_FILE_BYTES_MAX } from "@/lib/import/limits";
 import type { DraftDocument, SourceKind } from "@/types/procurement";
 
 async function tableRows(bytes: ArrayBuffer): Promise<string[][]> {
@@ -83,6 +84,7 @@ export async function ingestCaptureFile(
       return { ok: false, message: "เปิดรูปไม่ได้ ลอง JPG หรือ PNG" };
     }
   }
+  if (blob.size > IMPORT_FILE_BYTES_MAX) return { ok: false, message: "ไฟล์ใหญ่เกิน 8MB" };
   const bytes = await blob.arrayBuffer();
   const hash = await sha256Hex(bytes);
   const id = queueId(ctx.accountId, hash);
@@ -93,7 +95,7 @@ export async function ingestCaptureFile(
   const image = mime.startsWith("image/") || source === "camera" || source === "image";
   let readImage = false;
   let paddleMarkdown = "";
-  if (image && ctx.online && typeof window !== "undefined") {
+  if (image && ctx.consent.ocr && ctx.online && typeof window !== "undefined") {
     step("อ่านข้อความ (PaddleOCR)");
     try {
       const response = await fetch("/api/ocr/paddle", {
@@ -117,7 +119,7 @@ export async function ingestCaptureFile(
       if (!paddleMarkdown) draft.note = "";
     }
   }
-  if (image && !readImage && ctx.online && typeof window !== "undefined") {
+  if (image && ctx.consent.ocr && !readImage && ctx.online && typeof window !== "undefined") {
     if (visionRequiresLogin(ctx.visionConfigured, ctx.signedIn)) {
       draft.note = VISION_LOGIN_NOTE;
     } else {
@@ -126,7 +128,7 @@ export async function ingestCaptureFile(
         const response = await fetch("/api/ocr/vision", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dataBase64: bufferToBase64(bytes) }),
+          body: JSON.stringify({ consent: { ocr: true }, dataBase64: bufferToBase64(bytes) }),
           signal,
         });
         const data = (await response.json().catch(() => ({}))) as {
@@ -169,8 +171,8 @@ export async function ingestCaptureFile(
       draft.note = parsed.warnings.join(" ");
     } else {
       step("แปลงเอกสาร");
-      drafts = await fillDraftFromAnydoc(draft, bytes, file.name, ctx.online);
-      if (ctx.online && typeof window !== "undefined") {
+      drafts = await fillDraftFromAnydoc(draft, bytes, file.name, ctx.online, ctx.consent.ocr);
+      if (ctx.consent.ocr && ctx.online && typeof window !== "undefined") {
         const { fillScannedPdfInBrowser, pdfDraftNeedsBrowserVision } = await import("@/lib/ocr/scanned-pdf-client");
         if (pdfDraftNeedsBrowserVision(file.name, drafts)) {
           if (visionRequiresLogin(ctx.visionConfigured, ctx.signedIn)) {

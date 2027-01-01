@@ -27,7 +27,7 @@ import {
 import { HomeImportProgress } from "@/components/home-import-progress";
 import { selectedFiles } from "@/lib/capture-file-picker";
 import type { CaptureBatchProgress } from "@/lib/capture-ingest";
-import { IMPORT_FILE_MAX } from "@/lib/import/limits";
+import { IMPORT_FILE_BYTES_MAX, IMPORT_FILE_MAX } from "@/lib/import/limits";
 import { SyncTargetSummary } from "@/components/sync-target-summary";
 import { driveFolderTitle, linkedSheetTitle } from "@/lib/sync-target-labels";
 import { parseSpreadsheetId } from "@/lib/sheets/spreadsheet-id";
@@ -294,6 +294,7 @@ export function ColumnImportDialog({
     const merged = [];
     for (let index = 0; index < files.length; index += 1) {
       const file = files[index]!;
+      if (file.size > IMPORT_FILE_BYTES_MAX) throw new Error(`ไฟล์ ${file.name || "upload"} ใหญ่เกิน 8MB`);
       const bytes = new Uint8Array(await file.arrayBuffer());
       merged.push(...prefixPages(xlsxHeaderPages(bytes), index, file.name));
     }
@@ -436,6 +437,7 @@ export function ColumnImportDialog({
     const pairsByGroup = importCtx?.groupPairs ?? groupPairs;
     const form = new FormData();
     form.set("kind", kind);
+    form.set("allowAi", isAiConsentOn(consent) ? "1" : "0");
     const dest = spreadsheetId ? "merge" : destMode === "merge" && mergeSheets.length > 0 ? "merge" : "new";
     form.set("destMode", dest);
     form.set("mainSpreadsheetId", activeSpreadsheetId);

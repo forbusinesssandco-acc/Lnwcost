@@ -129,6 +129,7 @@ export { xlsxHeaderPages } from "@/lib/import/xlsx-headers";
 export async function collectDocumentHeaderPages(
   bytes: Uint8Array,
   fileName: string,
+  allowVision = false,
 ): Promise<{ pages: HeaderPage[]; usedVision: boolean; note?: string }> {
   let pages: HeaderPage[] = [];
   let usedVision = false;
@@ -144,12 +145,12 @@ export async function collectDocumentHeaderPages(
     }
   }
 
-  if (pages.length === 0 || pages.every((page) => page.headers.length < 2)) {
+  if (allowVision && (pages.length === 0 || pages.every((page) => page.headers.length < 2))) {
     const vision = await headersFromVision(bytes, fileName);
     if (vision.pages.length > 0) pages = vision.pages;
     usedVision = vision.usedVision;
     note = vision.note;
-  } else {
+  } else if (allowVision) {
     const weak = pages.every((page) => page.headers.filter((header) => header.trim()).length < 2);
     if (weak) {
       const vision = await headersFromVision(bytes, fileName);
@@ -160,7 +161,7 @@ export async function collectDocumentHeaderPages(
     }
   }
 
-  if (pages.length === 0) {
+  if (allowVision && pages.length === 0) {
     const fallback = await convertWithGoogleVision(bytes, fileName);
     usedVision = usedVision || Boolean(fallback);
     note = fallback?.note || note || "ไม่พบหัวตาราง";
@@ -183,7 +184,7 @@ export async function previewImportFiles(
       merged.push(...prefixPages(xlsxHeaderPages(file.bytes), index, file.name));
       continue;
     }
-    const collected = await collectDocumentHeaderPages(file.bytes, file.name);
+    const collected = await collectDocumentHeaderPages(file.bytes, file.name, allowAi);
     usedVision ||= collected.usedVision;
     note = collected.note ?? note;
     merged.push(...prefixPages(collected.pages, index, file.name));

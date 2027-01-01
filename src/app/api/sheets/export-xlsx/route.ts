@@ -3,6 +3,7 @@ import { DriveError, exportSpreadsheetAsXlsx } from "@/lib/drive/files";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
+import { neutralizeXlsxFormulas } from "@/lib/sheets/neutralize-xlsx";
 
 const XLSX_EXPORT_MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -40,10 +41,9 @@ export async function GET(request: Request) {
   }
   try {
     const file = await exportSpreadsheetAsXlsx(session.accessToken, spreadsheetId);
-    const copy = new Uint8Array(file.bytes.byteLength);
-    copy.set(file.bytes);
+    const safe = neutralizeXlsxFormulas(file.bytes);
     logDone(guard.requestId, route, 200);
-    return new NextResponse(copy, {
+    return new NextResponse(Buffer.from(safe), {
       headers: {
         "Content-Type": XLSX_EXPORT_MIME,
         "Content-Disposition": `attachment; filename="${encodeURIComponent(file.name)}"`,

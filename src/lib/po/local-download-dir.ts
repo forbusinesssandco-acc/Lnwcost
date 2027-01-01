@@ -154,6 +154,13 @@ export function defaultFolderSearchRoots(): string[] {
   return roots;
 }
 
+export function deviceLocalAllowed(request: Request): boolean {
+  if (process.env.VERCEL) return false;
+  const urlHost = new URL(request.url).hostname;
+  const headerHost = (request.headers.get("host") ?? "").replace(/:\d+$/, "");
+  return isLoopbackHost(urlHost) && isLoopbackHost(headerHost);
+}
+
 export function isLoopbackHost(hostname: string): boolean {
   const host = hostname.trim().toLowerCase();
   return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";

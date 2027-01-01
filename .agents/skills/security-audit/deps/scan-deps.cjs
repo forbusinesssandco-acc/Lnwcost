@@ -949,6 +949,18 @@ async function outdated(fetch, packages) {
   return { list: out, failed };
 }
 
+const ARCHIVE_HOSTS = new Set([
+  "registry.npmjs.org", "proxy.golang.org", "static.crates.io", "files.pythonhosted.org",
+  "repo.maven.apache.org", "repo1.maven.org", "rubygems.org", "repo.hex.pm",
+  "api.nuget.org", "pub.dev", "storage.googleapis.com", "github.com", "codeload.github.com",
+  "api.github.com", "objects.githubusercontent.com",
+]);
+
+function assertArchiveHost(url) {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || !ARCHIVE_HOSTS.has(parsed.hostname)) throw new Error("archive host refused");
+}
+
 /** The registry archive of one package version, or null for an ecosystem that has none here. */
 async function archiveUrl(fetch, p) {
   assertSafe(p);
@@ -1022,11 +1034,17 @@ async function fetchSources(fetch, list, dir) {
     try {
       const where = await archiveUrl(fetch, p);
       if (!where) { failed.push(`${name}: no archive for this ecosystem`); continue; }
-      const res = await fetch(where.url, { headers: { "user-agent": "security-audit-skill scan-deps" } });
+      assertArchiveHost(where.url);
+      const res = await fetch(where.url, { headers: { "user-agent": "security-audit-skill scan-deps" }, redirect: "follow" });
       if (!res.ok) { failed.push(`${name}: HTTP ${res.status}`); continue; }
+      assertArchiveHost(res.url || where.url);
+      const declared = Number(res.headers.get("content-length") || "");
+      if (Number.isFinite(declared) && declared > 50_000_000) throw new Error("archive too large");
+      const body = Buffer.from(await res.arrayBuffer());
+      if (body.length > 50_000_000) throw new Error("archive too large");
       file = `${target}.${where.kind}`;
       if (!childOf(dir, file)) throw new Error("unsafe name or version");
-      fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      fs.writeFileSync(file, body);
       fs.mkdirSync(target);
       // Unpack only: no install script, no build. tar refuses `..`; unzip strips it; both strip a leading `/`.
       if (where.kind === "zip") {

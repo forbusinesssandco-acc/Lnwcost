@@ -70,7 +70,7 @@ const THREAT_MODEL_SKIP = /(^|\/)(node_modules|vendor|third_party|test|tests|__t
 const BUDGET_MAX = 40;
 const HOST_INSTRUCTIONS = path.join(__dirname, "instructions.host.md");
 const LIMITS = Object.freeze({
-  gitOutputBytes: 256 * 1024 * 1024,
+  gitOutputBytes: 32 * 1024 * 1024,
   threatModelBytes: 60000,
   threatModelFileBytes: 16 * 1024 * 1024, // a larger threat model file of the working tree is not read
   knownFindings: 30,

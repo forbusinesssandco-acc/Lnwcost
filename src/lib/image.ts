@@ -26,6 +26,7 @@ function canvasJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
 export async function compressImage(file: Blob): Promise<{ blob: Blob; mediaType: "image/jpeg" }> {
   const bitmap = await createImageBitmap(file);
   try {
+    if (bitmap.width * bitmap.height > 4096 * 4096) throw new Error("compress");
     const edge = Math.max(bitmap.width, bitmap.height);
     if (file.type === "image/jpeg" && file.size > 0 && file.size <= OCR_BYTE_BUDGET && edge <= 3200) {
       return { blob: file, mediaType: "image/jpeg" };

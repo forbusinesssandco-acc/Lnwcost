@@ -65,4 +65,11 @@ describe("appOrigin", () => {
     );
     expect(appOrigin(new Request("https://evil.vercel.app/api/auth/google"))).toBeNull();
   });
+
+  it("rejects an unknown host when APP_URL is unset", () => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.VERCEL_URL;
+    expect(appOrigin(new Request("https://evil.example/api/auth/google"))).toBeNull();
+    expect(appOrigin(new Request("http://localhost:3000/api/auth/google"))).toBe("http://localhost:3000");
+  });
 });

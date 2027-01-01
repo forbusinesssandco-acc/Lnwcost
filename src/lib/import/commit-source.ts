@@ -2,6 +2,7 @@ import * as XLSX from "xlsx";
 import { SHEETS_SYNC_CHUNK } from "@/constants/sheets";
 import { assembleSyncRecords, rowsToFieldMaps } from "@/lib/import/assemble";
 import type { MapSection } from "@/lib/import/column-map";
+import { SHEET_IMPORT_ROWS_MAX } from "@/lib/resource-limits";
 import { sheetDataRowOffset } from "@/lib/sheets/sheet-header-rows";
 import { readSheetPrefix, readSpreadsheetColumnChunk, syncRecords, type DocumentWriteResult } from "@/lib/sheets/google";
 import type { SyncRecords } from "@/lib/sheets/rows";
@@ -57,6 +58,7 @@ export async function commitGoogleSheetImport(options: {
       );
       if (chunk.length === 0) break;
       fieldRows.push(...rowsToFieldMaps(chunk, options.mapping.fields, true));
+      if (fieldRows.length > SHEET_IMPORT_ROWS_MAX) throw new Error("ชีตต้นทางมีแถวมากเกินกำหนด");
       if (chunk.length < SHEETS_SYNC_CHUNK) break;
       start = end + 1;
     }

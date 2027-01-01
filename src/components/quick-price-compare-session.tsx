@@ -6,9 +6,15 @@ import { IconActionButton } from "@/components/ui-surface";
 import type { QuickCompareRowInput } from "@/lib/quick-compare";
 
 const STORAGE_KEY = "lnwcost:quick-compare:v2";
-const STORAGE_KEY_LEGACY = "lnwcost:quick-compare:v1";
 export const QUICK_COMPARE_OPEN_KEY = "lnwcost:quick-compare:open";
-const OPEN_KEY = QUICK_COMPARE_OPEN_KEY;
+
+function scopedKey(base: string, accountId: string): string {
+  return `${base}:${accountId.trim() || "__local__"}`;
+}
+
+export function quickCompareOpenStorageKey(accountId: string): string {
+  return scopedKey(QUICK_COMPARE_OPEN_KEY, accountId);
+}
 
 function optionLetter(index: number): string {
   if (index >= 1 && index <= 26) return String.fromCharCode(64 + index);
@@ -93,56 +99,55 @@ function parseStoredSession(raw: string): QuickCompareSession | null {
   return null;
 }
 
-export function loadStoredQuickCompareSession(): QuickCompareSession | null {
-  const current = sessionStorage.getItem(STORAGE_KEY);
+export function loadStoredQuickCompareSession(accountId: string): QuickCompareSession | null {
+  const current = sessionStorage.getItem(scopedKey(STORAGE_KEY, accountId));
   if (current) {
     const parsed = parseStoredSession(current);
     if (parsed) return parsed;
   }
-  const legacy = sessionStorage.getItem(STORAGE_KEY_LEGACY);
-  if (!legacy) return null;
-  const parsed = parseStoredSession(legacy);
-  if (!parsed) return null;
-  sessionStorage.removeItem(STORAGE_KEY_LEGACY);
-  return parsed;
+  return null;
 }
 
-export function saveQuickCompareSession(session: QuickCompareSession) {
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+export function saveQuickCompareSession(accountId: string, session: QuickCompareSession) {
+  sessionStorage.setItem(scopedKey(STORAGE_KEY, accountId), JSON.stringify(session));
 }
 
 export function clearQuickCompareSessionStorage(): void {
   if (typeof sessionStorage === "undefined") return;
-  sessionStorage.removeItem(STORAGE_KEY);
-  sessionStorage.removeItem(STORAGE_KEY_LEGACY);
-  sessionStorage.removeItem(OPEN_KEY);
+  const drop: string[] = [];
+  for (let i = 0; i < sessionStorage.length; i += 1) {
+    const key = sessionStorage.key(i);
+    if (key?.startsWith("lnwcost:quick-compare:")) drop.push(key);
+  }
+  for (const key of drop) sessionStorage.removeItem(key);
 }
 
-export function resetQuickCompareVatToggleInSession() {
-  const parsed = loadStoredQuickCompareSession();
+export function resetQuickCompareVatToggleInSession(accountId: string) {
+  const parsed = loadStoredQuickCompareSession(accountId);
   if (!parsed) return;
-  saveQuickCompareSession({ ...parsed, addVatOnPromote: false });
+  saveQuickCompareSession(accountId, { ...parsed, addVatOnPromote: false });
 }
 
 export function defaultQuickCompareRows(): QuickCompareRowInput[] {
   return defaultRows();
 }
 
-export function useQuickCompareOpenState() {
+export function useQuickCompareOpenState(accountId: string) {
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
+  const openKey = scopedKey(QUICK_COMPARE_OPEN_KEY, accountId);
 
   useEffect(() => {
     queueMicrotask(() => {
-      setOpen(sessionStorage.getItem(OPEN_KEY) === "1");
+      setOpen(sessionStorage.getItem(openKey) === "1");
       setReady(true);
     });
-  }, []);
+  }, [openKey]);
 
   const setOpenPersisted = useCallback((next: boolean) => {
     setOpen(next);
-    sessionStorage.setItem(OPEN_KEY, next ? "1" : "0");
-  }, []);
+    sessionStorage.setItem(openKey, next ? "1" : "0");
+  }, [openKey]);
 
   return { open, setOpen: setOpenPersisted, ready };
 }

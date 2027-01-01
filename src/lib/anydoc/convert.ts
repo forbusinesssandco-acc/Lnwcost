@@ -119,7 +119,11 @@ function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[nu
   };
 }
 
-export async function convertDocumentBytes(bytes: Uint8Array, fileName: string): Promise<DocumentConvertResult> {
+export async function convertDocumentBytes(
+  bytes: Uint8Array,
+  fileName: string,
+  allowVision = false,
+): Promise<DocumentConvertResult> {
   const format = anydocFormatFromFileName(fileName);
 
   try {
@@ -156,7 +160,7 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
     const base = documents[0]!;
     const nothingRead = documents.every((doc) => doc.lines.length === 0);
     const singleUnclear = documents.length === 1 && needsVisionRead(base);
-    if (format === "pdf" && (nothingRead || singleUnclear)) {
+    if (allowVision && format === "pdf" && (nothingRead || singleUnclear)) {
       const vision = await convertWithGoogleVision(bytes, fileName);
       if (vision && vision.lines.length > 0 && (documents.length > 1 || readScore(vision) > readScore(base))) {
         return withPdfLayoutVendor(bytes, vision);
@@ -168,7 +172,7 @@ export async function convertDocumentBytes(bytes: Uint8Array, fileName: string):
     return format === "pdf" ? withPdfLayoutVendor(bytes, base) : base;
   } catch (error) {
     const err = error as ConvertErr;
-    if (err.code === "needsOcr" && format === "pdf") {
+    if (allowVision && err.code === "needsOcr" && format === "pdf") {
       const vision = await convertWithGoogleVision(bytes, fileName);
       if (vision) return withPdfLayoutVendor(bytes, vision);
       return {

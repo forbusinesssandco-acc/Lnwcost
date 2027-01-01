@@ -6,6 +6,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { sniffImage } from "@/lib/image";
+import { imageExceedsPixelLimit, PADDLE_PENDING_MAX } from "@/lib/resource-limits";
 import { extractQuotaBlocked } from "@/lib/security/extract-quota";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { recordActivity } from "@/lib/db/users";
@@ -88,6 +89,10 @@ function startPaddleWorker(): { send: (imagePath: string) => Promise<string> } {
           child.kill();
           reject(new Error("paddle_timeout"));
         }, 180_000);
+        if (pending.length >= PADDLE_PENDING_MAX) {
+          reject(new Error("paddle_busy"));
+          return;
+        }
         pending.push({ resolve, reject, timer });
         const write = () => {
           child.stdin.write(`${imagePath}\n`);
@@ -142,6 +147,10 @@ export async function POST(request: Request) {
         { error: "รับเฉพาะ JPG, PNG, WEBP" },
         { status: 415 },
       );
+    }
+    if (imageExceedsPixelLimit(bytes)) {
+      logDone(guard.requestId, route, 413);
+      return NextResponse.json({ error: "รูปใหญ่เกินกำหนด" }, { status: 413 });
     }
     const ext =
       kind === "image/png" ? "png" : kind === "image/webp" ? "webp" : "jpg";

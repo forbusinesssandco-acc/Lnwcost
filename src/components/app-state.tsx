@@ -5,6 +5,7 @@ import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
 import { assignDocumentFacts, readLine } from "@/lib/draft";
 import { wipeClientDataOnLogout } from "@/lib/logged-out-client";
+import { clearClientFetchCache } from "@/lib/sheets/client-fetch-cache";
 import { setActiveCompanyAccount } from "@/lib/companies/account-db";
 import { resetCompaniesBoot } from "@/lib/companies/store";
 import { bufferToBase64 } from "@/lib/hash";
@@ -353,7 +354,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (cancelled || !item.blob || item.draft.lines.length > 0) continue;
         if (!isAnydocFileName(item.fileName) || !item.draft.note.includes("ออฟไลน์")) continue;
         const draft = { ...item.draft, lines: [...item.draft.lines] };
-        await fillDraftFromAnydoc(draft, await item.blob.arrayBuffer(), item.fileName, true);
+        await fillDraftFromAnydoc(draft, await item.blob.arrayBuffer(), item.fileName, true, prefs.consent.ocr);
         if (cancelled) return;
         await putQueueItem({ ...item, draft, updatedAt: new Date().toISOString() });
         changed = true;
@@ -364,7 +365,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accountId, online, queueHydrated, signedIn, visibleQueue.items]);
+  }, [accountId, online, prefs.consent.ocr, queueHydrated, signedIn, visibleQueue.items]);
 
   useEffect(() => {
     if (!signedIn || !online || !prefs.consent.ocr || !queueHydrated) return;
@@ -462,6 +463,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         const data = (await response.json().catch(() => ({}))) as { error?: string };
         if (!response.ok) return data.error ?? "สลับบัญชีไม่สำเร็จ";
+        clearClientFetchCache();
         await refreshSession();
         await refreshQueue(sessionState.sub, Boolean(sessionState.sub));
         return null;

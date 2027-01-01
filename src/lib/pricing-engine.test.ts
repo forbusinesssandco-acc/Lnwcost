@@ -264,6 +264,16 @@ describe("priceBill", () => {
     expect(result.calculatedTotal).toBe("-40.00");
   });
 
+  it("blocks sync when a line quantity is negative", () => {
+    const result = priceBill({
+      vatMode: "none",
+      statedTotal: "-10",
+      lines: [{ rowId: "a", name: "อะไหล่", quantity: "-1", unit: "ชิ้น", amount: "-10" }],
+    });
+    expect(result.canSync).toBe(false);
+    expect(result.issues).toContain("invalid_number");
+  });
+
   it("blocks sync when a paid line has no effective quantity", () => {
     const result = priceBill({
       vatMode: "none",

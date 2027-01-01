@@ -109,6 +109,7 @@ function parseArgs(argv) {
     } else opts[single[arg]] = value;
   }
   if (!opts.harness) throw new Error("--harness is required: name the harness of your session (opencode, claude, codex, agy, copilot, or command). On Oh My Pi (OMP), do not use this script: use the native OMP reviewers of DELEGATION.md");
+  if (opts.harness === "copilot" && opts.deny.length) throw new Error("--deny is not enforced by the Copilot harness");
   if (!HARNESSES[opts.harness]) throw new Error(`--harness: ${Object.keys(HARNESSES).join(", ")}`);
   if ((opts.harness === "command") !== Boolean(opts.command)) throw new Error("--command goes with --harness command, and it needs one");
   if (opts.launcher && !["agy", "claude", "codex", "copilot"].includes(opts.harness)) throw new Error("--launcher goes with --harness agy, claude, codex, or copilot");

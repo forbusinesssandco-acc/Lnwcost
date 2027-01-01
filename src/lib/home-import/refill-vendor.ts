@@ -11,6 +11,7 @@ export async function refillMissingVendor(
   item: QueueRecord,
   companies: CompanyIdentity[],
   spreadsheetId: string,
+  allowOcr = false,
 ): Promise<QueueRecord> {
   const current = resolveSellerParty(detachOwnCompany(item.draft, companies), item.fileName, companies);
   const missingBranch = !(item.draft.sellerBranch ?? "").trim();
@@ -85,7 +86,7 @@ export async function refillMissingVendor(
     }
   }
   if (party.name) draft.supplierName = party.name;
-  if (!party.name && /\.pdf$/i.test(item.fileName)) {
+  if (allowOcr && !party.name && /\.pdf$/i.test(item.fileName)) {
     const { fillScannedPdfInBrowser } = await import("@/lib/ocr/scanned-pdf-client");
     if (await fillScannedPdfInBrowser(draft, bytes)) {
       const next = { ...item, draft, updatedAt: new Date().toISOString() };

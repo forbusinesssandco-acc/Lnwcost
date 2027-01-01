@@ -1,7 +1,8 @@
 import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
 import { oauthReturnPath, type OAuthReturnPath } from "@/lib/security/oauth-return";
-import { isUserBanned, recordActivity } from "@/lib/db/users";
+import { getUserAccess, isUserBanned, recordActivity } from "@/lib/db/users";
+import { isDbConfigured } from "@/lib/db/client";
 import { fetchGoogle, GOOGLE_JSON_TIMEOUT_MS } from "@/lib/google-http";
 import { oauthCodeChallenge, oauthCodeVerifier } from "@/lib/security/google-auth";
 
@@ -16,6 +17,7 @@ export interface SessionData {
   accessToken: string;
   refreshToken?: string;
   expiresAt: number;
+  epoch?: number;
 }
 
 export interface SavedAccount {
@@ -54,9 +56,19 @@ export async function readSession(): Promise<SessionData | null> {
   }
 }
 
+export async function currentSessionEpoch(googleSub: string): Promise<number> {
+  if (!googleSub || !isDbConfigured()) return 0;
+  return (await getUserAccess(googleSub))?.sessionEpoch ?? 0;
+}
+
+export function sessionEpochMatches(cookieEpoch: number | undefined, storedEpoch: number): boolean {
+  return (cookieEpoch ?? 0) === storedEpoch;
+}
+
 export async function writeSession(data: SessionData): Promise<void> {
   const jar = await cookies();
-  const sealed = await sealData(data, { password: password(), ttl: 60 * 60 * 24 * 30 });
+  const epoch = data.epoch ?? (await currentSessionEpoch(data.sub));
+  const sealed = await sealData({ ...data, epoch }, { password: password(), ttl: 60 * 60 * 24 * 30 });
   jar.set(SESSION_COOKIE, sealed, cookieOptions(60 * 60 * 24 * 30));
 }
 
@@ -195,6 +207,10 @@ export async function requireSession(): Promise<SessionData | null> {
   if (!session) return null;
   if (await isUserBanned(session.sub)) {
     await recordActivity({ googleSub: session.sub, email: session.email, kind: "blocked", route: "session" });
+    await clearSession();
+    return null;
+  }
+  if (isDbConfigured() && !sessionEpochMatches(session.epoch, await currentSessionEpoch(session.sub))) {
     await clearSession();
     return null;
   }

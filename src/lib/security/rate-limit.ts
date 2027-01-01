@@ -19,7 +19,8 @@ export function createRateLimiter(limit: number, windowMs: number, now: () => nu
         current = buckets.get(key);
       }
       if (!current && buckets.size >= MAX_BUCKETS) {
-        return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil(windowMs / 1000)) };
+        const oldest = buckets.keys().next().value;
+        if (oldest) buckets.delete(oldest);
       }
       if (!current || time - current.windowStart >= windowMs) {
         buckets.set(key, { windowStart: time, count: 1 });

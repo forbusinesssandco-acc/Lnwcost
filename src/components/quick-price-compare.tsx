@@ -37,10 +37,11 @@ import {
   type QuickCompareRowInput,
 } from "@/lib/quick-compare";
 import { formatBaht } from "@/utils/format";
+import { useApp } from "@/components/app-state";
 import {
-  QUICK_COMPARE_OPEN_KEY,
   defaultQuickCompareRows,
   loadStoredQuickCompareSession,
+  quickCompareOpenStorageKey,
   saveQuickCompareSession,
 } from "@/components/quick-price-compare-session";
 
@@ -214,6 +215,7 @@ export function QuickPriceCompare({
   onPromoteRows,
   closeRef,
 }: QuickPriceCompareProps = {}) {
+  const accountId = useApp().accountId;
   const [rows, setRows] = useState<QuickCompareRowInput[]>(defaultQuickCompareRows);
   const [groupName, setGroupName] = useState("");
   const [groupNameDraft, setGroupNameDraft] = useState("");
@@ -249,7 +251,7 @@ export function QuickPriceCompare({
     if (!open) queueMicrotask(() => setCalc(null));
   }, [open]);
   const applyStoredSession = useCallback(() => {
-    const parsed = loadStoredQuickCompareSession();
+    const parsed = loadStoredQuickCompareSession(accountId);
     if (parsed) {
       const normalized = normalizeQuickCompareSessionVatRows(
         parsed.rows,
@@ -257,7 +259,7 @@ export function QuickPriceCompare({
         parsed.rowTotalsIncludeVat === true,
       );
       if (normalized.changed) {
-        saveQuickCompareSession({
+        saveQuickCompareSession(accountId, {
           rows: normalized.rows,
           groupName: parsed.groupName,
           addVatOnPromote: normalized.addVatOnPromote,
@@ -271,15 +273,15 @@ export function QuickPriceCompare({
       setRowTotalsIncludeVat(normalized.rowTotalsIncludeVat);
     }
     sessionHydratedRef.current = true;
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
     queueMicrotask(() => {
       applyStoredSession();
-      if (openProp === undefined) setOpenInternal(sessionStorage.getItem(QUICK_COMPARE_OPEN_KEY) === "1");
+      if (openProp === undefined) setOpenInternal(sessionStorage.getItem(quickCompareOpenStorageKey(accountId)) === "1");
       setReady(true);
     });
-  }, [applyStoredSession, openProp]);
+  }, [accountId, applyStoredSession, openProp]);
 
   useEffect(() => {
     if (!open || !ready) return;
@@ -288,8 +290,8 @@ export function QuickPriceCompare({
 
   useEffect(() => {
     if (!ready || !sessionHydratedRef.current) return;
-    saveQuickCompareSession({ rows, groupName, addVatOnPromote, rowTotalsIncludeVat });
-  }, [addVatOnPromote, groupName, rowTotalsIncludeVat, rows, ready]);
+    saveQuickCompareSession(accountId, { rows, groupName, addVatOnPromote, rowTotalsIncludeVat });
+  }, [accountId, addVatOnPromote, groupName, rowTotalsIncludeVat, rows, ready]);
 
   useEffect(() => {
     return () => {
@@ -312,14 +314,14 @@ export function QuickPriceCompare({
       setGroupNameDraft("");
       setAddVatOnPromote(false);
       setRowTotalsIncludeVat(false);
-      saveQuickCompareSession({
+      saveQuickCompareSession(accountId, {
         rows: fresh,
         groupName: "",
         addVatOnPromote: false,
         rowTotalsIncludeVat: false,
       });
     });
-  }, [anchored, onPromoteRows]);
+  }, [accountId, anchored, onPromoteRows]);
 
   const setExpanded = useCallback(
     (next: boolean) => {
@@ -328,9 +330,9 @@ export function QuickPriceCompare({
       if (!next) skipPromoteRef.current = false;
       if (openProp === undefined) setOpenInternal(next);
       onOpenChange?.(next);
-      sessionStorage.setItem(QUICK_COMPARE_OPEN_KEY, next ? "1" : "0");
+      sessionStorage.setItem(quickCompareOpenStorageKey(accountId), next ? "1" : "0");
     },
-    [onOpenChange, openInternal, openProp, promoteCurrentRows],
+    [accountId, onOpenChange, openInternal, openProp, promoteCurrentRows],
   );
 
   useEffect(() => {
@@ -383,13 +385,13 @@ export function QuickPriceCompare({
     setGroupNameDraft("");
     setAddVatOnPromote(false);
     setRowTotalsIncludeVat(false);
-    saveQuickCompareSession({
+    saveQuickCompareSession(accountId, {
       rows: fresh,
       groupName: "",
       addVatOnPromote: false,
       rowTotalsIncludeVat: false,
     });
-  }, []);
+  }, [accountId]);
 
   function commitGroupName() {
     const trimmed = groupNameDraft.trim();

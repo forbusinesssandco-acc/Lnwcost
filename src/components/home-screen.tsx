@@ -111,7 +111,7 @@ export function HomeScreen() {
   const app = useApp();
   const router = useRouter();
   const salesDocs = useSalesDocLaunches();
-  const quickCompare = useQuickCompareOpenState();
+  const quickCompare = useQuickCompareOpenState(app.accountId);
   const [uploadMessage, setUploadMessage] = useState("");
   const [importJobs, setImportJobs] = useState<HomeImportJob[]>([]);
   const [importStacks, setImportStacks] = useState<HomeImportStackRecord[]>([]);
@@ -252,12 +252,12 @@ export function HomeScreen() {
       const rows = loaded.length > 0 ? loaded : defaultQuickCompareRows();
       const head = stack.queueIds[0] ? await getQueueItem(stack.queueIds[0]) : null;
       const addVatOnPromote = head?.draft.note === QUICK_COMPARE_ARCHIVE_NOTE_WITH_VAT;
-      saveQuickCompareSession({ rows, groupName: stack.groupName, addVatOnPromote });
+      saveQuickCompareSession(app.accountId, { rows, groupName: stack.groupName, addVatOnPromote });
       quickCompareEditQueueIdsRef.current = [...stack.queueIds];
       setQuickCompareEditStackId(stack.id);
       quickCompare.setOpen(true);
     },
-    [quickCompare],
+    [app.accountId, quickCompare],
   );
 
   const openBlankSalesDoc = useCallback(
@@ -368,7 +368,7 @@ export function HomeScreen() {
                 if (next) {
                   setQuickCompareEditStackId(null);
                   quickCompareEditQueueIdsRef.current = [];
-                  resetQuickCompareVatToggleInSession();
+                  resetQuickCompareVatToggleInSession(app.accountId);
                 }
                 quickCompare.setOpen(next);
               }}

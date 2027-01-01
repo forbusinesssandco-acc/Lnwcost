@@ -13584,7 +13584,7 @@ void main() {
         style.textContent = c.css || '';
         sub.appendChild(style);
         const container = document.createElement('div');
-        container.innerHTML = c.html || '';
+        container.textContent = c.html || '';
         sub.appendChild(container);
         stage.appendChild(host);
 

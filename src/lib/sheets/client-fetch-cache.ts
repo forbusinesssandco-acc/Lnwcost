@@ -41,3 +41,8 @@ export function invalidateSpreadsheetClientCache(spreadsheetId: string): void {
   if (!id) return;
   invalidateClientFetch(`sheet:${id}`);
 }
+
+export function clearClientFetchCache(): void {
+  cache.clear();
+  inflight.clear();
+}

@@ -6,6 +6,7 @@ import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
 import { restoreOwnedDocuments } from "@/lib/sheets/google";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
+import { readRequestJsonLimited } from "@/lib/resource-limits";
 import { RESTORE_BODY_MAX_BYTES, restoreBodySchema } from "@/lib/sheets/restore-body-schema";
 
 export async function POST(request: Request) {
@@ -23,7 +24,16 @@ export async function POST(request: Request) {
     logDone(guard.requestId, route, 413);
     return NextResponse.json({ error: "ข้อมูลกู้คืนใหญ่เกินไป" }, { status: 413 });
   }
-  const parsed = restoreBodySchema.safeParse(await request.json().catch(() => null));
+  let body: unknown = null;
+  try {
+    body = await readRequestJsonLimited(request, RESTORE_BODY_MAX_BYTES);
+  } catch (error) {
+    if (error instanceof Error && error.message === "too_large") {
+      logDone(guard.requestId, route, 413);
+      return NextResponse.json({ error: "ข้อมูลกู้คืนใหญ่เกินไป" }, { status: 413 });
+    }
+  }
+  const parsed = restoreBodySchema.safeParse(body);
   const spreadsheetId = parsed.success
     ? parseSpreadsheetId(parsed.data.spreadsheetId)
     : null;

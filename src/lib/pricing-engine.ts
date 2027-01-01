@@ -94,7 +94,14 @@ export function priceBill(input: PricingInput): PricingResult {
     const freeQuantity = tryDec(line.freeQuantity ?? "0");
     const amount = line.amount === undefined ? null : tryDec(line.amount);
     const price = line.unitPrice === undefined ? null : tryDec(line.unitPrice);
-    if (!quantity || !freeQuantity || (line.amount !== undefined && !amount) || (line.unitPrice !== undefined && !price)) {
+    if (
+      !quantity ||
+      !freeQuantity ||
+      quantity.isNegative() ||
+      freeQuantity.isNegative() ||
+      (line.amount !== undefined && !amount) ||
+      (line.unitPrice !== undefined && !price)
+    ) {
       issues.add("invalid_number");
     }
     let resolved = amount;
@@ -111,7 +118,7 @@ export function priceBill(input: PricingInput): PricingResult {
       giftOfRowId: line.giftOfRowId,
       sku: line.sku?.trim() ?? "",
       folded: false,
-      invalid: !quantity || !freeQuantity,
+      invalid: !quantity || !freeQuantity || quantity.isNegative() || freeQuantity.isNegative(),
     };
   });
 

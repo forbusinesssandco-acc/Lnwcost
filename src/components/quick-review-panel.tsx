@@ -49,16 +49,25 @@ export function QuickReviewPanel({
       return;
     }
     void getQueueItem(queueId).then((item) => {
-      setDraft(item?.draft ? draftPartyFieldsForDisplay(item.draft) : null);
-      if (item?.error) setMessage(item.error);
+      if (!item || item.accountId !== app.accountId) {
+        setDraft(null);
+        return;
+      }
+      setDraft(item.draft ? draftPartyFieldsForDisplay(item.draft) : null);
+      if (item.error) setMessage(item.error);
     });
-  }, [queueId, app.signedIn]);
+  }, [queueId, app.signedIn, app.accountId]);
 
   async function save(syncNow: boolean) {
     if (!draft || !pricing) return;
     setSaving(true);
     try {
       const existing = await getQueueItem(queueId);
+      if (!existing || existing.accountId !== app.accountId) {
+        setMessage("ไม่พบเอกสารในคิวของบัญชีนี้");
+        setSaving(false);
+        return;
+      }
       const base = {
         id: queueId,
         accountId: app.accountId,

@@ -33,8 +33,6 @@ export async function GET(request: Request) {
   }
   try {
     const file = await downloadDriveFile(session.accessToken, fileId);
-    const copy = new Uint8Array(file.bytes.byteLength);
-    copy.set(file.bytes);
     const rawType = file.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
     const token = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(rawType);
     const active =
@@ -42,13 +40,17 @@ export async function GET(request: Request) {
       rawType === "image/svg+xml" ||
       rawType === "application/xhtml+xml";
     logDone(guard.requestId, route, 200);
-    return new NextResponse(copy, {
+    return new NextResponse(Buffer.from(file.bytes), {
       headers: {
         "Content-Type": token && !active ? rawType : "application/octet-stream",
         "Content-Disposition": `attachment; filename="${encodeURIComponent(file.name)}"`,
       },
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "too_large") {
+      logDone(guard.requestId, route, 413);
+      return NextResponse.json({ error: "ไฟล์ใหญ่เกินกำหนด" }, { status: 413 });
+    }
     const failure = driveFailure(error);
     logDone(guard.requestId, route, failure.status);
     return NextResponse.json(

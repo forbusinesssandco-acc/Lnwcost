@@ -433,6 +433,17 @@ const DocRuleFormulaInput = forwardRef<
       onInput={handleInput}
       onKeyDownCapture={onKeyDown}
       onPaste={onPaste}
+      onDrop={(event) => {
+        event.preventDefault();
+        const text = event.dataTransfer.getData("text/plain").replace(/\r?\n/g, "");
+        const el = editRef.current;
+        if (!el) return;
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return;
+        sel.deleteFromDocument();
+        sel.getRangeAt(0).insertNode(document.createTextNode(text));
+        handleInput();
+      }}
     />
   );
 });

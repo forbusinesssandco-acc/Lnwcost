@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isLoopbackHost } from "@/lib/po/local-download-dir";
+import { deviceLocalAllowed } from "@/lib/po/local-download-dir";
 import { pickWindowsFolderOutcome } from "@/lib/po/local-device-folder";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
@@ -14,8 +14,7 @@ export async function POST(request: Request) {
     "เข้าสู่ระบบด้วย Google ก่อน",
   );
   if (session instanceof NextResponse) return session;
-  const host = new URL(request.url).hostname;
-  if (!isLoopbackHost(host)) {
+  if (!deviceLocalAllowed(request)) {
     logDone(guard.requestId, route, 403);
     return NextResponse.json({ error: "เลือกโฟลเดอร์ได้เฉพาะเมื่อเปิดแอปบนเครื่องนี้" }, { status: 403 });
   }

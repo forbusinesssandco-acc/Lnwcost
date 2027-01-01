@@ -190,6 +190,7 @@ export async function getSheetTrashEntry(googleSub: string, id: string): Promise
            doc_ids, deleted_at, snapshot, drive_file_ids
     FROM sheet_trash
     WHERE id = ${id} AND google_sub = ${googleSub}
+      AND deleted_at >= NOW() - (${SHEET_TRASH_RETENTION_DAYS} * INTERVAL '1 day')
     LIMIT 1
   `;
   const row = rows[0] as DbRow | undefined;

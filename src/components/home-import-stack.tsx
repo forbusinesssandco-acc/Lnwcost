@@ -462,7 +462,7 @@ export function HomeImportStack({
           const preview = queueRecordToQuoteView(item, companies);
           const ready =
             expanded || isUnknownSupplierName(preview.seller)
-              ? await refillMissingVendor(item, companies, app.spreadsheetId)
+              ? await refillMissingVendor(item, companies, app.spreadsheetId, app.consent.ocr)
               : item;
           if (cancelled) return;
           next.push(queueRecordToQuoteView(ready, companies));
@@ -477,7 +477,7 @@ export function HomeImportStack({
     return () => {
       cancelled = true;
     };
-  }, [expanded, queueIds, app.items, app.online, app.signedIn, app.spreadsheetId]);
+  }, [expanded, queueIds, app.items, app.online, app.signedIn, app.spreadsheetId, app.consent.ocr]);
 
   useEffect(() => {
     if (!confirmSave && !pickSheets) return;
@@ -744,7 +744,7 @@ export function HomeImportStack({
     item: QueueRecord,
     companies: CompanyIdentity[],
   ): Promise<DraftDocument> {
-    const filled = await refillMissingVendor(item, companies, app.spreadsheetId);
+    const filled = await refillMissingVendor(item, companies, app.spreadsheetId, app.consent.ocr);
     return filled.draft;
   }
 

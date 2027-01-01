@@ -38,12 +38,12 @@ export async function GET(request: Request) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const pending = await readOAuthState();
-  await clearOAuthState();
   const fail = oauthReturnPath(pending?.fail);
   if (!code || !state || !pending || !sameSecret(pending.state, state)) {
     logDone(guard.requestId, "/api/auth/callback", 302);
     return NextResponse.redirect(new URL(oauthErrorHref(fail, "oauth"), origin));
   }
+  await clearOAuthState();
   try {
     const tokens = await exchangeCode(
       code,

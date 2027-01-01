@@ -61,7 +61,7 @@
 | ชีตหลัก | เอกสารจับ + แท็บระบบ + อาจมีแท็บ `{kind}_documents` บางชนิด |
 | ชีตชนิด (Drive `appProperties.lnwcostSheetKind`) | เฉพาะแท็บ `{kind}_documents` / `{kind}_document_lines` ของชนิดนั้น |
 
-- **ค้นหา / เลือกชีตชนิด:** `findKindSpreadsheet`, `chooseIssuedKindSpreadsheetId` (`issued-kind-spreadsheet.ts`); client จำรหัสต่อบัญชีใน `issued-kind-sheet-id.ts`
+- **ค้นหา / เลือกชีตชนิด:** `findKindSpreadsheet`, `chooseIssuedKindSpreadsheetId` (`issued-kind-spreadsheet.ts`); ค้นเฉพาะชีตที่บัญชีเป็นเจ้าของ (`'me' in owners`); client จำรหัสต่อบัญชีใน `issued-kind-sheet-id.ts`
 - **ให้ผู้ใช้เลือกชีตชนิดตอนสร้างเอกสาร:** `GET /api/sheets/kind-spreadsheet-picks` คืนชีตที่หัวคอลัมน์ตรงชนิดนั้น (`spreadsheetMatchesIssuedKindSchema` ตรวจอย่างเดียว ไม่ heal)
 - **แคตตาล็อกรวม (UI `/documents`):** `readIssuedSalesDocumentsCatalog` — อ่านชีตหลัก + ทุก kind sheet แล้ว dedupe ตาม Drive file id (`google-issued-sales.ts`)
 - **สร้างหรือ mirror แถวไปชีตชนิด:** `mirrorIssuedKindSpreadsheet`, `createIssuedKindSpreadsheet` (`google-workbook-core.ts` ผ่าน seam `google-workbook-internals.ts`)

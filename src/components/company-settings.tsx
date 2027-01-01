@@ -120,6 +120,10 @@ function CompanyMark({
 async function toPng(file: File): Promise<Blob | null> {
   try {
     const bitmap = await createImageBitmap(file);
+    if (bitmap.width * bitmap.height > 4096 * 4096) {
+      bitmap.close();
+      return null;
+    }
     const canvas = document.createElement("canvas");
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;

@@ -240,7 +240,7 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 
 - `GOOGLE_VISION_API_KEY` — PDF สแกน / `needsOcr`
 - Firecrawl Anydoc — PDF ที่อ่าน text layer ได้
-- Consent OCR ในการตั้งค่า — เส้นทางรูปที่เรียก Vision / extract
+- Consent OCR ในการตั้งค่า — เส้นทางรูปที่เรียก Paddle / Vision / extract และ PDF สแกนที่ส่งไป Vision; ถ้าปิดสวิตช์จะไม่อ่านด้วยบริการเหล่านี้
 
 ---
 

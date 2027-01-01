@@ -8,6 +8,7 @@ import { requireSessionForApp } from "@/lib/security/require-legal";
 const bodySchema = z.object({
   fileName: z.string().min(1).max(255),
   dataBase64: z.string().min(8).max(8_000_000),
+  consent: z.object({ ocr: z.boolean() }).optional(),
 });
 
 export async function POST(request: Request) {
@@ -45,6 +46,7 @@ export async function POST(request: Request) {
     const result = await convertDocumentBytes(
       new Uint8Array(bytes),
       parsed.data.fileName,
+      parsed.data.consent?.ocr === true,
     );
     logDone(guard.requestId, route, 200);
     return NextResponse.json(result);

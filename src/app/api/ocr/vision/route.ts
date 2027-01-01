@@ -6,12 +6,14 @@ import {
 } from "@/lib/ocr/google-vision";
 import { visionConfigured } from "@/lib/ocr/vision-document";
 import { sniffImage } from "@/lib/image";
+import { imageExceedsPixelLimit } from "@/lib/resource-limits";
 import { extractQuotaBlocked } from "@/lib/security/extract-quota";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { recordActivity } from "@/lib/db/users";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 
 const bodySchema = z.object({
+  consent: z.object({ ocr: z.literal(true) }),
   dataBase64: z.string().min(32).max(6_000_000),
 });
 
@@ -53,6 +55,10 @@ export async function POST(request: Request) {
         { error: "รับเฉพาะ JPG, PNG, WEBP" },
         { status: 415 },
       );
+    }
+    if (imageExceedsPixelLimit(bytes)) {
+      logDone(guard.requestId, route, 413);
+      return NextResponse.json({ error: "รูปใหญ่เกินกำหนด" }, { status: 413 });
     }
     const read = await visionDocumentRead(bytes);
     logDone(guard.requestId, route, 200);

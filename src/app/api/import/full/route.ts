@@ -221,6 +221,7 @@ export async function POST(request: Request) {
           file.name || "upload",
           kind,
           file.type,
+          String(form.get("allowAi") ?? "") === "1",
         );
         const result = await importDrafts({
           token: session.accessToken,

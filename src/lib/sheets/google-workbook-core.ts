@@ -401,7 +401,7 @@ export async function listKindMarkedSpreadsheetFiles(
   const mark = kind.trim();
   if (!mark) return [];
   const params = new URLSearchParams({
-    q: `appProperties has { key='${KIND_SHEET_MARK}' and value='${mark}' } and mimeType='${SHEET_MIME}' and trashed=false`,
+    q: `appProperties has { key='${KIND_SHEET_MARK}' and value='${mark}' } and mimeType='${SHEET_MIME}' and trashed=false and 'me' in owners`,
     fields: "files(id,name)",
     pageSize: "20",
     spaces: "drive",
@@ -437,12 +437,12 @@ export async function listKindSpreadsheetPickCandidates(
     listKindMarkedSpreadsheetFiles(token, mark),
     listDriveSpreadsheetsByQuery(
       token,
-      `mimeType='${SHEET_MIME}' and trashed=false and name contains '${escapeDriveQueryLiteral(label)}'`,
+      `mimeType='${SHEET_MIME}' and trashed=false and 'me' in owners and name contains '${escapeDriveQueryLiteral(label)}'`,
     ),
     ...issuedKindWorkbookTitleCandidates(mark).map((title) =>
       listDriveSpreadsheetsByQuery(
         token,
-        `mimeType='${SHEET_MIME}' and trashed=false and name='${escapeDriveQueryLiteral(title)}'`,
+        `mimeType='${SHEET_MIME}' and trashed=false and 'me' in owners and name='${escapeDriveQueryLiteral(title)}'`,
       ),
     ),
   ]);
@@ -497,7 +497,7 @@ function escapeDriveQueryLiteral(value: string): string {
 /** ชีตชนิดที่ประทับ lnwcostSheetKind — ค้นครั้งเดียว */
 export async function listMarkedKindSpreadsheets(token: string): Promise<Map<string, string>> {
   const params = new URLSearchParams({
-    q: `mimeType='${SHEET_MIME}' and trashed=false and (${ISSUED_DOC_KINDS.map((kind) => `appProperties has { key='${KIND_SHEET_MARK}' and value='${kind}' }`).join(" or ")})`,
+    q: `mimeType='${SHEET_MIME}' and trashed=false and 'me' in owners and (${ISSUED_DOC_KINDS.map((kind) => `appProperties has { key='${KIND_SHEET_MARK}' and value='${kind}' }`).join(" or ")})`,
     fields: "files(id,appProperties)",
     pageSize: "50",
     spaces: "drive",
@@ -530,7 +530,7 @@ export async function findKindSpreadsheet(token: string, kind: string): Promise<
   for (const rawTitle of issuedKindWorkbookTitleCandidates(kind)) {
     const title = rawTitle.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
     const params = new URLSearchParams({
-      q: `mimeType='${SHEET_MIME}' and name='${title}' and trashed=false`,
+      q: `mimeType='${SHEET_MIME}' and name='${title}' and trashed=false and 'me' in owners`,
       fields: "files(id)",
       pageSize: "2",
       spaces: "drive",

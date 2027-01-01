@@ -59,7 +59,7 @@ export async function fillScannedPdfInBrowser(
   const response = await fetch("/api/ocr/vision", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ dataBase64: bufferToBase64(await blob.arrayBuffer()) }),
+    body: JSON.stringify({ consent: { ocr: true }, dataBase64: bufferToBase64(await blob.arrayBuffer()) }),
     signal,
   });
   const data = (await response.json().catch(() => ({}))) as VisionOcrPayload & { error?: string };

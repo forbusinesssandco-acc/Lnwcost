@@ -7,6 +7,7 @@ export async function fillDraftFromAnydoc(
   bytes: ArrayBuffer,
   fileName: string,
   online: boolean,
+  allowOcr = false,
 ): Promise<DraftDocument[]> {
   if (!online) {
     draft.note = "ออฟไลน์อยู่ — จะแปลงเอกสารด้วย anydoc เมื่อเชื่อมต่อ (ไม่ใช้ AI OCR)";
@@ -15,7 +16,7 @@ export async function fillDraftFromAnydoc(
   const response = await fetch("/api/convert/document", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileName, dataBase64: bufferToBase64(bytes) }),
+    body: JSON.stringify({ fileName, dataBase64: bufferToBase64(bytes), consent: { ocr: allowOcr } }),
   });
   const data = (await response.json().catch(() => ({}))) as Partial<DraftDocument> & {
     error?: string;

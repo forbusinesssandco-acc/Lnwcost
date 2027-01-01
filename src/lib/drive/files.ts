@@ -5,6 +5,7 @@ import {
 import { fetchGoogle, GOOGLE_DATA_TIMEOUT_MS, GOOGLE_MEDIA_TIMEOUT_MS, isGoogleTimeout } from "@/lib/google-http";
 import { issuedDocDrivePdfFileName, issuedDocDrivePdfNameMatches } from "@/lib/po/drive-pdf-name";
 import { parseDriveId } from "@/lib/sheets/spreadsheet-id";
+import { DRIVE_DOWNLOAD_BYTES_MAX, readBytesLimited } from "@/lib/resource-limits";
 import { retryDelayMs, tokenKey } from "@/lib/sheets/quota";
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
@@ -526,7 +527,7 @@ export async function exportSpreadsheetAsXlsx(
     { method: "GET" },
     GOOGLE_MEDIA_TIMEOUT_MS,
   );
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await readBytesLimited(response, DRIVE_DOWNLOAD_BYTES_MAX);
   const raw = sanitizeDriveName(meta.name?.trim() || "ชีต", 200);
   const name = /\.xlsx$/i.test(raw) ? raw : `${raw}.xlsx`;
   return { bytes, name };
@@ -546,7 +547,7 @@ export async function downloadDriveFile(
     { method: "GET" },
     GOOGLE_MEDIA_TIMEOUT_MS,
   );
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await readBytesLimited(response, DRIVE_DOWNLOAD_BYTES_MAX);
   return {
     bytes,
     mimeType: meta.mimeType || response.headers.get("content-type") || "application/octet-stream",

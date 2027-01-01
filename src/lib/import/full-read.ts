@@ -25,10 +25,16 @@ export async function draftsFromFile(
   fileName: string,
   kind: "xlsx" | "pdf" | "image",
   mediaType = "image/jpeg",
+  allowVision = false,
 ): Promise<DraftDocument[]> {
   const hash = createHash("sha256").update(bytes).digest("hex");
   const source: SourceKind = kind === "xlsx" ? "xlsx" : kind === "pdf" ? "pdf" : "image";
   if (kind === "image") {
+    if (!allowVision) {
+      const draft = emptyDraft(hash, source);
+      draft.note = "ปิดอ่านรูปด้วย AI เปิดสวิตช์แล้วส่งใหม่ หรือกรอกเอง";
+      return [draft];
+    }
     const extracted = await extractBillFromImage(bytes, mediaType || "image/jpeg");
     const draft = emptyDraft(hash, source);
     applyConverted(draft, {
@@ -63,7 +69,7 @@ export async function draftsFromFile(
     });
     return [draft];
   }
-  const converted = await convertDocumentBytes(bytes, fileName);
+  const converted = await convertDocumentBytes(bytes, fileName, allowVision);
   const parts = converted.documents && converted.documents.length > 1 ? converted.documents : [converted];
   return parts.map((part, index) => {
     const draft = emptyDraft(index === 0 ? hash : `${hash}:${index}`, source);

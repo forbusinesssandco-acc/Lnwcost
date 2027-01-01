@@ -29,6 +29,7 @@ async function ensureSchema(): Promise<void> {
         CREATE INDEX IF NOT EXISTS users_updated_at_idx ON users (updated_at)
       `;
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_at TIMESTAMPTZ`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS session_epoch INTEGER NOT NULL DEFAULT 0`;
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ`;
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version TEXT`;
       await sql`
@@ -108,6 +109,7 @@ export interface UserAccess {
   spreadsheetId: string | null;
   termsVersion: string | null;
   termsAcceptedAt: string | null;
+  sessionEpoch: number;
 }
 
 const USER_ACCESS_CACHE_MS = 20_000;
@@ -131,7 +133,7 @@ export async function getUserAccess(googleSub: string): Promise<UserAccess | nul
     const sql = getSql();
     if (!sql) return null;
     const rows = await sql`
-      SELECT banned_at, spreadsheet_id, terms_version, terms_accepted_at
+      SELECT banned_at, spreadsheet_id, terms_version, terms_accepted_at, session_epoch
       FROM users
       WHERE google_sub = ${googleSub}
       LIMIT 1
@@ -142,6 +144,7 @@ export async function getUserAccess(googleSub: string): Promise<UserAccess | nul
           spreadsheet_id: string | null;
           terms_version: string | null;
           terms_accepted_at: string | null;
+          session_epoch: number | null;
         }
       | undefined;
     const value = row
@@ -150,6 +153,7 @@ export async function getUserAccess(googleSub: string): Promise<UserAccess | nul
           spreadsheetId: row.spreadsheet_id,
           termsVersion: row.terms_version,
           termsAcceptedAt: row.terms_accepted_at,
+          sessionEpoch: Number(row.session_epoch ?? 0),
         }
       : null;
     userAccessCache.set(googleSub, { at: Date.now(), value });
@@ -170,13 +174,35 @@ export function bannedSubsFromEnv(): Set<string> {
   );
 }
 
+export async function bumpSessionEpoch(googleSub: string): Promise<void> {
+  if (!googleSub || !isDbConfigured()) return;
+  await ensureSchema();
+  const sql = getSql();
+  if (!sql) return;
+  await sql`
+    UPDATE users
+    SET session_epoch = COALESCE(session_epoch, 0) + 1, updated_at = NOW()
+    WHERE google_sub = ${googleSub}
+  `;
+  forgetUserAccess(googleSub);
+}
+
 export async function isUserBanned(googleSub: string): Promise<boolean> {
   if (bannedSubsFromEnv().has(googleSub)) return true;
   if (!isDbConfigured()) return false;
   try {
-    return Boolean((await getUserAccess(googleSub))?.banned);
+    await ensureSchema();
+    const sql = getSql();
+    if (!sql) return true;
+    const rows = await sql`
+      SELECT banned_at
+      FROM users
+      WHERE google_sub = ${googleSub}
+      LIMIT 1
+    `;
+    return Boolean((rows[0] as { banned_at: string | null } | undefined)?.banned_at);
   } catch {
-    return false;
+    return true;
   }
 }
 

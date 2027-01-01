@@ -35,7 +35,7 @@
 
 | ตาราง / คอลัมน์ | วัตถุประสงค์ |
 |-----------------|-------------|
-| `users` | `google_sub`, `email`, `name`, `spreadsheet_id`, `terms_*`, `banned_at` — บัญชี ชีตเริ่มต้น ยอมรับข้อกำหนด ระงับ abuse |
+| `users` | `google_sub`, `email`, `name`, `spreadsheet_id`, `terms_*`, `banned_at`, `session_epoch` — บัญชี ชีตเริ่มต้น ยอมรับข้อกำหนด ระงับ abuse ยกเลิกคุกกี้หลังออกจากระบบ |
 | `activity` | `google_sub`, `email`, `kind`, `route`, `created_at` — เหตุการณ์ `login`, `ocr`, `blocked`, `terms_accept` |
 | `sheet_trash` | `google_sub`, `spreadsheet_id`, `supplier_name`, `supplier_id`, `doc_ids`, `snapshot`, `drive_file_ids`, `deleted_at` — ถังขยะข้ามอุปกรณ์. `snapshot` คือแถวชีตที่ผู้ใช้ยกเลิก (มีรายการสินค้าและราคา) เก็บ 30 วัน (`SHEET_TRASH_RETENTION_DAYS`) แล้ว `purgeExpiredSheetTrash` ลบ |
 | `rate_limits` | `bucket_key` (`extract:{google_sub}`), `window_start`, `count` — โควตา OCR ต่อบัญชี ไม่มีเนื้อหาเอกสาร |

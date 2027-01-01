@@ -79,7 +79,7 @@ function fadeThrough(n, stop) {
 // tag.first-class "first words"
 function labelOf(n) {
   const cls = typeof n.className === 'string' ? n.className.trim().split(/\s+/)[0] : ''
-  const text = (n.textContent || '').trim().slice(0, 24)
+  const text = (n.textContent || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24)
   return `${n.tagName.toLowerCase()}${cls ? '.' + cls : ''}${text ? ` "${text}"` : ''}`
 }
 // tag.first-class, for svg too

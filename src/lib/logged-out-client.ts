@@ -1,4 +1,5 @@
 import { clearQuickCompareSessionStorage } from "@/components/quick-price-compare-session";
+import { clearClientFetchCache } from "@/lib/sheets/client-fetch-cache";
 import { clearProductCartSessionStorage } from "@/lib/product-cart";
 import { resetCompaniesBoot } from "@/lib/companies/store";
 import { wipeCompanyDb } from "@/lib/companies/account-db";
@@ -10,6 +11,7 @@ export const LOGGED_OUT_CLIENT_EVENT = "lnwcost:logged-out-client";
 /** ล้าง sessionStorage ที่เก็บงานค้างบนเครื่อง */
 export function clearLoggedOutClientStorage(): void {
   if (typeof window === "undefined") return;
+  clearClientFetchCache();
   clearHomeImportSessionStorage();
   clearQuickCompareSessionStorage();
   clearProductCartSessionStorage();

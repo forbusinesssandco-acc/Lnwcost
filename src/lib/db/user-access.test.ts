@@ -7,7 +7,7 @@ vi.mock("@/lib/db/client", () => ({
   getSql: () => sql,
 }));
 
-import { forgetUserAccess, getUserAccess } from "@/lib/db/users";
+import { forgetUserAccess, getUserAccess, isUserBanned } from "@/lib/db/users";
 
 afterEach(() => {
   forgetUserAccess("sub-cache");
@@ -27,6 +27,7 @@ describe("getUserAccess", () => {
             spreadsheet_id: "sheet-1",
             terms_version: "1",
             terms_accepted_at: "2026-01-01",
+            session_epoch: 0,
           },
         ];
       }
@@ -43,5 +44,30 @@ describe("getUserAccess", () => {
     await getUserAccess("sub-cache");
     const afterForget = sql.mock.calls.filter((call) => String(call[0]?.join?.("") ?? call[0]).includes("WHERE google_sub"));
     expect(afterForget).toHaveLength(2);
+  });
+});
+
+describe("isUserBanned", () => {
+  it("denies access when the ban lookup fails", async () => {
+    process.env.DATABASE_URL = "postgres://example";
+    sql.mockImplementation(async (strings: TemplateStringsArray) => {
+      const text = strings.join("");
+      if (text.includes("SELECT banned_at")) throw new Error("db_down");
+      return [];
+    });
+    await expect(isUserBanned("sub-ban")).resolves.toBe(true);
+  });
+
+  it("reads banned_at without the access cache", async () => {
+    process.env.DATABASE_URL = "postgres://example";
+    sql.mockImplementation(async (strings: TemplateStringsArray) => {
+      const text = strings.join("");
+      if (text.includes("SELECT banned_at")) return [{ banned_at: "2026-01-01" }];
+      return [];
+    });
+    await expect(isUserBanned("sub-ban")).resolves.toBe(true);
+    await expect(isUserBanned("sub-ban")).resolves.toBe(true);
+    const banReads = sql.mock.calls.filter((call) => String(call[0]?.join?.("") ?? call[0]).includes("SELECT banned_at"));
+    expect(banReads.length).toBeGreaterThanOrEqual(2);
   });
 });

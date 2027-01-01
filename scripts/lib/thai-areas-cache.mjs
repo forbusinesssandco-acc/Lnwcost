@@ -37,7 +37,10 @@ export async function loadCachedBytes(root, name, url) {
   }
   const res = await fetch(url);
   if (!res.ok) throw new Error(`fetch ${url}: ${res.status}`);
+  const declared = Number(res.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > 5_000_000) throw new Error(`fetch ${url}: too large`);
   const bytes = Buffer.from(await res.arrayBuffer());
+  if (bytes.length > 5_000_000) throw new Error(`fetch ${url}: too large`);
   writeFileSync(filePath, bytes);
   writeFileSync(
     sidecarPath(filePath),
