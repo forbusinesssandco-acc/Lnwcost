@@ -303,7 +303,7 @@ export async function DELETE(request: Request) {
       }
       return { snapshot, calendarCleanupFailed };
     };
-    const { snapshot, calendarCleanupFailed } = parsed.data.kind === "po"
+    const { snapshot, calendarCleanupFailed } = parsed.data.kind === "po" || isDbConfigured()
       ? await withSheetMutationLock(spreadsheetId, cancelAndClean)
       : await cancelAndClean();
     let trashId: string | null = null;

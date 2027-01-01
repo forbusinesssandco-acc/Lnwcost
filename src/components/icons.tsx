@@ -237,6 +237,21 @@ export function SimpleGlyph({
   );
 }
 
+/** เชื่อมเอกสาร (ติดตามงาน) — graph-star นิ่ง ไม่แอนิเมต */
+export const GraphStarIcon = createLucideIcon("lnwcost-graph-star", [
+  ["path", { d: "m12.342 9.316 1.764-3.527", key: "graph-star-1" }],
+  ["path", { d: "m12.59 14.545 2.35 3.759", key: "graph-star-2" }],
+  ["path", { d: "m13.982 12.332 4.03.447", key: "graph-star-3" }],
+  ["path", { d: "M5.414 17.586 8.88 14.12", key: "graph-star-4" }],
+  ["path", { d: "M9.025 9.742 5.317 5.505", key: "graph-star-5" }],
+  ["circle", { cx: "11", cy: "12", r: "3", key: "graph-star-6" }],
+  ["circle", { cx: "15", cy: "4", r: "2", key: "graph-star-7" }],
+  ["circle", { cx: "16", cy: "20", r: "2", key: "graph-star-8" }],
+  ["circle", { cx: "20", cy: "13", r: "2", key: "graph-star-9" }],
+  ["circle", { cx: "4", cy: "19", r: "2", key: "graph-star-10" }],
+  ["circle", { cx: "4", cy: "4", r: "2", key: "graph-star-11" }],
+]);
+
 /** แปลงเอกสารออก — ลูกศรคู่เฉียง (ไม่ใช่ ChevronsRightLeft แบบเส้นเดียวกันใน Lucide) */
 export const IssuedDocConvertIcon = createLucideIcon("issued-doc-convert", [
   ["path", { d: "m17 13-5-5 5-5", key: "issued-doc-convert-a" }],
@@ -351,6 +366,8 @@ export const UiIcons = {
   importFromFiles: Paperclip,
   /** ออกเอกสารจากใบที่จับในกลุ่มนำเข้า */
   issueDoc: FilePlusCorner,
+  /** เชื่อมเอกสารออก — graph-star นิ่ง (ติดตามงาน) */
+  linkIssuedDoc: GraphStarIcon,
   /** แปลงเอกสารออกเป็นขั้นถัดไป (เมนูเอกสาร) */
   convertIssuedDoc: IssuedDocConvertIcon,
   pendingStacks: Layers,

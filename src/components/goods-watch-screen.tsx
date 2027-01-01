@@ -580,7 +580,7 @@ export function GoodsWatchScreen() {
               <div className="calendar-compose-mode-actions">
                 <IconActionButton
                   emphasis
-                  icon={UiIcons.issueDoc}
+                  icon={UiIcons.linkIssuedDoc}
                   iconClassName="text-emerald"
                   label={GOODS_WATCH_LINK_ISSUED_LABEL}
                   className="home-bento-action-btn"

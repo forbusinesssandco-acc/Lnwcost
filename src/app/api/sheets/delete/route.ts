@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
+import { isDbConfigured } from "@/lib/db/client";
+import { withSheetMutationLock } from "@/lib/db/sheet-mutation-lock";
 import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
 import { deleteOwnedDocuments } from "@/lib/sheets/google";
 import { docIdsFromDeleteSnapshot, unlinkWorkItemsForDocs } from "@/lib/sheets/goods-watch";
@@ -53,7 +55,8 @@ export async function POST(request: Request) {
     if (snapshot) {
       const docIds = docIdsFromDeleteSnapshot(snapshot);
       if (docIds.length > 0) {
-        await unlinkWorkItemsForDocs(session.accessToken, spreadsheetId, docIds).catch(() => undefined);
+        const unlink = () => unlinkWorkItemsForDocs(session.accessToken, spreadsheetId, docIds);
+        await (isDbConfigured() ? withSheetMutationLock(spreadsheetId, unlink) : unlink()).catch(() => undefined);
       }
     }
     let trashId: string | null = null;

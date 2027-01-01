@@ -1,6 +1,12 @@
 import { SheetsError } from "@/lib/sheets/google-sheets-client";
 
 export function sheetsFailure(error: unknown): { status: number; error: string } {
+  if (error instanceof Error && error.message === "sheet_mutation_lock_timeout") {
+    return { status: 503, error: "มีผู้ใช้อื่นกำลังบันทึกชีตนี้ รอสักครู่แล้วลองใหม่" };
+  }
+  if (error instanceof Error && error.message === "sheet_mutation_database_required") {
+    return { status: 503, error: "ต้องตั้งค่า DATABASE_URL ก่อนบันทึกรายการนี้" };
+  }
   if (error instanceof SheetsError) {
     if (error.status === 401) return { status: 401, error: "เซสชัน Google หมดอายุ เข้าสู่ระบบใหม่" };
     if (error.status === 403)

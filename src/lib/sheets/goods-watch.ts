@@ -22,8 +22,10 @@ import {
 } from "@/lib/goods-watch";
 import { suggestPoReceiptType, type PoReceiptEvent, type PoReceiptLine, type PoReceiptType } from "@/lib/goods-watch";
 import { normalizeWorkStatusCardTone } from "@/lib/work-status-card-tone";
+import { isDbConfigured } from "@/lib/db/client";
+import { withSheetMutationLock } from "@/lib/db/sheet-mutation-lock";
 import { appendTabValues, ensureWorkbookTabs, readTabValues } from "@/lib/sheets/google";
-import { columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
+import { batchRead, columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
 import { tokenKey } from "@/lib/sheets/quota";
 import { cellsFor } from "@/lib/sheets/rows";
 import { blankDocId } from "@/lib/sheets/blank-doc-schema";
@@ -230,6 +232,7 @@ export async function addPoReceipt(
   if (!line) return "not-found";
   if (line.totalRecordedQuantity + input.quantity > line.quantity + 1e-9) return "over-received";
   await ensureReceiptsTab(token, spreadsheetId);
+  dropGoodsWatchListCache(token, spreadsheetId);
   await appendTabValues(token, spreadsheetId, RECEIPTS_TAB, [cellsFor(PO_RECEIPT_HEADERS, {
     receipt_id: input.receiptId,
     po_record_id: input.poRecordId,
@@ -244,6 +247,7 @@ export async function addPoReceipt(
     created_at: new Date().toISOString(),
   })]);
   const current = await readPoReceiptLines(token, spreadsheetId, input.poRecordId);
+  dropGoodsWatchListCache(token, spreadsheetId);
   return current?.some((item) => item.history.some((event) => event.id === input.receiptId)) ? "ok" : "over-received";
 }
 
@@ -345,7 +349,7 @@ export async function listWorkBoard(token: string, spreadsheetId: string): Promi
   if (pending) return pending;
   const run = loadWorkBoard(token, spreadsheetId)
     .then((value) => {
-      listCache.set(key, { at: Date.now(), value });
+      if (listInflight.get(key) === run) listCache.set(key, { at: Date.now(), value });
       return value;
     })
     .finally(() => {
@@ -359,17 +363,82 @@ export async function listGoodsWatch(token: string, spreadsheetId: string): Prom
   return (await listWorkBoard(token, spreadsheetId)).items;
 }
 
-async function loadWorkBoard(token: string, spreadsheetId: string): Promise<WorkBoard> {
-  const [watchRows, checklistRows, eventRows, statusRows, receiptRows, documents, quoteRows] = await Promise.all([
-    ensureTab(token, spreadsheetId),
-    ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workChecklist, WORK_CHECKLIST_HEADERS),
-    ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workEvents, WORK_EVENT_HEADERS),
-    ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workStatuses, WORK_STATUS_HEADERS),
-    ensureReceiptsTab(token, spreadsheetId),
+const WORK_BOARD_TABS = [
+  TAB,
+  TAB_NAMES.workChecklist,
+  TAB_NAMES.workEvents,
+  TAB_NAMES.workStatuses,
+  RECEIPTS_TAB,
+] as const;
+
+async function persistWorkBoardWrite(spreadsheetId: string, work: () => Promise<void>): Promise<void> {
+  if (!isDbConfigured()) {
+    await work();
+    return;
+  }
+  await withSheetMutationLock(spreadsheetId, work);
+}
+
+async function healLoadedTab(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+  headers: readonly string[],
+  rows: string[][],
+  persist: boolean,
+): Promise<{ rows: string[][]; dirty: boolean }> {
+  const plan = planSchemaHeaderWrite(rows, headers);
+  if (!plan) return { rows, dirty: false };
+  if (!persist) {
+    if (plan.kind === "full") return { rows: plan.values, dirty: true };
+    return { rows, dirty: true };
+  }
+  if (plan.kind === "full") {
+    await writeRanges(token, spreadsheetId, [{
+      range: `${quotedSheet(tab)}!A1`,
+      values: plan.values,
+    }]);
+    return { rows: plan.values, dirty: true };
+  }
+  await writeRanges(token, spreadsheetId, [{
+    range: `${quotedSheet(tab)}!A1:${columnLetter(Math.max((rows[0]?.length ?? 1) - 1, 0))}1`,
+    values: [rows[0] ?? []],
+  }]);
+  return { rows, dirty: true };
+}
+
+async function assembleWorkBoard(
+  token: string,
+  spreadsheetId: string,
+  persist: boolean,
+): Promise<{ board: WorkBoard; needsPersist: boolean }> {
+  await ensureWorkbookTabs(token, spreadsheetId, [...WORK_BOARD_TABS]);
+  const [grids, documents] = await Promise.all([
+    batchRead(token, spreadsheetId, [...WORK_BOARD_TABS, TAB_NAMES.quotes]),
     readIssuedSalesDocumentsCatalog(token, spreadsheetId),
-    readTabValues(token, spreadsheetId, TAB_NAMES.quotes).catch(() => [] as string[][]),
   ]);
-  const statuses = await seedStatuses(token, spreadsheetId, statusRows);
+  const watchHeal = await healLoadedTab(token, spreadsheetId, TAB, GOODS_WATCH_HEADERS, grids.get(TAB) ?? [], persist);
+  const checklistHeal = await healLoadedTab(token, spreadsheetId, TAB_NAMES.workChecklist, WORK_CHECKLIST_HEADERS, grids.get(TAB_NAMES.workChecklist) ?? [], persist);
+  const eventHeal = await healLoadedTab(token, spreadsheetId, TAB_NAMES.workEvents, WORK_EVENT_HEADERS, grids.get(TAB_NAMES.workEvents) ?? [], persist);
+  const statusHeal = await healLoadedTab(token, spreadsheetId, TAB_NAMES.workStatuses, WORK_STATUS_HEADERS, grids.get(TAB_NAMES.workStatuses) ?? [], persist);
+  let receiptRows = grids.get(RECEIPTS_TAB) ?? [];
+  let receiptDirty = false;
+  if (receiptRows.length === 0 || !receiptRows[0]?.some((value) => value.trim())) {
+    receiptRows = headerRowsForSchema(PO_RECEIPT_HEADERS);
+    receiptDirty = true;
+    if (persist) await appendTabValues(token, spreadsheetId, RECEIPTS_TAB, receiptRows);
+  }
+  const watchRows = watchHeal.rows;
+  const checklistRows = checklistHeal.rows;
+  const eventRows = eventHeal.rows;
+  const statusRows = statusHeal.rows;
+  const quoteRows = grids.get(TAB_NAMES.quotes) ?? [];
+  const parsedStatuses = parseStatuses(statusRows);
+  const statuses = parsedStatuses.length > 0
+    ? parsedStatuses
+    : persist
+      ? await seedStatuses(token, spreadsheetId, statusRows)
+      : DEFAULT_WORK_STATUSES;
   const issuedIds = new Set(documents.map((doc) => (doc.doc_id ?? doc.sales_doc_id ?? "").trim()).filter(Boolean));
   const quoteHeader = quoteRows[0] ?? [];
   const quoteIdCol = quoteHeader.indexOf("doc_id");
@@ -448,13 +517,27 @@ async function loadWorkBoard(token: string, spreadsheetId: string): Promise<Work
     if (item) items.push(item);
   }
 
-  if (dirty) {
+  if (dirty && persist) {
     await rewriteTabRows(token, spreadsheetId, TAB, migrated);
   }
 
   const checklist = parseChecklist(checklistRows);
   const events = [...parseEvents(eventRows), ...receiptEventsForWatch(receiptRows, items)];
-  return { items, checklist, events, statuses };
+  return {
+    board: { items, checklist, events, statuses },
+    needsPersist: dirty || receiptDirty || parsedStatuses.length === 0
+      || watchHeal.dirty || checklistHeal.dirty || eventHeal.dirty || statusHeal.dirty,
+  };
+}
+
+async function loadWorkBoard(token: string, spreadsheetId: string): Promise<WorkBoard> {
+  const preview = await assembleWorkBoard(token, spreadsheetId, false);
+  if (!preview.needsPersist) return preview.board;
+  let board = preview.board;
+  await persistWorkBoardWrite(spreadsheetId, async () => {
+    board = (await assembleWorkBoard(token, spreadsheetId, true)).board;
+  });
+  return board;
 }
 
 export async function addGoodsWatch(
@@ -559,7 +642,19 @@ export async function updateWorkItem(
   if (patch.statusId != null) next.status_id = patch.statusId;
   if (patch.projectTitle != null) next.project_title = patch.projectTitle;
   if (patch.title != null) next.title = patch.title;
-  return writeWatchRow(token, spreadsheetId, watchId, next);
+  dropGoodsWatchListCache(token, spreadsheetId);
+  if (await writeWatchRow(token, spreadsheetId, watchId, next)) return true;
+  if (!watchId.startsWith("auto-po:")) return false;
+  const item = (await listGoodsWatch(token, spreadsheetId)).find((entry) => entry.id === watchId);
+  if (!item) return false;
+  await addGoodsWatch(token, spreadsheetId, "", {
+    ...item,
+    followUpDate: patch.followUpDate ?? item.followUpDate,
+    statusId: patch.statusId ?? item.statusId,
+    projectTitle: patch.projectTitle ?? item.projectTitle,
+    title: patch.title ?? item.title,
+  });
+  return true;
 }
 
 export async function removeGoodsWatch(
