@@ -493,7 +493,7 @@ export function IssuedDocumentsScreen() {
         return next;
       });
       setCancelProgressStep("ยกเลิกเอกสารแล้ว");
-      if (data.calendarCleanupFailed) setMessage("ยกเลิกใบสั่งซื้อแล้ว แต่ล้างรายการในปฏิทินไม่สำเร็จ กรุณาตรวจปฏิทิน");
+      if (data.calendarCleanupFailed) setMessage("ยกเลิกเอกสารแล้ว แต่ถอนการผูกในติดตามงานไม่สำเร็จ กรุณาตรวจหน้าติดตามงาน");
       cancelSmooth.aim(100);
       closeDelay = 350;
     } finally {

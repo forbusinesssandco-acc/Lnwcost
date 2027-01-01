@@ -1,41 +1,43 @@
 import { expect, it, vi } from "vitest";
 import { GOODS_WATCH_HEADERS } from "@/constants/sheets";
+import { cellsFor } from "@/lib/sheets/rows";
 import { purgeGoodsWatchPoRecords } from "./goods-watch";
 
 const rows = [
   [...GOODS_WATCH_HEADERS],
-  [
-    "w1",
-    "PO-OLD",
-    "A",
-    "po-deleted",
-    "2026-12-01",
-    "",
-    "po",
-    "u",
-    new Date().toISOString(),
-  ],
-  [
-    "w2",
-    "PO-KEEP",
-    "B",
-    "po-kept",
-    "2026-12-02",
-    "",
-    "po",
-    "u",
-    new Date().toISOString(),
-  ],
-  ["w3", "PO-OLD", "A", "po-deleted", "2026-12-03", "", "po", "u", new Date().toISOString()],
-] as string[][];
+  cellsFor(GOODS_WATCH_HEADERS, {
+    watch_id: "w1",
+    title: "PO-OLD",
+    supplier_name: "A",
+    po_record_id: "po-deleted",
+    follow_up_date: "2026-12-01",
+    source: "po",
+    status_id: "todo",
+    doc_kind: "po",
+    doc_id: "po-deleted",
+    doc_number: "PO-OLD",
+  }),
+  cellsFor(GOODS_WATCH_HEADERS, {
+    watch_id: "w2",
+    title: "PO-KEEP",
+    supplier_name: "B",
+    po_record_id: "po-kept",
+    follow_up_date: "2026-12-02",
+    source: "po",
+    status_id: "todo",
+    doc_kind: "po",
+    doc_id: "po-kept",
+    doc_number: "PO-KEEP",
+  }),
+];
 
 vi.mock("@/lib/sheets/google", () => ({
   ensureWorkbookTabs: vi.fn(),
-  readTabValues: async () => rows,
+  readTabValues: async () => rows.map((row) => [...row]),
   appendTabValues: vi.fn(),
 }));
 vi.mock("@/lib/sheets/google-sheets-client", () => ({
-  columnLetter: () => "H",
+  columnLetter: (index: number) => String.fromCharCode(65 + Math.min(index, 25)),
   quotedSheet: () => "goods_watch",
   writeRanges: async (_t: string, _s: string, ranges: { values: string[][] }[]) => {
     rows.length = 0;
@@ -43,10 +45,9 @@ vi.mock("@/lib/sheets/google-sheets-client", () => ({
   },
 }));
 
-it("drops goods_watch rows tied to deleted purchase orders", async () => {
+it("unlinks goods_watch rows tied to deleted purchase orders", async () => {
   await purgeGoodsWatchPoRecords("token", "sheet", ["po-deleted"]);
-  expect(rows).toHaveLength(4);
-  expect(rows[1]?.[3]).toBe("po-kept");
-  expect(rows[2]?.every((value) => value === "")).toBe(true);
-  expect(rows[3]?.every((value) => value === "")).toBe(true);
+  expect(rows[1]?.[GOODS_WATCH_HEADERS.indexOf("doc_missing")]).toBe("true");
+  expect(rows[2]?.[GOODS_WATCH_HEADERS.indexOf("doc_id")]).toBe("po-kept");
+  expect(rows[2]?.[GOODS_WATCH_HEADERS.indexOf("doc_missing")]).toBe("");
 });

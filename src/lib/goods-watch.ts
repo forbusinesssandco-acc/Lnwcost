@@ -1,4 +1,4 @@
-export type GoodsWatchSource = "po" | "manual";
+export type GoodsWatchSource = "po" | "manual" | "issued" | "captured";
 
 export type GoodsWatchItem = {
   id: string;
@@ -7,7 +7,80 @@ export type GoodsWatchItem = {
   title: string;
   supplierName: string;
   followUpDate: string;
+  statusId: string;
+  projectTitle: string;
+  docKind: string;
+  docId: string;
+  docNumber: string;
+  driveFileId: string;
+  docMissing: boolean;
 };
+
+export type WorkChecklistItem = {
+  id: string;
+  watchId: string;
+  title: string;
+  dueDate: string;
+  done: boolean;
+  sort: number;
+};
+
+export type WorkEvent = {
+  id: string;
+  watchId: string;
+  eventDate: string;
+  note: string;
+  createdBy: string;
+};
+
+export type WorkStatus = {
+  id: string;
+  label: string;
+  isDone: boolean;
+  sort: number;
+};
+
+export type WorkBoard = {
+  items: GoodsWatchItem[];
+  checklist: WorkChecklistItem[];
+  events: WorkEvent[];
+  statuses: WorkStatus[];
+};
+
+export const DEFAULT_WORK_STATUSES: WorkStatus[] = [
+  { id: "todo", label: "รอดำเนินการ", isDone: false, sort: 1 },
+  { id: "doing", label: "กำลังทำ", isDone: false, sort: 2 },
+  { id: "done", label: "เสร็จแล้ว", isDone: true, sort: 3 },
+];
+
+export function workItemDates(item: GoodsWatchItem, checklist: WorkChecklistItem[]): string[] {
+  const dates = new Set<string>();
+  if (isIsoDate(item.followUpDate)) dates.add(item.followUpDate);
+  for (const row of checklist) {
+    if (row.watchId === item.id && isIsoDate(row.dueDate)) dates.add(row.dueDate);
+  }
+  return [...dates];
+}
+
+export function isWorkItemDone(
+  item: GoodsWatchItem,
+  checklist: WorkChecklistItem[],
+  statuses: WorkStatus[],
+): boolean {
+  if (statuses.some((status) => status.id === item.statusId && status.isDone)) return true;
+  const rows = checklist.filter((row) => row.watchId === item.id);
+  return rows.length > 0 && rows.every((row) => row.done);
+}
+
+export function isWorkItemOverdue(
+  item: GoodsWatchItem,
+  checklist: WorkChecklistItem[],
+  statuses: WorkStatus[],
+  today: string,
+): boolean {
+  if (isWorkItemDone(item, checklist, statuses)) return false;
+  return workItemDates(item, checklist).some((date) => isOverdue(date, today));
+}
 
 export type PoReceiptType = "goods" | "shipping";
 

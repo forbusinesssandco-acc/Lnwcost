@@ -48,6 +48,9 @@
   --field-chip-shadow:
     0 1px 0 rgba(255, 255, 255, 0.9) inset,
     0 8px 24px rgba(0, 48, 112, 0.08);
+  /* Rounded shells (glass-card rounded-3xl, bento tiles) — clip/fold wrappers must match */
+  --lnw-surface-radius: 1.5rem;
+  --lnw-surface-radius-md: 1rem;
   /* Mobile nav — glassmorphism ref pill (frosted white, thin rim, wide soft lift) */
   --icon-hover-scale: 1.14;
   --icon-hover-scale-dense: 1.22;
@@ -1976,6 +1979,8 @@ body.login-reveal-pending .login-reveal-app-root,
 .lnw-fold {
   display: grid;
   grid-template-rows: 0fr;
+  overflow: clip;
+  border-radius: var(--lnw-surface-radius);
   transition: grid-template-rows var(--motion-layout-ms) var(--motion-ease-out);
 }
 
@@ -1983,9 +1988,12 @@ body.login-reveal-pending .login-reveal-app-root,
   grid-template-rows: 1fr;
 }
 
-.lnw-fold > .lnw-fold-inner {
+/* Collapse clip — grid 0fr/1fr folds; radius must match inner rounded glass or square halo shows */
+.lnw-fold > .lnw-fold-inner,
+.lnw-collapse-inner {
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
+  border-radius: inherit;
 }
 
 .cookie-consent-banner {
@@ -2046,6 +2054,7 @@ details.home-import-seller {
 details.group\/fold::details-content,
 details.home-import-seller::details-content {
   overflow: clip;
+  border-radius: var(--lnw-surface-radius-md);
   /* focusRing = outline 2px + offset 2px; clip must not cut the ring at the fold edge */
   padding: 4px;
   transition:
@@ -2734,6 +2743,56 @@ nav.mobile-shell-nav.liquid-glass-pill {
   .settings-sheet-panel .settings-sheet-actions .home-bento-action-btn span {
     white-space: normal;
   }
+}
+
+.bento-home.calendar-screen .lnw-fold[data-open="true"] > .lnw-fold-inner > .calendar-compose-panel.glass-card {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.bento-home.calendar-screen .lnw-fold[data-open="true"].bento-span-6 {
+  border: 1px solid var(--liquid-glass-edge-outer);
+  background: var(--liquid-glass-shell-fill-raised);
+  -webkit-backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
+    brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  backdrop-filter: blur(var(--liquid-glass-shell-blur)) saturate(var(--liquid-glass-saturate-shell))
+    brightness(var(--liquid-glass-bright-shell)) contrast(var(--liquid-glass-shell-contrast));
+  box-shadow: var(--liquid-glass-shadow-inset), var(--liquid-glass-lift-shadow);
+  padding: 1rem;
+}
+
+.work-status-editor .lnw-text-input {
+  min-height: 2.25rem;
+}
+
+.work-screen-hero .work-screen-primary-actions > .glass-btn-emphasis {
+  box-shadow:
+    0 10px 28px rgba(25, 74, 58, 0.12),
+    var(--liquid-glass-shadow-inset);
+}
+
+.work-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background-color: var(--tone-neutral-bg);
+}
+
+.work-filter-field--active {
+  border-color: color-mix(in srgb, var(--emerald) 38%, var(--line));
+  background-color: color-mix(in srgb, var(--tone-positive-bg) 55%, white);
+}
+
+.work-filter-field .glass-combobox-field {
+  min-height: 2.75rem;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: rgba(255, 255, 255, 0.72);
 }
 
 .calendar-month-toolbar {

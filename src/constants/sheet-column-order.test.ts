@@ -6,6 +6,9 @@ import {
   CONTACT_HEADERS,
   CUSTOMER_HEADERS,
   GOODS_WATCH_HEADERS,
+  WORK_CHECKLIST_HEADERS,
+  WORK_EVENT_HEADERS,
+  WORK_STATUS_HEADERS,
   HISTORY_HEADERS,
   ISSUED_DOC_KINDS,
   LINE_HEADERS,
@@ -39,6 +42,9 @@ const CANONICAL_TAB_HEADERS = new Map<string, readonly string[]>([
   [TAB_NAMES.purchaseLines, PURCHASE_LINE_HEADERS],
   [TAB_NAMES.goodsWatch, GOODS_WATCH_HEADERS],
   [TAB_NAMES.poReceipts, PO_RECEIPT_HEADERS],
+  [TAB_NAMES.workChecklist, WORK_CHECKLIST_HEADERS],
+  [TAB_NAMES.workEvents, WORK_EVENT_HEADERS],
+  [TAB_NAMES.workStatuses, WORK_STATUS_HEADERS],
   ...ISSUED_DOC_KINDS.flatMap((kind) => {
     const doc = issuedDocTabTitle(kind);
     const line = issuedDocLineTabTitle(kind);
@@ -51,9 +57,9 @@ const CANONICAL_TAB_HEADERS = new Map<string, readonly string[]>([
 ]);
 
 describe("default sheet column order", () => {
-  it("covers all 26 system tabs with one canonical header list each", () => {
-    expect(REQUIRED_TABS.length).toBe(26);
-    expect(CANONICAL_TAB_HEADERS.size).toBe(26);
+  it("covers all 29 system tabs with one canonical header list each", () => {
+    expect(REQUIRED_TABS.length).toBe(29);
+    expect(CANONICAL_TAB_HEADERS.size).toBe(29);
     const titles = REQUIRED_TABS.map((tab) => tab.title);
     expect(new Set(titles).size).toBe(REQUIRED_TABS.length);
     for (const tab of REQUIRED_TABS) {
@@ -117,6 +123,6 @@ describe("default sheet column order", () => {
     expect(GOODS_WATCH_HEADERS[0]).toBe("watch_id");
     expect(PURCHASE_LINE_HEADERS[0]).toBe("purchase_id");
     expect(PURCHASE_HEADERS.at(-1)).toBe("created_at");
-    expect(GOODS_WATCH_HEADERS.at(-1)).toBe("created_at");
+    expect(GOODS_WATCH_HEADERS.at(-1)).toBe("doc_missing");
   });
 });

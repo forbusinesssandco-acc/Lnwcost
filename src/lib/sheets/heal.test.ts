@@ -29,6 +29,9 @@ describe("sheet schema", () => {
       purchaseLines: "purchase_lines",
       goodsWatch: "goods_watch",
       poReceipts: "po_receipts",
+      workChecklist: "work_checklist",
+      workEvents: "work_events",
+      workStatuses: "work_statuses",
       contacts: "contacts",
     });
     expect(QUOTE_HEADERS.slice(0, 12)).toEqual([

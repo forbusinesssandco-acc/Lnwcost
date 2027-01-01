@@ -1,0 +1,129 @@
+[
+  {
+    "route": "/",
+    "url": "http://127.0.0.1:3010/welcome",
+    "status": 200,
+    "title": "เข้าสู่ระบบ · Lnwcost",
+    "screenshot": "home.png",
+    "ok": true
+  },
+  {
+    "route": "/projects",
+    "url": "http://127.0.0.1:3010/projects",
+    "status": 200,
+    "title": "โปรเจกต์ · Lnwcost",
+    "screenshot": "projects.png",
+    "ok": true
+  },
+  {
+    "route": "/documents",
+    "url": "http://127.0.0.1:3010/documents",
+    "status": 200,
+    "title": "เอกสารที่สร้าง · Lnwcost",
+    "screenshot": "documents.png",
+    "ok": true
+  },
+  {
+    "route": "/work",
+    "url": "http://127.0.0.1:3010/work",
+    "status": 200,
+    "title": "ติดตามงาน · Lnwcost",
+    "screenshot": "work.png",
+    "ok": true
+  },
+  {
+    "route": "/suppliers",
+    "url": "http://127.0.0.1:3010/suppliers",
+    "status": 200,
+    "title": "ซัพพลายเออร์ · Lnwcost",
+    "screenshot": "suppliers.png",
+    "ok": true
+  },
+  {
+    "route": "/products",
+    "url": "http://127.0.0.1:3010/products",
+    "status": 200,
+    "title": "สินค้า · Lnwcost",
+    "screenshot": "products.png",
+    "ok": true
+  },
+  {
+    "route": "/trash",
+    "url": "http://127.0.0.1:3010/trash",
+    "status": 200,
+    "title": "ถังขยะ · Lnwcost",
+    "screenshot": "trash.png",
+    "ok": true
+  },
+  {
+    "route": "/settings",
+    "url": "http://127.0.0.1:3010/settings",
+    "status": 304,
+    "title": "ตั้งค่า · Lnwcost",
+    "screenshot": "settings.png",
+    "ok": true
+  },
+  {
+    "route": "/review",
+    "url": "http://127.0.0.1:3010/welcome",
+    "status": 304,
+    "title": "เข้าสู่ระบบ · Lnwcost",
+    "screenshot": "review.png",
+    "ok": true
+  },
+  {
+    "route": "/history",
+    "url": "http://127.0.0.1:3010/history",
+    "status": 304,
+    "title": "ประวัติบิล · Lnwcost",
+    "screenshot": "history.png",
+    "ok": true
+  },
+  {
+    "route": "/privacy",
+    "url": "http://127.0.0.1:3010/privacy",
+    "status": 304,
+    "title": "นโยบายความเป็นส่วนตัว · Lnwcost",
+    "screenshot": "privacy.png",
+    "ok": true
+  },
+  {
+    "route": "/terms",
+    "url": "http://127.0.0.1:3010/terms",
+    "status": 304,
+    "title": "ข้อกำหนดการใช้งาน · Lnwcost",
+    "screenshot": "terms.png",
+    "ok": true
+  },
+  {
+    "route": "/welcome",
+    "url": "http://127.0.0.1:3010/welcome",
+    "status": 200,
+    "title": "เข้าสู่ระบบ · Lnwcost",
+    "screenshot": "welcome.png",
+    "ok": true
+  },
+  {
+    "route": "/calendar",
+    "url": "http://127.0.0.1:3010/work",
+    "status": 304,
+    "title": "ติดตามงาน · Lnwcost",
+    "screenshot": "calendar.png",
+    "ok": true
+  },
+  {
+    "route": "/work compose",
+    "screenshot": "work-compose-open.png",
+    "ok": true
+  },
+  {
+    "route": "/work status",
+    "screenshot": "work-status-open.png",
+    "ok": true
+  },
+  {
+    "route": "/ compare",
+    "screenshot": "home-compare-open.png",
+    "ok": true
+  }
+]

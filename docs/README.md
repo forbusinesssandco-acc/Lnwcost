@@ -22,7 +22,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | จับใบเสนอราคา/บิล → ตรวจยอด → ซิงก์ | `/` → `/review` → `POST /api/sheets/sync` | ชีตหลัก (`quotes_and_bills`, `line_items`) |
 | ออกเอกสาร 7 ชนิด | `PoForm` จาก `/` หรือ `/documents` | PDF บน Drive + แท็บ `{kind}_documents` (ชีตหลักและ/หรือชีต `lnwcostSheetKind`) |
 | ค่าใช้จ่ายโปรเจกต์ | `/projects/[title]` กรอกมือ | ชีตแยก `โปรเจกต์` |
-| ตามของถึง | `/calendar` | แท็บ `goods_watch` |
+| ติดตามงาน | `/work` | แท็บ `goods_watch` (+ งานย่อย/เหตุการณ์/สถานะ) |
 | ค้นหาสินค้า → ตระกร้า → ออกเอกสารเปล่า | `/products` → `/` (`PoForm`) | แท็บ `price_history` + spec จาก `line_items`; ตระกร้าใน `sessionStorage` ต่อบัญชี |
 | ดาวน์โหลดชีต / บันทึก PDF ลงเครื่อง | ตั้งค่า / ตัวแก้ไขเอกสารออก | สำเนา `.xlsx`; ไฟล์บนเครื่องเมื่อ localhost |
 

@@ -50,7 +50,7 @@ Professional, clear, concise Thai. Avoid marketing fluff on Operate surfaces; la
 | `/` | Capture, import stacks, quick compare, open any issued document (same `PoForm`; entry `po-editor-entry.tsx`) |
 | `/projects` | Project tabs in the sheet; `/projects/[title]` is the manual expense grid (not a shell link) |
 | `/documents` | List issued PDFs (sheet rows + Drive links); cancel with confirm |
-| `/calendar` | Goods watch from purchase orders or typed rows (`goods_watch`) |
+| `/work` | Work tracking from issued docs, captured quotes/bills, or typed rows (`goods_watch`); `/calendar` redirects here |
 | `/suppliers` | Captured quotes and bills (`CapturedScreen`); shell label `SUPPLIER_LABEL` |
 | `/products` | Search products from `price_history` (+ spec from `line_items`); session cart → open blank `PoForm` on `/` |
 | `/trash` | Restore cancelled sheet rows within 30 days |

@@ -1,10 +1,5 @@
-import type { Metadata } from "next";
-import { GoodsWatchScreen } from "@/components/goods-watch-screen";
-
-export const metadata: Metadata = {
-  title: "ปฏิทิน",
-};
+import { redirect } from "next/navigation";
 
 export default function CalendarPage() {
-  return <GoodsWatchScreen />;
+  redirect("/work");
 }

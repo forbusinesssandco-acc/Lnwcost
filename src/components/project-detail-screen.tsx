@@ -415,11 +415,11 @@ function FadingAutosaveStatusNotice({
 
   return (
     <div
-      className={`grid overflow-hidden transition-[grid-template-rows] duration-[var(--motion-layout-ms)] ease-[var(--motion-ease-out)] motion-reduce:duration-0 ${
+      className={`grid overflow-clip rounded-3xl transition-[grid-template-rows] duration-[var(--motion-layout-ms)] ease-[var(--motion-ease-out)] motion-reduce:duration-0 ${
         collapse ? "grid-rows-[0fr]" : "grid-rows-[1fr]"
       }`}
     >
-      <div className="min-h-0 overflow-hidden">
+      <div className="lnw-collapse-inner">
         <StatusNoticeBanner
           kind="error"
           className={`transition-opacity duration-[var(--motion-fade-ms)] ease-[var(--motion-ease-out)] motion-reduce:transition-none ${

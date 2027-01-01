@@ -10,7 +10,8 @@
 | `/projects` | รายการแท็บงานในชีต — `ProjectsScreen` | ใช่ |
 | `/projects/[title]` | กริดค่าใช้จ่ายงาน (กรอกมือเท่านั้น) — `ProjectExpenseGrid` | ไม่ |
 | `/documents` | รายการเอกสารที่ออกเอง (ชีต + Drive) — `IssuedDocumentsScreen` | ใช่ |
-| `/calendar` | ตามของถึงจากใบสั่งซื้อหรือรายการที่พิมพ์เอง — `GoodsWatchScreen` | ใช่ |
+| `/work` | ติดตามงานจากเอกสารออก เอกสารจับ หรืองานพิมพ์เอง — `GoodsWatchScreen` | ใช่ |
+| `/calendar` | ส่งต่อไป `/work` | ไม่ |
 | `/suppliers` | เอกสารที่จับจากซัพพลายเออร์ — `CapturedScreen` | ใช่ |
 | `/products` | ค้นหาสินค้าจากประวัติราคาในชีต — `ProductsScreen` | ใช่ |
 | `/trash` | กู้คืนรายการที่ยกเลิกภายใน 30 วัน — `TrashScreen` | ใช่ |
@@ -33,7 +34,8 @@
 | `/projects` | `src/app/projects/page.tsx` | `projects-screen.tsx` | สร้าง/ลบแท็บงานในชีต |
 | `/projects/[title]` | `src/app/projects/[title]/page.tsx` | `project-detail-route.tsx` → `project-detail-screen.tsx` | `project-expense-grid.tsx`, `project-expense-summary.tsx` |
 | `/documents` | `src/app/documents/page.tsx` | `issued-documents-screen.tsx` | ยกเลิกเอกสารออก + `ConfirmDialog`; แปลงเป็นเอกสารชนิดถัดไปผ่าน `useSalesDocLaunches` |
-| `/calendar` | `src/app/calendar/page.tsx` | `goods-watch-screen.tsx` | วันตามของบนแท็บ `goods_watch` |
+| `/work` | `src/app/work/page.tsx` | `goods-watch-screen.tsx` | ติดตามงานบนแท็บ `goods_watch` |
+| `/calendar` | `src/app/calendar/page.tsx` | — | ส่งต่อไป `/work` |
 | `/suppliers` | `src/app/suppliers/page.tsx` | `captured-screen.tsx` | รายการ quote/bill จากชีต |
 | `/products` | `src/app/products/page.tsx` | `products-screen.tsx` | `GET /api/sheets/products` → `buildProductList`; ตระกร้า `product-cart.ts` / `use-product-cart.ts`; เปิดเอกสารออกจากตระกร้าที่ `home-screen.tsx` ผ่าน `product-cart-launch.ts`; แอนิเมชัน `product-cart-fly-layer.tsx` ใน `shell.tsx` (`data-lnw-product-cart-fly-target`) |
 | `/trash` | `src/app/trash/page.tsx` | `trash-screen.tsx` | กู้คืนแถวชีต |
@@ -166,7 +168,7 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `/api/sheets/sync` | ซิงก์ captured quote/bill + lines |
 | `/api/sheets/companies` | บริษัทของเรา ↔ ชีต |
 | `/api/sheets/purchase` | บันทึกการซื้อจากเอกสารที่จับ (`purchases` / `purchase_lines`) |
-| `/api/sheets/goods-watch` | รายการตามของถึงบนแท็บ `goods_watch` |
+| `/api/sheets/goods-watch` | รายการติดตามงาน งานย่อย เหตุการณ์ และสถานะทีม |
 | `/api/sheets/issued-doc` | `POST` push เอกสารออกทีละฉบับ (`push-issued-doc.ts` → `google-issued-sales`); `GET` อ่านรายละเอียดหนึ่งฉบับ (`spreadsheetId`, `kind`, `salesDocId`) เพื่อเปิดแก้หรือแปลงชนิด |
 | `/api/sheets/issued-docs` | `GET` รายการเอกสารออก; `DELETE` ยกเลิก (ลบ Drive + แถว) |
 | `/api/sheets/kind-spreadsheet-picks` | `GET` ชีตที่เลือกเป็นชีตชนิด `kind` ได้ (ตรวจหัวคอลัมน์ ไม่ heal) สำหรับกล่องยืนยันสร้างเอกสารใน `PoForm` |
@@ -242,4 +244,4 @@ npm run impeccable:detect:live  # หลัง npm run build; next start พอ�
 
 ## รับของและ audit trail จาก PO
 
-`/calendar` ใช้ `goods-watch-screen.tsx` แสดงรายการตามของจาก `goods_watch` ส่วน `GET /api/sheets/goods-watch?poRecordId=...` อ่านบรรทัด PO และประวัติรับเพื่อแสดงยอดรับสะสม `/api/sheets/goods-watch/receipt` เพิ่มเหตุการณ์ใน `po_receipts` พร้อมผู้บันทึกและวันที่ ไม่เขียนทับเหตุการณ์เดิม ระบบแนะนำรายการค่าขนส่งจากชื่อ แต่ผู้ใช้เลือกประเภทเองตอนรับของ ยอดขนส่งแยกจากยอดรับสินค้า การเพิ่มแถวใช้ Sheets values.append; รหัสเหตุการณ์จาก client ใช้ระบุการส่งซ้ำ การอ่านยอดรับนับเหตุการณ์ตามลำดับแถวในชีตเพียงครั้งเดียวต่อรหัส และไม่นับแถวที่ทำให้ยอดเกิน PO. การเขียนรายการตามของ/รับของและการยกเลิก PO ใช้ `sheet_mutation_locks` ใน Postgres ประสานคำขอข้ามเซิร์ฟเวอร์ จึงต้องตั้ง `DATABASE_URL` สำหรับฟีเจอร์นี้
+`/work` ใช้ `goods-watch-screen.tsx` แสดงการ์ดติดตามจาก `goods_watch` พร้อม `work_checklist` `work_events` และ `work_statuses` ใบสั่งซื้อที่เคยโผล่อัตโนมัติถูกบันทึกลง `goods_watch` ตอนโหลดครั้งแรก ประวัติรับของเก่ายังอ่านจาก `po_receipts` มาแสดงในบันทึกความคืบหน้า `GET /api/sheets/goods-watch?poRecordId=...` และ `/receipt` ยังรับของแบบเดิมได้เมื่อมีผู้เรียก เมื่อลบเอกสาร ระบบถอนการผูก (`doc_missing`) แต่เก็บการ์ดงาน การเขียนใช้ `sheet_mutation_locks` จึงต้องตั้ง `DATABASE_URL`

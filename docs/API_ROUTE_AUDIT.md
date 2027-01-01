@@ -62,7 +62,7 @@
 | `repair` | POST | ซ่อมแท็บซ้ำ | — |
 | `reconcile-mark` | GET, POST | อ่าน/เขียน `appProperties.lnwcostReconcile` บนชีตหลัก | Drive appProperties |
 | `reorder-columns`, `migrate-thai-addresses`, `migrate-identifier-digits`, `remove-thai-label-rows` | POST | ซ่อมเวิร์กบุ๊กเก่าจาก reconcile บริษัท | — |
-| `goods-watch` | GET, POST, PATCH, DELETE | แท็บ `goods_watch` | — |
+| `goods-watch` | GET, POST, PATCH, DELETE | แท็บ `goods_watch` `work_checklist` `work_events` `work_statuses` | — |
 | `rename` | POST | เปลี่ยนชื่อแท็บ | — |
 | `companies` | GET, POST | อ่าน/เขียนแท็บ companies | — |
 | `suppliers` | POST | เขียน suppliers | — |

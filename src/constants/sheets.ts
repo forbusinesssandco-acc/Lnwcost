@@ -12,6 +12,9 @@ export const TAB_NAMES = {
   purchaseLines: "purchase_lines",
   goodsWatch: "goods_watch",
   poReceipts: "po_receipts",
+  workChecklist: "work_checklist",
+  workEvents: "work_events",
+  workStatuses: "work_statuses",
   contacts: "contacts",
 } as const;
 
@@ -24,6 +27,39 @@ export const GOODS_WATCH_HEADERS = [
   "created_by",
   "source",
   "created_at",
+  "status_id",
+  "project_title",
+  "doc_kind",
+  "doc_id",
+  "doc_number",
+  "drive_file_id",
+  "doc_missing",
+] as const;
+
+export const WORK_CHECKLIST_HEADERS = [
+  "item_id",
+  "watch_id",
+  "title",
+  "due_date",
+  "done",
+  "sort",
+  "created_at",
+] as const;
+
+export const WORK_EVENT_HEADERS = [
+  "event_id",
+  "watch_id",
+  "event_date",
+  "note",
+  "created_by",
+  "created_at",
+] as const;
+
+export const WORK_STATUS_HEADERS = [
+  "status_id",
+  "label",
+  "is_done",
+  "sort",
 ] as const;
 
 /** ประวัติรับของ/ค่าขนส่งจาก PO — เพิ่มแถวใหม่ทุกครั้ง ไม่เขียนทับประวัติเดิม */
@@ -358,6 +394,9 @@ export const REQUIRED_TABS = [
   { title: TAB_NAMES.purchaseLines, headers: PURCHASE_LINE_HEADERS },
   { title: TAB_NAMES.goodsWatch, headers: GOODS_WATCH_HEADERS },
   { title: TAB_NAMES.poReceipts, headers: PO_RECEIPT_HEADERS },
+  { title: TAB_NAMES.workChecklist, headers: WORK_CHECKLIST_HEADERS },
+  { title: TAB_NAMES.workEvents, headers: WORK_EVENT_HEADERS },
+  { title: TAB_NAMES.workStatuses, headers: WORK_STATUS_HEADERS },
 ] as const;
 
 export function schemaHeadersForTab(title: string): readonly string[] | undefined {

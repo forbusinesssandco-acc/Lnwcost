@@ -63,7 +63,7 @@ const links = [
   { href: "/", label: "หน้าหลัก" },
   { href: "/projects", label: "โปรเจกต์" },
   { href: "/documents", label: "เอกสาร" },
-  { href: "/calendar", label: "ปฏิทิน" },
+  { href: "/work", label: "ติดตามงาน" },
   { href: "/suppliers", label: SUPPLIER_LABEL },
   { href: "/products", label: "สินค้า" },
   { href: "/trash", label: "ถังขยะ" },
@@ -721,7 +721,7 @@ function NavLinkItems({
               >
                 <NavRouteIcon href={link.href} />
                 {link.href === "/products" ? <NavProductCartBadge accountId={app.accountId} /> : null}
-                {link.href === "/calendar" ? <NavGoodsWatchBadge spreadsheetId={app.spreadsheetId} /> : null}
+                {link.href === "/work" ? <NavGoodsWatchBadge spreadsheetId={app.spreadsheetId} /> : null}
               </span>
               <span className="nav-label whitespace-nowrap">{link.label}</span>
             </span>

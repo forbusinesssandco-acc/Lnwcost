@@ -22,7 +22,7 @@ import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
 import { isDbConfigured } from "@/lib/db/client";
 import { withSheetMutationLock } from "@/lib/db/sheet-mutation-lock";
 import { cancelIssuedDocument, readIssuedSalesDocumentsCatalog, readPurchasePoRows } from "@/lib/issued-doc";
-import { poRecordIdsFromDeleteSnapshot, purgeGoodsWatchPoRecords } from "@/lib/sheets/goods-watch";
+import { docIdsFromDeleteSnapshot, unlinkWorkItemsForDocs } from "@/lib/sheets/goods-watch";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
@@ -293,14 +293,12 @@ export async function DELETE(request: Request) {
       purchaseId: purchaseId || undefined,
       });
       let calendarCleanupFailed = false;
-      if (parsed.data.kind === "po") {
-        const poIds = poRecordIdsFromDeleteSnapshot(snapshot);
-        if (poIds.length > 0) {
-          try {
-            await purgeGoodsWatchPoRecords(session.accessToken, spreadsheetId, poIds);
-          } catch {
-            calendarCleanupFailed = true;
-          }
+      const docIds = docIdsFromDeleteSnapshot(snapshot);
+      if (docIds.length > 0) {
+        try {
+          await unlinkWorkItemsForDocs(session.accessToken, spreadsheetId, docIds);
+        } catch {
+          calendarCleanupFailed = true;
         }
       }
       return { snapshot, calendarCleanupFailed };

@@ -1,8 +1,25 @@
 import { createHash } from "node:crypto";
-import { GOODS_WATCH_HEADERS, PO_RECEIPT_HEADERS, TAB_NAMES } from "@/constants/sheets";
+import {
+  GOODS_WATCH_HEADERS,
+  ISSUED_DOC_KINDS,
+  PO_RECEIPT_HEADERS,
+  TAB_NAMES,
+  WORK_CHECKLIST_HEADERS,
+  WORK_EVENT_HEADERS,
+  WORK_STATUS_HEADERS,
+} from "@/constants/sheets";
 import { normalizeFlexibleDate } from "@/lib/dates";
+import { driveFileIdFromUrl } from "@/lib/drive/files";
 import { readIssuedSalesDocumentDetail, readIssuedSalesDocumentsCatalog } from "@/lib/issued-doc";
-import type { GoodsWatchItem, GoodsWatchSource } from "@/lib/goods-watch";
+import {
+  DEFAULT_WORK_STATUSES,
+  type GoodsWatchItem,
+  type GoodsWatchSource,
+  type WorkBoard,
+  type WorkChecklistItem,
+  type WorkEvent,
+  type WorkStatus,
+} from "@/lib/goods-watch";
 import { suggestPoReceiptType, type PoReceiptEvent, type PoReceiptLine, type PoReceiptType } from "@/lib/goods-watch";
 import { appendTabValues, ensureWorkbookTabs, readTabValues } from "@/lib/sheets/google";
 import { columnLetter, quotedSheet, writeRanges } from "@/lib/sheets/google-sheets-client";
@@ -11,7 +28,7 @@ import { cellsFor } from "@/lib/sheets/rows";
 import { blankDocId } from "@/lib/sheets/blank-doc-schema";
 import { issuedDocTabTitle } from "@/lib/sheets/issued-doc-tabs";
 import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
-import { headerRowsForSchema } from "@/lib/sheets/sheet-header-rows";
+import { headerRowsForSchema, planSchemaHeaderWrite } from "@/lib/sheets/sheet-header-rows";
 
 const TAB = TAB_NAMES.goodsWatch;
 const RECEIPTS_TAB = TAB_NAMES.poReceipts;
@@ -22,7 +39,20 @@ export function poRecordIdsFromDeleteSnapshot(snapshot: SheetDeleteSnapshot): st
   return [...new Set(rows.map((row) => blankDocId(row)).filter(Boolean))];
 }
 
-async function rewriteGoodsWatchRows(token: string, spreadsheetId: string, rows: string[][]): Promise<void> {
+export function docIdsFromDeleteSnapshot(snapshot: SheetDeleteSnapshot): string[] {
+  const ids = new Set<string>();
+  for (const [tab, rows] of Object.entries(snapshot.tabs)) {
+    const issued = ISSUED_DOC_KINDS.some((kind) => issuedDocTabTitle(kind) === tab);
+    if (!issued && tab !== TAB_NAMES.quotes) continue;
+    for (const row of rows) {
+      const id = blankDocId(row) || (row.doc_id ?? "").trim();
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+async function rewriteTabRows(token: string, spreadsheetId: string, tab: string, rows: string[][]): Promise<void> {
   const width = Math.max(rows[0]?.length ?? 0, 1);
   const pad = (row: string[]) => {
     const next = row.slice(0, width);
@@ -31,7 +61,7 @@ async function rewriteGoodsWatchRows(token: string, spreadsheetId: string, rows:
   };
   const values = rows.map(pad);
   await writeRanges(token, spreadsheetId, [{
-    range: `${quotedSheet(TAB)}!A1:${columnLetter(width - 1)}${values.length}`,
+    range: `${quotedSheet(tab)}!A1:${columnLetter(width - 1)}${values.length}`,
     values,
   }]);
 }
@@ -40,26 +70,41 @@ function cell(row: string[], index: number): string {
   return (row[index] ?? "").trim();
 }
 
+function sourceOf(value: string): GoodsWatchSource {
+  if (value === "po" || value === "issued" || value === "captured") return value;
+  return "manual";
+}
+
 function toItem(header: string[], row: string[]): GoodsWatchItem | null {
   const index = (name: string) => header.indexOf(name);
   const id = cell(row, index("watch_id"));
   const followUpDate = cell(row, index("follow_up_date"));
   const title = cell(row, index("title"));
   if (!id || !followUpDate || !title) return null;
-  const source = cell(row, index("source")) === "po" ? "po" : "manual";
+  const source = sourceOf(cell(row, index("source")));
+  const poRecordId = cell(row, index("po_record_id"));
+  const docKind = cell(row, index("doc_kind")) || (source === "po" ? "po" : "");
+  const docId = cell(row, index("doc_id")) || poRecordId;
   return {
     id,
     source,
-    poRecordId: cell(row, index("po_record_id")),
+    poRecordId,
     title,
     supplierName: cell(row, index("supplier_name")),
     followUpDate,
+    statusId: cell(row, index("status_id")) || "todo",
+    projectTitle: cell(row, index("project_title")),
+    docKind,
+    docId,
+    docNumber: cell(row, index("doc_number")) || title,
+    driveFileId: cell(row, index("drive_file_id")),
+    docMissing: cell(row, index("doc_missing")) === "true",
   };
 }
 
 const LIST_CACHE_MS = 20_000;
-const listCache = new Map<string, { at: number; value: GoodsWatchItem[] }>();
-const listInflight = new Map<string, Promise<GoodsWatchItem[]>>();
+const listCache = new Map<string, { at: number; value: WorkBoard }>();
+const listInflight = new Map<string, Promise<WorkBoard>>();
 
 function listCacheKey(token: string, spreadsheetId: string) {
   return `${tokenKey(token)}:${spreadsheetId}`;
@@ -71,14 +116,32 @@ function dropGoodsWatchListCache(token: string, spreadsheetId: string) {
   listInflight.delete(key);
 }
 
-async function ensureTab(token: string, spreadsheetId: string): Promise<string[][]> {
-  await ensureWorkbookTabs(token, spreadsheetId, [TAB]);
-  const rows = await readTabValues(token, spreadsheetId, TAB);
-  if (rows.length === 0 || !rows[0]?.some((value) => value.trim())) {
-    await appendTabValues(token, spreadsheetId, TAB, headerRowsForSchema(GOODS_WATCH_HEADERS));
-    return headerRowsForSchema(GOODS_WATCH_HEADERS);
+async function ensureSchemaTab(
+  token: string,
+  spreadsheetId: string,
+  tab: string,
+  headers: readonly string[],
+): Promise<string[][]> {
+  await ensureWorkbookTabs(token, spreadsheetId, [tab]);
+  const rows = await readTabValues(token, spreadsheetId, tab);
+  const plan = planSchemaHeaderWrite(rows, headers);
+  if (!plan) return rows;
+  if (plan.kind === "full") {
+    await writeRanges(token, spreadsheetId, [{
+      range: `${quotedSheet(tab)}!A1`,
+      values: plan.values,
+    }]);
+    return plan.values;
   }
+  await writeRanges(token, spreadsheetId, [{
+    range: `${quotedSheet(tab)}!A1:${columnLetter(Math.max((rows[0]?.length ?? 1) - 1, 0))}1`,
+    values: [rows[0] ?? []],
+  }]);
   return rows;
+}
+
+async function ensureTab(token: string, spreadsheetId: string): Promise<string[][]> {
+  return ensureSchemaTab(token, spreadsheetId, TAB, GOODS_WATCH_HEADERS);
 }
 
 async function ensureReceiptsTab(token: string, spreadsheetId: string): Promise<string[][]> {
@@ -182,13 +245,101 @@ export async function addPoReceipt(
   return current?.some((item) => item.history.some((event) => event.id === input.receiptId)) ? "ok" : "over-received";
 }
 
-export async function listGoodsWatch(token: string, spreadsheetId: string): Promise<GoodsWatchItem[]> {
+function parseChecklist(rows: string[][]): WorkChecklistItem[] {
+  const header = rows[0] ?? [];
+  const index = (name: string) => header.indexOf(name);
+  return rows.slice(1).flatMap((row) => {
+    const id = cell(row, index("item_id"));
+    const watchId = cell(row, index("watch_id"));
+    const title = cell(row, index("title"));
+    if (!id || !watchId || !title) return [];
+    return [{
+      id,
+      watchId,
+      title,
+      dueDate: cell(row, index("due_date")),
+      done: cell(row, index("done")) === "true",
+      sort: Number(cell(row, index("sort"))) || 0,
+    }];
+  });
+}
+
+function parseEvents(rows: string[][]): WorkEvent[] {
+  const header = rows[0] ?? [];
+  const index = (name: string) => header.indexOf(name);
+  return rows.slice(1).flatMap((row) => {
+    const id = cell(row, index("event_id"));
+    const watchId = cell(row, index("watch_id"));
+    if (!id || !watchId) return [];
+    return [{
+      id,
+      watchId,
+      eventDate: cell(row, index("event_date")),
+      note: cell(row, index("note")),
+      createdBy: cell(row, index("created_by")),
+    }];
+  });
+}
+
+function parseStatuses(rows: string[][]): WorkStatus[] {
+  const header = rows[0] ?? [];
+  const index = (name: string) => header.indexOf(name);
+  const statuses = rows.slice(1).flatMap((row) => {
+    const id = cell(row, index("status_id"));
+    const label = cell(row, index("label"));
+    if (!id || !label) return [];
+    return [{
+      id,
+      label,
+      isDone: cell(row, index("is_done")) === "true",
+      sort: Number(cell(row, index("sort"))) || 0,
+    }];
+  });
+  return statuses.sort((a, b) => a.sort - b.sort);
+}
+
+async function seedStatuses(token: string, spreadsheetId: string, rows: string[][]): Promise<WorkStatus[]> {
+  const parsed = parseStatuses(rows);
+  if (parsed.length > 0) return parsed;
+  await appendTabValues(token, spreadsheetId, TAB_NAMES.workStatuses, DEFAULT_WORK_STATUSES.map((status) => cellsFor(WORK_STATUS_HEADERS, {
+    status_id: status.id,
+    label: status.label,
+    is_done: status.isDone ? "true" : "false",
+    sort: String(status.sort),
+  })));
+  return DEFAULT_WORK_STATUSES;
+}
+
+function receiptEventsForWatch(receiptRows: string[][], items: GoodsWatchItem[]): WorkEvent[] {
+  const header = receiptRows[0] ?? [];
+  const index = (name: string) => header.indexOf(name);
+  const byPo = new Map(items.filter((item) => item.poRecordId).map((item) => [item.poRecordId, item.id]));
+  return receiptRows.slice(1).flatMap((row) => {
+    const receiptId = cell(row, index("receipt_id"));
+    const po = cell(row, index("po_record_id"));
+    const watchId = byPo.get(po);
+    if (!receiptId || !watchId) return [];
+    const type = cell(row, index("receipt_type")) === "shipping" ? "ค่าขนส่ง" : "สินค้า";
+    const qty = cell(row, index("quantity"));
+    const unit = cell(row, index("unit"));
+    const name = cell(row, index("item_name"));
+    return [{
+      id: `receipt:${receiptId}`,
+      watchId,
+      eventDate: cell(row, index("received_date")),
+      note: `รับ${type} ${qty} ${unit} · ${name}`.trim(),
+      createdBy: cell(row, index("received_by")),
+    }];
+  });
+}
+
+export async function listWorkBoard(token: string, spreadsheetId: string): Promise<WorkBoard> {
   const key = listCacheKey(token, spreadsheetId);
   const cached = listCache.get(key);
   if (cached && Date.now() - cached.at < LIST_CACHE_MS) return cached.value;
   const pending = listInflight.get(key);
   if (pending) return pending;
-  const run = loadGoodsWatchList(token, spreadsheetId)
+  const run = loadWorkBoard(token, spreadsheetId)
     .then((value) => {
       listCache.set(key, { at: Date.now(), value });
       return value;
@@ -200,43 +351,106 @@ export async function listGoodsWatch(token: string, spreadsheetId: string): Prom
   return run;
 }
 
-async function loadGoodsWatchList(token: string, spreadsheetId: string): Promise<GoodsWatchItem[]> {
-  const [rows, documents] = await Promise.all([
+export async function listGoodsWatch(token: string, spreadsheetId: string): Promise<GoodsWatchItem[]> {
+  return (await listWorkBoard(token, spreadsheetId)).items;
+}
+
+async function loadWorkBoard(token: string, spreadsheetId: string): Promise<WorkBoard> {
+  const [watchRows, checklistRows, eventRows, statusRows, receiptRows, documents, quoteRows] = await Promise.all([
     ensureTab(token, spreadsheetId),
-    readIssuedSalesDocumentsCatalog(token, spreadsheetId, ["po"]),
+    ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workChecklist, WORK_CHECKLIST_HEADERS),
+    ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workEvents, WORK_EVENT_HEADERS),
+    ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workStatuses, WORK_STATUS_HEADERS),
+    ensureReceiptsTab(token, spreadsheetId),
+    readIssuedSalesDocumentsCatalog(token, spreadsheetId),
+    readTabValues(token, spreadsheetId, TAB_NAMES.quotes).catch(() => [] as string[][]),
   ]);
-  const header = rows[0] ?? [];
+  const statuses = await seedStatuses(token, spreadsheetId, statusRows);
+  const issuedIds = new Set(documents.map((doc) => (doc.doc_id ?? doc.sales_doc_id ?? "").trim()).filter(Boolean));
+  const quoteHeader = quoteRows[0] ?? [];
+  const quoteIdCol = quoteHeader.indexOf("doc_id");
+  const capturedIds = new Set(quoteRows.slice(1).map((row) => cell(row, quoteIdCol)).filter(Boolean));
+
+  const header = watchRows[0] ?? [];
   const items: GoodsWatchItem[] = [];
-  const seen = new Set<string>();
+  const seenPo = new Set<string>();
   const seenIds = new Set<string>();
-  for (const row of rows.slice(1)) {
-    const id = cell(row, header.indexOf("watch_id"));
+  const migrated: string[][] = [watchRows[0] ?? [...GOODS_WATCH_HEADERS]];
+  let dirty = false;
+
+  for (const row of watchRows.slice(1)) {
+    const next = row.slice();
+    while (next.length < header.length) next.push("");
+    const id = cell(next, header.indexOf("watch_id"));
     if (id && seenIds.has(id)) continue;
     if (id) seenIds.add(id);
-    const po = cell(row, header.indexOf("po_record_id"));
-    if (po && cell(row, header.indexOf("source")) === "po") {
-      if (seen.has(po)) continue;
-      seen.add(po); // A cleared follow-up date keeps a closed PO off the calendar.
+    const source = cell(next, header.indexOf("source"));
+    const po = cell(next, header.indexOf("po_record_id"));
+    if (po && (source === "po" || cell(next, header.indexOf("doc_kind")) === "po")) {
+      if (seenPo.has(po)) continue;
+      seenPo.add(po);
     }
-    const item = toItem(header, row);
-    if (item) items.push(item);
+    if (!cell(next, header.indexOf("status_id"))) {
+      const col = header.indexOf("status_id");
+      if (col >= 0) {
+        next[col] = "todo";
+        dirty = true;
+      }
+    }
+    if (source === "po" && po && !cell(next, header.indexOf("doc_id"))) {
+      const kindCol = header.indexOf("doc_kind");
+      const idCol = header.indexOf("doc_id");
+      if (kindCol >= 0) next[kindCol] = "po";
+      if (idCol >= 0) next[idCol] = po;
+      dirty = true;
+    }
+    migrated.push(next);
+    const item = toItem(header, next);
+    if (!item) continue;
+    if (item.docId && (item.source === "issued" || item.source === "po" || item.docKind)) {
+      if (!issuedIds.has(item.docId) && item.source !== "captured" && item.source !== "manual") item.docMissing = true;
+    }
+    if (item.source === "captured" && item.docId && !capturedIds.has(item.docId)) item.docMissing = true;
+    items.push(item);
   }
+
   for (const doc of documents) {
+    if (doc.doc_kind !== "po") continue;
     const poRecordId = doc.doc_id?.trim() || doc.sales_doc_id?.trim();
-    if (doc.doc_kind !== "po" || !poRecordId || seen.has(poRecordId)) continue;
+    if (!poRecordId || seenPo.has(poRecordId)) continue;
     const followUpDate = normalizeFlexibleDate(doc.due_date ?? "") || normalizeFlexibleDate(doc.doc_date ?? "");
     if (!followUpDate) continue;
-    seen.add(poRecordId);
-    items.push({
-      id: `auto-po:${createHash("sha256").update(poRecordId).digest("hex")}`,
-      source: "po",
-      poRecordId,
+    seenPo.add(poRecordId);
+    const id = `auto-po:${createHash("sha256").update(poRecordId).digest("hex")}`;
+    const driveFileId = driveFileIdFromUrl(doc.drive_url ?? "") ?? "";
+    const created = cellsFor(GOODS_WATCH_HEADERS, {
+      watch_id: id,
       title: doc.doc_number?.trim() || poRecordId,
-      supplierName: doc.counterparty_name?.trim() ?? "",
-      followUpDate,
+      supplier_name: doc.counterparty_name?.trim() ?? "",
+      po_record_id: poRecordId,
+      follow_up_date: followUpDate,
+      created_by: "",
+      source: "po",
+      created_at: new Date().toISOString(),
+      status_id: "todo",
+      doc_kind: "po",
+      doc_id: poRecordId,
+      doc_number: doc.doc_number?.trim() || poRecordId,
+      drive_file_id: driveFileId,
     });
+    migrated.push(created);
+    dirty = true;
+    const item = toItem([...GOODS_WATCH_HEADERS], created);
+    if (item) items.push(item);
   }
-  return items;
+
+  if (dirty) {
+    await rewriteTabRows(token, spreadsheetId, TAB, migrated);
+  }
+
+  const checklist = parseChecklist(checklistRows);
+  const events = [...parseEvents(eventRows), ...receiptEventsForWatch(receiptRows, items)];
+  return { items, checklist, events, statuses };
 }
 
 export async function addGoodsWatch(
@@ -250,20 +464,18 @@ export async function addGoodsWatch(
     title: string;
     supplierName: string;
     followUpDate: string;
+    statusId?: string;
+    projectTitle?: string;
+    docKind?: string;
+    docId?: string;
+    docNumber?: string;
+    driveFileId?: string;
   },
 ): Promise<void> {
   dropGoodsWatchListCache(token, spreadsheetId);
   const rows = await ensureTab(token, spreadsheetId);
   const header = rows[0] ?? [];
   if (rows.slice(1).some((row) => cell(row, header.indexOf("watch_id")) === input.id)) return;
-  if (input.source === "po") {
-    const existing = rows.slice(1).find((row) => cell(row, header.indexOf("source")) === "po"
-      && cell(row, header.indexOf("po_record_id")) === input.poRecordId);
-    if (existing) {
-      await updateGoodsWatchDate(token, spreadsheetId, cell(existing, header.indexOf("watch_id")), input.followUpDate, createdBy);
-      return;
-    }
-  }
   await appendTabValues(token, spreadsheetId, TAB, [
     cellsFor(GOODS_WATCH_HEADERS, {
       watch_id: input.id,
@@ -274,9 +486,41 @@ export async function addGoodsWatch(
       created_by: createdBy,
       source: input.source,
       created_at: new Date().toISOString(),
+      status_id: input.statusId?.trim() || "todo",
+      project_title: input.projectTitle?.trim() ?? "",
+      doc_kind: input.docKind?.trim() ?? (input.source === "po" ? "po" : ""),
+      doc_id: input.docId?.trim() || input.poRecordId,
+      doc_number: input.docNumber?.trim() || input.title,
+      drive_file_id: input.driveFileId?.trim() ?? "",
+      doc_missing: "",
     }),
   ]);
   dropGoodsWatchListCache(token, spreadsheetId);
+}
+
+async function writeWatchRow(
+  token: string,
+  spreadsheetId: string,
+  watchId: string,
+  patch: Record<string, string>,
+): Promise<boolean> {
+  const rows = await ensureTab(token, spreadsheetId);
+  const header = rows[0] ?? [];
+  const idCol = header.indexOf("watch_id");
+  const rowIndex = rows.findIndex((row, index) => index > 0 && cell(row, idCol) === watchId);
+  if (rowIndex < 0) return false;
+  const next = rows[rowIndex].slice();
+  while (next.length < header.length) next.push("");
+  for (const [name, value] of Object.entries(patch)) {
+    const col = header.indexOf(name);
+    if (col >= 0) next[col] = value;
+  }
+  await writeRanges(token, spreadsheetId, [{
+    range: `${quotedSheet(TAB)}!A${rowIndex + 1}:${columnLetter(next.length - 1)}${rowIndex + 1}`,
+    values: [next],
+  }]);
+  dropGoodsWatchListCache(token, spreadsheetId);
+  return true;
 }
 
 export async function updateGoodsWatchDate(
@@ -287,27 +531,29 @@ export async function updateGoodsWatchDate(
   createdBy: string,
 ): Promise<boolean> {
   dropGoodsWatchListCache(token, spreadsheetId);
-  const rows = await ensureTab(token, spreadsheetId);
-  const header = rows[0] ?? [];
-  const idCol = header.indexOf("watch_id");
-  const dateCol = header.indexOf("follow_up_date");
-  const rowIndex = rows.findIndex((row, index) => index > 0 && cell(row, idCol) === watchId);
-  if (rowIndex < 0 && watchId.startsWith("auto-po:")) {
+  const updated = await writeWatchRow(token, spreadsheetId, watchId, { follow_up_date: followUpDate });
+  if (updated) return true;
+  if (watchId.startsWith("auto-po:")) {
     const item = (await listGoodsWatch(token, spreadsheetId)).find((entry) => entry.id === watchId);
     if (!item) return false;
     await addGoodsWatch(token, spreadsheetId, createdBy, { ...item, followUpDate });
     return true;
   }
-  if (rowIndex < 0 || dateCol < 0) return false;
-  const next = rows[rowIndex].slice();
-  while (next.length <= dateCol) next.push("");
-  next[dateCol] = followUpDate;
-  await writeRanges(token, spreadsheetId, [{
-    range: `${quotedSheet(TAB)}!A${rowIndex + 1}:${columnLetter(next.length - 1)}${rowIndex + 1}`,
-    values: [next],
-  }]);
-  dropGoodsWatchListCache(token, spreadsheetId);
-  return true;
+  return false;
+}
+
+export async function updateWorkItem(
+  token: string,
+  spreadsheetId: string,
+  watchId: string,
+  patch: { followUpDate?: string; statusId?: string; projectTitle?: string; title?: string },
+): Promise<boolean> {
+  const next: Record<string, string> = {};
+  if (patch.followUpDate != null) next.follow_up_date = patch.followUpDate;
+  if (patch.statusId != null) next.status_id = patch.statusId;
+  if (patch.projectTitle != null) next.project_title = patch.projectTitle;
+  if (patch.title != null) next.title = patch.title;
+  return writeWatchRow(token, spreadsheetId, watchId, next);
 }
 
 export async function removeGoodsWatch(
@@ -329,36 +575,145 @@ export async function removeGoodsWatch(
   const width = Math.max(header.length, 1);
   const values = kept.map((row) => row.slice());
   while (values.length < rows.length) values.push(Array.from({ length: width }, () => ""));
-  await rewriteGoodsWatchRows(token, spreadsheetId, values);
+  await rewriteTabRows(token, spreadsheetId, TAB, values);
   dropGoodsWatchListCache(token, spreadsheetId);
   return true;
 }
 
-/** ลบแถวปฏิทินที่ผูก PO ที่ถูกลบแล้ว (po_record_id ตรงกับรหัสใบสั่งซื้อ) */
+/** เมื่อลบเอกสาร ให้ถอนการผูกแต่เก็บการ์ดงาน */
+export async function unlinkWorkItemsForDocs(
+  token: string,
+  spreadsheetId: string,
+  docIds: string[],
+): Promise<void> {
+  const wanted = new Set(docIds.map((id) => id.trim()).filter(Boolean));
+  if (wanted.size === 0) return;
+  dropGoodsWatchListCache(token, spreadsheetId);
+  const rows = await ensureTab(token, spreadsheetId);
+  const header = rows[0] ?? [];
+  const docCol = header.indexOf("doc_id");
+  const poCol = header.indexOf("po_record_id");
+  const missingCol = header.indexOf("doc_missing");
+  if (missingCol < 0) return;
+  let changed = false;
+  const next = rows.map((row, index) => {
+    if (index === 0) return row;
+    const docId = cell(row, docCol);
+    const poId = cell(row, poCol);
+    if (!wanted.has(docId) && !wanted.has(poId)) return row;
+    const copy = row.slice();
+    while (copy.length <= missingCol) copy.push("");
+    copy[missingCol] = "true";
+    changed = true;
+    return copy;
+  });
+  if (!changed) return;
+  await rewriteTabRows(token, spreadsheetId, TAB, next);
+  dropGoodsWatchListCache(token, spreadsheetId);
+}
+
 export async function purgeGoodsWatchPoRecords(
   token: string,
   spreadsheetId: string,
   poRecordIds: string[],
 ): Promise<void> {
-  const wanted = new Set(poRecordIds.map((id) => id.trim()).filter(Boolean));
-  if (wanted.size === 0) return;
+  await unlinkWorkItemsForDocs(token, spreadsheetId, poRecordIds);
+}
+
+export async function addWorkChecklistItem(
+  token: string,
+  spreadsheetId: string,
+  input: { id: string; watchId: string; title: string; dueDate: string },
+): Promise<void> {
   dropGoodsWatchListCache(token, spreadsheetId);
-  const rows = await ensureTab(token, spreadsheetId);
+  const rows = await ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workChecklist, WORK_CHECKLIST_HEADERS);
+  if (rows.slice(1).some((row) => cell(row, (rows[0] ?? []).indexOf("item_id")) === input.id)) return;
+  await appendTabValues(token, spreadsheetId, TAB_NAMES.workChecklist, [cellsFor(WORK_CHECKLIST_HEADERS, {
+    item_id: input.id,
+    watch_id: input.watchId,
+    title: input.title,
+    due_date: input.dueDate,
+    done: "",
+    sort: String(rows.length),
+    created_at: new Date().toISOString(),
+  })]);
+  dropGoodsWatchListCache(token, spreadsheetId);
+}
+
+export async function updateWorkChecklistItem(
+  token: string,
+  spreadsheetId: string,
+  itemId: string,
+  patch: { title?: string; dueDate?: string; done?: boolean },
+): Promise<boolean> {
+  dropGoodsWatchListCache(token, spreadsheetId);
+  const rows = await ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workChecklist, WORK_CHECKLIST_HEADERS);
   const header = rows[0] ?? [];
-  const poCol = header.indexOf("po_record_id");
-  const sourceCol = header.indexOf("source");
-  if (poCol < 0) return;
-  const kept = rows.filter((row, index) => {
-    if (index === 0) return true;
-    if (cell(row, sourceCol) !== "po") return true;
-    const po = cell(row, poCol);
-    return !po || !wanted.has(po);
-  });
-  if (kept.length === rows.length) return;
-  const clearedTail = [
-    ...kept,
-    ...Array.from({ length: rows.length - kept.length }, () => Array.from({ length: Math.max(header.length, 1) }, () => "")),
+  const rowIndex = rows.findIndex((row, index) => index > 0 && cell(row, header.indexOf("item_id")) === itemId);
+  if (rowIndex < 0) return false;
+  const next = rows[rowIndex].slice();
+  while (next.length < header.length) next.push("");
+  if (patch.title != null) next[header.indexOf("title")] = patch.title;
+  if (patch.dueDate != null) next[header.indexOf("due_date")] = patch.dueDate;
+  if (patch.done != null) next[header.indexOf("done")] = patch.done ? "true" : "";
+  await writeRanges(token, spreadsheetId, [{
+    range: `${quotedSheet(TAB_NAMES.workChecklist)}!A${rowIndex + 1}:${columnLetter(next.length - 1)}${rowIndex + 1}`,
+    values: [next],
+  }]);
+  dropGoodsWatchListCache(token, spreadsheetId);
+  return true;
+}
+
+export async function removeWorkChecklistItem(token: string, spreadsheetId: string, itemId: string): Promise<boolean> {
+  dropGoodsWatchListCache(token, spreadsheetId);
+  const rows = await ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workChecklist, WORK_CHECKLIST_HEADERS);
+  const header = rows[0] ?? [];
+  const kept = rows.filter((row, index) => index === 0 || cell(row, header.indexOf("item_id")) !== itemId);
+  if (kept.length === rows.length) return false;
+  const width = Math.max(header.length, 1);
+  const values = kept.map((row) => row.slice());
+  while (values.length < rows.length) values.push(Array.from({ length: width }, () => ""));
+  await rewriteTabRows(token, spreadsheetId, TAB_NAMES.workChecklist, values);
+  dropGoodsWatchListCache(token, spreadsheetId);
+  return true;
+}
+
+export async function addWorkEvent(
+  token: string,
+  spreadsheetId: string,
+  createdBy: string,
+  input: { id: string; watchId: string; eventDate: string; note: string },
+): Promise<void> {
+  dropGoodsWatchListCache(token, spreadsheetId);
+  const rows = await ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workEvents, WORK_EVENT_HEADERS);
+  if (rows.slice(1).some((row) => cell(row, (rows[0] ?? []).indexOf("event_id")) === input.id)) return;
+  await appendTabValues(token, spreadsheetId, TAB_NAMES.workEvents, [cellsFor(WORK_EVENT_HEADERS, {
+    event_id: input.id,
+    watch_id: input.watchId,
+    event_date: input.eventDate,
+    note: input.note,
+    created_by: createdBy,
+    created_at: new Date().toISOString(),
+  })]);
+  dropGoodsWatchListCache(token, spreadsheetId);
+}
+
+export async function saveWorkStatuses(
+  token: string,
+  spreadsheetId: string,
+  statuses: { id: string; label: string; isDone: boolean }[],
+): Promise<void> {
+  dropGoodsWatchListCache(token, spreadsheetId);
+  await ensureSchemaTab(token, spreadsheetId, TAB_NAMES.workStatuses, WORK_STATUS_HEADERS);
+  const values = [
+    [...WORK_STATUS_HEADERS],
+    ...statuses.map((status, index) => cellsFor(WORK_STATUS_HEADERS, {
+      status_id: status.id,
+      label: status.label,
+      is_done: status.isDone ? "true" : "false",
+      sort: String(index + 1),
+    })),
   ];
-  await rewriteGoodsWatchRows(token, spreadsheetId, clearedTail);
+  await rewriteTabRows(token, spreadsheetId, TAB_NAMES.workStatuses, values);
   dropGoodsWatchListCache(token, spreadsheetId);
 }

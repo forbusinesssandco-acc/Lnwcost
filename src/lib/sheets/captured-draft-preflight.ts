@@ -1,5 +1,6 @@
 import { draftToPricing } from "@/lib/draft";
 import { priceBill, type PricingResult } from "@/lib/pricing-engine";
+import { preflightCapturedDraftReview } from "@/lib/sheets/captured-draft-preflight-review";
 
 import { partyIdFromNameAndBranch } from "@/lib/sheets/ids";
 import { buildSyncRecords, type SyncRecords } from "@/lib/sheets/rows";
@@ -26,18 +27,7 @@ export function preflightCapturedDraft(
 
   const pricing = priceBill(draftToPricing(draft));
 
-  if (policy === "review") {
-    if (!pricing.canSync || !draft.supplierName.trim()) {
-      return {
-        ok: false,
-        error: !draft.supplierName.trim()
-          ? "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก"
-          : issueMessages(pricing)[0] ?? "ยังบันทึกไม่ได้",
-        pricing,
-      };
-    }
-    return { ok: true, draft, pricing };
-  }
+  if (policy === "review") return preflightCapturedDraftReview(draft);
 
   if (policy === "sync-api") {
     if (!draft.supplierName && pricing.lines.length === 0) {

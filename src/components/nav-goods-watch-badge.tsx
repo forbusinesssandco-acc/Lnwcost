@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cachedClientFetch, invalidateClientFetch } from "@/lib/sheets/client-fetch-cache";
+import { isWorkItemDone, type GoodsWatchItem, type WorkBoard } from "@/lib/goods-watch";
 
 export function NavGoodsWatchBadge({ spreadsheetId }: { spreadsheetId: string }) {
   const [count, setCount] = useState(0);
@@ -14,9 +15,12 @@ export function NavGoodsWatchBadge({ spreadsheetId }: { spreadsheetId: string })
           const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
           const data = await response.json();
           if (!response.ok) throw new Error("goods-watch");
-          return data as { items?: unknown[] };
+          return data as WorkBoard;
         });
-        if (active) setCount(Array.isArray(payload.items) ? payload.items.length : 0);
+        const items = Array.isArray(payload.items) ? payload.items as GoodsWatchItem[] : [];
+        const checklist = payload.checklist ?? [];
+        const statuses = payload.statuses ?? [];
+        if (active) setCount(items.filter((item) => !isWorkItemDone(item, checklist, statuses)).length);
       } catch { /* Keep the last known count when the sheet is temporarily unavailable. */ }
     };
     const reload = () => {
@@ -33,5 +37,5 @@ export function NavGoodsWatchBadge({ spreadsheetId }: { spreadsheetId: string })
     };
   }, [spreadsheetId]);
   if (count <= 0) return null;
-  return <span aria-label={`${count} รายการตามของ`} className="num absolute -right-1.5 -top-1.5 flex min-h-[1rem] min-w-[1rem] items-center justify-center rounded-full bg-[var(--amber)] px-0.5 text-[10px] leading-none text-white">{count > 99 ? "99+" : count}</span>;
+  return <span aria-label={`${count} รายการติดตามที่ยังไม่เสร็จ`} className="num absolute -right-1.5 -top-1.5 flex min-h-[1rem] min-w-[1rem] items-center justify-center rounded-full bg-[var(--amber)] px-0.5 text-[10px] leading-none text-white">{count > 99 ? "99+" : count}</span>;
 }

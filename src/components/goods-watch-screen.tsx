@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarCheck, CalendarDays, ClockAlert, PackageCheck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarCheck, CalendarDays, ClockAlert, ListFilter, Settings2 } from "lucide-react";
+import { GlassSelect, type GlassSelectOption } from "@/components/glass-select";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DocumentLightbox } from "@/components/import-quote-document-preview";
 import {
   BentoTile,
   Button,
@@ -16,94 +18,75 @@ import {
   focusRing,
   operateRecordListClass,
 } from "@/components/ui";
+import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { formatDisplayDate } from "@/lib/dates";
-import { isoDate, isOverdue, monthCells, type GoodsWatchItem, type PoReceiptLine, type PoReceiptType } from "@/lib/goods-watch";
+import {
+  isoDate,
+  isOverdue,
+  isWorkItemDone,
+  isWorkItemOverdue,
+  monthCells,
+  workItemDates,
+  type GoodsWatchItem,
+  type WorkBoard,
+  type WorkChecklistItem,
+  type WorkEvent,
+  type WorkStatus,
+} from "@/lib/goods-watch";
+import { capturedDocTypeLabel } from "@/lib/notice-copy";
+import { issuedDocKindLabel } from "@/lib/po/issued-doc-labels";
 import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
 
-type PoOption = { salesDocId: string; number: string; supplierName: string };
-type ManualDraft = { id: string; title: string; supplierName: string; followUpDate: string };
-type PoDraft = { id: string; poId: string; followUpDate: string };
-type PendingRemove = { id: string; title: string; mode: "arrive" | "delete" | "close" };
+type IssuedOption = { salesDocId: string; kind: string; number: string; counterpartyName: string; driveFileId: string };
+type AddMode = "issued" | "manual";
+type PendingRemove = { kind: "item" | "check" | "status"; id: string; title: string };
 
 const composeFieldClass = "min-h-11 text-sm";
+const statusRowInputClass = "min-h-9 text-sm";
 const composeDateClass = "min-h-11 !h-11 !max-h-11 !px-2 text-center text-sm";
 const WEEKDAYS = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const EMPTY_BOARD: WorkBoard = { items: [], checklist: [], events: [], statuses: [] };
 
-function WatchRow({
-  item,
-  overdue,
-  busy,
-  onDate,
-  onArrive,
-  onDelete,
-}: {
-  item: GoodsWatchItem;
-  overdue: boolean;
-  busy: boolean;
-  onDate: (id: string, date: string) => void;
-  onArrive: (item: GoodsWatchItem) => void;
-  onDelete: (item: GoodsWatchItem) => void;
-}) {
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-      {/* กว้างขั้นต่ำ 12rem: ช่องแคบให้ปุ่มตกบรรทัดใหม่ แทนบีบชื่อจนตัดทีละตัวอักษร */}
-      <div className="min-w-48 flex-1 wrap-break-word">
-        <p className="text-ink">{item.title}</p>
-        <p className="text-sm text-ink/70">
-          {item.supplierName || "ไม่ระบุซัพพลายเออร์"}
-          {overdue ? <span className="text-[var(--amber-ink)]"> · เกินกำหนด</span> : null}
-        </p>
-      </div>
-      <div className="ml-auto flex items-center gap-1">
-        <ThaiDateInput
-          className="w-[6.5rem]"
-          inputClassName="company-form-text-input !min-h-0 !h-8 !max-h-8 rounded-xl !px-2 py-0 text-center text-sm"
-          value={item.followUpDate}
-          onChange={(date) => date && onDate(item.id, date)}
-          disabled={busy}
-        />
-        <GlassHintIconButton hint={item.source === "po" ? "บันทึกรับของ" : "ถึงแล้ว"} ariaLabel={`${item.source === "po" ? "บันทึกรับของ" : "สินค้าถึงแล้ว"} ${item.title}`} disabled={busy} onClick={() => onArrive(item)}>
-          <LucideGlyph icon={PackageCheck} size={20} className="text-[var(--ok)]" />
-        </GlassHintIconButton>
-        <GlassHintIconButton hint="ลบ" ariaLabel={`ลบ ${item.title}`} disabled={busy} onClick={() => onDelete(item)}>
-          <DeleteTrashGlyph size={20} />
-        </GlassHintIconButton>
-      </div>
-    </li>
-  );
+function kindLabel(item: GoodsWatchItem): string {
+  if (item.source === "manual") return "งานที่พิมพ์เอง";
+  if (item.source === "captured") return capturedDocTypeLabel(item.docKind === "bill" ? "bill" : "quote");
+  return issuedDocKindLabel(item.docKind || (item.source === "po" ? "po" : item.docKind));
 }
 
 export function GoodsWatchScreen() {
   const sheets = useGoogleSheets();
   const [today, setToday] = useState("");
-  const [items, setItems] = useState<GoodsWatchItem[]>([]);
+  const [board, setBoard] = useState<WorkBoard>(EMPTY_BOARD);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [composeMounted, setComposeMounted] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
-  const [source, setSource] = useState<"po" | "manual">("po");
-  const [pos, setPos] = useState<PoOption[]>([]);
-  const [poId, setPoId] = useState("");
-  const poIdRef = useRef("");
-  const [previewLines, setPreviewLines] = useState<PoReceiptLine[]>([]);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [receiptRequestIds, setReceiptRequestIds] = useState<Record<string, string>>({});
-  const [manualDrafts, setManualDrafts] = useState<ManualDraft[]>([{ id: "manual-initial", title: "", supplierName: "", followUpDate: "" }]);
-  const [poDrafts, setPoDrafts] = useState<PoDraft[]>([{ id: "po-initial", poId: "", followUpDate: "" }]);
+  const [addMode, setAddMode] = useState<AddMode | "">("");
+  const [issuedKind, setIssuedKind] = useState("po");
+  const [issuedDocs, setIssuedDocs] = useState<IssuedOption[]>([]);
+  const [issuedId, setIssuedId] = useState("");
+  const [manualTitle, setManualTitle] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
+  const [projectTitle, setProjectTitle] = useState("");
+  const [projects, setProjects] = useState<string[]>([]);
   const [cursor, setCursor] = useState({ year: 0, month: 0 });
   const [selected, setSelected] = useState("");
+  const [openId, setOpenId] = useState("");
   const [pending, setPending] = useState<PendingRemove | null>(null);
-  const [receiptTarget, setReceiptTarget] = useState<GoodsWatchItem | null>(null);
-  const [receiptLines, setReceiptLines] = useState<PoReceiptLine[]>([]);
-  const [receiptDate, setReceiptDate] = useState("");
-  const [receiptQty, setReceiptQty] = useState<Record<string, string>>({});
-  const [receiptType, setReceiptType] = useState<Record<string, PoReceiptType>>({});
-  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [filterKind, setFilterKind] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [filterProject, setFilterProject] = useState("");
+  const [checkTitle, setCheckTitle] = useState("");
+  const [checkDate, setCheckDate] = useState("");
+  const [eventNote, setEventNote] = useState("");
+  const [eventDate, setEventDate] = useState("");
+  const [statusDraft, setStatusDraft] = useState<WorkStatus[]>([]);
+  const [editingStatus, setEditingStatus] = useState(false);
+  const [preview, setPreview] = useState<{ url: string; bytes: ArrayBuffer; name: string; label: string } | null>(null);
 
   useEffect(() => {
     if (adding) {
@@ -117,15 +100,13 @@ export function GoodsWatchScreen() {
   }, [adding]);
 
   useEffect(() => {
-    // prerender ปฏิเสธ new Date() ระหว่างเรนเดอร์
     /* eslint-disable react-hooks/set-state-in-effect */
     const now = new Date();
     const iso = isoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
     setToday(iso);
     setFollowUpDate(iso);
-    setManualDrafts((rows) => rows.map((row) => ({ ...row, id: row.id === "manual-initial" ? crypto.randomUUID() : row.id, followUpDate: row.followUpDate || iso })));
-    setPoDrafts((rows) => rows.map((row) => ({ ...row, id: row.id === "po-initial" ? crypto.randomUUID() : row.id, followUpDate: row.followUpDate || iso })));
-    setReceiptDate(iso);
+    setCheckDate(iso);
+    setEventDate(iso);
     setSelected(iso);
     setCursor({ year: now.getFullYear(), month: now.getMonth() + 1 });
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -139,12 +120,17 @@ export function GoodsWatchScreen() {
       const data = await cachedClientFetch(`sheet:${sheets.spreadsheetId}:goods-watch`, async () => {
         const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
         const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || "โหลดปฏิทินไม่สำเร็จ");
-        return payload as { items?: GoodsWatchItem[] };
+        if (!response.ok) throw new Error(payload.error || "โหลดรายการติดตามงานไม่สำเร็จ");
+        return payload as WorkBoard;
       });
-      setItems(data.items ?? []);
+      setBoard({
+        items: data.items ?? [],
+        checklist: data.checklist ?? [],
+        events: data.events ?? [],
+        statuses: data.statuses ?? [],
+      });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "โหลดปฏิทินไม่สำเร็จ");
+      setError(cause instanceof Error ? cause.message : "โหลดรายการติดตามงานไม่สำเร็จ");
     } finally {
       setLoading(false);
     }
@@ -157,45 +143,105 @@ export function GoodsWatchScreen() {
   }, [load]);
 
   useEffect(() => {
-    if (!adding || source !== "po" || !sheets.spreadsheetId) return;
+    if (!adding || !sheets.spreadsheetId) return;
+    let cancel = false;
+    void cachedClientFetch(`sheet:${sheets.spreadsheetId}:projects`, async () => {
+      const response = await fetch(`/api/sheets/projects?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "โหลดโปรเจกต์ไม่สำเร็จ");
+      return payload as { projects?: { title?: string }[] };
+    }).then((data) => {
+      if (!cancel) setProjects((data.projects ?? []).map((row) => row.title ?? "").filter(Boolean));
+    }).catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, [adding, sheets.spreadsheetId]);
+
+  useEffect(() => {
+    if (!adding || addMode !== "issued" || !sheets.spreadsheetId) return;
     let cancel = false;
     void fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`)
       .then((response) => response.json())
       .then((data) => {
         if (cancel) return;
-        const options: PoOption[] = (data.documents ?? [])
-          .filter((row: { kind?: string }) => row.kind === "po")
-          .map((row: { salesDocId?: string; number?: string; counterpartyName?: string }) => ({
+        const options: IssuedOption[] = (data.documents ?? [])
+          .map((row: { salesDocId?: string; kind?: string; number?: string; counterpartyName?: string; driveFileId?: string }) => ({
             salesDocId: row.salesDocId ?? "",
+            kind: row.kind ?? "",
             number: row.number ?? "",
-            supplierName: row.counterpartyName ?? "",
+            counterpartyName: row.counterpartyName ?? "",
+            driveFileId: row.driveFileId ?? "",
           }))
-          .filter((row: PoOption) => row.salesDocId && row.number);
-        setPos(options);
+          .filter((row: IssuedOption) => row.salesDocId && row.number);
+        setIssuedDocs(options);
       })
       .catch(() => {
-        if (!cancel) setError("โหลดใบสั่งซื้อไม่สำเร็จ");
+        if (!cancel) setError("โหลดเอกสารที่ออกไม่สำเร็จ");
       });
     return () => {
       cancel = true;
     };
-  }, [adding, source, sheets.spreadsheetId]);
+  }, [adding, addMode, sheets.spreadsheetId]);
 
-  const overdue = useMemo(() => items.filter((item) => isOverdue(item.followUpDate, today)), [items, today]);
-  const dayItems = useMemo(() => items.filter((item) => item.followUpDate === selected), [items, selected]);
+  const kindFilterOptions = useMemo<GlassSelectOption[]>(() => [
+    { value: "", label: "ทุกชนิด" },
+    ...ISSUED_DOC_KINDS.map((kind) => ({ value: kind, label: issuedDocKindLabel(kind) })),
+    { value: "manual", label: "งานที่พิมพ์เอง" },
+  ], []);
+
+  const statusFilterOptions = useMemo<GlassSelectOption[]>(
+    () => [
+      { value: "", label: "ทุกสถานะ" },
+      ...board.statuses.map((status) => ({ value: status.id, label: status.label })),
+    ],
+    [board.statuses],
+  );
+
+  const projectFilterOptions = useMemo<GlassSelectOption[]>(() => {
+    const titles = [...new Set(board.items.map((item) => item.projectTitle).filter(Boolean))] as string[];
+    return [{ value: "", label: "ทุกโปรเจกต์" }, ...titles.map((title) => ({ value: title, label: title }))];
+  }, [board.items]);
+
+  const filtersActive = Boolean(filterKind || filterStatus || filterProject);
+
+  const visibleItems = useMemo(() => board.items.filter((item) => {
+    if (filterKind === "manual" && item.source !== "manual") return false;
+    if (filterKind && filterKind !== "manual" && (item.docKind || (item.source === "po" ? "po" : "")) !== filterKind) return false;
+    if (filterStatus && item.statusId !== filterStatus) return false;
+    if (filterProject && item.projectTitle !== filterProject) return false;
+    return true;
+  }), [board.items, filterKind, filterStatus, filterProject]);
+
+  const overdue = useMemo(
+    () => visibleItems.filter((item) => isWorkItemOverdue(item, board.checklist, board.statuses, today)),
+    [visibleItems, board.checklist, board.statuses, today],
+  );
+  const dayEntries = useMemo(() => {
+    const rows: { item: GoodsWatchItem; label: string }[] = [];
+    for (const item of visibleItems) {
+      if (item.followUpDate === selected) rows.push({ item, label: item.title });
+      for (const check of board.checklist) {
+        if (check.watchId === item.id && check.dueDate === selected) rows.push({ item, label: `${item.title} · ${check.title}` });
+      }
+    }
+    return rows;
+  }, [visibleItems, board.checklist, selected]);
   const counts = useMemo(() => {
     const dates = new Map<string, number>();
-    for (const { followUpDate } of items) dates.set(followUpDate, (dates.get(followUpDate) ?? 0) + 1);
+    for (const item of visibleItems) {
+      for (const date of workItemDates(item, board.checklist)) dates.set(date, (dates.get(date) ?? 0) + 1);
+    }
     return dates;
-  }, [items]);
+  }, [visibleItems, board.checklist]);
+  const openItem = board.items.find((item) => item.id === openId) ?? null;
   const calendarReady = cursor.year > 0 && today !== "";
   const cells = calendarReady ? monthCells(cursor.year, cursor.month) : [];
-
-  async function mutate(path: string, method: string, body: object): Promise<boolean> {
+  async function mutate(method: string, body: object): Promise<boolean> {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(path, {
+      const response = await fetch("/api/sheets/goods-watch", {
         method,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ spreadsheetId: sheets.spreadsheetId, ...body }),
@@ -204,7 +250,7 @@ export function GoodsWatchScreen() {
       if (!response.ok) throw new Error(data.error || "บันทึกไม่สำเร็จ");
       if (sheets.spreadsheetId) invalidateSpreadsheetClientCache(sheets.spreadsheetId);
       if (typeof window !== "undefined") window.dispatchEvent(new Event("lnw:goods-watch-updated"));
-      if (method !== "PATCH") await load();
+      await load();
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "บันทึกไม่สำเร็จ");
@@ -214,115 +260,67 @@ export function GoodsWatchScreen() {
     }
   }
 
-  async function changeDate(id: string, date: string) {
-    const current = items.find((item) => item.id === id);
-    if (busy || loading || !current || current.followUpDate === date) return;
-    setItems(items.map((item) => item === current ? { ...item, followUpDate: date } : item));
-    const saved = await mutate("/api/sheets/goods-watch", "PATCH", { watchId: id, followUpDate: date });
-    if (!saved) setItems((rows) => rows.map((row) => row.id === id && row.followUpDate === date ? current : row));
-  }
-
-  async function pickPo(id: string) {
-    poIdRef.current = id;
-    setPoId(id);
-    setPreviewLines([]);
-    const po = pos.find((row) => row.salesDocId === id);
-    if (!po) {
-      setPreviewLoading(false);
-      return;
-    }
-    setPreviewLoading(true);
-    try {
-      const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}&poRecordId=${encodeURIComponent(id)}`);
-      const payload = await response.json();
-      if (id !== poIdRef.current) return;
-      if (!response.ok) throw new Error(payload.error || "โหลดรายการในใบสั่งซื้อไม่สำเร็จ");
-      const lines = (payload.lines ?? []) as PoReceiptLine[];
-      setPreviewLines(lines);
-    } catch (cause) {
-      if (id === poIdRef.current) setError(cause instanceof Error ? cause.message : "โหลดรายการในใบสั่งซื้อไม่สำเร็จ");
-    } finally {
-      if (id === poIdRef.current) setPreviewLoading(false);
-    }
-  }
-
   async function createItem() {
-    const drafts = source === "po"
-      ? poDrafts.filter((row) => row.poId).map((row) => {
-          const po = pos.find((entry) => entry.salesDocId === row.poId);
-          return { id: row.id, poRecordId: row.poId, title: po?.number ?? "", supplierName: po?.supplierName ?? "", followUpDate: row.followUpDate };
-        })
-      : manualDrafts.filter((row) => row.title.trim()).map((row) => ({ ...row, poRecordId: "" }));
-    for (const draft of drafts) {
-      const ok = await mutate("/api/sheets/goods-watch", "POST", {
-        id: draft.id,
-        source,
-        poRecordId: source === "po" ? draft.poRecordId : "",
-        title: draft.title.trim(),
-        supplierName: draft.supplierName.trim(),
-        followUpDate: draft.followUpDate,
+    if (!followUpDate) return;
+    if (addMode === "manual") {
+      if (!manualTitle.trim()) return;
+      const ok = await mutate("POST", {
+        id: crypto.randomUUID(),
+        source: "manual",
+        title: manualTitle.trim(),
+        followUpDate,
+        projectTitle,
       });
-      if (!ok) return;
-      if (source === "po") setPoDrafts((rows) => rows.filter((row) => row.id !== draft.id));
-      else setManualDrafts((rows) => rows.filter((row) => row.id !== draft.id));
-    }
-    if (source === "po") {
-      setAdding(false);
-      setPoId("");
-      setPoDrafts([{ id: crypto.randomUUID(), poId: "", followUpDate }]);
-    } else {
-      setManualDrafts([{ id: crypto.randomUUID(), title: "", supplierName: "", followUpDate }]);
-    }
-  }
-
-  async function openReceipt(item: GoodsWatchItem) {
-    if (item.source !== "po") {
-      setPending({ id: item.id, title: item.title, mode: "arrive" });
+      if (ok) {
+        setManualTitle("");
+        setAdding(false);
+      }
       return;
     }
-    setReceiptTarget(item);
-    setReceiptLoading(true);
-    setError("");
-    try {
-      const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}&poRecordId=${encodeURIComponent(item.poRecordId)}`);
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "โหลดรายการในใบสั่งซื้อไม่สำเร็จ");
-      const lines = (payload.lines ?? []) as PoReceiptLine[];
-      setReceiptLines(lines);
-      setReceiptQty({});
-      setReceiptType(Object.fromEntries(lines.map((line) => [line.id, line.suggestedType])));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "โหลดรายการในใบสั่งซื้อไม่สำเร็จ");
-      setReceiptTarget(null);
-    } finally {
-      setReceiptLoading(false);
+    if (addMode === "issued") {
+      const doc = issuedDocs.find((row) => row.salesDocId === issuedId);
+      if (!doc) return;
+      const ok = await mutate("POST", {
+        id: crypto.randomUUID(),
+        source: doc.kind === "po" ? "po" : "issued",
+        poRecordId: doc.kind === "po" ? doc.salesDocId : "",
+        title: doc.number,
+        supplierName: doc.counterpartyName,
+        followUpDate,
+        projectTitle,
+        docKind: doc.kind,
+        docId: doc.salesDocId,
+        docNumber: doc.number,
+        driveFileId: doc.driveFileId,
+      });
+      if (ok) {
+        setIssuedId("");
+        setAdding(false);
+      }
+      return;
     }
   }
 
-  async function saveReceipt(line: PoReceiptLine) {
-    const quantity = Number(receiptQty[line.id]);
-    if (!receiptTarget || !Number.isFinite(quantity) || quantity <= 0 || !receiptDate) return;
-    const requestId = receiptRequestIds[line.id] ?? crypto.randomUUID();
-    setReceiptRequestIds((current) => ({ ...current, [line.id]: requestId }));
-    const ok = await mutate("/api/sheets/goods-watch/receipt", "POST", {
-      receiptId: requestId,
-      poRecordId: receiptTarget.poRecordId,
-      itemRowId: line.id,
-      quantity,
-      unit: line.unit,
-      receivedDate: receiptDate,
-      type: receiptType[line.id] ?? line.suggestedType,
-    });
-    if (!ok) return;
-    setReceiptRequestIds((current) => {
-      const next = { ...current };
-      delete next[line.id];
-      return next;
-    });
-    setReceiptQty((current) => ({ ...current, [line.id]: "" }));
-    const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}&poRecordId=${encodeURIComponent(receiptTarget.poRecordId)}`);
-    const payload = await response.json();
-    if (response.ok) setReceiptLines(payload.lines ?? []);
+  async function openIssuedPreview(item: GoodsWatchItem) {
+    let fileId = item.driveFileId;
+    if (!fileId && sheets.spreadsheetId) {
+      const response = await fetch(`/api/sheets/issued-docs?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
+      const payload = await response.json();
+      const match = (payload.documents ?? []).find((row: { salesDocId?: string }) => row.salesDocId === item.docId);
+      fileId = match?.driveFileId ?? "";
+    }
+    if (!fileId) {
+      setError("ไม่พบไฟล์เอกสารสำหรับดูตัวอย่าง");
+      return;
+    }
+    const response = await fetch(`/api/drive/download?fileId=${encodeURIComponent(fileId)}`);
+    if (!response.ok) {
+      setError("โหลดตัวอย่างเอกสารไม่สำเร็จ");
+      return;
+    }
+    const bytes = await response.arrayBuffer();
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    setPreview({ url, bytes, name: `${item.docNumber || item.title}.pdf`, label: `ตัวอย่าง${kindLabel(item)} ${item.docNumber || item.title}` });
   }
 
   function shiftMonth(delta: number) {
@@ -341,7 +339,7 @@ export function GoodsWatchScreen() {
     return (
       <div className="bento-home calendar-screen pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader title="ปฏิทิน" icon={CalendarDays} />
+          <PageHeader title="ติดตามงาน" icon={CalendarDays} />
         </BentoTile>
         <BentoTile span="bento-span-6">
           <p className="text-sm text-muted">กำลังโหลด…</p>
@@ -354,10 +352,10 @@ export function GoodsWatchScreen() {
     return (
       <div className="bento-home calendar-screen pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader title="ปฏิทิน" icon={CalendarDays} />
+          <PageHeader title="ติดตามงาน" icon={CalendarDays} />
         </BentoTile>
         <BentoTile span="bento-span-6">
-          <EmptyState unframed title="เข้าสู่ระบบด้วย Google ก่อนดูปฏิทิน" icon={UiIcons.signIn} />
+          <EmptyState unframed title="เข้าสู่ระบบด้วย Google ก่อนดูรายการติดตามงาน" icon={UiIcons.signIn} />
         </BentoTile>
       </div>
     );
@@ -367,25 +365,107 @@ export function GoodsWatchScreen() {
     return (
       <div className="bento-home calendar-screen pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
-          <PageHeader title="ปฏิทิน" icon={CalendarDays} />
+          <PageHeader title="ติดตามงาน" icon={CalendarDays} />
         </BentoTile>
         <BentoTile span="bento-span-6">
-          <EmptyState unframed title="เชื่อมชีตก่อนบันทึกรายการตามของ" icon={UiIcons.fileSpreadsheet} />
+          <EmptyState unframed title="เชื่อมชีตก่อนบันทึกรายการติดตามงาน" icon={UiIcons.fileSpreadsheet} />
         </BentoTile>
       </div>
     );
   }
 
+  const itemChecks = openItem ? board.checklist.filter((row) => row.watchId === openItem.id) : [];
+  const itemEvents = openItem ? board.events.filter((row) => row.watchId === openItem.id) : [];
+
   return (
     <div className="bento-home calendar-screen pb-6 md:pb-8">
       <BentoTile plain span="bento-span-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <PageHeader title="ปฏิทิน" icon={CalendarDays} />
-          <Button type="button" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
-            <LucideGlyph icon={adding ? UiIcons.close : UiIcons.plus} size={18} />
-            {adding ? "ปิดฟอร์ม" : "เพิ่มรายการตามของ"}
+        <PageHeader title="ติดตามงาน" icon={CalendarDays} />
+      </BentoTile>
+
+      <BentoTile span="bento-span-6" className="work-screen-hero">
+        <div className="work-screen-primary-actions grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
+          <Button
+            type="button"
+            className="min-h-14 w-full rounded-2xl px-5 text-base"
+            aria-expanded={adding}
+            onClick={() => setAdding((open) => !open)}
+          >
+            <LucideGlyph icon={adding ? UiIcons.close : UiIcons.plus} size={22} />
+            {adding ? "ปิดฟอร์มเพิ่มรายการ" : "เพิ่มรายการติดตาม"}
+          </Button>
+          <Button
+            type="button"
+            variant="quiet"
+            className="min-h-14 w-full rounded-2xl px-5 sm:w-auto"
+            aria-expanded={editingStatus}
+            onClick={() => {
+              setStatusDraft(board.statuses);
+              setEditingStatus((open) => !open);
+            }}
+          >
+            <LucideGlyph icon={Settings2} size={20} />
+            สถานะทีม
           </Button>
         </div>
+        {editingStatus ? (
+          <div className="work-status-editor mt-3 border-t border-[var(--line)] pt-3">
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="quiet"
+                  className="min-h-10 rounded-xl px-3 text-sm"
+                  onClick={() => setStatusDraft((rows) => [...rows, { id: crypto.randomUUID(), label: "", isDone: false, sort: rows.length + 1 }])}
+                >
+                  เพิ่มสถานะ
+                </Button>
+                <Button
+                  type="button"
+                  className="min-h-10 rounded-xl px-3 text-sm"
+                  disabled={busy || statusDraft.some((row) => !row.label.trim())}
+                  onClick={() => void mutate("POST", { action: "statuses", statuses: statusDraft.map((row) => ({ id: row.id, label: row.label.trim(), isDone: row.isDone })) }).then((ok) => { if (ok) setEditingStatus(false); })}
+                >
+                  บันทึก
+                </Button>
+              </div>
+            </div>
+            <ul className="mt-2 flex flex-col gap-1" aria-label="สถานะทีม">
+              {statusDraft.map((status, index) => (
+                <li key={status.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+                  <TextInput
+                    className={statusRowInputClass}
+                    aria-label={`ชื่อสถานะ ${index + 1}`}
+                    value={status.label}
+                    onChange={(event) => setStatusDraft((rows) => rows.map((row) => row.id === status.id ? { ...row, label: event.target.value } : row))}
+                  />
+                  <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+                    <input
+                      type="checkbox"
+                      checked={status.isDone}
+                      aria-label={`ถือว่าเสร็จ — ${status.label.trim() || `สถานะ ${index + 1}`}`}
+                      onChange={(event) => setStatusDraft((rows) => rows.map((row) => row.id === status.id ? { ...row, isDone: event.target.checked } : row))}
+                    />
+                    เสร็จ
+                  </label>
+                  <GlassHintIconButton
+                    hint="ลบสถานะ"
+                    ariaLabel={`ลบสถานะ ${status.label.trim() || index + 1}`}
+                    className="!size-9 shrink-0 rounded-xl"
+                    disabled={statusDraft.length <= 1}
+                    onClick={() => setPending({
+                      kind: "status",
+                      id: status.id,
+                      title: status.label.trim() || `สถานะ ${index + 1}`,
+                    })}
+                  >
+                    <DeleteTrashGlyph size={16} />
+                  </GlassHintIconButton>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </BentoTile>
 
       {error ? (
@@ -405,112 +485,114 @@ export function GoodsWatchScreen() {
               void createItem();
             }}
           >
-            <SectionHead icon={UiIcons.docDeliveryNote} title="เพิ่มรายการตามของ" hint="จากใบสั่งซื้อหรือพิมพ์เอง" />
-            <div className="flex flex-wrap gap-2">
-              {([["po", UiIcons.docPo, "ใบสั่งซื้อ"], ["manual", UiIcons.pencilLine, "พิมพ์เอง"]] as const).map(
-                ([value, icon, label]) => (
-                  <Button
-                    key={value}
-                    type="button"
-                    variant="quiet"
-                    className="px-1"
-                    aria-pressed={source === value}
-                    onClick={() => setSource(value)}
-                  >
-                    <span
-                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${
-                        source === value ? "bg-[var(--tone-positive-bg)] text-[var(--emerald-ink)]" : "text-muted"
-                      }`}
-                    >
-                      <LucideGlyph icon={icon} size={18} />
-                      {label}
-                    </span>
-                  </Button>
-                ),
-              )}
-            </div>
-            <div className="calendar-compose-fields grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {source === "po" ? poDrafts.map((draft, index) => <div key={draft.id} className="grid items-end gap-2 sm:col-span-2 sm:grid-cols-2 lg:col-span-4">
-                <label className="flex flex-col gap-1 text-sm text-ink">
-                <span>ใบสั่งซื้อ {index + 1}</span>
-                <select aria-label={`ใบสั่งซื้อ ${index + 1}`} className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={draft.poId} onChange={(event) => {
-                  const nextId = event.target.value;
-                  setPoDrafts((rows) => rows.map((row) => row.id === draft.id ? { ...row, poId: nextId } : row));
-                  void pickPo(nextId);
-                }}>
-                  <option value="">เลือกใบสั่งซื้อ</option>
-                  {pos.map((po) => <option key={po.salesDocId} value={po.salesDocId}>{po.number}{po.supplierName ? ` · ${po.supplierName}` : ""}</option>)}
-                </select>
-                </label>
-                <label className="flex flex-col gap-1 text-sm text-ink"><span>วันที่ต้องการตามของ</span><ThaiDateInput className="w-full" inputClassName={composeDateClass} value={draft.followUpDate} onChange={(date) => date && setPoDrafts((rows) => rows.map((row) => row.id === draft.id ? { ...row, followUpDate: date } : row))} /></label>
-              </div>) : null}
-              {source === "po" && poId ? (
-                <div className="sm:col-span-2 lg:col-span-4">
-                  <p className="mb-1 text-sm text-muted">ตรวจรายการจาก PO · ระบบแนะนำประเภทเบื้องต้น เลือกประเภทจริงตอนบันทึกรับของ</p>
-                  {previewLoading ? <p className="text-sm text-muted">กำลังโหลดรายการ…</p> : null}
-                  <ul className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] px-3">
-                    {previewLines.map((line) => (
-                      <li key={line.id} className="flex flex-wrap items-center gap-3 py-2">
-                        <span className="min-w-36 flex-1 text-sm text-ink">{line.name} · {line.quantity} {line.unit}</span>
-                        <span className="text-sm text-muted">แนะนำ: {line.suggestedType === "shipping" ? "ค่าขนส่ง" : "สินค้า"}</span>
-                      </li>
-                    ))}
-                    {!previewLoading && previewLines.length === 0 ? <li className="py-2 text-sm text-muted">ไม่พบรายการในใบสั่งซื้อนี้</li> : null}
-                  </ul>
+            <SectionHead icon={UiIcons.plus} title="เพิ่มรายการติดตาม" />
+            {!addMode ? (
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="quiet" onClick={() => setAddMode("issued")}>ผูกเอกสารที่ออก</Button>
+                <Button type="button" variant="quiet" onClick={() => setAddMode("manual")}>งานที่พิมพ์เอง</Button>
+              </div>
+            ) : (
+              <>
+                <Button type="button" variant="quiet" className="self-start" onClick={() => setAddMode("")}>เลือกประเภทใหม่</Button>
+                {addMode === "issued" ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-sm text-ink">
+                      <span>ชนิดเอกสาร</span>
+                      <select className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={issuedKind} onChange={(event) => { setIssuedKind(event.target.value); setIssuedId(""); }}>
+                        {ISSUED_DOC_KINDS.map((kind) => <option key={kind} value={kind}>{issuedDocKindLabel(kind)}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm text-ink">
+                      <span>เอกสาร</span>
+                      <select className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={issuedId} onChange={(event) => setIssuedId(event.target.value)}>
+                        <option value="">เลือกเอกสาร</option>
+                        {issuedDocs.filter((row) => row.kind === issuedKind).map((row) => (
+                          <option key={row.salesDocId} value={row.salesDocId}>{row.number}{row.counterpartyName ? ` · ${row.counterpartyName}` : ""}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                ) : null}
+                {addMode === "manual" ? (
+                  <label className="flex flex-col gap-1 text-sm text-ink">
+                    <span>ชื่องาน</span>
+                    <TextInput className={composeFieldClass} value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} />
+                  </label>
+                ) : null}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 text-sm text-ink"><span>วันติดตาม</span><ThaiDateInput className="w-full" inputClassName={composeDateClass} value={followUpDate} onChange={(date) => date && setFollowUpDate(date)} /></label>
+                  <label className="flex flex-col gap-1 text-sm text-ink">
+                    <span>โปรเจกต์ (ไม่บังคับ)</span>
+                    <select className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)}>
+                      <option value="">ไม่ผูกโปรเจกต์</option>
+                      {projects.map((title) => <option key={title} value={title}>{title}</option>)}
+                    </select>
+                  </label>
                 </div>
-              ) : null}
-              {source === "manual" ? manualDrafts.map((draft, index) => <div key={draft.id} className="grid items-end gap-2 sm:col-span-2 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-[1fr_1fr_1fr_auto]">
-                <label className="flex flex-col gap-1 text-sm text-ink"><span>ชื่อรายการ {index + 1}</span><TextInput className={composeFieldClass} aria-label={`ชื่อรายการ ${index + 1}`} placeholder="ชื่อรายการ" value={draft.title} onChange={(event) => setManualDrafts((rows) => rows.map((row) => row.id === draft.id ? { ...row, title: event.target.value } : row))} /></label>
-                <label className="flex flex-col gap-1 text-sm text-ink"><span>ซัพพลายเออร์</span><TextInput className={composeFieldClass} aria-label={`ซัพพลายเออร์ ${index + 1}`} placeholder="ไม่บังคับ" value={draft.supplierName} onChange={(event) => setManualDrafts((rows) => rows.map((row) => row.id === draft.id ? { ...row, supplierName: event.target.value } : row))} /></label>
-                <label className="flex flex-col gap-1 text-sm text-ink"><span>วันที่ต้องการตามของ</span><ThaiDateInput className="w-full" inputClassName={composeDateClass} value={draft.followUpDate} onChange={(date) => date && setManualDrafts((rows) => rows.map((row) => row.id === draft.id ? { ...row, followUpDate: date } : row))} /></label>
-                {manualDrafts.length > 1 ? <Button type="button" variant="quiet" className="sm:mb-0.5" onClick={() => setManualDrafts((rows) => rows.filter((row) => row.id !== draft.id))}>ลบแถว</Button> : null}
-              </div>) : null}
-            </div>
-            <Button
-              type="button"
-              variant="quiet"
-              className="self-start"
-              onClick={() => source === "manual"
-                ? setManualDrafts((rows) => [...rows, { id: crypto.randomUUID(), title: "", supplierName: "", followUpDate: today }])
-                : setPoDrafts((rows) => [...rows, { id: crypto.randomUUID(), poId: "", followUpDate: today }])}
-            >
-              <LucideGlyph icon={UiIcons.plus} size={18} />
-              เพิ่มรายการ
-            </Button>
-            <div className="flex justify-end">
-              <Button type="submit" disabled={busy || (source === "po" && previewLoading) || !(source === "po" ? poDrafts.some((row) => row.poId && row.followUpDate) : manualDrafts.some((row) => row.title.trim() && row.followUpDate))}>
-                {busy ? (
-                  <LucideGlyph icon={UiIcons.loader} size={18} className="animate-spin" aria-hidden />
-                ) : (
-                  <LucideGlyph icon={UiIcons.check} size={18} />
-                )}
-                {busy ? "กำลังบันทึก…" : source === "manual" ? "บันทึกรายการทั้งหมด" : "บันทึก"}
-              </Button>
-            </div>
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={busy || !followUpDate || (addMode === "manual" ? !manualTitle.trim() : !issuedId)}>
+                    {busy ? "กำลังบันทึก…" : "บันทึก"}
+                  </Button>
+                </div>
+              </>
+            )}
           </form>
         </BentoTile>
         </div>
       </div>
       ) : null}
 
+      <BentoTile span="bento-span-6" className="work-filter-panel">
+        <SectionHead
+          icon={ListFilter}
+          title="กรองรายการ"
+          hint={filtersActive ? "กำลังกรอง — เลือก «ทุก…» เพื่อล้าง" : undefined}
+        />
+        <div className="work-filter-fields mt-4 grid gap-3 sm:grid-cols-3">
+          <div className={`work-filter-field ${filterKind ? "work-filter-field--active" : ""}`}>
+            <span className="work-filter-field-label text-xs text-muted">ชนิด</span>
+            <GlassSelect
+              value={filterKind}
+              options={kindFilterOptions}
+              aria-label="กรองตามชนิด"
+              menuMinWidth={240}
+              onChange={setFilterKind}
+            />
+          </div>
+          <div className={`work-filter-field ${filterStatus ? "work-filter-field--active" : ""}`}>
+            <span className="work-filter-field-label text-xs text-muted">สถานะ</span>
+            <GlassSelect
+              value={filterStatus}
+              options={statusFilterOptions}
+              aria-label="กรองตามสถานะ"
+              menuMinWidth={200}
+              onChange={setFilterStatus}
+            />
+          </div>
+          <div className={`work-filter-field ${filterProject ? "work-filter-field--active" : ""}`}>
+            <span className="work-filter-field-label text-xs text-muted">โปรเจกต์</span>
+            <GlassSelect
+              value={filterProject}
+              options={projectFilterOptions}
+              aria-label="กรองตามโปรเจกต์"
+              menuMinWidth={220}
+              onChange={setFilterProject}
+            />
+          </div>
+        </div>
+      </BentoTile>
+
       {overdue.length > 0 ? (
         <BentoTile span="bento-span-6" className="calendar-overdue-panel">
-          <SectionHead
-            icon={ClockAlert}
-            title={`เกินกำหนด ${overdue.length} รายการ`}
-            hint="ปรับวันหรือทำเครื่องหมายว่าสินค้าถึงแล้ว"
-          />
+          <SectionHead icon={ClockAlert} title={`เกินกำหนด ${overdue.length} รายการ`} hint="เปิดรายการเพื่อเลื่อนวันหรืออัปเดตสถานะ" />
           <ul className={operateRecordListClass}>
             {overdue.map((item) => (
-              <WatchRow
-                key={item.id}
-                item={item}
-                overdue
-                busy={busy || loading}
-                onDate={changeDate}
-                onArrive={(row) => void openReceipt(row)}
-                onDelete={(row) => setPending({ id: row.id, title: row.title, mode: "delete" })}
-              />
+              <li key={item.id}>
+                <button type="button" className={`flex w-full min-h-11 items-center py-2 text-left text-ink ${focusRing}`} onClick={() => setOpenId(item.id)}>
+                  {item.title}
+                  <span className="ml-2 text-sm text-[var(--amber-ink)]">เกินกำหนด</span>
+                </button>
+              </li>
             ))}
           </ul>
         </BentoTile>
@@ -534,7 +616,7 @@ export function GoodsWatchScreen() {
         <ul className="calendar-legend mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           <li className="inline-flex items-center gap-1.5">
             <span className="size-1.5 rounded-full bg-emerald" aria-hidden />
-            มีรายการตามของ
+            มีรายการติดตาม
           </li>
           <li className="inline-flex items-center gap-1.5">
             <span className="size-1.5 rounded-full bg-amber" aria-hidden />
@@ -589,113 +671,227 @@ export function GoodsWatchScreen() {
       </BentoTile>
 
       <BentoTile span="bento-span-3" className="calendar-day-panel">
-        <SectionHead
-          icon={CalendarCheck}
-          title={
-            selected
-              ? `${selected === today ? "วันนี้ · " : ""}${formatDisplayDate(selected)}`
-              : "เลือกวันจากปฏิทิน"
-          }
-          hint={!loading && dayItems.length > 0 ? `${dayItems.length} รายการ` : undefined}
-        />
-        {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
-        {!loading && dayItems.length === 0 ? (
-          <EmptyState unframed title="ไม่มีรายการตามของ" align="start" showIcon={false} />
-        ) : null}
-        <ul className={operateRecordListClass}>
-          {dayItems.map((item) => (
-            <WatchRow
-              key={item.id}
-              item={item}
-              overdue={isOverdue(item.followUpDate, today)}
-              busy={busy || loading}
-              onDate={changeDate}
-              onArrive={(row) => void openReceipt(row)}
-              onDelete={(row) => setPending({ id: row.id, title: row.title, mode: "delete" })}
+        {openItem ? (
+          <WorkDetail
+            item={openItem}
+            statuses={board.statuses}
+            checks={itemChecks}
+            events={itemEvents}
+            busy={busy}
+            checkTitle={checkTitle}
+            checkDate={checkDate}
+            eventNote={eventNote}
+            eventDate={eventDate}
+            onClose={() => setOpenId("")}
+            onPatch={(body) => void mutate("PATCH", { watchId: openItem.id, ...body })}
+            onDelete={() => setPending({ kind: "item", id: openItem.id, title: openItem.title })}
+            onPreview={() => void openIssuedPreview(openItem)}
+            onCheckTitle={setCheckTitle}
+            onCheckDate={setCheckDate}
+            onAddCheck={() => {
+              if (!checkTitle.trim() || !checkDate) return;
+              void mutate("POST", { action: "checklist", id: crypto.randomUUID(), watchId: openItem.id, title: checkTitle.trim(), dueDate: checkDate }).then((ok) => { if (ok) setCheckTitle(""); });
+            }}
+            onToggleCheck={(row) => void mutate("PATCH", { checklistId: row.id, done: !row.done })}
+            onDeleteCheck={(row) => setPending({ kind: "check", id: row.id, title: row.title })}
+            onEventNote={setEventNote}
+            onEventDate={setEventDate}
+            onAddEvent={() => {
+              if (!eventNote.trim() || !eventDate) return;
+              void mutate("POST", { action: "event", id: crypto.randomUUID(), watchId: openItem.id, eventDate, note: eventNote.trim() }).then((ok) => { if (ok) setEventNote(""); });
+            }}
+          />
+        ) : (
+          <>
+            <SectionHead
+              icon={CalendarCheck}
+              title={selected ? `${selected === today ? "วันนี้ · " : ""}${formatDisplayDate(selected)}` : "เลือกวันจากปฏิทิน"}
+              hint={!loading && dayEntries.length > 0 ? `${dayEntries.length} รายการ` : undefined}
             />
-          ))}
-        </ul>
-      </BentoTile>
-      {receiptTarget ? (
-        <BentoTile span="bento-span-6" className="calendar-receipt-panel">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <SectionHead icon={PackageCheck} title={`บันทึกรับของ · ${receiptTarget.title}`} hint="รับบางส่วนได้ และระบบเก็บผู้บันทึกกับวันที่ทุกครั้ง" />
-            <div className="flex gap-2">
-              <Button type="button" variant="quiet" onClick={() => setPending({ id: receiptTarget.id, title: receiptTarget.title, mode: "close" })}>ปิดติดตาม</Button>
-              <Button type="button" variant="quiet" onClick={() => setReceiptTarget(null)}>ปิดหน้าต่าง</Button>
-            </div>
-          </div>
-          <div className="mt-3 max-w-48">
-            <ThaiDateInput className="w-full" inputClassName={composeDateClass} value={receiptDate} onChange={setReceiptDate} />
-          </div>
-          {receiptLoading ? <p className="mt-3 text-sm text-muted">กำลังโหลดรายการ…</p> : null}
-          <ul className={operateRecordListClass}>
-            {receiptLines.map((line) => {
-              const type = receiptType[line.id] ?? line.suggestedType;
-              const remaining = Math.max(0, line.quantity - line.totalRecordedQuantity);
-              return (
-                <li key={line.id} className="border-t border-[var(--line)] py-3">
-                  <div className="flex flex-wrap items-start gap-3">
-                    <div className="min-w-40 flex-1">
-                      <p className="text-ink">{line.name}</p>
-                      <p className="text-sm text-muted">รับสินค้า {line.receivedQuantity} · ค่าขนส่ง {line.receivedShippingQuantity} / สั่ง {line.quantity} {line.unit}</p>
-                    </div>
-                    <select
-                      aria-label={`ประเภท ${line.name}`}
-                      className={`glass-chip h-10 px-2 text-sm text-ink ${focusRing}`}
-                      value={type}
-                      onChange={(event) => setReceiptType((current) => ({ ...current, [line.id]: event.target.value as PoReceiptType }))}
-                    >
-                      <option value="goods">สินค้า</option>
-                      <option value="shipping">ค่าขนส่ง</option>
-                    </select>
-                    <input
-                      aria-label={`จำนวนรับ ${line.name}`}
-                      className={`glass-chip h-10 w-28 px-2 text-center text-sm text-ink ${focusRing}`}
-                      type="number"
-                      min="0"
-                      max={remaining}
-                      step="any"
-                      placeholder={`เหลือ ${remaining}`}
-                      value={receiptQty[line.id] ?? ""}
-                      onChange={(event) => setReceiptQty((current) => ({ ...current, [line.id]: event.target.value }))}
-                    />
-                    <Button type="button" disabled={busy || remaining <= 0 || !Number.isFinite(Number(receiptQty[line.id])) || Number(receiptQty[line.id]) <= 0} onClick={() => void saveReceipt(line)}>บันทึกรับ</Button>
-                  </div>
-                  {line.history.length > 0 ? (
-                    <ul className="mt-2 space-y-1 pl-2 text-xs text-muted">
-                      {line.history.map((event) => (
-                        <li key={event.id}>{formatDisplayDate(event.receivedDate)} · {event.type === "shipping" ? "ค่าขนส่ง" : "สินค้า"} {event.quantity} {event.unit} · {event.receivedBy}</li>
-                      ))}
-                    </ul>
-                  ) : null}
+            {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
+            {!loading && dayEntries.length === 0 ? (
+              <EmptyState unframed title="ไม่มีรายการติดตาม" align="start" showIcon={false} />
+            ) : null}
+            <ul className={operateRecordListClass}>
+              {dayEntries.map((entry, index) => (
+                <li key={`${entry.item.id}-${entry.label}-${index}`}>
+                  <button type="button" className={`flex w-full min-h-11 flex-col items-start py-2 text-left ${focusRing}`} onClick={() => setOpenId(entry.item.id)}>
+                    <span className="text-ink">{entry.label}</span>
+                    <span className="text-sm text-ink/70">
+                      {kindLabel(entry.item)}
+                      {entry.item.supplierName ? ` · ${entry.item.supplierName}` : ""}
+                      {entry.item.docMissing ? " · เอกสารถูกถอนแล้ว" : ""}
+                      {isWorkItemDone(entry.item, board.checklist, board.statuses) ? " · เสร็จแล้ว" : ""}
+                    </span>
+                  </button>
                 </li>
-              );
-            })}
-          </ul>
-        </BentoTile>
+              ))}
+            </ul>
+          </>
+        )}
+      </BentoTile>
+
+      {preview ? (
+        <DocumentLightbox
+          open
+          url={preview.url}
+          fileName={preview.name}
+          image={false}
+          pdf
+          pdfBytes={preview.bytes}
+          startPage={1}
+          ariaLabel={preview.label}
+          onClose={() => {
+            URL.revokeObjectURL(preview.url);
+            setPreview(null);
+          }}
+        />
       ) : null}
+
       <ConfirmDialog
         open={pending != null}
         onDismiss={() => setPending(null)}
-        title={pending?.mode === "delete" ? `ลบ ${pending.title}?` : pending?.mode === "close" ? `ปิดติดตาม ${pending.title}?` : `สินค้าถึงแล้ว — ${pending?.title ?? ""}?`}
-        description={pending?.mode === "delete" ? "รายการตามของจะหายจากปฏิทิน ใบสั่งซื้อไม่เปลี่ยน" : pending?.mode === "close" ? "รายการจะหายจากปฏิทิน แต่ใบสั่งซื้อและประวัติรับของยังอยู่" : "รายการนี้จะหายจากปฏิทิน ใบสั่งซื้อไม่เปลี่ยน"}
-        confirmLabel={
-          busy
-            ? "กำลังดำเนินการ…"
-            : pending?.mode === "delete" ? "ลบ" : pending?.mode === "close" ? "ปิดติดตาม" : "ถึงแล้ว"
+        title={
+          pending?.kind === "status"
+            ? `ลบสถานะ ${pending.title}?`
+            : pending?.kind === "check"
+              ? `ลบงานย่อย ${pending.title}?`
+              : `ลบ ${pending?.title ?? ""}?`
         }
-        tone={pending?.mode === "delete" ? "danger" : "neutral"}
+        description={
+          pending?.kind === "status"
+            ? (() => {
+                const used = board.items.filter((item) => item.statusId === pending.id).length;
+                if (used > 0) {
+                  return `มีรายการติดตาม ${used} รายการใช้สถานะนี้ — หลังกดบันทึกควรเปลี่ยนสถานะของรายการนั้น`;
+                }
+                return "สถานะจะหายจากชีตหลังกดบันทึก";
+              })()
+            : pending?.kind === "check"
+              ? "งานย่อยจะหายจากรายการติดตาม"
+              : "รายการติดตามจะหายจากปฏิทิน เอกสารต้นทางไม่เปลี่ยน"
+        }
+        confirmLabel={busy ? "กำลังดำเนินการ…" : "ลบ"}
+        tone="danger"
         pending={busy}
         onConfirm={() => {
           if (!pending) return;
           const current = pending;
           setPending(null);
-          void mutate("/api/sheets/goods-watch", "DELETE", { watchId: current.id }).then((ok) => {
-            if (ok && current.mode === "close") setReceiptTarget(null);
+          if (current.kind === "status") {
+            setStatusDraft((rows) => rows.filter((row) => row.id !== current.id));
+            return;
+          }
+          void mutate("DELETE", current.kind === "check" ? { checklistId: current.id } : { watchId: current.id }).then((ok) => {
+            if (ok && current.kind === "item") setOpenId("");
           });
         }}
       />
+    </div>
+  );
+}
+
+function WorkDetail({
+  item,
+  statuses,
+  checks,
+  events,
+  busy,
+  checkTitle,
+  checkDate,
+  eventNote,
+  eventDate,
+  onClose,
+  onPatch,
+  onDelete,
+  onPreview,
+  onCheckTitle,
+  onCheckDate,
+  onAddCheck,
+  onToggleCheck,
+  onDeleteCheck,
+  onEventNote,
+  onEventDate,
+  onAddEvent,
+}: {
+  item: GoodsWatchItem;
+  statuses: WorkStatus[];
+  checks: WorkChecklistItem[];
+  events: WorkEvent[];
+  busy: boolean;
+  checkTitle: string;
+  checkDate: string;
+  eventNote: string;
+  eventDate: string;
+  onClose: () => void;
+  onPatch: (body: object) => void;
+  onDelete: () => void;
+  onPreview: () => void;
+  onCheckTitle: (value: string) => void;
+  onCheckDate: (value: string) => void;
+  onAddCheck: () => void;
+  onToggleCheck: (row: WorkChecklistItem) => void;
+  onDeleteCheck: (row: WorkChecklistItem) => void;
+  onEventNote: (value: string) => void;
+  onEventDate: (value: string) => void;
+  onAddEvent: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-2">
+        <SectionHead icon={CalendarCheck} title={item.title} hint={kindLabel(item)} />
+        <GlassHintIconButton hint="ปิดแผง" ariaLabel="ปิดแผงติดตาม" onClick={onClose}>
+          <LucideGlyph icon={UiIcons.close} size={20} />
+        </GlassHintIconButton>
+      </div>
+      {item.docMissing ? <p className="text-sm text-[var(--amber-ink)]">เอกสารถูกถอนแล้ว การ์ดนี้ยังติดตามต่อได้</p> : null}
+      {item.supplierName ? <p className="text-sm text-muted">{item.supplierName}</p> : null}
+      <label className="flex flex-col gap-1 text-sm text-ink">
+        <span>สถานะ</span>
+        <select className={`glass-chip h-11 w-full px-3 text-sm text-ink ${focusRing}`} value={item.statusId} disabled={busy} onChange={(event) => onPatch({ statusId: event.target.value })}>
+          {statuses.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-sm text-ink">
+        <span>วันติดตามหลัก</span>
+        <ThaiDateInput className="w-full" inputClassName={composeDateClass} value={item.followUpDate} onChange={(date) => date && onPatch({ followUpDate: date })} />
+      </label>
+      {item.source !== "manual" && item.source !== "captured" && !item.docMissing ? (
+        <Button type="button" variant="quiet" onClick={onPreview}>ดูเอกสาร</Button>
+      ) : null}
+      <div>
+        <p className="text-sm text-ink">งานย่อย</p>
+        <ul className={operateRecordListClass}>
+          {checks.map((row) => (
+            <li key={row.id} className="flex items-center gap-2 py-2">
+              <input type="checkbox" checked={row.done} disabled={busy} onChange={() => onToggleCheck(row)} aria-label={row.title} />
+              <span className="min-w-0 flex-1 text-sm text-ink">{row.title}{row.dueDate ? ` · ${formatDisplayDate(row.dueDate)}` : ""}</span>
+              <GlassHintIconButton hint="ลบ" ariaLabel={`ลบ ${row.title}`} disabled={busy} onClick={() => onDeleteCheck(row)}>
+                <DeleteTrashGlyph size={18} />
+              </GlassHintIconButton>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_8rem_auto]">
+          <TextInput className={composeFieldClass} aria-label="ชื่องานย่อย" placeholder="ชื่องานย่อย" value={checkTitle} onChange={(event) => onCheckTitle(event.target.value)} />
+          <ThaiDateInput className="w-full" inputClassName={composeDateClass} value={checkDate} onChange={(date) => date && onCheckDate(date)} />
+          <Button type="button" disabled={busy || !checkTitle.trim()} onClick={onAddCheck}>เพิ่ม</Button>
+        </div>
+      </div>
+      <div>
+        <p className="text-sm text-ink">บันทึกความคืบหน้า</p>
+        <ul className="mt-1 space-y-1 text-sm text-muted">
+          {events.map((event) => (
+            <li key={event.id}>{event.eventDate ? formatDisplayDate(event.eventDate) : ""} · {event.note}{event.createdBy ? ` · ${event.createdBy}` : ""}</li>
+          ))}
+        </ul>
+        <div className="mt-2 grid gap-2 sm:grid-cols-[8rem_1fr_auto]">
+          <ThaiDateInput className="w-full" inputClassName={composeDateClass} value={eventDate} onChange={(date) => date && onEventDate(date)} />
+          <TextInput className={composeFieldClass} aria-label="ข้อความความคืบหน้า" placeholder="เช่น รับของแล้วบางส่วน" value={eventNote} onChange={(event) => onEventNote(event.target.value)} />
+          <Button type="button" disabled={busy || !eventNote.trim()} onClick={onAddEvent}>บันทึก</Button>
+        </div>
+      </div>
+      <Button type="button" variant="quiet" disabled={busy} onClick={onDelete}>ลบรายการติดตาม</Button>
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import { draftToPricing, pricingVatMode } from "@/lib/draft";
 import { getQueueItem, putQueueItem } from "@/lib/offline/db";
 import { priceBill } from "@/lib/pricing-engine";
-import { preflightCapturedDraft } from "@/lib/sheets/captured-draft-preflight";
+import { preflightCapturedDraftReview } from "@/lib/sheets/captured-draft-preflight-review";
 import type { DraftDocument } from "@/types/procurement";
 import { headerLabelTh } from "@/constants/sheet-labels";
 import { issueMessages } from "@/utils/pricing-copy";
@@ -69,7 +69,7 @@ export function QuickReviewPanel({
         draft: draftPartyFieldsForStorage({ ...draft, vatMode: pricingVatMode(draft) }),
         updatedAt: new Date().toISOString(),
       };
-      const prepared = preflightCapturedDraft({ ...draft, vatMode: pricingVatMode(draft) }, "review");
+      const prepared = preflightCapturedDraftReview({ ...draft, vatMode: pricingVatMode(draft) });
       if (!prepared.ok) {
         await putQueueItem({ ...base, status: "queued", error: undefined });
         setMessage(prepared.error);

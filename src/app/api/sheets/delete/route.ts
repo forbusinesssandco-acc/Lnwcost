@@ -4,7 +4,7 @@ import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
 import { insertSheetTrashEntry } from "@/lib/db/sheet-trash";
 import { deleteOwnedDocuments } from "@/lib/sheets/google";
-import { poRecordIdsFromDeleteSnapshot, purgeGoodsWatchPoRecords } from "@/lib/sheets/goods-watch";
+import { docIdsFromDeleteSnapshot, unlinkWorkItemsForDocs } from "@/lib/sheets/goods-watch";
 import { parseSpreadsheetId } from "@/lib/sheets/ids";
 import { sheetsFailure } from "@/lib/sheets/messages";
 
@@ -51,9 +51,9 @@ export async function POST(request: Request) {
       { workbookOnly: parsed.data.workbookOnly },
     );
     if (snapshot) {
-      const poIds = poRecordIdsFromDeleteSnapshot(snapshot);
-      if (poIds.length > 0) {
-        await purgeGoodsWatchPoRecords(session.accessToken, spreadsheetId, poIds).catch(() => undefined);
+      const docIds = docIdsFromDeleteSnapshot(snapshot);
+      if (docIds.length > 0) {
+        await unlinkWorkItemsForDocs(session.accessToken, spreadsheetId, docIds).catch(() => undefined);
       }
     }
     let trashId: string | null = null;

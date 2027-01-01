@@ -160,6 +160,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/": HomeNavGridIcon,
   "/projects": FolderKanban,
   "/documents": Files,
+  "/work": CalendarDays,
   "/calendar": CalendarDays,
   "/settings": Settings2,
   "/review": CircleCheckBig,
