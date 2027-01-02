@@ -12,6 +12,8 @@ describe("Thai stacked quote rows (PaddleOCR photo)", () => {
     const parsed = parseProcurementMarkdown(readFileSync(paddlePath, "utf8"));
     expect(parsed.meta.supplierName).toContain("ศุฐิศา");
     expect(parsed.meta.customerName).toContain("โฟร์ เอ็นจิเนียริ่ง");
+    expect(parsed.meta.customerName).not.toMatch(/^า\s/);
+    expect(parsed.meta.customerName).not.toContain("(สำนักงานใหญ่)");
     expect(parsed.meta.docNumber).toBe("E261022/01");
     expect(parsed.meta.docDate).toBe("2026-12-22");
     expect(parsed.meta.statedTotal).toBe("4615.31");

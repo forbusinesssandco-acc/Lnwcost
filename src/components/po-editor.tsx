@@ -487,7 +487,7 @@ export function PoForm({
   );
 
   const applyCatalogParty = useCallback((party: PoCatalogSupplier, fillAll: boolean, fromNamePick = false) => {
-    setSellerName(party.name);
+    if (!launch.lockSeller) setSellerName(party.name);
     setSellerAddress((current) =>
       normalizeStoredThaiAddress(fillAll ? party.address : current.trim() || party.address),
     );
@@ -525,7 +525,7 @@ export function PoForm({
         return fillAll ? next : current.trim() || next;
       });
     }
-  }, [applyCounterpartyBranchOption, branchOptionsForPartyName]);
+  }, [applyCounterpartyBranchOption, branchOptionsForPartyName, launch.lockSeller]);
 
   const syncPartyFieldsFromSheet = useCallback(
     (fillAll: boolean) => {
@@ -821,10 +821,10 @@ export function PoForm({
       if (!key) return;
       const party = catalogPartyByName(key, partyOptions);
       if (party) applyCatalogParty(party, true, false);
-      else setSellerName(key);
+      else if (!launch.lockSeller) setSellerName(key);
       void applyBranchFromReferenceQuote(refDocNumber ?? customerReferenceNo);
     },
-    [applyBranchFromReferenceQuote, applyCatalogParty, customerReferenceNo, partyOptions],
+    [applyBranchFromReferenceQuote, applyCatalogParty, customerReferenceNo, launch.lockSeller, partyOptions],
   );
 
   useEffect(() => {
@@ -1976,7 +1976,6 @@ export function PoForm({
                         inputId="po-customer-reference"
                         inputName="customer_reference_no"
                         autoComplete="off"
-                        comboboxCaret
                         value={customerReferenceNo}
                         options={referenceQuoteOptions}
                       optionKey={(option) => option.docNumber}
@@ -2180,26 +2179,35 @@ export function PoForm({
               <SectionHead icon={UiIcons.suppliers} title={modeConfig.partySectionTitle} />
             </div>
             <Field label="บริษัท" htmlFor="po-seller-name">
-              <SheetSuggest
-                inputId="po-seller-name"
-                inputName={customerParty ? "customer_organization" : "vendor_organization"}
-                autoComplete="off"
-                comboboxCaret
-                value={sellerName}
-                options={sellerPartyOptions}
-                onChange={setSellerName}
-                onPick={(party) => applyCatalogParty(party, true, true)}
-                onBlur={() => syncPartyFieldsFromSheet(true)}
-                optionDetail={(party) =>
-                  [
-                    formatPartyTaxIdDisplay(party.taxId),
-                    party.phone ? formatThaiPhone(party.phone) : "",
-                    party.email,
-                  ]
-                    .filter((part) => part?.trim())
-                    .join(" · ")
-                }
-              />
+              {launch.lockSeller ? (
+                <TextInput
+                  id="po-seller-name"
+                  name={customerParty ? "customer_organization" : "vendor_organization"}
+                  autoComplete="off"
+                  value={sellerName}
+                  readOnly
+                />
+              ) : (
+                <SheetSuggest
+                  inputId="po-seller-name"
+                  inputName={customerParty ? "customer_organization" : "vendor_organization"}
+                  autoComplete="off"
+                  value={sellerName}
+                  options={sellerPartyOptions}
+                  onChange={setSellerName}
+                  onPick={(party) => applyCatalogParty(party, true, true)}
+                  onBlur={() => syncPartyFieldsFromSheet(true)}
+                  optionDetail={(party) =>
+                    [
+                      formatPartyTaxIdDisplay(party.taxId),
+                      party.phone ? formatThaiPhone(party.phone) : "",
+                      party.email,
+                    ]
+                      .filter((part) => part?.trim())
+                      .join(" · ")
+                  }
+                />
+              )}
             </Field>
             <Field label="ที่อยู่" htmlFor="po-seller-address">
               <textarea
@@ -2218,7 +2226,6 @@ export function PoForm({
                 <SheetSuggest
                   inputId="po-counterparty-branch"
                   autoComplete="off"
-                  comboboxCaret={counterpartyBranchOptions.length > 0}
                   placeholder="สำนักงานใหญ่ / ที่ 00001 / ขอนแก่น"
                   value={counterpartyBranch}
                   options={counterpartyBranchOptions}
@@ -2238,7 +2245,6 @@ export function PoForm({
                 <SheetSuggest
                   inputId="po-counterparty-branch-code"
                   autoComplete="off"
-                  comboboxCaret={counterpartyBranchCodeOptions.length > 0}
                   placeholder="00000"
                   inputMode="numeric"
                   maxLength={5}

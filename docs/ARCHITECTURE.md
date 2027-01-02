@@ -151,8 +151,8 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 - **Google HTTP:** เรียก Google ฝั่งเซิร์ฟเวอร์ผ่าน `fetchGoogle` (`src/lib/google-http.ts`) ซึ่งรับเฉพาะโฮสต์ Google API แบบ https และมี timeout. ลิงก์ Google ที่มาจากเซลล์ชีตผ่าน `safeGoogleHref` (`src/lib/google-external-links.ts`) ก่อนใส่ `href`
 - **โควตา OCR:** `extractQuotaBlocked` (`src/lib/security/extract-quota.ts`) 8 ครั้งต่อนาทีต่อบัญชี เมื่อมี `DATABASE_URL` บน `/api/extract`, `/api/ocr/vision`, `/api/ocr/paddle`. ไม่มี DB แล้วยังมีตัวจำกัดต่อ IP 8/นาทีจาก `guardRequest`
 - **Sheets API:** เลเยอร์ด้านบน + `heal.ts`, `rows.ts`, `mutate.ts` — self-heal แท็บ/คอลัมน์ตาม `REQUIRED_TABS`
-- **Ingest:** `POST /api/extract` (รูป+consent), `POST /api/convert/document` (anydoc), client `parseTabular` สำหรับ xlsx/csv
-- **OCR:** Vision/Paddle/Tesseract ตาม env และ consent — ไม่เก็บรูปถาวรบนเซิร์ฟเวอร์
+- **Ingest:** `POST /api/extract` (รูป+consent), `POST /api/convert/document` (anydoc + pdfjs + `paddle-document` สำหรับ PDF สแกน + Vision เมื่อ consent), client `parseTabular` สำหรับ xlsx/csv
+- **OCR:** รูปจากเบราว์เซอร์ → `/api/ocr/paddle` / Vision / extract ตาม consent; PDF สแกนผ่าน convert ใช้ worker เดียวกับ paddle (`src/lib/ocr/paddle-server.ts`) แม้ปิดสวิตช์ AI — ไม่เก็บรูปถาวรบนเซิร์ฟเวอร์ (เฉพาะ tmp แล้วลบ)
 - **Drive:** อัปโหลด/คัดลอก/ดาวน์โหลด PDF (`src/app/api/drive/*`); ดาวน์โหลดชีตเป็น `.xlsx` (`GET /api/sheets/export-xlsx` → `exportSpreadsheetAsXlsx` ใน `src/lib/drive/files.ts`) จากหน้าตั้งค่า — สำเนาชั่วคราว ชีตยังเป็นแหล่งความจริง
 - **บันทึกลงเครื่อง (loopback):** `/api/device/*` เลือกโฟลเดอร์ Windows, หาพาธ, อ่านโฟลเดอร์ดาวน์โหลด, เขียน PDF/PNG (`src/lib/po/device-save-folder.ts`, `local-device-folder.ts`). โฮสต์ที่ไม่ใช่ localhost ได้ 403 หรือ `path: null`. `guardRequest` บนเส้นทางเหล่านี้ใช้ `mutate: false`
 - **Import:** `POST /api/import/preview` และ `POST /api/import/full` — นำเข้าคอลัมน์จากชีต/ไฟล์ใน settings (`commitGoogleSheetImport` อยู่ใน `full` ไม่มี route `commit`). ชีตผู้ใช้ที่โครงไม่ครบใช้ `POST /api/import/dest-tabs` และ `POST /api/import/suppliers-append` เพื่อเพิ่มเฉพาะแถวซัพพลายเออร์ แล้วซิงก์รายชื่อเข้าชีตหลัก

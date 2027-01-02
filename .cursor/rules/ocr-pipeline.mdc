@@ -17,6 +17,7 @@ alwaysApply: false
 
 1. อ่าน `docs/OCR.md` ก่อนแก้ — อย่าข้ามขั้นที่มีอยู่โดยไม่ตั้งใจ
 2. **หลัง diff เสร็จ** — อัปเดต `docs/OCR.md` ให้ตรง pipeline จริง (เส้นทางไฟล์, ลำดับ parser, ไฟล์เทสต์)
-3. เพิ่มหรือแก้เทสต์ใน `src/lib/parse/` หรือ `src/lib/ocr/` เมื่อพฤติกรรมใหม่ไม่ trivial
+3. ถ้าเปลี่ยน consent / ส่งข้อมูลออกนอกเครื่อง / เส้นทาง PDF สแกน — อัปเดตคู่กัน: `docs/SPEC.md` §4.1, `docs/ARCHITECTURE.md` § Server surface, `docs/PRIVACY_INVENTORY.md`, `docs/API_ROUTE_AUDIT.md`, และ `src/components/legal/privacy-prose.tsx` เมื่อข้อความผู้ใช้เปลี่ยน
+4. เพิ่มหรือแก้เทสต์ใน `src/lib/parse/` หรือ `src/lib/ocr/` เมื่อพฤติกรรมใหม่ไม่ trivial
 
-ไม่ถืองาน OCR ว่าเสร็จถ้าเอกสารกับเทสต์อัปเดตแล้วแต่ `docs/OCR.md` ยังไม่ตรงโค้ด
+ไม่ถืองาน OCR ว่าเสร็จถ้าเอกสารกับเทสต์อัปเดตแล้วแต่ `docs/OCR.md` (และเอกสารความเป็นส่วนตัว/SPEC ที่เกี่ยว) ยังไม่ตรงโค้ด

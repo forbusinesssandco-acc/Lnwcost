@@ -105,7 +105,7 @@ export function launchFromQuote(
     });
   return {
     lockLines: true,
-    lockSeller: false,
+    lockSeller: true,
     docDate: todayIsoDate(),
     includeVat: quote.vatMode !== "none",
     billDiscount: billDiscountForIssuedLines(

@@ -1,7 +1,7 @@
 import { composeAddress } from "@/lib/geo/structured-address";
 import { TAB_NAMES } from "@/constants/sheets";
 import { matchesCompany } from "@/lib/companies/own-party";
-import { mergeCatalogParty } from "@/lib/parties/catalog-party";
+import { mergeCatalogParty, splitCatalogPartyNameAndBranch } from "@/lib/parties/catalog-party";
 import { foldBranchNameIntoBranch } from "@/lib/party-branch";
 import {
   companyIdentitiesFromRows,
@@ -64,6 +64,16 @@ const catalogInflight = new Map<string, Promise<PoCatalogBundle>>();
 
 function poCatalogCacheKey(token: string, spreadsheetId: string): string {
   return `${tokenKey(token)}:${spreadsheetId}:catalog`;
+}
+
+function resolveCatalogPartyName(
+  rawName: string,
+  rowBranch: Pick<PoCatalogSupplier, "branch" | "branchCode">,
+): Pick<PoCatalogSupplier, "name" | "branch" | "branchCode"> {
+  const split = splitCatalogPartyNameAndBranch(rawName);
+  const branch = (rowBranch.branch ?? "").trim() || split.branch;
+  const branchCode = (rowBranch.branchCode ?? "").trim() || split.branchCode;
+  return { name: split.name, branch, branchCode };
 }
 
 function catalogBranch(row: Record<string, string>, prefix = ""): Pick<PoCatalogSupplier, "branch" | "branchCode"> {
@@ -135,7 +145,9 @@ async function loadPoCatalog(
   const supplierTabParties: PoCatalogSupplier[] = [];
   const byName = new Map<string, PoCatalogSupplier>();
   for (const row of suppliers) {
-    const name = (row.supplier_name ?? "").trim();
+    const rawName = (row.supplier_name ?? "").trim();
+    if (!rawName) continue;
+    const { name, branch, branchCode } = resolveCatalogPartyName(rawName, catalogBranch(row));
     if (!name || isBuyerCompany(name, row.tax_id ?? "")) continue;
     const party: PoCatalogSupplier = {
       id: row.supplier_id ?? "",
@@ -145,16 +157,28 @@ async function loadPoCatalog(
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
       contact: "",
-      ...catalogBranch(row),
+      branch,
+      branchCode,
     };
     supplierTabParties.push(party);
     const current = byName.get(name);
     byName.set(name, current ? mergeCatalogParty(current, party) : party);
   }
   for (const row of quotes) {
-    const name = (row.supplier_name ?? "").trim();
-    if (!name || isBuyerCompany(name, row.seller_tax_id ?? "")) continue;
-    const current = byName.get(name) ?? { id: row.supplier_id ?? "", name, address: "", taxId: "", phone: "", email: "", contact: "" };
+    const rawName = (row.supplier_name ?? "").trim();
+    if (!rawName) continue;
+    const resolved = resolveCatalogPartyName(rawName, catalogBranch(row, "seller_"));
+    if (!resolved.name || isBuyerCompany(resolved.name, row.seller_tax_id ?? "")) continue;
+    const { name } = resolved;
+    const current = byName.get(name) ?? {
+      id: row.supplier_id ?? "",
+      name,
+      address: "",
+      taxId: "",
+      phone: "",
+      email: "",
+      contact: "",
+    };
     byName.set(name, {
       ...current,
       address: current.address || composeAddress(row, "seller_"),
@@ -162,14 +186,17 @@ async function loadPoCatalog(
       phone: current.phone || (row.seller_phone ?? "").trim() || (row.seller_mobile ?? "").trim(),
       email: current.email || (row.seller_email ?? "").trim(),
       contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
-      branch: current.branch || catalogBranch(row, "seller_").branch,
-      branchCode: current.branchCode || catalogBranch(row, "seller_").branchCode,
+      branch: current.branch || resolved.branch,
+      branchCode: current.branchCode || resolved.branchCode,
     });
   }
   for (const row of salesDocs) {
     if ((row.counterparty_role ?? "").trim() !== "vendor") continue;
-    const name = (row.counterparty_name ?? "").trim();
-    if (!name || isBuyerCompany(name, row.counterparty_tax_id ?? "")) continue;
+    const rawName = (row.counterparty_name ?? "").trim();
+    if (!rawName) continue;
+    const resolved = resolveCatalogPartyName(rawName, catalogBranch(row, "counterparty_"));
+    if (!resolved.name || isBuyerCompany(resolved.name, row.counterparty_tax_id ?? "")) continue;
+    const { name } = resolved;
     const current = byName.get(name) ?? {
       id: row.counterparty_id ?? "",
       name,
@@ -186,31 +213,39 @@ async function loadPoCatalog(
       phone: current.phone || (row.counterparty_phone ?? "").trim(),
       email: current.email || (row.counterparty_email ?? "").trim(),
       contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
-      branch: current.branch || catalogBranch(row, "counterparty_").branch,
-      branchCode: current.branchCode || catalogBranch(row, "counterparty_").branchCode,
+      branch: current.branch || resolved.branch,
+      branchCode: current.branchCode || resolved.branchCode,
     });
   }
   const supplierNameById = new Map<string, string>();
   for (const row of suppliers) {
     const id = (row.supplier_id ?? "").trim();
-    const name = (row.supplier_name ?? "").trim();
-    if (id && name) supplierNameById.set(id, name);
+    const rawName = (row.supplier_name ?? "").trim();
+    if (!id || !rawName) continue;
+    supplierNameById.set(id, resolveCatalogPartyName(rawName, catalogBranch(row)).name);
   }
   for (const row of quotes) {
     const id = (row.supplier_id ?? "").trim();
-    const name = (row.supplier_name ?? "").trim();
-    if (id && name && !supplierNameById.has(id)) supplierNameById.set(id, name);
+    const rawName = (row.supplier_name ?? "").trim();
+    if (!id || !rawName || supplierNameById.has(id)) continue;
+    supplierNameById.set(id, resolveCatalogPartyName(rawName, catalogBranch(row, "seller_")).name);
   }
   const docSupplier = new Map<string, { id: string; name: string }>();
   for (const row of quotes) {
     const docId = (row.doc_id ?? "").trim();
     if (!docId) continue;
-    docSupplier.set(docId, { id: (row.supplier_id ?? "").trim(), name: (row.supplier_name ?? "").trim() });
+    const rawName = (row.supplier_name ?? "").trim();
+    const docSupplierName = rawName
+      ? resolveCatalogPartyName(rawName, catalogBranch(row, "seller_")).name
+      : "";
+    docSupplier.set(docId, { id: (row.supplier_id ?? "").trim(), name: docSupplierName });
   }
   const customerTabParties: PoCatalogCustomer[] = [];
   const byCustomer = new Map<string, PoCatalogCustomer>();
   for (const row of customerRows) {
-    const name = (row.customer_name ?? "").trim();
+    const rawName = (row.customer_name ?? "").trim();
+    if (!rawName) continue;
+    const { name, branch, branchCode } = resolveCatalogPartyName(rawName, catalogBranch(row));
     if (!name) continue;
     const party: PoCatalogCustomer = {
       id: (row.customer_id ?? "").trim() || name,
@@ -220,7 +255,8 @@ async function loadPoCatalog(
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
       contact: "",
-      ...catalogBranch(row),
+      branch,
+      branchCode,
     };
     customerTabParties.push(party);
     const current = byCustomer.get(name);
@@ -228,8 +264,11 @@ async function loadPoCatalog(
   }
   for (const row of salesDocs) {
     if ((row.counterparty_role ?? "").trim() !== "customer") continue;
-    const name = (row.counterparty_name ?? "").trim();
-    if (!name) continue;
+    const rawName = (row.counterparty_name ?? "").trim();
+    if (!rawName) continue;
+    const resolved = resolveCatalogPartyName(rawName, catalogBranch(row, "counterparty_"));
+    if (!resolved.name) continue;
+    const { name } = resolved;
     const current = byCustomer.get(name) ?? {
       id: row.counterparty_id ?? "",
       name,
@@ -246,12 +285,14 @@ async function loadPoCatalog(
       phone: current.phone || (row.counterparty_phone ?? "").trim(),
       email: current.email || (row.counterparty_email ?? "").trim(),
       contact: pickCatalogContact(current.contact, row.counterparty_contact ?? ""),
-      branch: current.branch || catalogBranch(row, "counterparty_").branch,
-      branchCode: current.branchCode || catalogBranch(row, "counterparty_").branchCode,
+      branch: current.branch || resolved.branch,
+      branchCode: current.branchCode || resolved.branchCode,
     });
   }
   for (const row of companyRows) {
-    const name = (row.company_name ?? "").trim();
+    const rawName = (row.company_name ?? "").trim();
+    if (!rawName) continue;
+    const { name, branch, branchCode } = resolveCatalogPartyName(rawName, catalogBranch(row));
     if (!name) continue;
     byCustomer.set(name, {
       id: (row.company_id ?? "").trim() || name,
@@ -261,12 +302,16 @@ async function loadPoCatalog(
       phone: (row.phone ?? "").trim(),
       email: (row.email ?? "").trim(),
       contact: "",
-      ...catalogBranch(row),
+      branch,
+      branchCode,
     });
   }
   for (const row of quotes) {
-    const name = (row.customer_name ?? "").trim();
-    if (!name) continue;
+    const rawName = (row.customer_name ?? "").trim();
+    if (!rawName) continue;
+    const resolved = resolveCatalogPartyName(rawName, catalogBranch(row, "customer_"));
+    if (!resolved.name) continue;
+    const { name } = resolved;
     const current = byCustomer.get(name) ?? { id: name, name, address: "", taxId: "", phone: "", email: "", contact: "" };
     byCustomer.set(name, {
       ...current,
@@ -275,8 +320,8 @@ async function loadPoCatalog(
       phone: current.phone || (row.customer_phone ?? "").trim(),
       email: current.email || (row.customer_email ?? "").trim(),
       contact: pickCatalogContact(current.contact, row.salesperson ?? ""),
-      branch: current.branch || catalogBranch(row, "customer_").branch,
-      branchCode: current.branchCode || catalogBranch(row, "customer_").branchCode,
+      branch: current.branch || resolved.branch,
+      branchCode: current.branchCode || resolved.branchCode,
     });
   }
 

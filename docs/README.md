@@ -63,7 +63,7 @@ Lnwcost แยก **คำศัพท์โดเมน**, **ผลิตภั
 | แตะเลเยอร์ชีต / issued sync / kind sheet | `docs/ARCHITECTURE.md` § Google Sheets modules, `docs/DATA_MODEL.md` § ชีตชนิดเอกสารออก |
 | ย้ายตรรกะออกจาก component / เพิ่มโมดูล workflow | `docs/ARCHITECTURE.md` § Workflow modules |
 | ตาราง Postgres, คุกกี้, หรือที่เก็บในเบราว์เซอร์ | `docs/PRIVACY_INVENTORY.md`, `docs/DATA_MODEL.md` § ชั้นความจริง |
-| ท่อ OCR/parse | `docs/OCR.md` (บังคับ) |
+| ท่อ OCR/parse, consent OCR, Paddle PDF สแกน | `docs/OCR.md` (บังคับ) + `SPEC.md` §4.1, `ARCHITECTURE.md`, `PRIVACY_INVENTORY.md`, `API_ROUTE_AUDIT.md`, `privacy-prose.tsx` เมื่อเกี่ยว |
 | พฤติกรรมผลิตภัณฑ์ / pilot | `docs/SPEC.md` (§ 4.6 ตระกร้าสินค้า), `PRODUCT.md` |
 | หน้า Operate ใหม่ (Impeccable) | `.impeccable/surfaces/src-app-<route>-page-tsx.md`, `.cursor/rules/impeccable.mdc` § Surfaces |
 | คำศัพท์โดเมนใหม่ | `CONTEXT.md` ก่อนไฟล์อื่น |

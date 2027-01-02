@@ -41,7 +41,7 @@
 | `/api/import/preview` | POST | ใช่ | **ใช่** | standard | ในหน่วยความจำ | — |
 | `/api/import/dest-tabs` | POST | ใช่ | **ใช่** | standard | อ่านแท็บชีตปลายทาง | — |
 | `/api/import/suppliers-append` | POST | ใช่ | **ใช่** | standard | เพิ่มแถวซัพพลายเออร์ในชีตผู้ใช้ แล้วซิงก์ชีตหลัก | — |
-| `/api/convert/document` | POST | ใช่ | **ใช่** | standard | ในหน่วยความจำ; Firecrawl ถ้ามี key | — |
+| `/api/convert/document` | POST | ใช่ | **ใช่** | standard | ในหน่วยความจำ; Firecrawl ถ้ามี key; PDF สแกนอาจเรียก Paddle หน้า 1 (tmp แล้วลบ, ไม่ขึ้นกับ consent OCR) + Vision เมื่อ `consent.ocr` | — |
 | `/api/extract` | POST | ใช่ | **ใช่** | extract | ในหน่วยความจำ (+ AI ถ้าตั้งค่า) | ocr |
 | `/api/ocr/vision` | POST | ใช่ | **ใช่** | extract | ส่ง Google Vision; ไม่เขียนดิสก์ | ocr |
 | `/api/ocr/paddle` | POST | ใช่ | **ใช่** | extract | tmp แล้ว `rm` ใน `finally` | ocr |

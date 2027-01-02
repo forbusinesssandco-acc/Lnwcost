@@ -1,5 +1,8 @@
 """Read a receipt image with PaddleOCR's Thai model.
 
+Used by POST /api/ocr/paddle and PDF scan fallback (convertWithPaddlePdf → pdfFirstPagePng).
+Output feeds parseProcurementMarkdown / parseVisionBlockQuotation — see docs/OCR.md.
+
 One image path: print plain text.
 `--serve`: load the model once, then read one path per stdin line and print one JSON line.
 

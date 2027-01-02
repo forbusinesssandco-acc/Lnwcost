@@ -26,7 +26,9 @@ flowchart TD
 
   PDF --> ANYDOC["Anydoc → markdown"]
   ANYDOC --> PARSE
-  ANYDOC -->|needsOcr หรือคะแนนต่ำ| VISION_PDF["Vision: รูปหน้า 1 + layout ตาราง"]
+  ANYDOC -->|needsOcr หรือคะแนนต่ำ| PADDLE_PDF["PaddleOCR หน้า 1 (เซิร์ฟเวอร์)"]
+  PADDLE_PDF --> PARSE
+  ANYDOC -->|ยังไม่น่าเชื่อถือ| VISION_PDF["Vision: รูปหน้า 1 + layout ตาราง"]
   VISION_PDF -->|เรนเดอร์หน้าไม่ได้| BROWSER["เบราว์เซอร์เรนเดอร์หน้า 1 → /api/ocr/vision"]
   BROWSER --> CHOOSE
 
@@ -39,7 +41,7 @@ flowchart TD
 |----------|----------------|----------|
 | รูป / กล้อง (ออนไลน์) | PaddleOCR → Vision (ถ้า `imageCaptureReadTrusted` เป็นเท็จ) พร้อม `chooseProcurementParse` + layout จากคำ → Tesseract ในเครื่อง | `capture-ingest.ts`, `extraction-quality.ts` (`imageCaptureReadTrusted`), `scanned-pdf-client.ts` (`applyVisionResponseToDraft`), `src/app/api/ocr/*` |
 | รูป (ออฟไลน์) | Tesseract (`tha`) ในเบราว์เซอร์ | `browser-ocr.ts` → `applyOcrText` |
-| PDF / Office | Anydoc → markdown → parser; Anydoc `needsOcr` แต่มีเลเยอร์ข้อความ → pdfjs layout โดยไม่ต้องเปิด consent OCR; PDF สแกนจริง → Vision เมื่อ consent เปิด | `anydoc/convert.ts`, `/api/convert/document`, `vision-document.ts`, `scanned-pdf-client.ts` |
+| PDF / Office | Anydoc → markdown → parser; Anydoc `needsOcr` แต่มีเลเยอร์ข้อความ → pdfjs layout โดยไม่ต้องเปิด consent OCR; PDF สแกนจริง → **PaddleOCR หน้าแรกบนเซิร์ฟเวอร์** (ไม่นับเป็น consent OCR / Vision); ยังไม่ครบและ consent เปิด → Vision | `anydoc/convert.ts`, `paddle-document.ts`, `/api/convert/document`, `vision-document.ts`, `scanned-pdf-client.ts` |
 | ใบเสร็จย่อ | `receipt-text.ts` แข่งกับ procurement parser ใน `applyOcrText` | `browser-ocr.ts` |
 
 ทุกเส้นทางที่ได้ข้อความ/ตาราง **จบที่ parser เดียว**: `parseProcurementMarkdown` (`procurement-markdown.ts`) หรือ `chooseProcurementParse` เมื่อ Vision ส่งทั้ง **plain text** และ **layout markdown** (`vision-layout.ts`)
@@ -53,10 +55,11 @@ flowchart TD
 1. `toMarkdownBytes` (Firecrawl Anydoc)
 2. `parseProcurementDocuments` — แยกหลายใบในไฟล์เดียว (`splitQuotationMarkdown`: หัว `### บริษัท …`)
 3. PDF เท่านั้น: อ่านเลเยอร์ข้อความด้วย `pdfjs` เรียงพิกัด (`pdfLayoutPlainText`) แล้ว `preferProcurementParse` รวมกับผล Anydoc — รายการ/หัวใบจากชุดที่คะแนนดีกว่า (`src/lib/pdf/layout-text.ts`, `choose-parse.ts`)
-4. ถ้า PDF **ไม่มีรายการ** หรือ `needsVisionRead` (ยอดไม่สอดคล้องรายการ) → `convertWithGoogleVision`
-5. ถ้า Anydoc โยน `needsOcr` → ลอง `pdfLayoutPlainText` + parser ก่อน (ไม่ใช้ Vision); ถ้ายังว่างหรือยอดไม่น่าเชื่อถือและ `consent.ocr` เปิด → Vision (ต้องมี `GOOGLE_VISION_API_KEY`)
-6. ถ้าเซิร์ฟเวอร์เรนเดอร์หน้าไม่ได้ หรือได้ใบว่าง (canvas ของ `pdf-to-img` ไม่ขึ้นบน Vercel) → เบราว์เซอร์เรนเดอร์หน้า 1 แล้วส่ง JPG ไป `/api/ocr/vision` (`scanned-pdf-client.ts`) ทั้งตอนอัปโหลดและตอนเปิดกลุ่มที่ใบยังว่าง พร้อมพิกัดคำ
-7. ผลลัพธ์รวม `lines`, `meta`, `payments` ผ่าน `presentDocumentFields` → `fillDraftFromAnydoc`
+4. ถ้า PDF **ไม่มีรายการ** หรือ `needsVisionRead` (ยอดไม่สอดคล้องรายการ) → `convertWithPaddlePdf` (เรนเดอร์หน้า 1 แล้ว PaddleOCR ในเครื่อง ถ้ามี `.tools/py312` + `scripts/paddle-ocr.py`)
+5. ถ้ายังไม่น่าเชื่อถือและ `consent.ocr` เปิด → `convertWithGoogleVision`
+6. ถ้า Anydoc โยน `needsOcr` → ลอง `pdfLayoutPlainText` + parser ก่อน; แล้ว PaddleOCR ตามข้อ 4; ถ้ายังว่างและ `consent.ocr` เปิด → Vision (ต้องมี `GOOGLE_VISION_API_KEY`)
+7. ถ้าเซิร์ฟเวอร์เรนเดอร์หน้าไม่ได้ หรือได้ใบว่าง (canvas ของ `pdf-to-img` ไม่ขึ้นบน Vercel) และ **consent เปิด** → เบราว์เซอร์เรนเดอร์หน้า 1 แล้วส่ง JPG ไป `/api/ocr/vision` (`scanned-pdf-client.ts`) ทั้งตอนอัปโหลดและตอนเปิดกลุ่มที่ใบยังว่าง พร้อมพิกัดคำ
+8. ผลลัพธ์รวม `lines`, `meta`, `payments` ผ่าน `presentDocumentFields` → `fillDraftFromAnydoc`
 
 ---
 
@@ -66,7 +69,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 | ลำดับ | ฟังก์ชัน | เมื่อใช้ |
 |-------|----------|---------|
-| 1 | `parseVisionBlockQuotation` | บล็อกข้อความแบบ Vision ไทย (เลขแถว + จำนวน + เงินเรียงลงมา) |
+| 1 | `parseVisionBlockQuotation` | ข้อความ OCR แบบคอลัมน์ละบรรทัดจาก Vision **หรือ Paddle** (เลขแถว → ชื่อ → `qty unit` → ยอด; สเปกต่อท้ายเป็น `spec`/`sku`) — ใบไทย/สองภาษา เช่น เค.เค.อินเตอร์เนชั่นแนล (`fixtures/kk-international-paddle.txt`) |
 | 2 | `parseEnglishInlinePdfQuoteRows` | ใบ `QUOTATION` อังกฤษจากเลเยอร์ PDF: ชื่อ+ราคาต่อหน่วย+จำนวนเงินติดบรรทัดเดียว (TCPDF / Oriental Motor) |
 | 3 | `parseEnglishStackedQuoteLines` | ใบ `QUOTATION` อังกฤษ: รหัสสินค้า / คำอธิบาย / THB คนละบรรทัด (เช่น Oriental Motor จาก Vision) |
 | 4 | `parseLooseNumberedRows` | แถว `1. **ชื่อ** qty … amount` |
@@ -78,17 +81,26 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 
 `finishParse` ทำ: `stripProductLineNoise`, `splitProductSpec`, `peelSku`, `readDocumentFacts`, `inferVatModeFromMarkdown`
 
+### `parseVisionBlockQuotation` (Vision + Paddle ใบสแกนสองภาษา)
+
+โมดูล: `src/lib/parse/vision-block-quote.ts`
+
+- ลำดับรายการ: เลขแถว `1` → ชื่อหลายบรรทัด → `1 SET.` → ยอดบรรทัด → แถว `MODEL` / `CODE` / สเปกไป `line.spec` (และ `sku` จาก `CODE :`)
+- ยอดรวม: สามแถวหลัง `VAT` ถ้าอยู่ติดกัน; ไม่งั้น `TOTAL รวมทั้งสิ้น` + จำนวนเงิน
+- ชื่อซัพพลายเออร์: หัวใบก่อน `ถึง / TO`; บล็อก `ในนาม / For` ใช้เฉพาะบรรทัดที่มีรูปแบบนิติบุคคล (ข้าม `หมายเหตุ`)
+- อ้างอิงเทสต์: `vision-block-quote.test.ts`, fixture `kk-international-paddle.txt`, integration `convert-paddle.integration.test.ts` (ไฟล์ `0611691120.pdf` เมื่อมี Paddle ในเครื่อง)
+
 ---
 
 ## หัวเอกสาร (`extractProcurementMeta`)
 
 | ฟิลด์ | แหล่งหลัก |
 |-------|-----------|
-| ซัพพลายเออร์ | หัว `บริษัท…` / **`extractQuoteHeaderSeller`** (ชื่อก่อนป้าย `ชื่อลูกค้า`) / **`extractInterleavedSellerName`** (`**Seller : …**` + `**company limited**` บนบรรทัดเดียวจาก Anydoc) / **`extractLabeledVendorName`** — ป้าย **`ผู้ขาย`** หรือ **`ซัพพลายเออร์`** (ใบสั่งซื้อที่ออกเอง ตรง PDF) แบบคนละบรรทัดหรือติดชื่อบนบรรทัดเดียวจาก pdfjs; ตัดชื่อที่ป้าย `ผู้ติดต่อ` ติดมา; **`repairThaiQuoteOcr`** (`repairIssuedDocPdfGlyphs`) แก้ฟอนต์เพี้ยนในเลเยอร์ข้อความ PDF เอกสารออก / **`extractEnglishSupplierName`** (บรรทัด `… CO., LTD` สะอาด ก่อนป้าย `Company` — ข้ามบรรทัดที่ปน `**Doc.` โทร อีเมล) |
+| ซัพพลายเออร์ | หัว `บริษัท…` / **`extractQuoteHeaderSeller`** (ชื่อก่อนป้าย `ชื่อลูกค้า`) / **`extractInterleavedSellerName`** / **`extractLabeledVendorName`** / **`extractEnglishSupplierName`**; บน OCR แบบคอลัมน์ **`parseVisionBlockQuotation` → `extractVisionSupplierName`** อ่านจากหัวใบ (`vendorMarkdownSlice`) **ไม่ใช้บรรทัดแรกหลัง `ในนาม / For`** (Paddle มักเรียงคอลัมน์ลายเซ็นซ้าย → `หมายเหต` ผิดเป็นชื่อซัพพลายเออร์ถ้าไม่กรอง) |
 | เลขภาษีซัพพลายเออร์ | รับทั้ง 13 หลักและแบบมีขีด `0-0000-00000-00-0`; บนใบสั่งซื้อที่ออกเอง เลขในหัวใบเป็นของผู้ซื้อ (`customerTaxId`) เลขใต้ป้ายซัพพลายเออร์เป็นของผู้ขาย — ห้ามใช้เลขบริษัทเราเป็น `sellerTaxId` |
 | เลขที่ | `เลขที่`, `Doc No`, **`Ref No`**, `QO-…`, `OMT-…` |
 | วันที่ | `Issue Date`, `dd/mm/yyyy`, **`dd-Month-yyyy`**, วันที่ไทยยาว, `วันที่ 22 ธันวาคม 2569` |
-| ยอดรวม | `จำนวนเงินรวม`, ยอด **`THB` ตัวสุดท้าย** หลัง `Sub Total`/`Total` (ใบอังกฤษ), `Total Amount` |
+| ยอดรวม | `จำนวนเงินรวม`, ยอด **`THB` ตัวสุดท้าย** หลัง `Sub Total`/`Total` (ใบอังกฤษ), `Total Amount`; ใบ OCR แบบคอลัมน์ — สามบรรทัดยอดหลัง `VAT` หรือป้าย **`TOTAL รวมทั้งสิ้น`** (อย่าใช้ยอดสุดท้ายของทั้งไฟล์ถ้าเป็นเลขท้ายเบอร์โทรที่ OCR เพี้ยน เช่น `0.22`) |
 | ชนิด | `quote` ถ้ามี `quotation` / ใบเสนอราคา |
 
 **ตัดบล็อกผู้ซื้อออกจากหัวผู้ขาย**
@@ -103,7 +115,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 | กฎ | ฟังก์ชัน |
 |----|----------|
 | เลเยอร์ PDF: `ํา`→`ำ`, `ำา`→`ำ`, `ํ`+วรรณยุกต์+`า`→วรรณยุกต์+`ำ`, สลับวรรณยุกต์หลังสระ/` )`, `É`/`Ê`/`Í` → วรรณยุกต์ไทย | `normalizePdfThaiText` |
-| คำเพี้ยนซ้ำจาก PaddleOCR บนใบไทย (ถนน/จังหวัด/ชื่อที่อยู่) | `repairThaiQuoteOcr` |
+| คำเพี้ยนซ้ำจาก PaddleOCR บนใบไทย (ถนน/จังหวัด/ชื่อที่อยู่, โทร `…009o`, อีเมล `…ahotmail`, `หมายเหต` → `หมายเหตุ`, `สปิด` → `สปีด`, ชื่อนิติบุคคล `เค.เค.อินเตอร์เนชันแนล`) | `repairThaiQuoteOcr` |
 | คำ **`จำกัด`** มีช่องว่างหน้าเสมอ ไม่ติดคำก่อนหน้า (มาตรฐาน DBD) | `normalizeThaiCompanySuffix` |
 | แก้ OCR ชื่อนิติบุคคล (บริษัท / โซลูชั่นส์ / คัฟเวอร์ซายน์ ฯลฯ) | `normalizeThaiPartyOcr` |
 | ชื่อบุคคล แยกจาก suffix บริษัท | `normalizeThaiPersonOcr` |
@@ -128,7 +140,7 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 | โทรลูกค้า | ใต้บล็อก `Company` → `customerPhone` (ไม่ใส่ `sellerPhone`) |
 | โทรสำรอง | `sellerMobile` (เบอร์ที่สองในหัวผู้ขาย หรือป้าย `เบอร์มือถือ`) |
 | อีเมลผู้ขาย | ใน vendor slice ก่อน หรืออีเมลที่ไม่ใช่เมลลูกค้า (`support.ab9@…` = ลูกค้า) |
-| ผู้ติดต่อไทย (ติดต่อกลับ) | ป้าย **`ติดต่อกลับ` / `ผู้ติดต่อกลับ` / `ตอบกลับ`** แล้วชื่อคน (ตัดเบอร์หลังชื่อ) — `extractSalespersonFromMarkdown` |
+| ผู้ติดต่อไทย (ติดต่อกลับ) | ป้าย **`ติดต่อกลับ` / `ผู้ติดต่อกลับ` / `ตอบกลับ`** แล้วชื่อคน — `extractSalespersonFromMarkdown`; บล็อก **`เสนอราคาโดย / Prepaired By`** (เช่น ธงชัย) ก่อนบรรทัด `ถึง / TO` |
 | **`ฝ่ายบริการลูกค้า`** | แผนก → `preparedBy` ไม่ใช่ผู้ติดต่อ — `stripSalesDepartmentLabel` |
 | ผู้ติดต่ออังกฤษ | บรรทัดหลัง **`From`** (ไม่ดึงคำ `E-Mail` มาต่อท้ายชื่อ) |
 | ยอดเงินเป็นคำไทย (`…บาทถ้วน` / `…สตางค์`) | ไม่ใช่ผู้ติดต่อ — `isThaiBahtAmountWords` + `contactPersonOnly` (ท้าย PDF / OCR สลับบรรทัด) |
@@ -204,6 +216,7 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 
 | ชุดเทสต์ | ครอบคลุม |
 |---------|-----------|
+| `vision-block-quote.test.ts` | ใบ เค.เค.อินเตอร์เนชั่นแนล จากทั้ง Vision (`scripts/vision-sample.txt`) และ PaddleOCR (`fixtures/kk-international-paddle.txt`) — หัวผู้ขาย, ยอด `TOTAL รวมทั้งสิ้น`, สเปก/รหัสสินค้า, ผู้เสนอราคา, โทร/อีเมล |
 | `procurement-markdown.test.ts` | Swift (อังกฤษ+D/E), สหรุ่ง (pipe ไทย, สาขาสำนักงานใหญ่), หลายใบในไฟล์เดียว, PO label, **`src/lib/parse/fixtures/oriental-motor-vision.txt`**, Cover Science PDF (เมื่อมีไฟล์แนบ) |
 | `thai-inline-quote.test.ts` | ใบศุฐิศาจากเลเยอร์ PDF (`fixtures/suthisa-grey-pvc-layer.txt`) — หลายสาขา, แถวบรรทัดเดียว, ส่วนลด |
 | `thai-stacked-quote.test.ts` | ใบศุฐิศาจากรูป PaddleOCR (`fixtures/suthisa-grey-pvc-paddle.txt` และ `suthisa-grey-pvc-paddle-live.txt`) — คอลัมน์ละบรรทัด, หัว `ลำคับ`, หน่วยหลุดระหว่างแถว |
@@ -221,6 +234,7 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 - `src/lib/parse/fixtures/suthisa-grey-pvc-layer.txt` — เลเยอร์ข้อความ PDF ใบศุฐิศา (หลายสำนักงาน, รายการบรรทัดเดียว)
 - `src/lib/parse/fixtures/suthisa-grey-pvc-paddle.txt` — ข้อความ PaddleOCR จากรูปใบศุฐิศาใบเดียวกัน (คอลัมน์ละบรรทัด)
 - `src/lib/parse/fixtures/suthisa-grey-pvc-paddle-live.txt` — Paddle จากไฟล์อัปโหลดจริง (`ลำคับ`, หน่วยแถว 2 อยู่ก่อนเลขแถว)
+- `src/lib/parse/fixtures/kk-international-paddle.txt` — PaddleOCR หน้าแรกของ `0611691120.pdf` (เค.เค.อินเตอร์เนชั่นแนล, `ในนาม / For` ติด `หมายเหต`, เบอร์/อีเมลเพี้ยน, สเปกหลายบรรทัด)
 
 **Fixture แบบ optional (มีไฟล์ในเครื่องถึงรัน):**
 
@@ -242,7 +256,10 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 
 - `GOOGLE_VISION_API_KEY` — PDF สแกน / `needsOcr`
 - Firecrawl Anydoc — PDF ที่อ่าน text layer ได้
-- Consent OCR ในการตั้งค่า — เส้นทางรูปที่เรียก Paddle / Vision / extract และ PDF สแกนที่ส่งไป Vision; ถ้าปิดสวิตช์จะไม่อ่านด้วยบริการเหล่านี้
+- Consent OCR ในการตั้งค่า — เส้นทางรูปที่เรียก Paddle API (`/api/ocr/paddle` จากเบราว์เซอร์), Vision / extract และ PDF สแกนที่ส่งไป Vision ในเบราว์เซอร์; **PDF ที่แปลงผ่าน `/api/convert/document` ยังลอง PaddleOCR บนเซิร์ฟเวอร์ได้แม้ปิดสวิตช์** (ไม่ส่งรูปไป Google)
+- Paddle บนเครื่อง dev: `.tools/py312/python.exe` + `scripts/paddle-ocr.py` (`paddleOcrAvailable`); บน Vercel ที่ไม่มี worker — PDF สแกนอาจว่างจนเปิด consent Vision หรือกรอกเอง
+
+เอกสารที่เกี่ยวข้องนอกไฟล์นี้: `docs/SPEC.md` §4.1 Capture, `docs/ARCHITECTURE.md` § Server surface, `docs/PRIVACY_INVENTORY.md`, `docs/API_ROUTE_AUDIT.md` (`/api/convert/document`), ข้อความนโยบาย `privacy-prose.tsx`
 
 ---
 
@@ -252,11 +269,14 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 |------|--------|
 | `src/lib/capture-ingest.ts` | อัปโหลดภาพ / ไฟล์, AbortSignal, คิว |
 | `src/lib/anydoc/convert.ts` | Anydoc + gate Vision |
+| `src/lib/ocr/paddle-server.ts` | worker PaddleOCR บนเซิร์ฟเวอร์ |
+| `src/lib/ocr/paddle-document.ts` | PDF สแกน → หน้า 1 → Paddle → parser |
 | `src/lib/ocr/vision-document.ts` | Vision หน้า PDF บนเซิร์ฟเวอร์ |
 | `src/lib/ocr/scanned-pdf-client.ts` | PDF สแกนที่เซิร์ฟเวอร์อ่านไม่ได้ — เรนเดอร์ในเบราว์เซอร์แล้ว Vision |
 | `src/lib/ocr/vision-layout.ts` | ตารางจากพิกัดคำ |
 | `src/lib/ocr/choose-parse.ts` | รวม plain + layout |
 | `src/lib/parse/procurement-markdown.ts` | meta + ลำดับดึงรายการ |
+| `src/lib/parse/vision-block-quote.ts` | รายการ/หัวใบจาก OCR แบบคอลัมน์ละบรรทัด (Vision และ Paddle PDF) |
 | `src/lib/parse/document-facts.ts` | facts + payments + โทร/ที่อยู่ |
 | `src/lib/parse/thai-inline-quote.ts` | แถวใบไทยแบบบรรทัดเดียวหลังเรียงพิกัด pdfjs |
 | `src/lib/parse/thai-stacked-quote.ts` | แถวใบไทยจาก OCR รูปที่แยกคอลัมน์คนละบรรทัด |

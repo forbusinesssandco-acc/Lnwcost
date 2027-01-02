@@ -11,7 +11,7 @@
 | รหัสผ่าน Google / รหัสผ่านแอป | ไม่มีฟอร์มรหัสผ่าน — ล็อกอินผ่าน OAuth เท่านั้น (`src/app/api/auth/google/route.ts`, `callback/route.ts`) |
 | บัตรเครดิต | ไม่มีฟอร์มรับบัตร |
 | เลขประจำตัวในเอกสารจัดซื้อ | เลขผู้เสียภาษีของบริษัทเราและซัพพลายเออร์อยู่บนชีตและโปรไฟล์บริษัท ไม่มีฟอร์ม “บัตรประชาชน” แยก |
-| สำเนาไฟล์จัดซื้อถาวรบนดิสก์เซิร์ฟเวอร์ | คำขออ่านเอกสารประมวลผลในหน่วยความจำ; Paddle OCR เขียนชั่วคราวใน `tmpdir` แล้วลบใน `finally` (`src/app/api/ocr/paddle/route.ts`). ข้อยกเว้นเมื่อเปิดแอปบนเครื่องตัวเอง: `POST /api/device/save-pdf` เขียน PDF/PNG ลงโฟลเดอร์ที่ผู้ใช้เลือก (`writePdfToLocalFolder`) |
+| สำเนาไฟล์จัดซื้อถาวรบนดิสก์เซิร์ฟเวอร์ | คำขออ่านเอกสารประมวลผลในหน่วยความจำ; Paddle OCR (รูปจาก `/api/ocr/paddle` และหน้า PDF จาก `paddle-document` / `convertWithPaddlePdf`) เขียนชั่วคราวใน `tmpdir` แล้วลบใน `finally` (`paddle-server.ts`, `paddle/route.ts`). ข้อยกเว้นเมื่อเปิดแอปบนเครื่องตัวเอง: `POST /api/device/save-pdf` เขียน PDF/PNG ลงโฟลเดอร์ที่ผู้ใช้เลือก (`writePdfToLocalFolder`) |
 | เนื้อหาบรรทัด/ราคาใน log มาตรฐาน | `logDone` บันทึกแค่ `requestId`, `route`, `status` (`src/lib/security/guard.ts`) |
 
 ## ข้อมูลที่เก็บ (จำเป็นต่อบริการ)
@@ -64,7 +64,7 @@
 
 - **Google** — Sheet, Drive, OAuth (นโยบาย Google). ดาวน์โหลดชีตเป็น `.xlsx` ผ่าน Drive export (`GET /api/sheets/export-xlsx`) สตรีมผ่านเซิร์ฟเวอร์แอปแล้วส่งให้เบราว์เซอร์ ไม่เก็บไฟล์บนดิสก์เซิร์ฟเวอร์
 - **Vercel** — โฮสต์
-- **OCR/AI** — เฉพาะเมื่อผู้ใช้เปิดความยินยอม AI; รายละเอียดท่อ: `docs/OCR.md`
+- **OCR/AI** — Google Vision / extract ตามความยินยอม AI; **PDF สแกนที่แปลงผ่าน `/api/convert/document` อาจอ่านด้วย PaddleOCR บนเซิร์ฟเวอร์ (ในเครื่อง) แม้ปิดสวิตช์** — ไม่ส่งไป Google ในขั้นนั้น (`docs/OCR.md`)
 - **เครื่องที่รันแอป (localhost)** — `/api/device/*` อ่านพาธและเขียน PDF/PNG ลงโฟลเดอร์ที่ผู้ใช้เลือก; บนโฮสต์ที่ไม่ใช่ loopback เส้นทางเหล่านี้ไม่ทำงาน
 
 ## API ที่เปิดเผยข้อมูลบัญชี

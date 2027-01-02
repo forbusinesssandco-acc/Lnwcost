@@ -17,14 +17,6 @@ import { TextInput } from "@/components/ui";
 export const sheetSuggestAreaClass =
   "glass-chip min-h-12 w-full rounded-xl px-3 py-2 text-base text-ink outline-none focus:border-emerald/40 focus:ring-2 focus:ring-emerald/15";
 
-/** โซนคลิกลูกศร combobox — สอดคล้อง padding-right 2.5rem ของ .glass-combobox-field */
-const COMBOBOX_CARET_HIT_PX = 40;
-
-function comboboxCaretHit(target: HTMLElement, clientX: number): boolean {
-  const rect = target.getBoundingClientRect();
-  return clientX >= rect.right - COMBOBOX_CARET_HIT_PX;
-}
-
 export function SheetSuggest<T extends { name: string }>({
   value,
   options,
@@ -41,7 +33,7 @@ export function SheetSuggest<T extends { name: string }>({
   inputName,
   autoComplete = "off",
   role = "combobox",
-  comboboxCaret = false,
+  comboboxCaret,
   inputClassName,
   inputMode,
   maxLength,
@@ -72,6 +64,9 @@ export function SheetSuggest<T extends { name: string }>({
   placeholder?: string;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
+  const suggestOptionCount =
+    groups?.reduce((total, group) => total + group.options.length, 0) ?? options.length;
+  const showComboboxCaret = comboboxCaret !== false && suggestOptionCount > 1;
   const [open, setOpen] = useState(false);
   const [browseAll, setBrowseAll] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
@@ -123,6 +118,7 @@ export function SheetSuggest<T extends { name: string }>({
 
   function reveal() {
     if (!disabled) {
+      if (showComboboxCaret) setBrowseAll(true);
       setOpen(true);
       requestAnimationFrame(() => alignMenu());
     }
@@ -260,7 +256,7 @@ export function SheetSuggest<T extends { name: string }>({
         <TextInput
           id={inputId}
           name={inputName}
-          className={[comboboxCaret ? "glass-combobox-field" : "", inputClassName].filter(Boolean).join(" ") || undefined}
+          className={[showComboboxCaret ? "glass-combobox-field" : "", inputClassName].filter(Boolean).join(" ") || undefined}
           role={role}
           autoComplete={autoComplete}
           aria-expanded={open}
@@ -272,17 +268,7 @@ export function SheetSuggest<T extends { name: string }>({
           maxLength={maxLength}
           placeholder={placeholder}
           onFocus={reveal}
-          onPointerDown={(event) => {
-            if (comboboxCaret && comboboxCaretHit(event.currentTarget, event.clientX)) {
-              setBrowseAll(true);
-            }
-          }}
-          onClick={(event) => {
-            if (comboboxCaret && comboboxCaretHit(event.currentTarget, event.clientX)) {
-              setBrowseAll(true);
-            }
-            reveal();
-          }}
+          onClick={reveal}
           onChange={(event) => {
             setBrowseAll(false);
             onChange(event.target.value);
@@ -293,7 +279,7 @@ export function SheetSuggest<T extends { name: string }>({
           }}
           onBlur={handleFieldBlur}
           onKeyDown={(event) => {
-            if (comboboxCaret && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            if (showComboboxCaret && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
               setBrowseAll(true);
               if (!open) reveal();
             }

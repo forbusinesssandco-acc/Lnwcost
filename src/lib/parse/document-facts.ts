@@ -1,5 +1,6 @@
 import { SUPPLIER_LABEL } from "@/constants/supplier-display";
 import { normalizeFlexibleDate } from "@/lib/dates";
+import { splitCatalogPartyNameAndBranch } from "@/lib/parties/party-catalog-name";
 import { parseBranchFromText, parseListedVendorOffices, type ListedPartyOffice } from "@/lib/party-branch";
 import { contactPersonOnly } from "@/lib/parties/seller-from-draft";
 import type { DraftPayment } from "@/types/procurement";
@@ -175,7 +176,15 @@ export function repairThaiQuoteOcr(text: string): string {
     .replace(/รวมทั้งส้น/g, "รวมทั้งสิ้น")
     .replace(/คงสมอรรอ/g, "คงสมอรรถ")
     .replace(/กำหนดอื่นราดา/g, "กำหนดยืนราคา")
-    .replace(/กสึกร/g, "กสิกร");
+    .replace(/กสึกร/g, "กสิกร")
+    .replace(/โnsศัwท์/g, "โทรศัพท์")
+    .replace(/หมายเหต(?![ุู])/g, "หมายเหตุ")
+    .replace(/สปิด/g, "สปีด")
+    .replace(/(0\d{1,2}-\d{3,4}-\d{3})[oO](?=\b|[A-Za-zก-๙])/g, "$10")
+    .replace(
+      /(email\s*[:：]\s*[A-Z0-9._%+-]+?)a((?:hotmail|gmail|yahoo|outlook|live)\.(?:com|co\.th))/gi,
+      "$1@$2",
+    );
 }
 
 /** คำต่อท้ายนิติบุคคล — ต้องเป็นคำเดียวและมีช่องว่างหน้าเสมอ (มาตรฐาน DBD) */
@@ -243,6 +252,19 @@ function extractSalespersonFromMarkdown(markdown: string): string {
     markdown.match(/\bFrom\s*\n\s*([A-Za-z][A-Za-z.'-]{1,30}(?: [A-Za-z][A-Za-z.'-]{1,30}){0,2})\s*\n/i)?.[1]?.trim() ?? "";
   if (fromEn) return fromEn.replace(/\s+/g, " ").trim();
 
+  const preparedBlock = markdown.match(/เสนอราคาโดย(?:\s*\/\s*Prepa[ir]+ed\s*By)?\s*\r?\n([\s\S]{0,260})/i)?.[1] ?? "";
+  for (const line of preparedBlock.split(/\r?\n/).slice(0, 5)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (/^(?:ถึง|TO\b|ที่อยู่|ADDRESS|วัน|โทร|Tel|ใบ|เลข|เรียน|ATTN|บริษัท|หจก|ห้างหุ้นส่วน|\d)/i.test(trimmed)) {
+      continue;
+    }
+    if (trimmed.length >= 2 && trimmed.length <= 40 && !/\d/.test(trimmed) && !/บริษัท|จำกัด|LIMITED/i.test(trimmed)) {
+      const cleaned = contactNameFromOcrContactLine(trimmed);
+      if (cleaned) return cleaned;
+    }
+  }
+
   const kiatisak = markdown.match(/\bKiatisak\s*\(\s*([^)\n|]{4,100})\s*\)/i)?.[1]?.trim() ?? "";
   if (kiatisak) return normalizeThaiPersonOcr(stripSalesDepartmentLabel(kiatisak));
 
@@ -287,7 +309,8 @@ export function normalizeThaiPartyOcr(text: string): string {
       .replace(/ศูจิตา/g, "ศุฐิศา")
       .replace(/ชูฐิศา/g, "ศุฐิศา")
       .replace(/เอ็นซิเนิยริ่ง/g, "เอ็นจิเนียริ่ง")
-      .replace(/โซลูซันส์/g, "โซลูชั่นส์"),
+      .replace(/โซลูซันส์/g, "โซลูชั่นส์")
+      .replace(/เค\.เค\.?อินเตอร์เนชั[น่]+แนล/g, "เค.เค.อินเตอร์เนชั่นแนล"),
   );
 }
 
@@ -640,9 +663,19 @@ function labeledAddress(block: string): string {
   const match = block.match(/(?:ที่อยู่(?:ผู้ขาย|ผู้ซื้อ|ลูกค้า)?|(?:billing\s+)?address)[ \t]*[:：]?[ \t*|]*\r?\n?[ \t]*([^\n|*]+)/i)
     ?? block.match(/bill\s+to\s*[:：]\s*(\d[^\n|*]+)/i);
   if (!match) return "";
-  const lines = block.slice(match.index! + match[0].length - match[1].length).split(/\r?\n/, 5);
+  const lines = block.slice(match.index! + match[0].length - match[1].length).split(/\r?\n/, 8);
   const parts: string[] = [];
   for (const line of lines) {
+    const trimmed = line.trim();
+    if (
+      parts.length > 0 &&
+      !/(?<!\d)\d{5}(?!\d)/.test(parts.join(" ")) &&
+      /^(?:วันครบกำหนด|Due\s*Date|โทรศัพท์|Telephone|ADDRESS\s*[:：]?$|\d{2}\/\d{2}\/\d{4}$|0\d{1,2}-\d{3,4}-\d{4}$)/i.test(
+        trimmed,
+      )
+    ) {
+      continue;
+    }
     const part = line.split(/\||\*\*|(?:โทร|แฟกซ์|เลขประจำตัว|อีเมล|\b(?:tel|phone|fax|tax|email|date)\b)/i)[0].trim();
     if (!part || /[:：]/.test(part) || (parts.length && !/(?:แขวง|เขต|ตำบล|อำเภอ|จังหวัด|[ตอจ]\.|กรุงเทพ|ถนน|หมู่|\d{5}|bangkok|thailand|road|district)/i.test(part))) break;
     parts.push(part);
@@ -691,6 +724,11 @@ export function readDocumentFacts(
   const mobileLabel = markdown.match(/เบอร์มือถือ\s*([0-9-]{9,})/)?.[1]?.replace(/-/g, "") ?? "";
   if (mobileLabel && mobileLabel !== facts.sellerPhone && mobileLabel !== facts.sellerMobile) {
     facts.sellerMobile = facts.sellerMobile || mobileLabel;
+  }
+  if (!facts.sellerMobile) {
+    const preparedTail = markdown.match(/เสนอราคาโดย(?:\s*\/\s*Prepa[ir]+ed\s*By)?[\s\S]{0,360}/i)?.[0] ?? "";
+    const repMobile = preparedTail.match(/(?<!\d)(0[689]\d-\d{3}-\d{4}|0[689]\d{8})(?!\d)/)?.[1] ?? "";
+    if (repMobile && repMobile !== facts.sellerPhone) facts.sellerMobile = repMobile;
   }
 
   const vendorEmails = unique(
@@ -745,16 +783,16 @@ export function readDocumentFacts(
     facts.customerTaxId = taxIds[0];
   }
 
-  const labeledCustomer = markdown.match(/[ซช]ื่?อลูกค้า\s*:?\s*([\s\S]{0,240}?จำกัด(?:\s*\([^)\n]{0,24}\))?)/)?.[1];
-  const afterCustomer = markdown.split(/ลูกค้า|Customer\s*:/i).slice(1).join("\n");
+  const labeledCustomer = markdown.match(/[ซช]ื่?อลูกค้าา?\s*:?\s*([\s\S]{0,240}?จำกัด(?:\s*\([^)\n]{0,24}\))?)/)?.[1];
+  const afterCustomer = markdown.split(/ลูกค้า|Customer\s*:|ถึง(?:\s*\/\s*TO)?\s*[:：]/i).slice(1).join("\n");
   const customerEnglish = markdown.match(/Customer\s*:\s*\**\s*([^*\n]{3,80})/i)?.[1]?.replace(/\s+/g, " ").trim();
   const customerThai = afterCustomer.match(/บริษัท\s+[^\n|]{4,80}?จำกัด/)?.[0]?.replace(/\s+/g, " ").trim();
-  facts.customerName = normalizeThaiPartyOcr(
-    (labeledCustomer || customerThai || customerEnglish || "")
-      .replace(/วันที่เสนอราคา:\s*\d{1,2}\s+[ก-๙]+\s+\d{4}/g, " ")
-      .replace(/\s+/g, " ")
-      .trim(),
-  );
+  const customerRaw = (labeledCustomer || customerThai || customerEnglish || "")
+    .replace(/วันที่เสนอราคา:\s*\d{1,2}\s+[ก-๙]+\s+\d{4}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const customerSplit = splitCatalogPartyNameAndBranch(customerRaw);
+  facts.customerName = customerSplit.name;
 
   const boundary = markdown.search(buyerHeading);
   const vendorMd = vendorMarkdownSlice(boundary < 0 ? markdown : markdown.slice(0, boundary));
@@ -770,8 +808,8 @@ export function readDocumentFacts(
   facts.sellerBranchCode = parsedBranch.branchCode;
   facts.sellerBranchExtra = parsedBranch.extra;
   const buyerBranch = parseBranchFromText(buyerMd);
-  facts.customerBranch = buyerBranch.branch;
-  facts.customerBranchCode = buyerBranch.branchCode;
+  facts.customerBranch = buyerBranch.branch || customerSplit.branch;
+  facts.customerBranchCode = buyerBranch.branchCode || customerSplit.branchCode;
   const hqAddress = vendorMd.match(/สำนักงานใหญ่\s+([^\n]+?\d{5})/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   if (sellerLabel && !sellerEnglish.includes("\n")) facts.sellerAddress = sellerLabel;
   else if (sellerEnAddr) facts.sellerAddress = sellerEnAddr;
@@ -788,7 +826,10 @@ export function readDocumentFacts(
     buyerMd.match(/ที่อยู่\s*(\d[^\n]{8,180}?\d{5})/)?.[1]?.replace(/\s+/g, " ").trim() ||
     "";
   if (!facts.customerPhone) {
-    facts.customerPhone = buyerMd.match(/โทรศัพท์\s*([0-9][0-9\-\s\/]{8,40})/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+    const buyerPhone = buyerMd.match(/โทรศัพท์\s*([0-9][0-9\-\s\/]{8,40})/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+    if (buyerPhone && buyerPhone !== facts.sellerMobile && buyerPhone !== facts.sellerPhone) {
+      facts.customerPhone = buyerPhone;
+    }
   }
   const project = markdown.match(/ชื่อ(?:โปรเจกต์|โครงการ):\s*([^\n]+)/)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
   if (project && !facts.referenceNo) facts.referenceNo = project.slice(0, 80);

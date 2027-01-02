@@ -71,6 +71,8 @@ describe("launchFromQuote", () => {
       totalLabel: "4,615.31",
     };
     const launch = launchFromQuote(quote, ["inline-1", "inline-2"], {}, {}, []);
+    expect(launch.lockSeller).toBe(true);
+    expect(launch.sellerName).toBe("บริษัท ศุฐิศา จำกัด");
     expect(launch.counterpartyBranch).toBe("ลาดกระบัง");
     expect(launch.counterpartyBranchCode).toBe("00001");
     expect(launch.lines.map((line) => line.unitPrice)).toEqual(["1775.70", "850.00"]);

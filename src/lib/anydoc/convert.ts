@@ -1,6 +1,7 @@
 import { toMarkdownBytes } from "@firecrawl/anydoc";
 import { anydocFormatFromFileName } from "@/lib/anydoc/formats";
 import { convertWithGoogleVision } from "@/lib/ocr/vision-document";
+import { convertWithPaddlePdf } from "@/lib/ocr/paddle-document";
 import { needsVisionRead, readScore } from "@/lib/ocr/extraction-quality";
 import { extractLabeledVendorName, presentDocumentFields, repairThaiQuoteOcr } from "@/lib/parse/document-facts";
 import { parseProcurementDocuments, parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
@@ -125,6 +126,20 @@ function layoutReadTrusted(doc: DocumentConvertResult): boolean {
   });
 }
 
+function preferConvertRead(
+  primary: DocumentConvertResult,
+  alternate: DocumentConvertResult | null | undefined,
+): DocumentConvertResult {
+  if (!alternate) return primary;
+  if (readScore(alternate) > readScore(primary)) return alternate;
+  if (alternate.lines.length > primary.lines.length) return alternate;
+  return primary;
+}
+
+async function tryPaddlePdfScan(bytes: Uint8Array): Promise<DocumentConvertResult | null> {
+  return convertWithPaddlePdf(bytes);
+}
+
 function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[number]): DocumentConvertResult {
   const note = [
     parsed.lines.length > 0
@@ -193,10 +208,19 @@ export async function convertDocumentBytes(
     const base = documents[0]!;
     const nothingRead = documents.every((doc) => doc.lines.length === 0);
     const singleUnclear = documents.length === 1 && needsVisionRead(base);
-    if (allowVision && format === "pdf" && (nothingRead || singleUnclear)) {
-      const vision = await convertWithGoogleVision(bytes, fileName);
-      if (vision && vision.lines.length > 0 && (documents.length > 1 || readScore(vision) > readScore(base))) {
-        return withPdfLayoutVendor(bytes, vision);
+    if (format === "pdf" && (nothingRead || singleUnclear)) {
+      let best = base;
+      const paddle = await tryPaddlePdfScan(bytes);
+      if (paddle?.lines.length) best = preferConvertRead(best, paddle);
+      if (
+        allowVision &&
+        (documents.length > 1 || needsVisionRead(best))
+      ) {
+        const vision = await convertWithGoogleVision(bytes, fileName);
+        if (vision?.lines.length) best = preferConvertRead(best, vision);
+      }
+      if (best !== base || (paddle && paddle.lines.length > 0)) {
+        return withPdfLayoutVendor(bytes, best);
       }
     }
     if (documents.length > 1) {
@@ -210,13 +234,20 @@ export async function convertDocumentBytes(
       if (layout?.lines.length && layoutReadTrusted(layout)) {
         return withPdfLayoutVendor(bytes, layout);
       }
+      let best = layout;
+      const paddle = await tryPaddlePdfScan(bytes);
+      if (paddle?.lines.length) {
+        best = best ? preferConvertRead(best, paddle) : paddle;
+        if (layoutReadTrusted(best)) return withPdfLayoutVendor(bytes, best);
+      }
       if (allowVision) {
         const vision = await convertWithGoogleVision(bytes, fileName);
-        if (vision?.lines.length && (!layout?.lines.length || readScore(vision) >= readScore(layout))) {
-          return withPdfLayoutVendor(bytes, vision);
+        if (vision?.lines.length) {
+          best = best ? preferConvertRead(best, vision) : vision;
+          return withPdfLayoutVendor(bytes, best);
         }
       }
-      if (layout?.lines.length) return withPdfLayoutVendor(bytes, layout);
+      if (best?.lines.length) return withPdfLayoutVendor(bytes, best);
       if (allowVision) {
         return {
           lines: [],

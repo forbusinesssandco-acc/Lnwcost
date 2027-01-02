@@ -7,6 +7,8 @@ import {
 } from "@/lib/party-branch";
 import type { PoCatalogSupplier } from "@/lib/sheets/google";
 
+export { splitCatalogPartyNameAndBranch } from "@/lib/parties/party-catalog-name";
+
 /** ตัวเลือกสาขาใน SheetSuggest — `name` เป็นข้อความแสดงหลัก */
 export type PartyBranchOption = {
   name: string;
