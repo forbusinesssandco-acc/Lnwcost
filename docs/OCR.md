@@ -39,7 +39,7 @@ flowchart TD
 
 | ชนิดไฟล์ | ลำดับการอ่าน | โค้ดหลัก |
 |----------|----------------|----------|
-| รูป / กล้อง (ออนไลน์) | PaddleOCR → Vision (ถ้า `imageCaptureReadTrusted` เป็นเท็จ) พร้อม `chooseProcurementParse` + layout จากคำ → Tesseract ในเครื่อง | `capture-ingest.ts`, `extraction-quality.ts` (`imageCaptureReadTrusted`), `scanned-pdf-client.ts` (`applyVisionResponseToDraft`), `src/app/api/ocr/*` |
+| รูป / กล้อง (ออนไลน์) | PaddleOCR บนเซิร์ฟเวอร์ (ไม่ต้องเปิด consent AI เมื่อล็อกอินแล้ว; ไม่ส่งออกนอกเครื่อง) → Vision (เมื่อ `imageCaptureReadTrusted` เป็นเท็จ **และ `consent.ocr` เปิด**) พร้อม `chooseProcurementParse` + layout จากคำ → Tesseract ในเครื่อง (เมื่อ Paddle ใช้งานไม่ได้หรือว่าง) | `capture-ingest.ts`, `extraction-quality.ts` (`imageCaptureReadTrusted`), `scanned-pdf-client.ts` (`applyVisionResponseToDraft`), `src/app/api/ocr/*` |
 | รูป (ออฟไลน์) | Tesseract (`tha`) ในเบราว์เซอร์ | `browser-ocr.ts` → `applyOcrText` |
 | PDF / Office | Anydoc → markdown → parser; Anydoc `needsOcr` แต่มีเลเยอร์ข้อความ → pdfjs layout โดยไม่ต้องเปิด consent OCR; PDF สแกนจริง → **PaddleOCR หน้าแรกบนเซิร์ฟเวอร์** (ไม่นับเป็น consent OCR / Vision); ยังไม่ครบและ consent เปิด → Vision | `anydoc/convert.ts`, `paddle-document.ts`, `/api/convert/document`, `vision-document.ts`, `scanned-pdf-client.ts` |
 | ใบเสร็จย่อ | `receipt-text.ts` แข่งกับ procurement parser ใน `applyOcrText` | `browser-ocr.ts` |
@@ -256,7 +256,7 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 
 - `GOOGLE_VISION_API_KEY` — PDF สแกน / `needsOcr`
 - Firecrawl Anydoc — PDF ที่อ่าน text layer ได้
-- Consent OCR ในการตั้งค่า — เส้นทางรูปที่เรียก Paddle API (`/api/ocr/paddle` จากเบราว์เซอร์), Vision / extract และ PDF สแกนที่ส่งไป Vision ในเบราว์เซอร์; **PDF ที่แปลงผ่าน `/api/convert/document` ยังลอง PaddleOCR บนเซิร์ฟเวอร์ได้แม้ปิดสวิตช์** (ไม่ส่งรูปไป Google)
+- Consent OCR ในการตั้งค่า — เฉพาะบริการภายนอก: Google Vision (`/api/ocr/vision`, Vision ใน `/api/convert/document`, และ PDF สแกนในเบราว์เซอร์) และ `/api/extract`; **PaddleOCR บนเซิร์ฟเวอร์ (ทั้งรูปผ่าน `/api/ocr/paddle` และ PDF สแกนผ่าน `/api/convert/document`) รันในเครื่องได้แม้ปิดสวิตช์** (ต้องล็อกอิน ไม่ส่งรูปไป Google)
 - Paddle บนเครื่อง dev: `.tools/py312/python.exe` + `scripts/paddle-ocr.py` (`paddleOcrAvailable`); บน Vercel ที่ไม่มี worker — PDF สแกนอาจว่างจนเปิด consent Vision หรือกรอกเอง
 
 เอกสารที่เกี่ยวข้องนอกไฟล์นี้: `docs/SPEC.md` §4.1 Capture, `docs/ARCHITECTURE.md` § Server surface, `docs/PRIVACY_INVENTORY.md`, `docs/API_ROUTE_AUDIT.md` (`/api/convert/document`), ข้อความนโยบาย `privacy-prose.tsx`

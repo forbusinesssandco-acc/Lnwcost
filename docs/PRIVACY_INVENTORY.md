@@ -64,7 +64,7 @@
 
 - **Google** — Sheet, Drive, OAuth (นโยบาย Google). ดาวน์โหลดชีตเป็น `.xlsx` ผ่าน Drive export (`GET /api/sheets/export-xlsx`) สตรีมผ่านเซิร์ฟเวอร์แอปแล้วส่งให้เบราว์เซอร์ ไม่เก็บไฟล์บนดิสก์เซิร์ฟเวอร์
 - **Vercel** — โฮสต์
-- **OCR/AI** — Google Vision / extract ตามความยินยอม AI; **PDF สแกนที่แปลงผ่าน `/api/convert/document` อาจอ่านด้วย PaddleOCR บนเซิร์ฟเวอร์ (ในเครื่อง) แม้ปิดสวิตช์** — ไม่ส่งไป Google ในขั้นนั้น (`docs/OCR.md`)
+- **OCR/AI** — Google Vision / extract ตามความยินยอม AI; **รูปผ่าน `/api/ocr/paddle` และ PDF สแกนผ่าน `/api/convert/document` อาจอ่านด้วย PaddleOCR บนเซิร์ฟเวอร์ (ในเครื่อง) แม้ปิดสวิตช์** — ไม่ส่งไป Google ในขั้นนั้น (`docs/OCR.md`)
 - **เครื่องที่รันแอป (localhost)** — `/api/device/*` อ่านพาธและเขียน PDF/PNG ลงโฟลเดอร์ที่ผู้ใช้เลือก; บนโฮสต์ที่ไม่ใช่ loopback เส้นทางเหล่านี้ไม่ทำงาน
 
 ## API ที่เปิดเผยข้อมูลบัญชี

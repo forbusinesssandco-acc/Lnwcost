@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { emptyDraft } from "@/lib/draft";
 import { ingestProcurementOcrText } from "@/lib/ocr/browser-ocr";
+import { imageCaptureReadTrusted } from "@/lib/ocr/extraction-quality";
 import { parseReceiptText } from "@/lib/ocr/receipt-text";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { draftHasIssuableLines } from "@/lib/quote-data-key";
@@ -24,6 +25,7 @@ describe("applyOcrText (Suthisa Paddle)", () => {
     expect(ok).toBe(true);
     expect(draft.lines).toHaveLength(2);
     expect(draftHasIssuableLines(draft)).toBe(true);
+    expect(imageCaptureReadTrusted(draft)).toBe(true);
     expect(draft.statedTotal).toBe("4615.31");
   });
 
@@ -33,6 +35,7 @@ describe("applyOcrText (Suthisa Paddle)", () => {
     expect(ok).toBe(true);
     expect(draft.lines).toHaveLength(2);
     expect(draftHasIssuableLines(draft)).toBe(true);
+    expect(imageCaptureReadTrusted(draft)).toBe(true);
     expect(draft.billDiscount).toBe("88.03");
   });
 });

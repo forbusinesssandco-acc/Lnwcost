@@ -53,7 +53,7 @@ English body is the implementation contract. Thai footnotes (`[^g*]`) are mandat
 ### 4.1 Capture
 
 - Camera, upload, PDF, office, xlsx, csv; client compression + SHA-256.
-- Tabular: client `parseTabular` only. Office/PDF: `/api/convert/document` (anydoc) → เลเยอร์ PDF / **PaddleOCR หน้าแรกบนเซิร์ฟเวอร์** เมื่อสแกน (ไม่ต้องเปิด consent OCR; ไม่ส่ง Google) → Vision เมื่อยังอ่านไม่ครบและ `consent.ocr` — `docs/OCR.md`. Images: `/api/ocr/paddle`, then `/api/ocr/vision`, then `/api/extract` when `consent.ocr`.
+- Tabular: client `parseTabular` only. Office/PDF: `/api/convert/document` (anydoc) → เลเยอร์ PDF / **PaddleOCR หน้าแรกบนเซิร์ฟเวอร์** เมื่อสแกน (ไม่ต้องเปิด consent OCR; ไม่ส่ง Google) → Vision เมื่อยังอ่านไม่ครบและ `consent.ocr` — `docs/OCR.md`. Images: `/api/ocr/paddle` (เซิร์ฟเวอร์ในเครื่องเมื่อล็อกอิน, ไม่ต้องเปิด `consent.ocr`), then `/api/ocr/vision` / `/api/extract` when `consent.ocr`, fallback browser Tesseract.
 
 `[^g7]` Offline queue in IndexedDB; **partition by Google account** (`accountId`).
 

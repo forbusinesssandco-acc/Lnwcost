@@ -95,7 +95,7 @@ export async function ingestCaptureFile(
   const image = mime.startsWith("image/") || source === "camera" || source === "image";
   let readImage = false;
   let paddleMarkdown = "";
-  if (image && ctx.consent.ocr && ctx.online && typeof window !== "undefined") {
+  if (shouldTryServerPaddleOcr(image, ctx.online, ctx.signedIn) && typeof window !== "undefined") {
     step("อ่านข้อความ (PaddleOCR)");
     try {
       const response = await fetch("/api/ocr/paddle", {
@@ -357,6 +357,10 @@ export async function ingestCaptureFiles(
     });
   }
   return { ids, removedQueueIds: [...new Set(removedQueueIds)], errors, duplicates };
+}
+
+export function shouldTryServerPaddleOcr(image: boolean, online: boolean, signedIn: boolean): boolean {
+  return image && online && signedIn;
 }
 
 export function mergeQueueIdsAfterIngest(queueIds: string[], added: string[], removed: string[]): string[] {
