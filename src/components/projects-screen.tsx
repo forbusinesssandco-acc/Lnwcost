@@ -306,7 +306,7 @@ function SheetProjects({ sheets }: { sheets: ReturnType<typeof useGoogleSheets> 
           <EmptyState
             unframed
             title="ยังไม่มีโปรเจกต์"
-            description="สร้างชื่อแท็บงาน แล้วบันทึกลงชีตจากหน้ารายละเอียดเมื่อพร้อม"
+            description="เก็บรายการและค่าใช้จ่ายแยกตามโปรเจกต์"
             icon={UiIcons.projects}
             action={
               <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
