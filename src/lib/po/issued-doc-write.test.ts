@@ -17,7 +17,7 @@ describe("finishPlaceOrderIssuedWrite", () => {
       scope: "whole",
       lineCount: 2,
     });
-    expect(note).toBe("บันทึกชีตไม่สำเร็จ: ชีตไม่ว่าง · สั่งซื้อและไฟล์ใน Drive แล้ว");
+    expect(note.warning).toContain("ชีตไม่ว่าง");
     spy.mockRestore();
   });
 
@@ -32,7 +32,7 @@ describe("finishPlaceOrderIssuedWrite", () => {
       scope: "selected_lines",
       lineCount: 3,
     });
-    expect(note).toBe("สั่งซื้อแล้ว · บันทึกชีต (3 รายการ) · โฟลเดอร์ Drive พร้อมใบ PO · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร");
+    expect(note.message).toBe("สั่งซื้อแล้ว · บันทึกชีต (3 รายการ) · โฟลเดอร์ Drive พร้อมใบ PO · ดาวน์โหลด PDF ได้ที่เมนูเอกสาร");
     spy.mockRestore();
   });
 });

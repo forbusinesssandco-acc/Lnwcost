@@ -115,6 +115,7 @@ import { buildIssuedDocPreviewPdf } from "@/lib/po/issued-doc-preview-pdf";
 import { buildIssuedDocSheetPayload } from "@/lib/po/issued-doc-sheet-payload";
 import { imageBlobBytes } from "@/lib/companies/blob-data-url";
 import { issuedDocPdfBlob } from "@/lib/po/issued-doc-pdf-file";
+import { NoticeModal } from "@/components/notice-modal";
 import { persistIssuedDocPdfAndSheet } from "@/lib/po/issued-doc-persist";
 import {
   canPickDeviceSaveFolder,
@@ -376,6 +377,7 @@ export function PoForm({
     }
   }
   const [note, setNote] = useState("");
+  const [savedWarning, setSavedWarning] = useState("");
   const [busy, setBusy] = useState<"create" | "order" | "">("");
   const canPlaceOrder = mode === "po" && Boolean(launch.sourceDocId?.trim());
   const ownCompanyIdentities = useMemo(
@@ -1218,6 +1220,33 @@ export function PoForm({
     setNumberTouched(true);
   }
 
+  async function rememberSaved(drive?: { url?: string; id?: string }) {
+    try {
+      await remember(drive);
+      return "";
+    } catch {
+      return "บันทึกประวัติในเครื่องไม่ได้ ไม่ต้องสร้างซ้ำ";
+    }
+  }
+
+  function finishSavedDocument(
+    warning: string,
+    successNote: string,
+    save: { downloadToDevice?: boolean; deviceExport?: IssuedDeviceExportFormat },
+  ) {
+    finishOrderProgress(warning ? "บันทึกแล้ว มีข้อควรตรวจสอบ" : "บันทึกครบแล้ว", async () => {
+      if (save.downloadToDevice && !(await downloadIssuedToDevice(save.deviceExport ?? "pdf"))) {
+        warning = [warning, "ดาวน์โหลดลงเครื่องไม่สำเร็จ กรุณาตรวจสอบไฟล์ใน Drive"].filter(Boolean).join(" · ");
+      }
+      setBusy("");
+      if (warning) setSavedWarning(warning);
+      else {
+        setNote(successNote);
+        onClose();
+      }
+    });
+  }
+
   function issuedSheetDocument(driveUrl: string): IssuedDocSheetInput | null {
     if (!company || !companyForPdf) return null;
     return buildIssuedDocSheetPayload({
@@ -1434,7 +1463,6 @@ export function PoForm({
       }
       return true;
     } catch {
-      setNote("บันทึกลงคอมพิวเตอร์ไม่สำเร็จ ตรวจโฟลเดอร์แล้วลองอีกครั้ง");
       return false;
     }
   }
@@ -1519,6 +1547,7 @@ export function PoForm({
     setBusy("order");
     let orderSucceeded = false;
     let orderSuccessNote = "";
+    let orderWarning = "";
     const manual = save.mode === "manual";
     const poFolderId = save.folderId?.trim() ?? "";
     try {
@@ -1552,9 +1581,9 @@ export function PoForm({
         }
         return;
       }
-      await remember(result.poFile);
+      const localWarning = await rememberSaved(result.poFile);
       const poDriveUrl = result.poFile?.url?.trim() ?? "";
-      orderSuccessNote = await finishPlaceOrderIssuedWrite({
+      const issued = await finishPlaceOrderIssuedWrite({
         spreadsheetId,
         accountId: app.accountId,
         signedIn: app.signedIn,
@@ -1564,26 +1593,18 @@ export function PoForm({
         lineCount: result.lineCount,
         kindTarget: manual && save.sheetId ? { once: true, sheetId: save.sheetId } : undefined,
       });
+      orderSuccessNote = issued.message;
+      orderWarning = [issued.warning, localWarning].filter(Boolean).join(" · ");
       onOrdered?.();
       orderSucceeded = true;
     } finally {
       orderAbortRef.current = null;
-      setBusy("");
       if (orderSucceeded) {
-        finishOrderProgress("บันทึกครบแล้ว", () => {
-          void (async () => {
-            if (save.downloadToDevice) {
-              const saved = await downloadIssuedToDevice(save.deviceExport ?? "pdf");
-              if (!saved) return;
-            }
-            setNote(orderSuccessNote);
-            onClose();
-          })();
-        });
-      } else if (orderProgressReversingRef.current) {
-        window.setTimeout(() => closeOrderProgress(), 450);
+        finishSavedDocument(orderWarning, orderSuccessNote, save);
       } else {
-        closeOrderProgress();
+        setBusy("");
+        if (orderProgressReversingRef.current) window.setTimeout(() => closeOrderProgress(), 450);
+        else closeOrderProgress();
       }
     }
   }
@@ -1724,11 +1745,11 @@ export function PoForm({
       onSheetProgress: () => aimOrderProgress(72, "บันทึกลงชีต"),
     });
     if (!saved.ok) {
-      setNote(saved.error ?? "บันทึกไม่สำเร็จ");
+      setNote(`${modeConfig.title} ${number.trim()} · ${saved.error ?? "บันทึกไม่สำเร็จ"}`);
       return { ok: false };
     }
-    if (saved.drive) await remember({ url: saved.drive.url, id: saved.drive.id });
-    return { ok: true, kindError: saved.kindError };
+    const localWarning = await rememberSaved(saved.drive);
+    return { ok: true, kindError: [saved.kindError, localWarning].filter(Boolean).join(" · ") };
   }
 
   async function createDocument(
@@ -1754,7 +1775,7 @@ export function PoForm({
     setBusy("create");
     beginOrderProgress("เตรียมสร้างเอกสาร", `กำลังสร้าง${modeConfig.title}`);
     let created = false;
-    let createSuccessNote = `${modeConfig.sheetSavedNote} · ดาวน์โหลดได้ที่เมนูเอกสาร`;
+    let createWarning = "";
     try {
       const manual = save.mode === "manual";
       let parent = save.folderId?.trim() ?? "";
@@ -1775,23 +1796,14 @@ export function PoForm({
         manual ? { once: true, sheetId: save.sheetId } : undefined,
       );
       created = uploaded.ok;
-      if (uploaded.kindError) createSuccessNote = uploaded.kindError;
+      if (uploaded.kindError) createWarning = uploaded.kindError;
     } catch (error) {
       setNote(error instanceof Error ? error.message : "สร้างโฟลเดอร์ Drive ไม่ได้");
     } finally {
-      setBusy("");
       if (created) {
-        finishOrderProgress("บันทึกครบแล้ว", () => {
-          void (async () => {
-            if (save.downloadToDevice) {
-              const saved = await downloadIssuedToDevice(save.deviceExport ?? "pdf");
-              if (!saved) return;
-            }
-            setNote(createSuccessNote);
-            onClose();
-          })();
-        });
+        finishSavedDocument(createWarning, `${modeConfig.sheetSavedNote} · ดาวน์โหลดได้ที่เมนูเอกสาร`, save);
       } else {
+        setBusy("");
         closeOrderProgress();
       }
     }
@@ -2448,6 +2460,13 @@ export function PoForm({
         </div>
       </div>
     </DismissibleOverlay>
+    <NoticeModal
+      open={Boolean(savedWarning)}
+      title={`บันทึก${modeConfig.title} ${number.trim()} แล้ว`}
+      description={savedWarning}
+      noticeKind="warn"
+      onDismiss={onClose}
+    />
     <OperationProgressDialog
       open={orderProgressOpen}
       title={orderProgressTitle}

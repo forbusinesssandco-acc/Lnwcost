@@ -140,15 +140,16 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         setMessage("บันทึกครบแล้ว");
         return;
       }
+      if (!result.ok && !result.failed && !result.error) return;
       if (result.error && result.ok === 0) {
         setMessage(result.error);
         return;
       }
       setActiveProjectTab(detail.title);
-      if (result.failed > 0) {
+      if (result.failed > 0 || result.error) {
         setMessage(
           result.error
-            ? `บันทึกได้ ${result.ok} แถว · ไม่สำเร็จ ${result.failed} แถว — ${result.error}`
+            ? `บันทึกได้ ${result.ok} แถว · รอตรวจสอบหรือบันทึก ${result.failed} แถว — ${result.error}`
             : `บันทึกได้ ${result.ok} แถว · ไม่สำเร็จ ${result.failed} แถว`,
         );
         return;
@@ -160,6 +161,8 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         load();
       }
       setMessage(`บันทึกลงชีตแล้ว ${result.ok} แถว`);
+    } catch {
+      setMessage("ยืนยันผลการบันทึกไม่ได้ กรุณาตรวจสอบค่าใช้จ่ายในชีตก่อนลองอีกครั้ง");
     } finally {
       setSyncing(false);
       syncSmooth.clear();
@@ -182,6 +185,8 @@ export function ProjectDetailScreen({ title }: { title: string }) {
         return;
       }
       setMessage("");
+    } catch {
+      setMessage("ยืนยันการยกเลิกไม่ได้ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบค่าใช้จ่าย");
     } finally {
       setUnsyncing(false);
       unsyncSmooth.clear();
@@ -302,6 +307,7 @@ export function ProjectDetailScreen({ title }: { title: string }) {
       ) : (
         <section className="min-w-0">
           <ProjectExpenseGrid
+            key={JSON.stringify([sheets.accountId, sheets.spreadsheetId, detail.title])}
             ref={expenseGridRef}
             title={detail.title}
             spreadsheetId={sheets.spreadsheetId}

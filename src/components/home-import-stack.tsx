@@ -47,12 +47,10 @@ import {
   deleteQueueItem,
   getQueueItem,
   getQueueItems,
-  putQueueItem,
   putQueueItems,
   type QueueRecord,
 } from "@/lib/offline/db";
-import { saveTrashFromDelete } from "@/lib/offline/sheet-trash";
-import type { SheetDeleteSnapshot } from "@/lib/sheets/mutate";
+import { unsyncOwnedDocsClient } from "@/lib/sheets/unsync-owned-docs-client";
 import { safeGoogleHref } from "@/lib/google-external-links";
 import { QuickCompareRankBadge } from "@/components/quick-compare-rank-badge";
 import type { HomeImportStackSource } from "@/lib/home-import-session";
@@ -626,12 +624,9 @@ export function HomeImportStack({
   }, [refreshSheetPresence, syncing, queueIds.length, source]);
 
   useEffect(() => {
-    if (source !== "upload" || sheetDocIds === null || syncing || !app.signedIn || !expanded) return;
+    if (source !== "upload" || sheetDocIds === null || syncing || unsyncing || !app.signedIn || !expanded) return;
     let cancelled = false;
     void (async () => {
-      let changed = false;
-      const orphanFileIds: string[] = [];
-      const orphanItems: QueueRecord[] = [];
       const queuedBack: QueueRecord[] = [];
       const loaded = await getQueueItems(queueIds);
       for (const id of queueIds) {
@@ -640,57 +635,21 @@ export function HomeImportStack({
         if (sheetDocIds.has(item.draft.docId)) continue;
         const syncedAt = syncedAtRef.current.get(item.draft.docId);
         if (syncedAt != null && Date.now() - syncedAt < SHEET_PRESENCE_GRACE_MS) continue;
-        if (item.status !== "synced" && !item.driveFileId) continue;
-        if (cancelled) return;
-        if (item.driveFileId) {
-          orphanFileIds.push(item.driveFileId);
-          orphanItems.push(item);
-        } else if (item.status === "synced") {
-          queuedBack.push({
-            ...item,
-            status: "queued",
-            error: undefined,
-            updatedAt: new Date().toISOString(),
-          });
-          changed = true;
-        }
+        // Absence from one sheet does not establish that the Drive file was deleted.
+        if (item.status !== "synced") continue;
+        queuedBack.push({ ...item, status: "queued", error: undefined, updatedAt: new Date().toISOString() });
       }
-      if (queuedBack.length > 0) await putQueueItems(queuedBack);
-      const trashed = new Set<string>();
-      if (orphanFileIds.length > 0) {
-        const driveResponse = await fetch("/api/drive/file", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileIds: orphanFileIds }),
-        });
-        const driveData = (await driveResponse.json().catch(() => ({}))) as { trashed?: string[] };
-        if (driveResponse.ok) for (const fileId of driveData.trashed ?? []) trashed.add(fileId);
-      }
-      if (cancelled) return;
-      const driveCleared: QueueRecord[] = [];
-      for (const item of orphanItems) {
-        const fileGone = !item.driveFileId || trashed.has(item.driveFileId);
-        if (!fileGone && item.status !== "synced") continue;
-        driveCleared.push({
-          ...item,
-          status: "queued",
-          driveFileId: fileGone ? undefined : item.driveFileId,
-          driveUrl: fileGone ? undefined : item.driveUrl,
-          error: undefined,
-          updatedAt: new Date().toISOString(),
-        });
-        changed = true;
-      }
-      if (driveCleared.length > 0) await putQueueItems(driveCleared);
-      if (!cancelled && changed) await app.refreshQueue();
+      if (cancelled || !queuedBack.length) return;
+      await putQueueItems(queuedBack);
+      if (!cancelled) await app.refreshQueue();
     })();
     return () => {
       cancelled = true;
     };
-  }, [app, expanded, queueIds, sheetDocIds, syncing, source]);
+  }, [app, expanded, queueIds, sheetDocIds, syncing, unsyncing, source]);
 
   useEffect(() => {
-    if (source !== "upload" || sheetDocIds === null || syncing) return;
+    if (source !== "upload" || sheetDocIds === null || syncing || unsyncing) return;
     let cancelled = false;
     void (async () => {
       const loaded = await getQueueItems(queueIds);
@@ -712,7 +671,7 @@ export function HomeImportStack({
     return () => {
       cancelled = true;
     };
-  }, [app, queueIds, sheetDocIds, source, syncing]);
+  }, [app, queueIds, sheetDocIds, source, syncing, unsyncing]);
 
   const onSheetByQueueId = useMemo(() => {
     const map = new Map<string, boolean>();
@@ -968,9 +927,13 @@ export function HomeImportStack({
           return next;
         });
       }
-      await app.refreshQueue();
-      await refreshSheetPresence(true);
-      if (outcome.ok > 0) invalidateSpreadsheetClientCache(spreadsheetId);
+      if (outcome.ok > 0 || outcome.lastError) invalidateSpreadsheetClientCache(spreadsheetId);
+      try {
+        await app.refreshQueue();
+        await refreshSheetPresence(true);
+      } catch {
+        outcome.lastError = [outcome.lastError, "โหลดสถานะล่าสุดไม่ได้ กรุณาโหลดหน้าใหม่"].filter(Boolean).join(" · ");
+      }
       let driveNote = "";
       if (alsoUploadDrive && outcome.syncedDocIds.length > 0) {
         driveNote = await uploadSyncedCapturedQueueToDrive({
@@ -978,7 +941,7 @@ export function HomeImportStack({
           queueIds,
           onlyQueueIds,
           syncedDocIds: outcome.syncedDocIds,
-        });
+        }).catch(() => "อัปโหลด Drive ไม่สำเร็จ กรุณาตรวจสอบไฟล์");
       }
 
       const needsOutcomeDialog = outcome.docOutcomes.some(
@@ -996,7 +959,7 @@ export function HomeImportStack({
 
       const notice = capturedSaveNotice(outcome, driveNote);
       if (notice) {
-        if ((outcome.lastError && outcome.failed > 0) || notice.driveFailed) {
+        if (outcome.lastError || notice.driveFailed) {
           setSyncNotice({
             title: notice.headline,
             description: notice.detail,
@@ -1010,6 +973,8 @@ export function HomeImportStack({
           });
         }
       }
+    } catch {
+      showSyncMessage("ยืนยันผลการบันทึกไม่ได้ กรุณาตรวจสอบชีตก่อนลองอีกครั้ง");
     } finally {
       savingRef.current = false;
       setSyncing(false);
@@ -1021,7 +986,7 @@ export function HomeImportStack({
   async function unsyncQuotesFromSheet(ids: string[]) {
     if (unsyncing || !app.signedIn) return;
     const docIds: string[] = [];
-    const driveFileIds: string[] = [];
+    const selectedFiles = new Map<string, string>();
     const loaded = await getQueueItems(ids);
     for (const id of ids) {
       const item = loaded.get(id);
@@ -1035,7 +1000,7 @@ export function HomeImportStack({
       if (!onSheet) continue;
       docIds.push(docId);
       const driveId = item?.driveFileId ?? quote?.driveFileId;
-      if (driveId) driveFileIds.push(driveId);
+      if (driveId) selectedFiles.set(docId, driveId);
     }
     if (docIds.length === 0) {
       showSyncMessage("ใบนี้ยังไม่อยู่ในชีต");
@@ -1045,108 +1010,29 @@ export function HomeImportStack({
     unsyncSmooth.start();
     setUnsyncTargetIds(ids.length === 1 ? ids : null);
     try {
-      unsyncSmooth.aim(12);
-      let data: { error?: string; removed?: number; snapshot?: SheetDeleteSnapshot; trashId?: string | null } = {};
-      let sheetRemoved = 0;
-      let sheetUnreachable = false;
-      if (app.spreadsheetId) {
-        const response = await fetch("/api/sheets/delete", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            spreadsheetId: app.spreadsheetId,
-            docIds,
-            driveFileIds,
-          }),
-        });
-        data = (await response.json().catch(() => ({}))) as {
-          error?: string;
-          removed?: number;
-          snapshot?: SheetDeleteSnapshot;
-          trashId?: string | null;
-        };
-        if (!response.ok) {
-          if (response.status !== 404 && response.status !== 502) {
-            showSyncMessage(data.error ?? "ยกเลิกการบันทึกไม่สำเร็จ");
-            return;
-          }
-          sheetUnreachable = true;
-        } else {
-          sheetRemoved = data.removed ?? 0;
-          invalidateSpreadsheetClientCache(app.spreadsheetId);
-          if (data.snapshot && !data.trashId) {
-            await saveTrashFromDelete({
-              accountId: app.accountId,
-              spreadsheetId: app.spreadsheetId,
-              snapshot: data.snapshot,
-              driveFileIds,
-            });
-          }
-        }
-      } else {
-        sheetUnreachable = true;
-      }
-      const alreadyGone = sheetUnreachable || sheetRemoved === 0;
-      unsyncSmooth.aim(ids.length === 1 ? 42 : 55);
-      const trashed = new Set<string>();
-      let driveNote = "";
-      if (driveFileIds.length > 0) {
-        const driveResponse = await fetch("/api/drive/file", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileIds: driveFileIds }),
-        });
-        const driveData = (await driveResponse.json().catch(() => ({}))) as { error?: string; trashed?: string[] };
-        for (const fileId of driveData.trashed ?? []) trashed.add(fileId);
-        if (!driveResponse.ok) driveNote = driveData.error ?? "ลบไฟล์ใน Drive ไม่สำเร็จ";
-      }
-      unsyncSmooth.aim(ids.length === 1 ? 72 : 82);
-      const removedIds = new Set(docIds);
-      let processed = 0;
-      for (const id of ids) {
-        const item = await getQueueItem(id);
-        if (!item || !removedIds.has(item.draft.docId)) continue;
-        syncedAtRef.current.delete(item.draft.docId);
-        const fileGone = !item.driveFileId || trashed.has(item.driveFileId);
-        await putQueueItem({
-          ...item,
-          status: "queued",
-          driveFileId: fileGone ? undefined : item.driveFileId,
-          driveUrl: fileGone ? undefined : item.driveUrl,
-          error: undefined,
-          updatedAt: new Date().toISOString(),
-        });
-        processed += 1;
-        unsyncSmooth.aim(Math.min(100, Math.round((processed / docIds.length) * 100)));
-      }
-      setSheetDocIds((prev) => {
-        if (!prev) return prev;
-        const next = new Set(prev);
-        for (const docId of docIds) next.delete(docId);
-        return next;
+      const result = await unsyncOwnedDocsClient({
+        spreadsheetId: app.spreadsheetId,
+        signedIn: app.signedIn,
+        accountId: app.accountId,
+        docIds,
+        selectedFiles,
+        onProgress: (percent) => unsyncSmooth.aim(percent),
+        onRemoved: (removed) => {
+          for (const docId of removed) syncedAtRef.current.delete(docId);
+          setSheetDocIds((prev) => {
+            if (!prev) return prev;
+            const next = new Set(prev);
+            for (const docId of removed) next.delete(docId);
+            return next;
+          });
+        },
+        refreshQueue: app.refreshQueue,
       });
-      await app.refreshQueue();
-      await refreshSheetPresence(true);
-      await refreshPurchasedPresence(true);
-      unsyncSmooth.aim(100);
-      const count = sheetRemoved;
-      showSyncMessage(
-        sheetUnreachable
-          ? driveNote
-            ? `เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว (${driveNote})`
-            : "เข้าชีตไม่ได้ — เคลียร์สถานะในหน้านี้แล้ว"
-          : alreadyGone
-            ? driveNote
-              ? `ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้ — ${driveNote}`
-              : driveFileIds.length > 0
-                ? "ไม่มีแถวในชีตแล้ว เคลียร์สถานะและนำไฟล์ออกจาก Drive"
-                : "ไม่มีแถวในชีตแล้ว เคลียร์สถานะในหน้านี้"
-            : driveNote
-              ? `นำข้อมูลออกจากชีตแล้ว ${count} ใบ — ${driveNote}`
-              : driveFileIds.length > 0
-                ? `นำข้อมูลออกจากชีตและ Drive แล้ว ${count} ใบ`
-                : `นำข้อมูลออกจากชีตแล้ว ${count} ใบ`,
-      );
+      showSyncMessage(result.message);
+      if (result.ok) {
+        await refreshSheetPresence(true);
+        await refreshPurchasedPresence(true);
+      }
     } finally {
       setUnsyncing(false);
       unsyncSmooth.clear();

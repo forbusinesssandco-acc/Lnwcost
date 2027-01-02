@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, Fragment, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { NoticeModal } from "@/components/notice-modal";
 import { isAnydocFileName } from "@/lib/anydoc/formats-client";
 import { fillDraftFromAnydoc } from "@/lib/anydoc/ingest-document";
 import { assignDocumentFacts, readLine } from "@/lib/draft";
@@ -61,7 +62,7 @@ interface AppValue {
   consent: AiConsent;
   setConsent: (consent: AiConsent) => void;
   spreadsheetId: string;
-  setSpreadsheetId: (id: string) => void;
+  setSpreadsheetId: (id: string, options?: { alreadyConnected: boolean }) => void;
   items: QueueRecord[];
   refreshQueue: () => Promise<void>;
   localCount: number;
@@ -248,7 +249,7 @@ function writePrefs(accountId: string, next: Prefs) {
   emit(prefListeners);
 }
 
-function setSpreadsheetIdForSession(sheet: string) {
+async function setSpreadsheetIdForSession(sheet: string, alreadyConnected: boolean) {
   sessionState = { ...sessionState, spreadsheetId: sheet };
   emit(sessionListeners);
   const accountId = sessionState.sub || "__local__";
@@ -256,12 +257,15 @@ function setSpreadsheetIdForSession(sheet: string) {
     if (sheet) localStorage.setItem(`lnwcost:sheet:${accountId}`, sheet);
     else localStorage.removeItem(`lnwcost:sheet:${accountId}`);
   }
-  if (sessionState.dbConfigured && sessionState.sub) {
-    void fetch("/api/user/spreadsheet", {
+  if (sessionState.dbConfigured && sessionState.sub && !alreadyConnected) {
+    const response = await fetch("/api/user/spreadsheet", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ spreadsheetId: sheet }),
     });
+    if (!response.ok || (await response.json()).spreadsheetId !== sheet) {
+      throw new Error("บันทึกชีตหลักไม่สำเร็จ");
+    }
   }
 }
 
@@ -326,6 +330,7 @@ function subscribeOnline(listener: Listener) {
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const session = useSyncExternalStore(subscribeSession, () => sessionState, () => serverSession);
+  const [sheetWarningAccount, setSheetWarningAccount] = useState("");
   const signedIn = Boolean(session.sub);
   const accountId = session.sub || "__local__";
   const prefs = useSyncExternalStore(
@@ -442,7 +447,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         writePrefs(session.sub, { ...prefsFor(session.sub), consent });
       },
       spreadsheetId: session.spreadsheetId,
-      setSpreadsheetId: setSpreadsheetIdForSession,
+      setSpreadsheetId: (sheet, options) => {
+        if (session.sub !== sessionState.sub) return;
+        setSheetWarningAccount("");
+        void setSpreadsheetIdForSession(sheet, options?.alreadyConnected ?? false).catch(() => {
+          if (sessionState.sub === session.sub && sessionState.spreadsheetId === sheet) {
+            setSheetWarningAccount(accountId);
+          }
+        });
+      },
       items: visibleQueue.items,
       refreshQueue: () => refreshQueue(accountId, signedIn),
       localCount: visibleQueue.localCount,
@@ -510,7 +523,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <AppContext.Provider value={value}><Fragment key={accountId}>{children}</Fragment></AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      <Fragment key={accountId}>{children}</Fragment>
+      <NoticeModal
+        open={sheetWarningAccount === accountId}
+        noticeKind="warn"
+        title="ยืนยันการบันทึกชีตหลักไม่ได้"
+        description="กรุณาโหลดหน้าใหม่และตรวจสอบชีตหลักก่อนบันทึกข้อมูล"
+        onDismiss={() => setSheetWarningAccount("")}
+      />
+    </AppContext.Provider>
+  );
 }
 
 export function useApp(): AppValue {

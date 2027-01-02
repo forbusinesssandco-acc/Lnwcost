@@ -46,7 +46,7 @@ export function TrashScreen() {
   const [restoreTarget, setRestoreTarget] = useState<SheetTrashRecord | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreStep, setRestoreStep] = useState("");
-  const [restoreDone, setRestoreDone] = useState<string | null>(null);
+  const [restoreDone, setRestoreDone] = useState<{ message: string; warn: boolean } | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<SheetTrashRecord | null>(null);
   const [purgeBusy, setPurgeBusy] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
@@ -115,15 +115,14 @@ export function TrashScreen() {
         onStep: (step) => setRestoreStep(step),
       });
       if (result.ok) {
-        setRestoreDone(result.message);
+        setRestoreDone({ message: result.message, warn: Boolean(result.warning) });
         closeDelay = 350;
         await loadTrash();
       } else {
         setMessage(result.message);
       }
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) throw error;
-      setMessage("ยกเลิกแล้ว");
+      setMessage(error instanceof DOMException && error.name === "AbortError" ? "ยกเลิกแล้ว" : "ยืนยันผลการกู้คืนไม่ได้ กรุณาตรวจสอบชีตก่อนลองอีกครั้ง");
     } finally {
       window.setTimeout(() => {
         restoreSmooth.clear();
@@ -190,6 +189,7 @@ export function TrashScreen() {
     let closeDelay = 200;
     let okCount = 0;
     let lastError = "";
+    const warnings: string[] = [];
     try {
       for (let i = 0; i < records.length; i += 1) {
         if (abort.signal.aborted) break;
@@ -204,33 +204,26 @@ export function TrashScreen() {
           onProgress: (pct) => restoreSmooth.aim(base + Math.round((pct / 100) * (90 / records.length))),
           onStep: (step) => setRestoreStep(step),
         });
+        if (result.warning) warnings.push(result.warning);
         if (result.ok) okCount += 1;
         else lastError = result.message;
       }
       restoreSmooth.aim(100);
-      if (abort.signal.aborted) {
-        setMessage("ยกเลิกแล้ว");
-      } else if (okCount === records.length) {
-        setRestoreDone(
-          records.length === 1 ? "กู้คืนแล้ว" : `กู้คืนแล้ว ${okCount} รายการ`,
-        );
+      if (abort.signal.aborted) lastError = "ยกเลิกแล้ว";
+    } catch (error) {
+      lastError = error instanceof DOMException && error.name === "AbortError"
+        ? "ยกเลิกแล้ว" : "ยืนยันผลรายการล่าสุดไม่ได้ กรุณาตรวจสอบชีตก่อนลองอีกครั้ง";
+    } finally {
+      if (okCount > 0) {
         closeDelay = 350;
-        exitSelectMode();
-        await loadTrash();
-      } else if (okCount > 0) {
-        setMessage(
-          lastError
-            ? `กู้คืนได้ ${okCount} จาก ${records.length} รายการ — ${lastError}`
-            : `กู้คืนได้ ${okCount} จาก ${records.length} รายการ`,
-        );
-        await loadTrash();
+        if (okCount === records.length) exitSelectMode();
+        const summary = [`กู้คืนลงชีตแล้ว ${okCount} จาก ${records.length} รายการ`, lastError];
+        if (warnings.length) summary.push(`มีคำเตือน ${warnings.length} รายการ`, ...new Set(warnings));
+        setRestoreDone({ message: summary.filter(Boolean).join(" · "), warn: Boolean(lastError || warnings.length) });
+        void loadTrash().catch(() => setMessage("โหลดถังขยะไม่สำเร็จ กรุณาโหลดหน้าใหม่"));
       } else {
         setMessage(lastError || "กู้คืนไม่สำเร็จ");
       }
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) throw error;
-      setMessage("ยกเลิกแล้ว");
-    } finally {
       window.setTimeout(() => {
         restoreSmooth.clear();
         setRestoreOpen(false);
@@ -530,10 +523,10 @@ export function TrashScreen() {
       <ConfirmDialog
         open={restoreDone != null}
         onDismiss={() => setRestoreDone(null)}
-        title="กู้คืนแล้ว"
-        description={<p className="text-sm text-muted">{restoreDone}</p>}
+        title={restoreDone?.warn ? "กู้คืนแล้ว มีรายการที่ต้องตรวจสอบ" : "กู้คืนแล้ว"}
+        description={<p className="text-sm text-muted">{restoreDone?.message}</p>}
         tone="notice"
-        noticeKind="success"
+        noticeKind={restoreDone?.warn ? "warn" : "success"}
         confirmLabel="รับทราบ"
         onConfirm={() => setRestoreDone(null)}
       />

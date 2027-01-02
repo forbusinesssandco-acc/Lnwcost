@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarCheck, CalendarDays, ClockAlert, Search, Settings2 } from "lucide-react";
 import { GlassSelect, type GlassSelectOption } from "@/components/glass-select";
 import { DeleteTrashGlyph, LucideGlyph, UiIcons } from "@/components/icons";
@@ -25,6 +25,7 @@ import { formatDisplayDate } from "@/lib/dates";
 import {
   GOODS_WATCH_LINK_ISSUED_LABEL,
   GOODS_WATCH_MANUAL_LABEL,
+  bangkokWorkDate,
   isoDate,
   isOverdue,
   isWorkItemDone,
@@ -65,9 +66,17 @@ function kindLabel(item: GoodsWatchItem): string {
 
 export function GoodsWatchScreen() {
   const sheets = useGoogleSheets();
+  return <WorkBoardScreen key={JSON.stringify([sheets.accountId, sheets.spreadsheetId])} sheets={sheets} />;
+}
+
+function WorkBoardScreen({ sheets }: { sheets: ReturnType<typeof useGoogleSheets> }) {
   const [today, setToday] = useState("");
   const [board, setBoard] = useState<WorkBoard>(EMPTY_BOARD);
   const [error, setError] = useState("");
+  const [reloadNeeded, setReloadNeeded] = useState(false);
+  const loadSequence = useRef(0);
+  const saving = useRef(false);
+  const retries = useRef(new Map<string, string>());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -108,21 +117,48 @@ export function GoodsWatchScreen() {
     return () => window.clearTimeout(hide);
   }, [adding]);
 
+  const draftsOpen = useRef({ adding, openId });
+  useEffect(() => {
+    draftsOpen.current = { adding, openId };
+  }, [adding, openId]);
+
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
-    const now = new Date();
-    const iso = isoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    const iso = bangkokWorkDate(new Date());
     setToday(iso);
     setFollowUpDate(iso);
     setCheckDate(iso);
     setEventDate(iso);
     setSelected(iso);
-    setCursor({ year: now.getFullYear(), month: now.getMonth() + 1 });
+    const [year, month] = iso.split("-").map(Number);
+    setCursor({ year, month });
     /* eslint-enable react-hooks/set-state-in-effect */
+    let previous = iso;
+    function refreshDay() {
+      const next = bangkokWorkDate(new Date());
+      if (next === previous) return;
+      const old = previous;
+      previous = next;
+      setToday(next);
+      if (!draftsOpen.current.adding) setFollowUpDate((value) => value === old ? next : value);
+      if (!draftsOpen.current.openId) {
+        setCheckDate((value) => value === old ? next : value);
+        setEventDate((value) => value === old ? next : value);
+      }
+    }
+    const timer = window.setInterval(refreshDay, 30_000);
+    window.addEventListener("focus", refreshDay);
+    document.addEventListener("visibilitychange", refreshDay);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshDay);
+      document.removeEventListener("visibilitychange", refreshDay);
+    };
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (saved = false) => {
     if (!sheets.spreadsheetId) return;
+    const sequence = ++loadSequence.current;
     setLoading(true);
     setError("");
     try {
@@ -132,6 +168,8 @@ export function GoodsWatchScreen() {
         if (!response.ok) throw new Error(payload.error || "โหลดรายการติดตามงานไม่สำเร็จ");
         return payload as WorkBoard;
       });
+      if (sequence !== loadSequence.current) return;
+      setReloadNeeded(false);
       setBoard({
         items: data.items ?? [],
         checklist: data.checklist ?? [],
@@ -139,16 +177,26 @@ export function GoodsWatchScreen() {
         statuses: data.statuses ?? [],
       });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "โหลดรายการติดตามงานไม่สำเร็จ");
+      if (sequence !== loadSequence.current) return;
+      setReloadNeeded(true);
+      setError(saved ? "บันทึกสำเร็จแล้ว แต่โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาโหลดใหม่โดยไม่ต้องบันทึกซ้ำ"
+        : cause instanceof Error ? cause.message : "โหลดรายการติดตามงานไม่สำเร็จ");
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
   }, [sheets.spreadsheetId]);
 
   useEffect(() => {
+    let active = true;
     queueMicrotask(() => {
-      void load();
+      if (active) void load();
     });
+    return () => {
+      active = false;
+      // Invalidate the newest in-flight request, not just the one started by this effect.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      loadSequence.current++;
+    };
   }, [load]);
 
   useEffect(() => {
@@ -307,24 +355,38 @@ export function GoodsWatchScreen() {
   const calendarReady = cursor.year > 0 && today !== "";
   const cells = calendarReady ? monthCells(cursor.year, cursor.month) : [];
   async function mutate(method: string, body: object): Promise<boolean> {
+    if (saving.current || !sheets.spreadsheetId) return false;
+    saving.current = true;
+    const owner = ++loadSequence.current;
+    setLoading(false);
+    const payload = { spreadsheetId: sheets.spreadsheetId, ...body };
+    const key = method === "POST" && "id" in payload
+      ? JSON.stringify({ ...payload, id: undefined }) : "";
+    if (key && "id" in payload && typeof payload.id === "string") {
+      payload.id = retries.current.get(key) ?? payload.id;
+      retries.current.set(key, String(payload.id));
+    }
     setBusy(true);
     setError("");
     try {
       const response = await fetch("/api/sheets/goods-watch", {
         method,
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ spreadsheetId: sheets.spreadsheetId, ...body }),
+        body: JSON.stringify(payload),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "บันทึกไม่สำเร็จ");
-      if (sheets.spreadsheetId) invalidateSpreadsheetClientCache(sheets.spreadsheetId);
+      if (key) retries.current.delete(key);
+      invalidateSpreadsheetClientCache(sheets.spreadsheetId);
       if (typeof window !== "undefined") window.dispatchEvent(new Event("lnw:goods-watch-updated"));
-      await load();
+      if (owner !== loadSequence.current) return false;
+      await load(true);
       return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "บันทึกไม่สำเร็จ");
+      if (owner === loadSequence.current) setError(cause instanceof Error ? cause.message : "บันทึกไม่สำเร็จ");
       return false;
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -406,9 +468,9 @@ export function GoodsWatchScreen() {
 
   function jumpToToday() {
     if (!today) return;
-    const date = new Date(today);
+    const [year, month] = today.split("-").map(Number);
     setSelected(today);
-    setCursor({ year: date.getFullYear(), month: date.getMonth() + 1 });
+    setCursor({ year, month });
   }
 
   if (!sheets.ready) {
@@ -569,6 +631,9 @@ export function GoodsWatchScreen() {
       {error ? (
         <BentoTile span="bento-span-6">
           <p className="text-sm text-ink">{error}</p>
+          {reloadNeeded ? (
+            <Button type="button" disabled={loading || busy} onClick={() => void load()}>โหลดใหม่</Button>
+          ) : null}
         </BentoTile>
       ) : null}
 

@@ -82,27 +82,27 @@ export async function syncCapturedQueueToSheet(options: {
 
   for (let index = 0; index < pending.length; index += SHEETS_SYNC_CHUNK) {
     const chunk = pending.slice(index, index + SHEETS_SYNC_CHUNK);
+    const detached: QueueRecord[] = [];
+    const drafts = chunk.map((item) => {
+      const draft = detachOwnCompany(item.draft, companies);
+      if (draft !== item.draft) {
+        item.draft = draft;
+        detached.push({ ...item, updatedAt: new Date().toISOString() });
+      }
+      return draft;
+    });
+    try {
+      if (detached.length) await putQueueItems(detached);
+    } catch {
+      lastError = "บันทึกร่างในเครื่องไม่ได้ หยุดส่งรายการที่เหลือแล้ว";
+      break;
+    }
     const response = await fetch("/api/sheets/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        spreadsheetId: options.spreadsheetId,
-        drafts: await (async () => {
-          const detached: QueueRecord[] = [];
-          const drafts = chunk.map((item) => {
-            const draft = detachOwnCompany(item.draft, companies);
-            if (draft !== item.draft) {
-              item.draft = draft;
-              detached.push({ ...item, draft, updatedAt: new Date().toISOString() });
-            }
-            return draft;
-          });
-          await putQueueItems(detached);
-          return drafts;
-        })(),
-      }),
-    });
-    const data = (await response.json().catch(() => ({}))) as {
+      body: JSON.stringify({ spreadsheetId: options.spreadsheetId, drafts }),
+    }).catch(() => null);
+    const data = (await response?.json().catch(() => null)) as {
       error?: string;
       results?: {
         docId: string;
@@ -113,15 +113,23 @@ export async function syncCapturedQueueToSheet(options: {
         error?: string;
       }[];
     };
-    const byDoc = new Map((data.results ?? []).map((result) => [result.docId, result]));
+    if (!response?.ok || !Array.isArray(data?.results)) {
+      lastError = data?.error || "ยืนยันผลชุดล่าสุดไม่ได้ กรุณาตรวจสอบชีตก่อนบันทึกอีกครั้ง";
+      break;
+    }
+    const byDoc = new Map(data.results.filter((result) => typeof result?.ok === "boolean").map((result) => [result.docId, result]));
+    if (chunk.some((item) => !byDoc.has(item.draft.docId))) {
+      lastError = "ได้รับผลไม่ครบ กรุณาตรวจสอบชุดล่าสุดในชีตก่อนบันทึกอีกครั้ง";
+    }
     const written: QueueRecord[] = [];
     for (const item of chunk) {
       const result = byDoc.get(item.draft.docId);
-      const succeeded = response.ok && result?.ok === true;
+      if (!result) continue;
+      const succeeded = result.ok === true;
       const quoteUnchanged = succeeded && result?.unchanged === true;
       const catalogUpdated = quoteUnchanged && result?.catalogUpdated === true;
       const fileName = item.fileName || item.draft.docNumber || item.draft.docId;
-      const error = result?.error ?? data.error;
+      const error = result?.error ?? data.error ?? (succeeded ? undefined : "กรุณาตรวจสอบผลการบันทึกในชีต");
       written.push({
         ...item,
         status: succeeded ? "synced" : "failed",
@@ -151,7 +159,13 @@ export async function syncCapturedQueueToSheet(options: {
       processed += 1;
       options.onProgress?.(processed, total);
     }
-    await putQueueItems(written);
+    try {
+      await putQueueItems(written);
+    } catch {
+      lastError = "ได้รับผลจากชีตแล้ว แต่อัปเดตคิวในเครื่องไม่ได้ กรุณาโหลดหน้าใหม่";
+      break;
+    }
+    if (processed < index + chunk.length) break;
   }
 
   return {

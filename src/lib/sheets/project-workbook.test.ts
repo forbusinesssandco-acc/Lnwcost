@@ -1,9 +1,16 @@
 ﻿import { describe, expect, it } from "vitest";
 import { projectTabPairs } from "@/lib/sheets/project-workbook";
 import { expenseRowIndexToDelete } from "@/lib/sheets/projects";
+import { PROJECT_COST_HEADERS } from "@/constants/projects";
 
 describe("expenseRowIndexToDelete", () => {
   const grid = [["ลำดับ", "รายการ"], ["1", "ปูน"], ["2", "ทราย"]];
+  it("compares every displayed column even when two rows have the same name", () => {
+    const expected = Array<string>(PROJECT_COST_HEADERS.length).fill("");
+    expected.splice(0, 3, "1", "ปูน", "10");
+    expect(expenseRowIndexToDelete([grid[0], ["1", "ปูน", "10"]], 2, "ปูน", expected)).toBe(1);
+    expect(() => expenseRowIndexToDelete([grid[0], ["1", "ปูน", "20"]], 2, "ปูน", expected)).toThrow("เปลี่ยนไปแล้ว");
+  });
   it("returns the row index when the name still matches", () => {
     expect(expenseRowIndexToDelete(grid, 3, " ทราย ")).toBe(2);
     expect(expenseRowIndexToDelete(grid, 2)).toBe(1);

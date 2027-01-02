@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SheetTrashRecord } from "@/lib/offline/sheet-trash";
 import { restoreSheetTrashRecord } from "@/lib/sheets/restore-sheet-trash-client";
+import { listQueue, putQueueItem, type QueueRecord } from "@/lib/offline/db";
 
 vi.mock("@/lib/offline/db", () => ({
   listQueue: vi.fn().mockResolvedValue([]),
@@ -39,6 +40,25 @@ const record: SheetTrashRecord = {
 describe("restoreSheetTrashRecord", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([true, false])("restores only known file associations and reports missing files (mapping %s)", async (mapped) => {
+    const docIds = ["doc1", "doc2"];
+    vi.mocked(listQueue).mockResolvedValueOnce(docIds.map((docId) => ({ draft: { docId } } as QueueRecord)));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ok: true, driveMissed: 1 })));
+    const result = await restoreSheetTrashRecord({
+      record: {
+        ...record, docIds, driveFileIds: ["second-file", "first-file"],
+        snapshot: { ...record.snapshot, docIds, driveByDocId: mapped ? { doc1: "first-file", doc2: "second-file" } : undefined },
+      },
+      refreshQueue: vi.fn(),
+    });
+    expect(result.ok).toBe(true);
+    expect(result.warning).toContain("ไม่ครบ 1");
+    expect(vi.mocked(putQueueItem).mock.calls.map(([item]) => item.driveFileId))
+      .toEqual(mapped ? ["first-file", "second-file"] : [undefined, undefined]);
   });
 
   it("does not touch trash when restore API fails", async () => {

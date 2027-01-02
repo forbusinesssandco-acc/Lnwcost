@@ -177,10 +177,15 @@ const emptyDraft = (): DraftState => ({
 });
 
 type DraftSlot = {
+  verifyBeforeRetry?: boolean;
   id: string;
   draft: DraftState;
   markupPct: number;
 };
+
+function expenseSnapshot(slots: DraftSlot[]) {
+  return buildDraftSnapshot(slots.map(({ draft, markupPct, verifyBeforeRetry }) => ({ draft, markupPct, verifyBeforeRetry })));
+}
 
 let draftSlotSeq = 0;
 function newDraftSlot(markupPct: number): DraftSlot {
@@ -276,6 +281,8 @@ export const ProjectExpenseGrid = forwardRef<
     setSavedBatchState(batch);
     writeSavedExpenseBatch(accountId, spreadsheetId, title, batch);
   }
+  const writing = useRef(false);
+  const [retrySlot, setRetrySlot] = useState<DraftSlot | null>(null);
   const autosaveReadyRef = useRef(false);
   const lastPersistedDraftRef = useRef<string | null>(null);
   const expensesRef = useRef(expenses);
@@ -293,7 +300,7 @@ export const ProjectExpenseGrid = forwardRef<
         setDraftSlots(
           snapshot.slots.map((entry) => {
             const slot = newDraftSlot(entry.markupPct);
-            return { ...slot, draft: { ...entry.draft }, markupPct: entry.markupPct };
+            return { ...slot, ...entry, draft: { ...entry.draft } };
           }),
         );
       } else {
@@ -313,7 +320,7 @@ export const ProjectExpenseGrid = forwardRef<
   }, [markupPct]);
 
   useEffect(() => {
-    if (!autosaveReadyRef.current || !onAutosaveStatus) return;
+    if (disabled || !autosaveReadyRef.current || !onAutosaveStatus) return;
     const handle = window.setTimeout(() => {
       const hasIncompleteStarted = draftSlots.some(
         (slot) => isProjectExpenseDraftStarted(slot.draft) && !isProjectExpenseDraftComplete(slot.draft),
@@ -327,9 +334,7 @@ export const ProjectExpenseGrid = forwardRef<
         }
         return;
       }
-      const snapshot = buildDraftSnapshot(
-        completeSlots.map((slot) => ({ draft: slot.draft, markupPct: slot.markupPct })),
-      );
+      const snapshot = expenseSnapshot(completeSlots);
       const serialized = JSON.stringify(snapshot);
       if (serialized === lastPersistedDraftRef.current) return;
       const error = writeProjectExpenseDraft(accountId, spreadsheetId, title, snapshot);
@@ -338,8 +343,8 @@ export const ProjectExpenseGrid = forwardRef<
       else lastPersistedDraftRef.current = serialized;
     }, 450);
     return () => window.clearTimeout(handle);
-  }, [accountId, draftSlots, onAutosaveStatus, spreadsheetId, title]);
-  const [deleteRow, setDeleteRow] = useState<number | null>(null);
+  }, [accountId, disabled, draftSlots, onAutosaveStatus, spreadsheetId, title]);
+  const [deleteRow, setDeleteRow] = useState<ProjectExpenseRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteRowError, setDeleteRowError] = useState<string | null>(null);
   const [discardDraftId, setDiscardDraftId] = useState<string | null>(null);
@@ -385,9 +390,8 @@ export const ProjectExpenseGrid = forwardRef<
     );
   }
 
-  /** ชื่อรายการที่หน้าจอเห็นในแถวนั้น — ส่งให้เซิร์ฟเวอร์ยืนยันก่อนลบ */
-  function expenseNameAt(sheetRow: number): string | undefined {
-    return expensesRef.current.find((row) => row.sheetRow === sheetRow)?.values[1];
+  function deletePayload(row: ProjectExpenseRow) {
+    return { spreadsheetId, title, sheetRow: row.sheetRow, expectName: row.values[1], expectedValues: row.values };
   }
 
   async function ensureProjectOnSheet(): Promise<string | null> {
@@ -395,6 +399,7 @@ export const ProjectExpenseGrid = forwardRef<
       `/api/sheets/projects/item?spreadsheetId=${encodeURIComponent(spreadsheetId)}&title=${encodeURIComponent(title)}`,
     );
     if (probe.ok) return null;
+    if (probe.status !== 404) return "ตรวจสอบโปรเจกต์ในชีตไม่ได้ กรุณาลองอีกครั้ง";
     const createMarkup = markupPct;
     const create = await fetch("/api/sheets/projects", {
       method: "POST",
@@ -410,7 +415,7 @@ export const ProjectExpenseGrid = forwardRef<
     return data.error ?? "สร้างแท็บโปรเจกต์ในชีตไม่สำเร็จ";
   }
 
-  async function postDraftSlot(slot: DraftSlot) {
+  async function postDraftSlot(slot: DraftSlot, expectedCount: number) {
     const { draft, markupPct: rowMarkupPct } = slot;
     const response = await fetch("/api/sheets/projects/expense", {
       method: "POST",
@@ -418,6 +423,7 @@ export const ProjectExpenseGrid = forwardRef<
       body: JSON.stringify({
         spreadsheetId,
         title,
+        expectedCount,
         name: draft.name,
         quantity: draft.quantity,
         unitExVat: draft.unitExVat,
@@ -432,8 +438,8 @@ export const ProjectExpenseGrid = forwardRef<
       error?: string;
       project?: { expenses: ProjectExpenseRow[]; expenseRowCount: number };
     };
-    if (!response.ok || !data.project) {
-      return { error: data.error ?? "บันทึกลงชีตไม่สำเร็จ" };
+    if (!response.ok || !Array.isArray(data?.project?.expenses)) {
+      return { error: data?.error ?? "ยืนยันผลการบันทึกไม่ได้" };
     }
     invalidateSpreadsheetClientCache(spreadsheetId);
     return { project: data.project };
@@ -448,43 +454,70 @@ export const ProjectExpenseGrid = forwardRef<
         if (hasIncompleteStarted) {
           return { ok: 0, failed: 0, error: "กรอกรายการที่ค้างให้ครบก่อนบันทึก" };
         }
-        onProgress?.(4);
-        const ensureError = await ensureProjectOnSheet();
-        if (ensureError) return { ok: 0, failed: 0, error: ensureError };
-        onProgress?.(8);
-        const beforeRows = new Set(expensesRef.current.map((row) => row.sheetRow));
-        let ok = 0;
-        let failed = 0;
-        let lastError = "";
-        const syncedIds: string[] = [];
-        let latestExpenses = expensesRef.current;
-        for (let index = 0; index < pending.length; index += 1) {
-          const slot = pending[index]!;
-          const result = await postDraftSlot(slot);
-          onProgress?.(Math.round(((index + 1) / pending.length) * 100));
-          if (result.project) {
-            ok += 1;
-            syncedIds.push(slot.id);
-            latestExpenses = result.project.expenses;
-            onChange({
-              expenses: result.project.expenses,
-              expenseRowCount: result.project.expenseRowCount,
-            });
-          } else {
-            failed += 1;
-            lastError = result.error ?? lastError;
+        if (writing.current) return { ok: 0, failed: 0, error: "กำลังบันทึกค่าใช้จ่าย" };
+        const uncertain = pending.find((slot) => slot.verifyBeforeRetry);
+        if (uncertain) {
+          setRetrySlot(uncertain);
+          return { ok: 0, failed: 0, error: "" };
+        }
+        writing.current = true;
+        try {
+          onProgress?.(4);
+          const ensureError = await ensureProjectOnSheet();
+          if (ensureError) return { ok: 0, failed: 0, error: ensureError };
+          const added: ProjectExpenseSavedBatchRow[] = [];
+          let latest = expensesRef.current;
+          let ok = 0;
+          let error = "";
+          for (const slot of pending) {
+            // Persist the in-flight row before POST so a lost response or reload cannot replay it silently.
+            const remaining = pending.slice(ok);
+            const marked = { ...slot, verifyBeforeRetry: true };
+            const snapshot = expenseSnapshot([marked, ...remaining.slice(1)]);
+            const storageError = writeProjectExpenseDraft(accountId, spreadsheetId, title, snapshot);
+            if (storageError) {
+              error = storageError;
+              break;
+            }
+            lastPersistedDraftRef.current = JSON.stringify(snapshot);
+            const result = await postDraftSlot(slot, latest.length).catch(() => ({
+              project: undefined, error: "ขาดการเชื่อมต่อ กรุณาตรวจสอบรายการในชีตก่อนบันทึกอีกครั้ง",
+            }));
+            if (!result.project) {
+              invalidateSpreadsheetClientCache(spreadsheetId);
+              setDraftSlots((slots) => slots.map((entry) => entry.id === slot.id ? marked : entry));
+              error = result.error ?? "ยืนยันผลการบันทึกไม่ได้";
+              break;
+            }
+            ok++;
+            setDraftSlots((slots) => slots.filter((entry) => entry.id !== slot.id));
+            const rest = remaining.slice(1);
+            if (rest.length) {
+              const next = expenseSnapshot(rest);
+              error = writeProjectExpenseDraft(accountId, spreadsheetId, title, next) ?? "";
+              if (!error) lastPersistedDraftRef.current = JSON.stringify(next);
+            } else {
+              clearProjectExpenseDraft(accountId, spreadsheetId, title);
+              lastPersistedDraftRef.current = null;
+            }
+            const before = new Set(latest.map((row) => row.sheetRow));
+            latest = result.project.expenses;
+            onChange(result.project);
+            onProgress?.(Math.round((ok / pending.length) * 100));
+            const fresh = latest.filter((row) => !before.has(row.sheetRow));
+            if (fresh.length !== 1) {
+              setSavedBatch([]);
+              error = "รายการในชีตเปลี่ยนระหว่างบันทึก กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ";
+              break;
+            }
+            added.push({ sheetRow: fresh[0].sheetRow, signature: expenseRowSignature(fresh[0].values) });
+            setSavedBatch([...added]);
+            if (error) break;
           }
+          return { ok, failed: pending.length - ok, error: error || undefined };
+        } finally {
+          writing.current = false;
         }
-        const newRows = latestExpenses
-          .filter((row) => !beforeRows.has(row.sheetRow))
-          .map((row) => ({ sheetRow: row.sheetRow, signature: expenseRowSignature(row.values) }));
-        if (newRows.length > 0) setSavedBatch(newRows);
-        if (syncedIds.length > 0) {
-          setDraftSlots((slots) => slots.filter((entry) => !syncedIds.includes(entry.id)));
-          clearProjectExpenseDraft(accountId, spreadsheetId, title);
-          lastPersistedDraftRef.current = null;
-        }
-        return { ok, failed, error: lastError || undefined };
       },
       async unsyncLastBatch(onProgress) {
         if (savedBatch.length === 0) return { removed: 0, error: "ยังไม่มีแถวที่บันทึกในชุดล่าสุด" };
@@ -492,15 +525,18 @@ export const ProjectExpenseGrid = forwardRef<
           setSavedBatch([]);
           return { removed: 0, error: "รายการในชีตเปลี่ยนไปแล้ว ยกเลิกชุดนี้ไม่ได้ ลบทีละรายการแทน" };
         }
+        const originalRows = expensesRef.current;
         const rows = savedBatch.map((row) => row.sheetRow).sort((left, right) => right - left);
         let removed = 0;
         let lastError = "";
         for (let index = 0; index < rows.length; index += 1) {
           const sheetRow = rows[index]!;
+          const row = originalRows.find((entry) => entry.sheetRow === sheetRow);
+          if (!row) return { removed, error: "ไม่พบแถวเดิม กรุณาโหลดหน้าใหม่" };
           const response = await fetch("/api/sheets/projects/expense", {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ spreadsheetId, title, sheetRow, expectName: expenseNameAt(sheetRow) }),
+            body: JSON.stringify(deletePayload(row)),
           });
           const data = (await response.json().catch(() => ({}))) as {
             error?: string;
@@ -550,7 +586,7 @@ export const ProjectExpenseGrid = forwardRef<
       const response = await fetch("/api/sheets/projects/expense", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spreadsheetId, title, sheetRow: deleteRow, expectName: expenseNameAt(deleteRow) }),
+        body: JSON.stringify(deletePayload(deleteRow)),
       });
       const data = (await response.json().catch(() => ({}))) as {
         error?: string;
@@ -565,6 +601,9 @@ export const ProjectExpenseGrid = forwardRef<
       onChange(data.project);
       setSavedBatch([]); // เลขแถวเลื่อนแล้ว ชุดที่จำไว้ใช้ไม่ได้
       setDeleteRow(null);
+    } catch {
+      setDeleteRow(null);
+      setDeleteRowError("ยืนยันการลบไม่ได้ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ");
     } finally {
       setDeleting(false);
     }
@@ -578,7 +617,7 @@ export const ProjectExpenseGrid = forwardRef<
             key={row.sheetRow}
             headers={headers}
             values={row.values}
-            onDelete={() => setDeleteRow(row.sheetRow)}
+            onDelete={() => setDeleteRow(row)}
             deleteDisabled={disabled || deleting}
           />
         ))}
@@ -622,6 +661,18 @@ export const ProjectExpenseGrid = forwardRef<
           เพิ่มรายการ
         </Button>
       </div>
+      <ConfirmDialog
+        open={retrySlot != null}
+        title="ตรวจสอบค่าใช้จ่ายในชีตแล้วหรือยัง?"
+        description={`ยังยืนยันผลของ “${retrySlot?.draft.name ?? ""}” ไม่ได้ หากพบในชีตแล้ว ให้ยกเลิกและลบเฉพาะร่างในเครื่อง หากไม่พบ ให้ยืนยันแล้วกดบันทึกอีกครั้ง`}
+        tone="neutral"
+        confirmLabel="ตรวจแล้ว ไม่พบในชีต"
+        onDismiss={() => setRetrySlot(null)}
+        onConfirm={() => {
+          setDraftSlots((slots) => slots.map((slot) => slot.id === retrySlot?.id ? { ...slot, verifyBeforeRetry: false } : slot));
+          setRetrySlot(null);
+        }}
+      />
       <ConfirmDialog
         open={deleteRow != null}
         onDismiss={() => !deleting && setDeleteRow(null)}

@@ -1,5 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { isOverdue, isWorkItemDone, monthCells, workItemDates } from "@/lib/goods-watch";
+import { bangkokWorkDate, isOverdue, isWorkItemDone, monthCells, workItemDates } from "@/lib/goods-watch";
+import { cachedClientFetch, invalidateSpreadsheetClientCache } from "@/lib/sheets/client-fetch-cache";
+
+it("changes the work date at midnight in Bangkok", () => {
+  expect(bangkokWorkDate(new Date("2026-12-31T16:59:59Z"))).toBe("2026-12-31");
+  expect(bangkokWorkDate(new Date("2026-12-31T17:00:00Z"))).toBe("2027-01-01");
+});
+
+it("does not restore stale work data after invalidation", async () => {
+  const key = "sheet:work-race:goods-watch";
+  let finish!: (value: string) => void;
+  const old = cachedClientFetch(key, () => new Promise<string>((resolve) => { finish = resolve; }));
+  invalidateSpreadsheetClientCache("work-race");
+  await cachedClientFetch(key, async () => "new");
+  finish("old");
+  await old;
+  expect(await cachedClientFetch(key, async () => "miss")).toBe("new");
+  invalidateSpreadsheetClientCache("work-race");
+});
+
+it("does not re-cache an invalidated request even without a replacement in flight", async () => {
+  const key = "sheet:work-invalidation:goods-watch";
+  let finish!: (value: string) => void;
+  const stale = cachedClientFetch(key, () => new Promise<string>((resolve) => { finish = resolve; }));
+  invalidateSpreadsheetClientCache("work-invalidation");
+  finish("old");
+  await stale;
+  expect(await cachedClientFetch(key, async () => "fresh")).toBe("fresh");
+  invalidateSpreadsheetClientCache("work-invalidation");
+});
 
 describe("goods watch dates", () => {
   it("keeps a follow-up overdue until the date is today or later", () => {
