@@ -83,14 +83,13 @@ export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIden
   const pricing = priceBill(draftToPricing(detached));
   const archiveTotal = quickCompareArchiveTotal(item.draft);
   const archiveDec = archiveTotal ? tryDec(archiveTotal.replace(/,/g, "")) : null;
-  const printedTotal =
-    item.draft.note.startsWith("อ่าน") ? tryDec(item.draft.statedTotal.replace(/,/g, "")) : null;
+  const statedFromDoc = tryDec(item.draft.statedTotal.replace(/,/g, ""));
+  const printedTotal = statedFromDoc && statedFromDoc.gt(0) ? statedFromDoc : null;
   const displayTotal = archiveDec
     ? money(archiveDec)
     : printedTotal && printedTotal.gt(0)
       ? money(printedTotal)
       : pricing.calculatedTotal;
-  const displayAmount = archiveDec ? displayTotal : pricing.calculatedTotal;
   let compareAmountHint: string | undefined;
   let archiveTotalLabel = formatBaht(displayTotal);
   let archiveCompareTotal = archiveDec?.toNumber() ?? 0;
@@ -144,6 +143,11 @@ export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIden
     blob: queuePreviewBlob(item),
     lines: pricing.lines.map((line) => {
       const source = item.draft.lines.find((draftLine) => draftLine.rowId === line.rowId);
+      const printedUnit =
+        source?.unitPrice?.trim() ||
+        (Number.parseFloat(line.originalQuantity) > 0
+          ? money((tryDec(line.lineAmount) ?? tryDec("0")!).div(line.originalQuantity))
+          : line.effectiveUnitPrice);
       return {
         rowId: line.rowId,
         name: line.name,
@@ -151,13 +155,9 @@ export function queueRecordToQuoteView(item: QueueRecord, companies: CompanyIden
         spec: source?.spec?.trim() ?? "",
         quantity: line.originalQuantity,
         unit: line.originalUnit,
-        lineAmount: archiveDec ? formatBaht(displayAmount) : formatBaht(line.lineAmount),
-        unitPrice: formatBaht(line.effectiveUnitPrice),
-        printedUnitPrice:
-          source?.unitPrice?.trim() ||
-          (Number.parseFloat(line.originalQuantity) > 0
-            ? money((tryDec(line.lineAmount) ?? tryDec("0")!).div(line.originalQuantity))
-            : line.effectiveUnitPrice),
+        lineAmount: formatBaht(line.lineAmount),
+        unitPrice: formatBaht(printedUnit),
+        printedUnitPrice: printedUnit,
         discount: source?.lineDiscount?.trim() || "0",
       };
     }),

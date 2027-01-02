@@ -278,7 +278,11 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 | `src/lib/parse/procurement-markdown.ts` | meta + ลำดับดึงรายการ |
 | `src/lib/parse/vision-block-quote.ts` | รายการ/หัวใบจาก OCR แบบคอลัมน์ละบรรทัด (Vision และ Paddle PDF) |
 | `src/lib/parse/document-facts.ts` | facts + payments + โทร/ที่อยู่ |
-| `src/lib/parse/thai-inline-quote.ts` | แถวใบไทยแบบบรรทัดเดียวหลังเรียงพิกัด pdfjs |
+| `src/lib/parse/thai-inline-quote.ts` | แถวใบไทยแบบบรรทัดเดียวหลังเรียงพิกัด pdfjs (รวมหน่วย `งวด` และกรณี OCR ติด `1` กับราคา เช่น `1500,000.00`) |
+| `splitThaiIssuedDocMarkdown` ใน `procurement-markdown.ts` | แยก PDF ชั้นข้อความที่รวมหลายใบออกเอง (ใบกำกับ/ใบวางบิล/ใบเสร็จ) ก่อน parse |
+| ใบ `Quotation` แถวไทยบรรทัดเดียว (`งวด`) | ห้ามใช้ `parseEnglishInlinePdfQuoteRows` / vision / English stack ที่กินบล็อก `CUSTOMER` — เลือก `parseThaiInlineQuoteRows`; `Net Total` / `รวมเงินทั้งสิ้น` ใช้ยอดรวมเมื่อมี `งวด` หรือ `Sub Total /รวมเงิน` เท่านั้น |
+| คิวนำเข้าหน้าหลัก PDF เลเยอร์เก่า | `IMPORT_LAYOUT_PARSE_REFILL_REV` ใน `refill-import-layout-parse.ts` — อ่านเลเยอร์ PDF ซ้ำเมื่อบรรทัดผิด/`CUSTOMER`/ตัวอักษรซีริลลิก (Ѹ ѷ) ในชื่อรายการ แล้วอัปเดตคิว |
+| ฟอนต์เอกสารออก (Latin/Cyrillic stand-in) | `normalizePdfThaiText` แปลง `\u0478→้`, `\u0477→่`, `\u04DF→้` และ `จํา/สํา/ทํา` ก่อนแยกแถว |
 | `src/lib/parse/thai-stacked-quote.ts` | แถวใบไทยจาก OCR รูปที่แยกคอลัมน์คนละบรรทัด |
 | `src/lib/pdf/layout-text.ts` | อ่านเลเยอร์ PDF บนเซิร์ฟเวอร์แบบเรียงตำแหน่ง |
 | `src/lib/parse/english-quote-stack.ts` | รายการอังกฤษแบบบรรทัดละค่า |

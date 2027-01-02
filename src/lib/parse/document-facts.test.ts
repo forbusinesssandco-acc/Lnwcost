@@ -150,6 +150,12 @@ Bangkok Thailand 10520
   });
 });
 
+describe("normalizePdfThaiText", () => {
+  it("maps issued-doc Cyrillic tone stand-ins to Thai", () => {
+    expect(normalizePdfThaiText("พืѸนทีѷตัѸงหมืѷน")).toBe("พื้นที่ตั้งหมื่น");
+  });
+});
+
 describe("extractLabeledVendorName", () => {
   it("reads glued ซัพพลายเออร์ before ผู้ติดต่อ after issued-doc PDF glyph repair", () => {
     const raw =

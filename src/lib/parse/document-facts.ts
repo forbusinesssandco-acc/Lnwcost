@@ -122,12 +122,18 @@ export function normalizePdfThaiText(text: string): string {
   return text
     .replace(/\u0E4D\u0E32/g, "ำ")
     .replace(/าํ/g, "ำ")
+    .replace(/จํา/g, "จำ")
+    .replace(/สํา/g, "สำ")
+    .replace(/ทํา/g, "ทำ")
     .replace(/ำา/g, "ำ")
     .replace(/([าำ])([\u0E48-\u0E4B])/g, "$2$1")
     .replace(/\)([\u0E48-\u0E4B])/g, "$1)")
     .replace(/\u00C9/g, "่")
     .replace(/\u00CA/g, "้")
     .replace(/\u00CD/g, "์")
+    .replace(/\u0478/g, "้")
+    .replace(/\u0477/g, "่")
+    .replace(/\u04DF/g, "้")
     .replace(/\u0E4D([\u0E48-\u0E4B])\u0E32/g, "$1ำ");
 }
 
@@ -783,16 +789,35 @@ export function readDocumentFacts(
     facts.customerTaxId = taxIds[0];
   }
 
-  const labeledCustomer = markdown.match(/[ซช]ื่?อลูกค้าา?\s*:?\s*([\s\S]{0,240}?จำกัด(?:\s*\([^)\n]{0,24}\))?)/)?.[1];
+  const labeledCustomer =
+    markdown.match(/ช[ืิุ]?่?อลูกค้า\s*\/?\s*Name\s*([\s\S]{0,200}?จำกัด)/i)?.[1]
+    ?? markdown.match(/[ซช]ื่?อลูกค้าา?\s*:?\s*([\s\S]{0,240}?จำกัด(?:\s*\([^)\n]{0,24}\))?)/)?.[1];
   const afterCustomer = markdown.split(/ลูกค้า|Customer\s*:|ถึง(?:\s*\/\s*TO)?\s*[:：]/i).slice(1).join("\n");
   const customerEnglish = markdown.match(/Customer\s*:\s*\**\s*([^*\n]{3,80})/i)?.[1]?.replace(/\s+/g, " ").trim();
+  const customerAfterCustomerLabel =
+    markdown.match(/(?:CUSTOMER\s*\n?\s*)?(คุณ[\u0E00-\u0E7F]+)(?=Quote\s*Number|Quote\s*Date|PQT)/i)?.[1]?.trim() ?? "";
+  const customerAfterNameLabel = (() => {
+    const hit = markdown.match(/Name\s*(บริษัท.{4,120}?)(?=กำหนด|Due\s*Date|Payment\s*Term|ที่อยู่|Address)/i)?.[1];
+    if (!hit) {
+      return markdown.match(/Name\s*(บริษัท[^/\n]{4,120}?จ[ำํ\u0E34]?ากัด)/i)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+    }
+    return normalizeThaiCompanySuffix(hit.replace(/\s+/g, " ").trim());
+  })();
   const customerThai = afterCustomer.match(/บริษัท\s+[^\n|]{4,80}?จำกัด/)?.[0]?.replace(/\s+/g, " ").trim();
-  const customerRaw = (labeledCustomer || customerThai || customerEnglish || "")
+  const customerRaw = (
+    labeledCustomer
+    || customerAfterCustomerLabel
+    || customerAfterNameLabel
+    || customerThai
+    || customerEnglish
+    || ""
+  )
     .replace(/วันที่เสนอราคา:\s*\d{1,2}\s+[ก-๙]+\s+\d{4}/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   const customerSplit = splitCatalogPartyNameAndBranch(customerRaw);
-  facts.customerName = customerSplit.name;
+  facts.customerName = customerSplit.name
+    || (/^คุณ/.test(customerRaw) ? normalizeThaiPersonOcr(customerRaw) : "");
 
   const boundary = markdown.search(buyerHeading);
   const vendorMd = vendorMarkdownSlice(boundary < 0 ? markdown : markdown.slice(0, boundary));

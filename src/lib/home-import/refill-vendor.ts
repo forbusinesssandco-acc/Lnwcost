@@ -5,7 +5,7 @@ import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
 import { resolveSellerParty } from "@/lib/parties/seller-from-draft";
 
 /** เพิ่มเมื่อปรับการอ่านป้ายซัพพลายเออร์จาก PDF เอกสารออก — บังคับอ่านซ้ำใน import stack */
-export const VENDOR_PARSE_REFILL_REV = 4;
+export const VENDOR_PARSE_REFILL_REV = 5;
 
 export async function refillMissingVendor(
   item: QueueRecord,

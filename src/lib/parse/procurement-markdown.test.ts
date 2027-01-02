@@ -100,6 +100,54 @@ describe("parseProcurementMarkdown", () => {
     expect(parseProcurementDocuments("### บริษัท เดี่ยว จำกัด\n|1|ชื่อ|1|ชิ้น|10|").length).toBe(1);
   });
 
+  it("reads Four Engineering PQT glued Thai rows and net total (not CUSTOMER header)", () => {
+    const md = [
+      "Quotation /ใบเสนอราคา",
+      "บริษัท โฟร์ เอ็นจิเนียริ่ง โซลูชั่นส์ จำกัด",
+      "CUSTOMER",
+      "คุณเอกQuote Number :PQT-260922-01",
+      "1งานสํารวจจัดทําแนวและเตรียมพืѸนทีѷ/มัดจําค่าของ1งวด630,000.00630,000.00",
+      "2งานจัดส่ง1งวด1,000,000.001,000,000.00",
+      "3งานขุดหลุม1งวด1,000,000.001,000,000.00",
+      "4งานติดตั้ง1งวด500,841.12500,841.12",
+      "Sub Total /รวมเงิน3,130,841.12",
+      "Vat 7% /ภาษีมูลค่าเพิ่ม7%219,158.88",
+      "Net Total /รวมเงินทั้งสิ้น3,350,000.00",
+    ].join("\n");
+    const parsed = parseProcurementMarkdown(md);
+    expect(parsed.meta.statedTotal).toBe("3350000.00");
+    expect(parsed.meta.customerName).toContain("เอก");
+    expect(parsed.lines).toHaveLength(4);
+    expect(parsed.lines.map((line) => line.amount)).toEqual([
+      "630000.00",
+      "1000000.00",
+      "1000000.00",
+      "500841.12",
+    ]);
+    expect(parsed.lines.some((line) => /CUSTOMER|Quote\s*Number/i.test(line.name))).toBe(false);
+    expect(parsed.lines[0]?.name).toContain("พื้นที่");
+    expect(parsed.lines[0]?.name).not.toMatch(/[\u0400-\u04FF]/);
+  });
+
+  it("splits stacked Thai issued docs and reads customer name on tax invoice layout", () => {
+    const md = [
+      "บริษัทโฟร์เอ็นจิเนียริ่งโซลูชั่นส์จำกัดใบกำกับภาษี/ใบส่งสินค้า",
+      "เลขประจำตัวผู้เสียภาษี0105569018211",
+      "เลขประจำตัวผู้เสียภาษี0205569043983เลขที่/ No.IN-202611-04",
+      "ชื่อลูกค้า/ Nameบริษัทข้าวหลามไดร์ฟวิ่งเร้นจ์จำกัดกำหนดชำระเงิน/ Due Date26/11/2026",
+      "1งานจัดส่งปลอกเสา1500,000.00500,000.00",
+      "จำนวนเงินรวมทั้งสิ้นNet Total535,000.00",
+      "บริษัทโฟร์เอ็นจิเนียริ่งโซลูชั่นส์จำกัดใบวางบิล/ใบแจ้งหนี้",
+      "ชื่อลูกค้า/ Nameบริษัทข้าวหลามไดร์ฟวิ่งเร้นจ์จำกัด",
+      "จำนวนเงินรวมทั้งสิ้นNet Total535,000.00",
+    ].join("\n");
+    const docs = parseProcurementDocuments(md);
+    expect(docs.length).toBe(2);
+    expect(docs[0]!.meta.customerName).toContain("ข้าวหลาม");
+    expect(docs[0]!.lines[0]!.amount).toBe("500000.00");
+    expect(docs[0]!.meta.statedTotal).toBe("535000.00");
+  });
+
   it("reads seller fields stacked under labels the way this app prints a PO", () => {
     const md = [
       "บริษัท โฟร์ เอ็นจิเนียริ่ง โซลูชั่นส์ จำกัด",

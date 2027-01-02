@@ -17,9 +17,12 @@ function stripTrailingThbToken(line: string): string {
   return line.replace(/(?:THB)+$/gi, "").trim();
 }
 
+const THAI_GLUED_QUOTE_ROW = /\d+[\s\S]{0,120}?\d+งวด[\d,]+\.\d{2}[\d,]+\.\d{2}/;
+
 /** pdfjs glues description + prices on one line (TCPDF quotes such as Oriental Motor). */
 export function parseEnglishInlinePdfQuoteRows(text: string): DraftLine[] {
   if (!/quotation/i.test(text)) return [];
+  if (THAI_GLUED_QUOTE_ROW.test(text)) return [];
   const end = text.search(/\b(?:Remarks|Sub Total)\b/i);
   const start = text.search(/\b(?:S\/N|Item)\b/i);
   const chunk = text.slice(start >= 0 ? start : 0, end >= 0 ? end : undefined);
@@ -36,6 +39,7 @@ export function parseEnglishInlinePdfQuoteRows(text: string): DraftLine[] {
     if (!inline) continue;
     const name = inline[1]!.trim();
     if (name.length < 4 || HEADER_WORDS.test(name)) continue;
+    if (/CUSTOMER|Quote\s*Number|Quote\s*Date|Payment\s*trem/i.test(name)) continue;
     const unitPrice = cleanMoney(inline[2]!);
     const amount = cleanMoney(inline[3]!);
     if (amount === "0") continue;
@@ -58,6 +62,7 @@ export function parseEnglishInlinePdfQuoteRows(text: string): DraftLine[] {
 /** Vision OCR often stacks English quote rows as one field per line instead of pipe tables. */
 export function parseEnglishStackedQuoteLines(text: string): DraftLine[] {
   if (!/quotation/i.test(text)) return [];
+  if (THAI_GLUED_QUOTE_ROW.test(text)) return [];
   const end = text.search(/\b(?:Remarks|Sub Total)\b/i);
   const start = text.search(/\b(?:S\/N|Item)\b[\s\S]{0,400}?\b(?:Unit Price|Amount)\b/i);
   const chunk = text.slice(start >= 0 ? start : 0, end >= 0 ? end : undefined);

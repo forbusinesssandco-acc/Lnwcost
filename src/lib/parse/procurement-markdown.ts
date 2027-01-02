@@ -192,8 +192,14 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
         })()
       : "";
   const bahtTotals = [...markdown.matchAll(/([\d,]+\.\d{2})\s*บาท/g)].map((match) => match[1] ?? "0");
+  const thaiQuotedGrand =
+    /งวด|Sub Total\s*\/รวมเงิน/i.test(markdown)
+      ? (markdown.match(/Net\s*Total[^\d]{0,60}([\d,]+\.\d{2})/i)?.[1]
+        ?? markdown.match(/รวมเงินทั้งสิ[้ิ][^\d]{0,40}([\d,]+\.\d{2})/)?.[1])
+      : undefined;
   const statedTotal =
-    markdown.match(/จำนวนเงินรวม[^\d]{0,20}([\d,]+\.\d{2})/)?.[1] ??
+    thaiQuotedGrand
+    ?? markdown.match(/จำนวนเงินรวม[^\d]{0,20}([\d,]+\.\d{2})/)?.[1] ??
     markdown.match(/รวมทั้งสิ้น\s*([\d,]+\.\d{2})/)?.[1] ??
     markdown.match(/รวมทั้งส[ิ้ั]*น\s*\n?\s*([\d,]+\.\d{2})/)?.[1] ??
     (grandAfterLabels || undefined) ??
@@ -255,7 +261,7 @@ function finishParse(
   const filledFacts = Object.fromEntries(Object.entries(facts).filter(([, value]) => value.trim() !== ""));
   const listedOffices = listedSellerOffices.length > 1 ? listedSellerOffices : undefined;
   const cleanedLines = lines.map((line) => {
-    const named = splitProductSpec(stripProductLineNoise(line.name));
+    const named = splitProductSpec(stripProductLineNoise(repairThaiQuoteOcr(line.name)));
     const peeled = peelSku(named.name, line.sku);
     return {
       ...line,
@@ -297,19 +303,45 @@ export function parseProcurementMarkdown(markdown: string): {
   markdown = repairThaiQuoteOcr(markdown);
   let meta = extractProcurementMeta(markdown);
 
+  const inlineThaiEarly = parseThaiInlineQuoteRows(markdown);
   const visionBlock = parseVisionBlockQuotation(markdown);
+  const visionLineLooksLikeHeader = visionBlock.lines.some((line) =>
+    /CUSTOMER|Quote\s*Number|Quote\s*Date|Payment\s*trem|Validity\s*:/i.test(line.name),
+  );
   if (visionBlock.lines.length > 0) {
-    meta = { ...meta, ...visionBlock.meta, supplierName: visionBlock.meta.supplierName || meta.supplierName, docNumber: visionBlock.meta.docNumber || meta.docNumber, statedTotal: visionBlock.meta.statedTotal || meta.statedTotal };
+    const metaStated = meta.statedTotal;
+    meta = {
+      ...meta,
+      ...visionBlock.meta,
+      supplierName: visionBlock.meta.supplierName || meta.supplierName,
+      docNumber: visionBlock.meta.docNumber || meta.docNumber,
+      statedTotal:
+        metaStated !== "0" && Number.parseFloat(metaStated) > Number.parseFloat(visionBlock.meta.statedTotal || "0")
+          ? metaStated
+          : visionBlock.meta.statedTotal || meta.statedTotal,
+    };
+    if (
+      inlineThaiEarly.lines.length > 0
+      && (inlineThaiEarly.lines.length > visionBlock.lines.length || visionLineLooksLikeHeader)
+    ) {
+      return finishParse(markdown, inlineThaiEarly.lines, meta, [...inlineThaiEarly.warnings]);
+    }
     return finishParse(markdown, visionBlock.lines, meta, []);
   }
 
   const englishInline = parseEnglishInlinePdfQuoteRows(markdown);
   if (englishInline.length > 0) {
+    if (inlineThaiEarly.lines.length >= englishInline.length) {
+      return finishParse(markdown, inlineThaiEarly.lines, meta, [...inlineThaiEarly.warnings]);
+    }
     return finishParse(markdown, englishInline, meta, []);
   }
 
   const englishStack = parseEnglishStackedQuoteLines(markdown);
   if (englishStack.length > 0) {
+    if (inlineThaiEarly.lines.length > englishStack.length) {
+      return finishParse(markdown, inlineThaiEarly.lines, meta, [...inlineThaiEarly.warnings]);
+    }
     return finishParse(markdown, englishStack, meta, []);
   }
 
@@ -348,6 +380,17 @@ export function parseProcurementMarkdown(markdown: string): {
   return finishParse(markdown, [], meta, warnings);
 }
 
+/** PDF รวมหลายใบออกเอง (ใบกำกับ + ใบวางบิล + ใบเสร็จ) ในชั้นข้อความเดียว */
+export function splitThaiIssuedDocMarkdown(markdown: string): string[] {
+  const marker =
+    /\n(?=บริษัท[^\n]{0,160}(?:ใบกำกับ|ใบวางบิล|ใบเสร็จ|Tax Invoice|Billing Note|Receipt))/i;
+  const parts = markdown
+    .split(marker)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length > 1 ? parts : [markdown];
+}
+
 /** A comparison file often stacks one quotation per company under its own heading. */
 export function splitQuotationMarkdown(markdown: string): string[] {
   const lines = markdown.split(/\r?\n/);
@@ -368,5 +411,6 @@ export function splitQuotationMarkdown(markdown: string): string[] {
 }
 
 export function parseProcurementDocuments(markdown: string): ReturnType<typeof parseProcurementMarkdown>[] {
-  return splitQuotationMarkdown(markdown).map((section) => parseProcurementMarkdown(section));
+  const sections = splitQuotationMarkdown(markdown).flatMap((section) => splitThaiIssuedDocMarkdown(section));
+  return sections.map((section) => parseProcurementMarkdown(section));
 }

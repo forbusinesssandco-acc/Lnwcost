@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sheetAddressColumns } from "@/lib/geo/structured-address";
 import { parseProcurementMarkdown } from "@/lib/parse/procurement-markdown";
+import { parseThaiInlineQuoteRows } from "@/lib/parse/thai-inline-quote";
 
 const fixturePath = join(import.meta.dirname, "fixtures", "suthisa-grey-pvc-layer.txt");
 
@@ -44,5 +45,18 @@ describe("Thai inline quote rows (pdf text layer layout)", () => {
     expect(parsed.meta.salesperson).toBe("นางสาวฉัตรวิสา คงสมอรรถ");
     expect(parsed.lines[1]!.unit).toBe("เที่ยว");
     expect(parsed.lines[1]!.amount).toBe("850.00");
+  });
+
+  it("reads งวด rows and glued qty+price from issued-layout PDF text", () => {
+    const markdown = [
+      "1งานสำรวจ1งวด630,000.00630,000.00",
+      "2งานจัดส่ง1งวด1,000,000.001,000,000.00",
+      "1งานจัดส่งปลอกเสา1500,000.00500,000.00",
+    ].join("\n");
+    const rows = parseThaiInlineQuoteRows(markdown).lines;
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.unit).toBe("งวด");
+    expect(rows[2]!.unitPrice).toBe("500000.00");
+    expect(rows[2]!.amount).toBe("500000.00");
   });
 });
