@@ -40,7 +40,11 @@ import {
 } from "@/components/home-import-seller-scroll";
 import { QuoteLinesTable } from "@/components/home-import-quote-lines";
 import { selectedFiles } from "@/lib/capture-file-picker";
-import { captureBatchMessage, ingestCaptureFiles } from "@/lib/capture-ingest";
+import {
+  captureBatchMessage,
+  ingestCaptureFiles,
+  type CaptureBatchProgress,
+} from "@/lib/capture-ingest";
 import { VISION_LOGIN_NOTE } from "@/lib/ocr/vision-login-copy";
 import { ANYDOC_ACCEPT } from "@/lib/anydoc/formats-client";
 import {
@@ -141,6 +145,8 @@ export function HomeImportStack({
   onOpenQuickCompare,
   onRemoveQueueId,
   onRevealAfterUpload,
+  onIngestProgress,
+  onRegisterIngestCancel,
 }: {
   stackId: string;
   queueIds: string[];
@@ -157,6 +163,8 @@ export function HomeImportStack({
   onRemoveQueueId?: (id: string) => void | Promise<void>;
   /** กลุ่มเปิดครั้งแรกหลังอัปโหลด — เลื่อนหน้าหลังแอนิเมชันกาง (กรณีโอเวอร์เลย์ปิดก่อนการ์ดโหลด) */
   onRevealAfterUpload?: () => void;
+  onIngestProgress?: (jobId: string, progress: CaptureBatchProgress | null) => void;
+  onRegisterIngestCancel?: (jobId: string, cancel: () => void) => void;
 }) {
   const app = useApp();
   const router = useRouter();
@@ -165,6 +173,8 @@ export function HomeImportStack({
   const salesDocs = useSalesDocLaunches();
   const [docPickQuote, setDocPickQuote] = useState<QuoteView | null>(null);
   const addFileRef = useRef<HTMLInputElement>(null);
+  const appendJobSeq = useRef(0);
+  const appendJobProgressRef = useRef(new Map<string, CaptureBatchProgress>());
   const [addingFiles, setAddingFiles] = useState(false);
   const [quotes, setQuotes] = useState<QuoteView[]>([]);
   const [expanded, setExpanded] = useState(initialExpanded);
@@ -1055,15 +1065,52 @@ export function HomeImportStack({
 
   async function appendFiles(files: File[]) {
     if (files.length === 0 || !onAppendQueueIds) return;
+    const jobId = `stack-${stackId}-${++appendJobSeq.current}`;
+    const abort = new AbortController();
+    const initial: CaptureBatchProgress = {
+      index: 0,
+      total: files.length,
+      percent: 0,
+      fileName: files[0]!.name,
+      status: "processing",
+      step: "เตรียมไฟล์",
+    };
+    appendJobProgressRef.current.set(jobId, initial);
+    onIngestProgress?.(jobId, initial);
+    onRegisterIngestCancel?.(jobId, () => {
+      if (abort.signal.aborted) return;
+      abort.abort();
+      const last = appendJobProgressRef.current.get(jobId);
+      if (!last) return;
+      const cancelling: CaptureBatchProgress = {
+        ...last,
+        status: "cancelling",
+        step: "กำลังยกเลิก",
+        creepCap: undefined,
+      };
+      appendJobProgressRef.current.set(jobId, cancelling);
+      onIngestProgress?.(jobId, cancelling);
+    });
     setAddingFiles(true);
+    let cancelled = false;
     try {
-      const batch = await ingestCaptureFiles(files, {
-        accountId: app.accountId,
-        online: app.online,
-        consent: app.consent,
-        signedIn: app.signedIn,
-        visionConfigured: app.visionConfigured,
-      });
+      const batch = await ingestCaptureFiles(
+        files,
+        {
+          accountId: app.accountId,
+          online: app.online,
+          consent: app.consent,
+          signedIn: app.signedIn,
+          visionConfigured: app.visionConfigured,
+        },
+        (progress) => {
+          appendJobProgressRef.current.set(jobId, progress);
+          onIngestProgress?.(jobId, progress);
+        },
+        abort.signal,
+      );
+      cancelled = Boolean(batch.cancelled);
+      if (cancelled) return;
       if (batch.ids.length > 0) {
         await app.refreshQueue();
         onAppendQueueIds(batch.ids, batch.removedQueueIds);
@@ -1072,9 +1119,20 @@ export function HomeImportStack({
         const notice = captureBatchMessage(batch);
         if (notice) showSyncMessage(notice);
       }
+    } catch (error) {
+      if (abort.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+        cancelled = true;
+        return;
+      }
+      throw error;
     } finally {
+      const last = appendJobProgressRef.current.get(jobId);
+      appendJobProgressRef.current.delete(jobId);
       setAddingFiles(false);
       if (addFileRef.current) addFileRef.current.value = "";
+      if (cancelled) return;
+      if (last && (last.status === "done" || last.status === "error")) return;
+      onIngestProgress?.(jobId, null);
     }
   }
 
@@ -1194,9 +1252,9 @@ export function HomeImportStack({
         ) : (
           <span className="sr-only">แผงนำเข้า แตะเพื่อขยาย</span>
         )}
-        <div className="pointer-events-none relative flex flex-col gap-2 rounded-2xl md:min-h-11 md:flex-row md:items-center md:justify-between md:gap-2">
-          <div className="pointer-events-none relative z-10 flex min-h-11 min-w-0 w-full items-center md:w-auto md:shrink-0">
-            <div className="home-import-group-heading grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-2 md:w-auto md:grid-cols-[auto_max-content_auto]">
+        <div className="pointer-events-none relative flex min-h-11 flex-col gap-2 rounded-2xl md:flex-row md:items-center md:gap-2">
+          <div className="pointer-events-none relative z-10 flex min-h-11 min-w-0 w-full flex-wrap items-center gap-x-1.5 gap-y-2 sm:gap-x-2 md:w-auto md:flex-nowrap">
+            <div className="home-import-group-heading grid min-w-0 w-full max-w-full flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 sm:gap-2 md:w-auto md:max-w-none md:flex-none md:grid-cols-[auto_max-content_auto]">
               <LucideGlyph
                 icon={stackSourceIcon(source)}
                 size={18}
@@ -1245,12 +1303,12 @@ export function HomeImportStack({
                 </FieldInlineError>
               ) : null}
             </div>
-          </div>
-          <div
-            data-stack-toolbar
-            className="relative z-20 flex w-full shrink-0 items-center justify-end gap-1 pointer-events-none md:w-auto md:justify-start [&_button]:pointer-events-auto"
-          >
-            {stackToolbar}
+            <div
+              data-stack-toolbar
+              className="relative z-20 flex shrink-0 items-center justify-start gap-1 pointer-events-none [&_button]:pointer-events-auto"
+            >
+              {stackToolbar}
+            </div>
           </div>
         </div>
       <AnimatePresence initial={false}>

@@ -126,6 +126,23 @@ export function HomeScreen() {
   const importHydrateGenRef = useRef(0);
   const prevStackCountRef = useRef<number | null>(null);
 
+  const reportImportProgress = useCallback((jobId: string, progress: CaptureBatchProgress | null) => {
+    setImportJobs((current) => {
+      if (!progress) {
+        const job = current.find((item) => item.id === jobId);
+        if (!job || !job.overlayOpen) return current;
+        return current.map((item) => (item.id === jobId ? { ...item, overlayOpen: false } : item));
+      }
+      const prev = current.find((job) => job.id === jobId);
+      const rest = current.filter((job) => job.id !== jobId);
+      return [...rest, { id: jobId, progress, overlayOpen: prev?.overlayOpen ?? true }];
+    });
+  }, []);
+
+  const registerImportCancel = useCallback((jobId: string, cancel: () => void) => {
+    uploadCancelRef.current[jobId] = cancel;
+  }, []);
+
   const finishImportJob = useCallback((jobId: string) => {
     setImportJobs((current) => {
       const job = current.find((item) => item.id === jobId);
@@ -325,26 +342,8 @@ export function HomeScreen() {
           <>
             <HomeUploadAction
               onError={setUploadMessage}
-              onRegisterCancel={(jobId, cancel) => {
-                uploadCancelRef.current[jobId] = cancel;
-              }}
-              onProgress={(jobId, progress) => {
-                setImportJobs((current) => {
-                  if (!progress) {
-                    const job = current.find((item) => item.id === jobId);
-                    if (!job || !job.overlayOpen) return current;
-                    return current.map((item) =>
-                      item.id === jobId ? { ...item, overlayOpen: false } : item,
-                    );
-                  }
-                  const prev = current.find((job) => job.id === jobId);
-                  const rest = current.filter((job) => job.id !== jobId);
-                  return [
-                    ...rest,
-                    { id: jobId, progress, overlayOpen: prev?.overlayOpen ?? true },
-                  ];
-                });
-              }}
+              onRegisterCancel={registerImportCancel}
+              onProgress={reportImportProgress}
               onComplete={(ids, removedQueueIds) => {
                 if (ids.length === 0) return;
                 setImportStacks((current) => {
@@ -512,6 +511,8 @@ export function HomeScreen() {
                   }
                 });
               }}
+              onIngestProgress={reportImportProgress}
+              onRegisterIngestCancel={registerImportCancel}
               onRemoveQueueId={(removedId) => {
                 setImportStacks((current) =>
                   current

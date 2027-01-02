@@ -945,11 +945,6 @@ select:not([multiple]):not([size]) {
   }
 }
 
-@media (max-width: 767px) {
-  .home-import-stack [data-stack-toolbar] {
-    padding-top: 0.125rem;
-  }
-}
 
 .home-import-stack .lnw-editable-group-name-wrap {
   display: inline-flex;
