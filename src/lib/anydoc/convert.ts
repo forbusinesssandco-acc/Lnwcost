@@ -92,6 +92,39 @@ async function withPdfLayoutVendor(
   }
 }
 
+function layoutLayerNote(parsed: ReturnType<typeof parseProcurementDocuments>[number]): string {
+  if (parsed.lines.length > 0) return "ดึงรายการด้วยเลเยอร์ PDF";
+  if (parsed.meta.supplierName.trim()) return "ดึงหัวใบจากเลเยอร์ PDF";
+  return "แปลงแล้วแต่ไม่พบตารางราคา กรอกเองได้";
+}
+
+async function convertFromPdfTextLayer(bytes: Uint8Array): Promise<DocumentConvertResult | null> {
+  try {
+    const layerText = await pdfLayoutPlainText(bytes);
+    if (!layerText.trim()) return null;
+    const documents = parseProcurementDocuments(layerText).map((parsed) => {
+      const result = toConvertResult(parsed);
+      result.note = layoutLayerNote(parsed);
+      return result;
+    });
+    const base = documents[0];
+    if (!base) return null;
+    if (documents.length > 1) return { ...base, documents };
+    return base;
+  } catch {
+    return null;
+  }
+}
+
+function layoutReadTrusted(doc: DocumentConvertResult): boolean {
+  return !needsVisionRead({
+    lines: doc.lines,
+    statedTotal: doc.statedTotal,
+    supplierName: doc.supplierName,
+    docNumber: doc.docNumber,
+  });
+}
+
 function toConvertResult(parsed: ReturnType<typeof parseProcurementDocuments>[number]): DocumentConvertResult {
   const note = [
     parsed.lines.length > 0
@@ -172,16 +205,28 @@ export async function convertDocumentBytes(
     return format === "pdf" ? withPdfLayoutVendor(bytes, base) : base;
   } catch (error) {
     const err = error as ConvertErr;
-    if (allowVision && err.code === "needsOcr" && format === "pdf") {
-      const vision = await convertWithGoogleVision(bytes, fileName);
-      if (vision) return withPdfLayoutVendor(bytes, vision);
-      return {
-        lines: [],
-        warnings: [],
-        note: process.env.GOOGLE_VISION_API_KEY
-          ? `${userMessage(err)} (ตั้ง GOOGLE_VISION_API_KEY แล้วแต่อ่านไม่สำเร็จ)`
-          : `${userMessage(err)} ตั้ง GOOGLE_VISION_API_KEY ใน .env เพื่ออ่าน PDF สแกน`,
-      };
+    if (format === "pdf" && err.code === "needsOcr") {
+      const layout = await convertFromPdfTextLayer(bytes);
+      if (layout?.lines.length && layoutReadTrusted(layout)) {
+        return withPdfLayoutVendor(bytes, layout);
+      }
+      if (allowVision) {
+        const vision = await convertWithGoogleVision(bytes, fileName);
+        if (vision?.lines.length && (!layout?.lines.length || readScore(vision) >= readScore(layout))) {
+          return withPdfLayoutVendor(bytes, vision);
+        }
+      }
+      if (layout?.lines.length) return withPdfLayoutVendor(bytes, layout);
+      if (allowVision) {
+        return {
+          lines: [],
+          warnings: [],
+          note: process.env.GOOGLE_VISION_API_KEY
+            ? `${userMessage(err)} (ตั้ง GOOGLE_VISION_API_KEY แล้วแต่อ่านไม่สำเร็จ)`
+            : `${userMessage(err)} ตั้ง GOOGLE_VISION_API_KEY ใน .env เพื่ออ่าน PDF สแกน`,
+        };
+      }
+      throw new Error(userMessage(err));
     }
     throw new Error(userMessage(err));
   }

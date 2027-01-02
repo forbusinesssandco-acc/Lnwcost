@@ -39,7 +39,7 @@ flowchart TD
 |----------|----------------|----------|
 | รูป / กล้อง (ออนไลน์) | PaddleOCR → Vision (ถ้า `imageCaptureReadTrusted` เป็นเท็จ) พร้อม `chooseProcurementParse` + layout จากคำ → Tesseract ในเครื่อง | `capture-ingest.ts`, `extraction-quality.ts` (`imageCaptureReadTrusted`), `scanned-pdf-client.ts` (`applyVisionResponseToDraft`), `src/app/api/ocr/*` |
 | รูป (ออฟไลน์) | Tesseract (`tha`) ในเบราว์เซอร์ | `browser-ocr.ts` → `applyOcrText` |
-| PDF / Office | Anydoc → markdown → parser; PDF สแกน → Vision บนเซิร์ฟเวอร์ แล้วเบราว์เซอร์ถ้าเรนเดอร์หน้าไม่ได้ | `anydoc/convert.ts`, `/api/convert/document`, `vision-document.ts`, `scanned-pdf-client.ts` |
+| PDF / Office | Anydoc → markdown → parser; Anydoc `needsOcr` แต่มีเลเยอร์ข้อความ → pdfjs layout โดยไม่ต้องเปิด consent OCR; PDF สแกนจริง → Vision เมื่อ consent เปิด | `anydoc/convert.ts`, `/api/convert/document`, `vision-document.ts`, `scanned-pdf-client.ts` |
 | ใบเสร็จย่อ | `receipt-text.ts` แข่งกับ procurement parser ใน `applyOcrText` | `browser-ocr.ts` |
 
 ทุกเส้นทางที่ได้ข้อความ/ตาราง **จบที่ parser เดียว**: `parseProcurementMarkdown` (`procurement-markdown.ts`) หรือ `chooseProcurementParse` เมื่อ Vision ส่งทั้ง **plain text** และ **layout markdown** (`vision-layout.ts`)
@@ -54,7 +54,7 @@ flowchart TD
 2. `parseProcurementDocuments` — แยกหลายใบในไฟล์เดียว (`splitQuotationMarkdown`: หัว `### บริษัท …`)
 3. PDF เท่านั้น: อ่านเลเยอร์ข้อความด้วย `pdfjs` เรียงพิกัด (`pdfLayoutPlainText`) แล้ว `preferProcurementParse` รวมกับผล Anydoc — รายการ/หัวใบจากชุดที่คะแนนดีกว่า (`src/lib/pdf/layout-text.ts`, `choose-parse.ts`)
 4. ถ้า PDF **ไม่มีรายการ** หรือ `needsVisionRead` (ยอดไม่สอดคล้องรายการ) → `convertWithGoogleVision`
-5. ถ้า Anydoc โยน `needsOcr` → เรนเดอร์หน้า 1 บนเซิร์ฟเวอร์แล้ว Vision (ต้องมี `GOOGLE_VISION_API_KEY`)
+5. ถ้า Anydoc โยน `needsOcr` → ลอง `pdfLayoutPlainText` + parser ก่อน (ไม่ใช้ Vision); ถ้ายังว่างหรือยอดไม่น่าเชื่อถือและ `consent.ocr` เปิด → Vision (ต้องมี `GOOGLE_VISION_API_KEY`)
 6. ถ้าเซิร์ฟเวอร์เรนเดอร์หน้าไม่ได้ หรือได้ใบว่าง (canvas ของ `pdf-to-img` ไม่ขึ้นบน Vercel) → เบราว์เซอร์เรนเดอร์หน้า 1 แล้วส่ง JPG ไป `/api/ocr/vision` (`scanned-pdf-client.ts`) ทั้งตอนอัปโหลดและตอนเปิดกลุ่มที่ใบยังว่าง พร้อมพิกัดคำ
 7. ผลลัพธ์รวม `lines`, `meta`, `payments` ผ่าน `presentDocumentFields` → `fillDraftFromAnydoc`
 
@@ -67,13 +67,14 @@ Parser ลองทีละกลยุทธ์ **จนได้รายก�
 | ลำดับ | ฟังก์ชัน | เมื่อใช้ |
 |-------|----------|---------|
 | 1 | `parseVisionBlockQuotation` | บล็อกข้อความแบบ Vision ไทย (เลขแถว + จำนวน + เงินเรียงลงมา) |
-| 2 | `parseEnglishStackedQuoteLines` | ใบ `QUOTATION` อังกฤษ: รหัสสินค้า / คำอธิบาย / THB คนละบรรทัด (เช่น Oriental Motor) |
-| 3 | `parseLooseNumberedRows` | แถว `1. **ชื่อ** qty … amount` |
-| 4 | `parseThaiInlineQuoteRows` | ใบไทยบรรทัดเดียวหลัง pdfjs layout (`1ชื่อ…2แผ่นราคา…`) |
-| 5 | `parseThaiStackedQuoteRows` | ใบไทยจากรูป/PaddleOCR ที่คอลัมน์ละบรรทัด (เลขแถว ชื่อ จำนวน หน่วย ราคา จำนวนเงิน) |
-| 6 | `parseIndexedPipeRows` | ตาราง pipe ไทย (`|1|รหัส|…|`) |
-| 7 | `parseMarkdownTables` → `parseTabular` | ตาราง markdown มาตรฐาน (หัวคอลัมน์ไทย/อังกฤษ) |
-| 8 | แถวดิบ → `parseTabular` | fallback |
+| 2 | `parseEnglishInlinePdfQuoteRows` | ใบ `QUOTATION` อังกฤษจากเลเยอร์ PDF: ชื่อ+ราคาต่อหน่วย+จำนวนเงินติดบรรทัดเดียว (TCPDF / Oriental Motor) |
+| 3 | `parseEnglishStackedQuoteLines` | ใบ `QUOTATION` อังกฤษ: รหัสสินค้า / คำอธิบาย / THB คนละบรรทัด (เช่น Oriental Motor จาก Vision) |
+| 4 | `parseLooseNumberedRows` | แถว `1. **ชื่อ** qty … amount` |
+| 5 | `parseThaiInlineQuoteRows` | ใบไทยบรรทัดเดียวหลัง pdfjs layout (`1ชื่อ…2แผ่นราคา…`) |
+| 6 | `parseThaiStackedQuoteRows` | ใบไทยจากรูป/PaddleOCR ที่คอลัมน์ละบรรทัด (เลขแถว ชื่อ จำนวน หน่วย ราคา จำนวนเงิน) |
+| 7 | `parseIndexedPipeRows` | ตาราง pipe ไทย (`|1|รหัส|…|`) |
+| 8 | `parseMarkdownTables` → `parseTabular` | ตาราง markdown มาตรฐาน (หัวคอลัมน์ไทย/อังกฤษ) |
+| 9 | แถวดิบ → `parseTabular` | fallback |
 
 `finishParse` ทำ: `stripProductLineNoise`, `splitProductSpec`, `peelSku`, `readDocumentFacts`, `inferVatModeFromMarkdown`
 
@@ -216,6 +217,7 @@ npx vitest run src/lib/parse src/lib/ocr src/lib/line-item-display.test.ts src/l
 **Fixture ใน repo (ไม่ต้องแนบ PDF ใน CI):**
 
 - `src/lib/parse/fixtures/oriental-motor-vision.txt` — ข้อความ Vision ใบ Oriental Motor (อังกฤษ, 2 รายการ, SCB)
+- `src/lib/parse/fixtures/oriental-motor-pdf-layer.txt` — เลเยอร์ข้อความ pdfjs ใบ Oriental Motor (คอลัมน์ติดบรรทัดเดียว)
 - `src/lib/parse/fixtures/suthisa-grey-pvc-layer.txt` — เลเยอร์ข้อความ PDF ใบศุฐิศา (หลายสำนักงาน, รายการบรรทัดเดียว)
 - `src/lib/parse/fixtures/suthisa-grey-pvc-paddle.txt` — ข้อความ PaddleOCR จากรูปใบศุฐิศาใบเดียวกัน (คอลัมน์ละบรรทัด)
 - `src/lib/parse/fixtures/suthisa-grey-pvc-paddle-live.txt` — Paddle จากไฟล์อัปโหลดจริง (`ลำคับ`, หน่วยแถว 2 อยู่ก่อนเลขแถว)

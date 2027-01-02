@@ -209,6 +209,21 @@ describe("parseProcurementMarkdown", () => {
     "c:/Users/chach/.cursor/projects/c-Projects-Lnwcost/attachments/bbb99b33-2a09-4fc2-a14d-a4af674a7a45/691130-021.pdf",
   ];
 
+  it("reads English quotation from pdfjs text layer with glued unit-price columns", () => {
+    const md = readFileSync(join(import.meta.dirname, "fixtures/oriental-motor-pdf-layer.txt"), "utf8");
+    const parsed = parseProcurementMarkdown(md);
+    expect(parsed.meta.docNumber).toBe("OMT-065674");
+    expect(parsed.meta.statedTotal).toBe("9724.16");
+    expect(parsed.lines).toHaveLength(2);
+    expect(parsed.lines[0]).toMatchObject({
+      sku: "5IK90GE-SW2T",
+      name: "MOTOR AC 3 PHASE OUTPUT 90W",
+      amount: "5609.00",
+      quantity: "1",
+    });
+    expect(parsed.lines[1]).toMatchObject({ sku: "5GE5S", name: "GEARBOX FOR ELECTRIC MOTOR", amount: "3479.00" });
+  });
+
   it("reads English Vision quotation with vendor header and stacked line rows", () => {
     const md = readFileSync(join(import.meta.dirname, "fixtures/oriental-motor-vision.txt"), "utf8");
     const parsed = parseProcurementMarkdown(md);

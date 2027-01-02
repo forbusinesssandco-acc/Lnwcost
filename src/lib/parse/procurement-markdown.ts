@@ -21,7 +21,7 @@ import { parseVisionBlockQuotation } from "@/lib/parse/vision-block-quote";
 import type { ListedPartyOffice } from "@/lib/party-branch";
 import type { DraftLine, DraftPayment, VatMode } from "@/types/procurement";
 import { inferVatModeFromMarkdown } from "@/lib/parse/vat-mode";
-import { parseEnglishStackedQuoteLines } from "@/lib/parse/english-quote-stack";
+import { parseEnglishInlinePdfQuoteRows, parseEnglishStackedQuoteLines } from "@/lib/parse/english-quote-stack";
 import { parseThaiInlineQuoteRows } from "@/lib/parse/thai-inline-quote";
 import { parseThaiStackedQuoteRows } from "@/lib/parse/thai-stacked-quote";
 
@@ -168,6 +168,7 @@ export function extractProcurementMeta(markdown: string): ProcurementMeta {
     markdown.match(/เลขที่\s*[:：]\s*([A-Z0-9]+(?:\s*-\s*[A-Z0-9]+)+)/i)?.[1] ??
     markdown.match(/เล[ขะ]ที\S*\s*([A-Z]?\d{2,}\/\d{2,})/i)?.[1] ??
     markdown.match(/\*{0,2}\s*เลขที\S*\s*(\d{2}\/\d{4}-\d{2,4})/i)?.[1]?.replace("/", "") ??
+    markdown.match(/(OMT-\d{6})/i)?.[1] ??
     markdown.match(/Ref\s*No\.?\s*[:：]?\s*\n?\s*([A-Z0-9][A-Z0-9-]+)/i)?.[1] ??
     markdown.match(/Doc\.?\s*No\.?\s*:\*?\*?\s*([A-Z0-9-]+)/i)?.[1] ??
     markdown.match(/\b([A-Z]{2,6}-(?:QUO|QT|QO|INV)[-/][0-9]{4,}[-/][0-9]+)\b/i)?.[1] ??
@@ -300,6 +301,11 @@ export function parseProcurementMarkdown(markdown: string): {
   if (visionBlock.lines.length > 0) {
     meta = { ...meta, ...visionBlock.meta, supplierName: visionBlock.meta.supplierName || meta.supplierName, docNumber: visionBlock.meta.docNumber || meta.docNumber, statedTotal: visionBlock.meta.statedTotal || meta.statedTotal };
     return finishParse(markdown, visionBlock.lines, meta, []);
+  }
+
+  const englishInline = parseEnglishInlinePdfQuoteRows(markdown);
+  if (englishInline.length > 0) {
+    return finishParse(markdown, englishInline, meta, []);
   }
 
   const englishStack = parseEnglishStackedQuoteLines(markdown);
