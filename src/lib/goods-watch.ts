@@ -145,6 +145,11 @@ export function monthCells(year: number, month: number): (number | null)[] {
   return cells;
 }
 
+export function bangkokWorkDate(now: Date): string {
+  const local = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return local.toISOString().slice(0, 10);
+}
+
 export function isoDate(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }

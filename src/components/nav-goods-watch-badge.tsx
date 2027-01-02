@@ -9,7 +9,9 @@ export function NavGoodsWatchBadge({ spreadsheetId }: { spreadsheetId: string })
   useEffect(() => {
     if (!spreadsheetId) return;
     let active = true;
+    let loadSequence = 0;
     const load = async () => {
+      const sequence = ++loadSequence;
       try {
         const payload = await cachedClientFetch(`sheet:${spreadsheetId}:goods-watch`, async () => {
           const response = await fetch(`/api/sheets/goods-watch?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
@@ -20,7 +22,7 @@ export function NavGoodsWatchBadge({ spreadsheetId }: { spreadsheetId: string })
         const items = Array.isArray(payload.items) ? payload.items as GoodsWatchItem[] : [];
         const checklist = payload.checklist ?? [];
         const statuses = payload.statuses ?? [];
-        if (active) setCount(items.filter((item) => !isWorkItemDone(item, checklist, statuses)).length);
+        if (active && sequence === loadSequence) setCount(items.filter((item) => !isWorkItemDone(item, checklist, statuses)).length);
       } catch { /* Keep the last known count when the sheet is temporarily unavailable. */ }
     };
     const reload = () => {

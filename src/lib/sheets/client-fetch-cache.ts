@@ -17,7 +17,7 @@ export async function cachedClientFetch<T>(
   if (pending) return pending as Promise<T>;
   const run = fetcher()
     .then((value) => {
-      cache.set(key, { at: Date.now(), value });
+      if (inflight.get(key) === run) cache.set(key, { at: Date.now(), value });
       return value;
     })
     .finally(() => {
