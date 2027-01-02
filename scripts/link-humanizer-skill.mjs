@@ -50,8 +50,13 @@ function ensureCanonical() {
 
 function linkPointsAtCanonical() {
   if (!isLink(linkPath)) return false;
-  const resolved = fs.realpathSync(linkPath);
-  return path.resolve(resolved) === path.resolve(canonical);
+  try {
+    const resolved = fs.realpathSync(linkPath);
+    return path.resolve(resolved) === path.resolve(canonical);
+  } catch {
+    // Windows junctions can arrive in Linux deployment archives as broken links.
+    return false;
+  }
 }
 
 function makeLink() {
