@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isProjectCostTab } from "@/constants/projects";
+import { isDbConfigured } from "@/lib/db/client";
+import { withSheetMutationLock } from "@/lib/db/sheet-mutation-lock";
+import { isProjectCostTab, PROJECT_COST_HEADERS } from "@/constants/projects";
 import { normalizeFlexibleDate } from "@/lib/dates";
 import { guardRequest, logDone } from "@/lib/security/guard";
 import { requireSessionForApp } from "@/lib/security/require-legal";
@@ -21,6 +23,7 @@ const cleaned = (max: number) =>
 const postBodySchema = z.object({
   spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
   title: cleaned(80),
+  expectedCount: z.number().int().nonnegative().optional(),
   name: cleaned(500),
   quantity: z.string().max(40),
   unitExVat: z.string().max(40),
@@ -41,7 +44,8 @@ const deleteBodySchema = z.object({
   spreadsheetId: z.string().regex(/^[a-zA-Z0-9-_]{20,}$/),
   title: cleaned(80),
   sheetRow: z.number().int().min(2).max(50000),
-  expectName: z.string().max(500).optional(),
+  expectName: z.string().max(500),
+  expectedValues: z.array(z.string().max(10_000)).length(PROJECT_COST_HEADERS.length),
 });
 
 export async function POST(request: Request) {
@@ -64,18 +68,15 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const { spreadsheetId, title, ...expense } = parsed.data;
+  const { spreadsheetId, title, expectedCount, ...expense } = parsed.data;
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
     return NextResponse.json({ error: "โปรเจกต์ไม่ถูกต้อง" }, { status: 422 });
   }
   try {
-    const project = await appendManualProjectExpense(
-      session.accessToken,
-      await resolveProjectSpreadsheet(session.accessToken, spreadsheetId),
-      title,
-      expense,
-    );
+    const target = await resolveProjectSpreadsheet(session.accessToken, spreadsheetId);
+    const write = () => appendManualProjectExpense(session.accessToken, target, title, expense, expectedCount);
+    const project = await (isDbConfigured() ? withSheetMutationLock(target, write) : write());
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ ok: true, project });
   } catch (error) {
@@ -110,19 +111,15 @@ export async function DELETE(request: Request) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json({ error: "ข้อมูลแถวไม่ครบ" }, { status: 400 });
   }
-  const { spreadsheetId, title, sheetRow, expectName } = parsed.data;
+  const { spreadsheetId, title, sheetRow, expectName, expectedValues } = parsed.data;
   if (!isProjectCostTab(title)) {
     logDone(guard.requestId, route, 422);
     return NextResponse.json({ error: "โปรเจกต์ไม่ถูกต้อง" }, { status: 422 });
   }
   try {
-    const project = await deleteProjectExpenseRow(
-      session.accessToken,
-      await resolveProjectSpreadsheet(session.accessToken, spreadsheetId),
-      title,
-      sheetRow,
-      expectName,
-    );
+    const target = await resolveProjectSpreadsheet(session.accessToken, spreadsheetId);
+    const remove = () => deleteProjectExpenseRow(session.accessToken, target, title, sheetRow, expectName, expectedValues);
+    const project = await (isDbConfigured() ? withSheetMutationLock(target, remove) : remove());
     logDone(guard.requestId, route, 200);
     return NextResponse.json({ ok: true, project });
   } catch (error) {

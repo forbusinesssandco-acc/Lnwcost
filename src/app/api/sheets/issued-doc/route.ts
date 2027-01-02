@@ -82,20 +82,20 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     logDone(guard.requestId, route, 400);
     return NextResponse.json(
-      { error: "ข้อมูลใบไม่ครบหรือรูปแบบผิด" },
+      { mainSaved: false, error: "ข้อมูลใบไม่ครบหรือรูปแบบผิด" },
       { status: 400 },
     );
   }
   const spreadsheetId = parseSpreadsheetId(parsed.data.spreadsheetId);
   if (!spreadsheetId) {
     logDone(guard.requestId, route, 400);
-    return NextResponse.json({ error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
+    return NextResponse.json({ mainSaved: false, error: "ยังไม่ได้เชื่อมชีต" }, { status: 400 });
   }
   const document = parsed.data.document;
   if (!document.partyName.trim()) {
     logDone(guard.requestId, route, 422);
     return NextResponse.json(
-      { error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" },
+      { mainSaved: false, error: "ใส่ชื่อซัพพลายเออร์ก่อนบันทึก" },
       { status: 422 },
     );
   }
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
     if (!result.ok) {
       logDone(guard.requestId, route, result.status ?? 403);
       return NextResponse.json(
-        { error: "บันทึกใบลงชีตไม่ได้ (สิทธิ์ไม่พอหรือชีตถูกล็อก)" },
+        { mainSaved: false, error: "บันทึกใบลงชีตไม่ได้ (สิทธิ์ไม่พอหรือชีตถูกล็อก)" },
         { status: result.status ?? 403 },
       );
     }
@@ -138,17 +138,13 @@ export async function POST(request: Request) {
       });
       kindSpreadsheetId = mirrored.spreadsheetId;
     } catch {
-      kindError = parsed.data.kindSheetOnce
-        ? `บันทึก${kindLabel}ลงชีตที่เลือกไม่สำเร็จ ลองบันทึกอีกครั้ง`
-        : `บันทึก${kindLabel}ลงชีต ${kindSheetName} ไม่สำเร็จ ลองบันทึกอีกครั้ง`;
-    }
-    if (kindError) {
-      logDone(guard.requestId, route, 502);
-      return NextResponse.json({ error: kindError }, { status: 502 });
+      const target = parsed.data.kindSheetOnce ? "ชีตที่เลือก" : `ชีต ${kindSheetName}`;
+      kindError = `บันทึก${kindLabel}ลงชีตหลักแล้ว แต่คัดลอกไปยัง${target}ไม่สำเร็จ กรุณาตรวจสอบชีตแยกโดยไม่ต้องสร้างซ้ำ`;
     }
     logDone(guard.requestId, route, 200);
     return NextResponse.json({
       ok: true,
+      kindError,
       salesDocId: records.document.doc_id ?? records.document.sales_doc_id,
       kindSpreadsheetId: parsed.data.kindSheetOnce ? undefined : kindSpreadsheetId,
     });

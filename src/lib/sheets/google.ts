@@ -547,7 +547,7 @@ export async function deleteOwnedDocuments(
         .map((url) => driveFolderIdFromUrl(url))
         .filter((id): id is string => Boolean(id));
       snapshot = {
-        docIds: [...new Set(docIds.filter(Boolean))],
+        docIds: [...new Set((tabs[TAB_NAMES.quotes] ?? []).map((row) => row.doc_id).filter(Boolean))],
         tabs,
         purchaseFolderIds,
       };

@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       driveFileIds,
     );
     if (parsed.data.trashId) {
-      const removed = await deleteSheetTrashFromServer(session.sub, parsed.data.trashId);
+      const removed = await deleteSheetTrashFromServer(session.sub, parsed.data.trashId).catch(() => false);
       if (!removed) {
         logDone(guard.requestId, route, 500);
         return NextResponse.json(
@@ -72,6 +72,7 @@ export async function POST(request: Request) {
             error:
               "ข้อมูลกลับเข้าชีตแล้ว แต่ลบรายการถังขยะบนเซิร์ฟเวอร์ไม่สำเร็จ — รีเฟรชแล้วลบถาวรจากถังขยะ",
             restored: true,
+            driveMissed,
           },
           { status: 500 },
         );

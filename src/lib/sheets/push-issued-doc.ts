@@ -22,13 +22,24 @@ export async function pushIssuedDocToSheet(
   const data = (await response.json().catch(() => ({}))) as {
     error?: string;
     ok?: boolean;
+    mainSaved?: boolean;
     kindError?: string;
     kindSpreadsheetId?: string;
   };
-  if (!response.ok) return { ok: false, error: data.error ?? "บันทึกลงชีตไม่สำเร็จ" };
+  if (!response.ok && data?.mainSaved === false) {
+    return { ok: false, error: data.error ?? "บันทึกลงชีตไม่สำเร็จ" };
+  }
+  if (!response.ok || data?.ok !== true) {
+    invalidateSpreadsheetClientCache(spreadsheetId);
+    throw new Error(data?.error || "ยืนยันผลการบันทึกชีตไม่ได้");
+  }
   invalidateSpreadsheetClientCache(spreadsheetId);
   if (!once && data.kindSpreadsheetId) {
-    writeIssuedKindSheetId(accountId, document.kind as IssuedDocKind, data.kindSpreadsheetId);
+    try {
+      writeIssuedKindSheetId(accountId, document.kind as IssuedDocKind, data.kindSpreadsheetId);
+    } catch {
+      return { ok: true, kindError: data.kindError ?? "บันทึกลงชีตแล้ว แต่จำชีตปลายทางในเครื่องไม่ได้ ไม่ต้องบันทึกซ้ำ" };
+    }
   }
   return { ok: true, kindError: data.kindError };
 }

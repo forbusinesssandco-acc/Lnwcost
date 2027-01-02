@@ -409,15 +409,17 @@ export function SettingsScreen() {
         body: JSON.stringify({ input: sheet.id }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) {
-        setMessage(data.error || "ตั้งชีตหลักไม่สำเร็จ ลองอีกครั้ง");
+      if (!response.ok || !data || !("spreadsheetId" in data) || data.spreadsheetId !== sheet.id) {
+        setMessage(data?.error || "ตั้งชีตหลักไม่สำเร็จ ลองอีกครั้ง");
         return;
       }
-      app.setSpreadsheetId(sheet.id);
+      app.setSpreadsheetId(sheet.id, { alreadyConnected: true });
       setLinkedSheets(rememberSheet(app.accountId, sheet));
       invalidateSpreadsheetClientCache(sheet.id);
       const label = sheet.title.trim() && sheet.title !== sheet.id ? sheet.title : "ชีต";
       setMessage(`ตั้ง ${label} เป็นชีตหลักแล้ว`);
+    } catch {
+      setMessage("ยืนยันผลการตั้งชีตหลักไม่ได้ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ");
     } finally {
       setSettingMainId(null);
     }

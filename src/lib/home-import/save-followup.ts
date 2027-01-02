@@ -5,6 +5,13 @@ import type { SyncCapturedQueueResult } from "@/lib/home-import/save-to-sheet";
 export function capturedSheetSaveSummary(outcome: SyncCapturedQueueResult): string {
   const savedNew = outcome.docOutcomes.filter((doc) => doc.kind === "saved").length;
   const catalog = outcome.docOutcomes.filter((doc) => doc.kind === "catalog").length;
+  if (outcome.processed < outcome.total) {
+    const parts = [`ยืนยันผลแล้ว ${outcome.processed} จาก ${outcome.total} ใบ`, `บันทึกได้ ${outcome.ok} ใบ`];
+    if (outcome.skippedFileNames.length) parts.push(`ข้ามซ้ำ ${outcome.skippedFileNames.length} ใบ`);
+    if (outcome.failed) parts.push(`ไม่สำเร็จ ${outcome.failed} ใบ`);
+    parts.push(`รอตรวจสอบหรือบันทึก ${outcome.total - outcome.processed} ใบ`);
+    return parts.join(" · ");
+  }
   if (outcome.failed === 0) {
     const parts: string[] = [];
     if (savedNew > 0) parts.push(`บันทึกลงชีตแล้ว ${savedNew} ใบ`);
@@ -57,7 +64,7 @@ export function capturedSaveNotice(outcome: SyncCapturedQueueResult, driveNote: 
   driveFailed: boolean;
   detail: string;
 } | null {
-  if (!(outcome.ok > 0 || outcome.failed > 0 || driveNote)) return null;
+  if (!(outcome.ok > 0 || outcome.failed > 0 || outcome.lastError || driveNote)) return null;
   const summary = capturedSheetSaveSummary(outcome);
   const headline = driveNote ? `${summary} · ${driveNote}` : summary;
   const driveFailed = driveNote.includes("ไม่สำเร็จ") || driveNote === "อัปโหลด Drive ไม่สำเร็จ";

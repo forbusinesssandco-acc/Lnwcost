@@ -120,7 +120,7 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 |--------|--------|---------|
 | `src/lib/sheets/captured-draft-preflight.ts` | ด่านก่อนบันทึกเอกสารจับ คืน records หรือข้อความบล็อก. นโยบาย `sync-api`: บล็อกเมื่อไม่มีทั้งชื่อซัพพลายเออร์และบรรทัด แล้วจึงตรวจ `canSync`. `import`: ชื่อซัพพลายเออร์ว่างใช้เลขที่ใบแทน. `review`: ต้องมีชื่อซัพพลายเออร์และ `canSync` ไม่สร้าง records | `api/sheets/sync`, `lib/import/full-read.ts`, `quick-review-panel.tsx` |
 | `src/lib/home-import/save-followup.ts` | หลังบันทึกกลุ่มนำเข้าลงชีต: อัปโหลดไฟล์ต้นทางขึ้น Drive และประกอบข้อความแจ้งผล | `home-import-stack.tsx` |
-| `src/lib/po/issued-doc-persist.ts` | สร้างเอกสารออก: PDF ขึ้น Drive แล้วเขียนแถวชีต (client, ใช้ `fetch`) | `PoForm.createDocument` |
+| `src/lib/po/issued-doc-persist.ts` | อัปโหลด PDF ก่อนเขียนชีต เก็บ PDF ไว้เมื่อชีตหลักบันทึกแล้วหรือยังยืนยันผลไม่ได้ หากต้องย้ายไฟล์ไปถังขยะ ให้ตรวจรหัสไฟล์ใน `trashed` ก่อนแจ้งผล | `PoForm.createDocument` |
 | `src/lib/po/issued-doc-write.ts` | `finishPlaceOrderIssuedWrite`: เขียนแถวชีตหลังสั่งซื้อ และประกอบข้อความสำเร็จ/ล้มเหลว | `PoForm.placeOrder` |
 | `src/hooks/use-sales-doc-launches.ts` | สถานะเปิดตัวแก้ไขเอกสารออกทั้ง 7 โหมด (`open(mode, launch)` ปิดตัวอื่นก่อนเปิด, `closeAll`) | `home-screen.tsx`, `home-import-stack.tsx`, `issued-documents-screen.tsx` |
 | `src/lib/sheets/pull-companies.ts` | `loadEditorCompanies` (PoForm: ดึงชีตอย่างเดียว ไม่ reconcile; ช่องบริษัทว่างจน promise จบ แม้ `onRows` จะอัปเดต state กลางทาง), `loadSettingsCompanies` (ตั้งค่า: แสดงจากเครื่องก่อน + pull + reconcile ครั้งเดียวต่อเซสชัน) | `po-editor.tsx`, `company-settings.tsx`, `home-import-stack.tsx` |
@@ -169,7 +169,7 @@ Component เรียกโมดูลเหล่านี้แล้วแ�
 | `/api/sheets/companies` | บริษัทของเรา ↔ ชีต |
 | `/api/sheets/purchase` | บันทึกการซื้อจากเอกสารที่จับ (`purchases` / `purchase_lines`) |
 | `/api/sheets/goods-watch` | รายการติดตามงาน งานย่อย เหตุการณ์ และสถานะทีม |
-| `/api/sheets/issued-doc` | `POST` push เอกสารออกทีละฉบับ (`push-issued-doc.ts` → `google-issued-sales`); `GET` อ่านรายละเอียดหนึ่งฉบับ (`spreadsheetId`, `kind`, `salesDocId`) เพื่อเปิดแก้หรือแปลงชนิด |
+| `/api/sheets/issued-doc` | `POST` บันทึกทีละฉบับ เมื่อชีตหลักสำเร็จจะคืน `ok: true` พร้อม `kindError` หากเขียนชีตแยกไม่ได้ ส่วน `mainSaved: false` ยืนยันว่าปฏิเสธก่อนเขียนชีตหลัก · `GET` อ่านรายละเอียดหนึ่งฉบับ (`spreadsheetId`, `kind`, `salesDocId`) เพื่อเปิดแก้หรือแปลงชนิด |
 | `/api/sheets/issued-docs` | `GET` รายการเอกสารออก; `DELETE` ยกเลิก (ลบ Drive + แถว) |
 | `/api/sheets/kind-spreadsheet-picks` | `GET` ชีตที่เลือกเป็นชีตชนิด `kind` ได้ (ตรวจหัวคอลัมน์ ไม่ heal) สำหรับกล่องยืนยันสร้างเอกสารใน `PoForm` |
 | `/api/sheets/stamp-kind-marks` | `POST` ติด/ heal `lnwcostSheetKind` บน Drive (สคริปต์/MCP ที่ PATCH ไม่ได้) |

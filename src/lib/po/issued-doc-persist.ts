@@ -48,6 +48,25 @@ export async function pushIssuedDocSheetFromEditor(
   });
 }
 
+async function rollbackPdf(id: string, accountId: string, error: string) {
+  let confirmed = false;
+  if (activeCompanyAccount() === accountId) {
+    try {
+      const response = await fetch("/api/drive/file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileIds: [id] }),
+      });
+      const data = await response.json();
+      confirmed = response.ok && Array.isArray(data.trashed) && data.trashed.includes(id);
+    } catch {
+      // A lost response cannot confirm whether Drive moved the file.
+    }
+  }
+  const status = confirmed ? "ย้าย PDF ไปถังขยะแล้ว" : "ยืนยันการย้าย PDF ไปถังขยะไม่ได้ กรุณาตรวจสอบใน Drive";
+  return { ok: false, error: `${error} · ${status}` };
+}
+
 export async function persistIssuedDocPdfAndSheet(options: {
   bytes: Uint8Array;
   docNumber: string;
@@ -69,13 +88,7 @@ export async function persistIssuedDocPdfAndSheet(options: {
     options.folderId,
   );
   if (!uploaded.ok) {
-    if (uploaded.id) {
-      await fetch("/api/drive/file", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileIds: [uploaded.id] }),
-      }).catch(() => undefined);
-    }
+    if (uploaded.id) return rollbackPdf(uploaded.id, options.accountId, uploaded.error);
     return { ok: false, error: uploaded.error };
   }
   options.onSheetProgress?.();
@@ -88,21 +101,11 @@ export async function persistIssuedDocPdfAndSheet(options: {
       options.kindTarget,
     );
     if (!sheet.ok) {
-      await fetch("/api/drive/file", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileIds: [uploaded.id] }),
-      }).catch(() => undefined);
-      return { ok: false, error: `บันทึกชีตไม่สำเร็จ: ${sheet.error ?? "ข้อมูลไม่ครบ"} · ย้าย PDF ไปถังขยะแล้ว` };
+      return rollbackPdf(uploaded.id, options.accountId, `บันทึกชีตไม่สำเร็จ · ${sheet.error ?? "ข้อมูลไม่ครบ"}`);
     }
     return { ok: true, kindError: sheet.kindError, drive: { id: uploaded.id, url: uploaded.url } };
-  } catch (error) {
-    await fetch("/api/drive/file", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fileIds: [uploaded.id] }),
-    }).catch(() => undefined);
-    throw error;
+  } catch {
+    return { ok: false, error: "ยืนยันผลการบันทึกชีตไม่ได้ เก็บ PDF ไว้ใน Drive แล้ว กรุณาตรวจสอบชีตหลักก่อนบันทึกอีกครั้ง" };
   }
 }
 

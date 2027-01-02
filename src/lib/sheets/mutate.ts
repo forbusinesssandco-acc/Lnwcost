@@ -676,6 +676,7 @@ export function planOwnedRemoval(
 }
 
 export type SheetDeleteSnapshot = {
+  driveByDocId?: Record<string, string>;
   docIds: string[];
   tabs: Record<string, Record<string, string>[]>;
   purchaseFolderIds: string[];

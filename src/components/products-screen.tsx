@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useApp } from "@/components/app-state";
+import { useEffect, useMemo, useState } from "react";
 import { ProductCartAddButton } from "@/components/product-cart-add-button";
 import { ProductCartOverlay } from "@/components/product-cart-overlay";
 import {
@@ -48,45 +47,38 @@ function productDetailLine(item: ProductListRow): string {
 }
 
 export function ProductsScreen() {
-  const app = useApp();
   const sheets = useGoogleSheets();
-  const cart = useProductCart(app.accountId);
+  return <SheetProducts key={JSON.stringify([sheets.accountId, sheets.spreadsheetId])} sheets={sheets} />;
+}
+
+function SheetProducts({ sheets }: { sheets: ReturnType<typeof useGoogleSheets> }) {
+  const cart = useProductCart(sheets.accountId);
   const [products, setProducts] = useState<ProductListRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
 
-  const loadProducts = useCallback(async () => {
-    if (!sheets.signedIn || !sheets.spreadsheetId) return;
-    setLoading(true);
-    try {
-      const data = await cachedClientFetch(`sheet:${sheets.spreadsheetId}:products`, async () => {
-        const response = await fetch(
-          `/api/sheets/products?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`,
-        );
-        const payload = (await response.json()) as {
-          products?: ProductListRow[];
-          error?: string;
-        };
-        if (!response.ok || payload.error) throw new Error(payload.error ?? "โหลดรายการสินค้าไม่สำเร็จ");
-        return payload;
-      });
-      setProducts(data.products ?? []);
-      setMessage("");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "โหลดรายการสินค้าไม่สำเร็จ");
-      setProducts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [sheets.signedIn, sheets.spreadsheetId]);
-
   useEffect(() => {
+    if (!sheets.signedIn || !sheets.spreadsheetId) return;
+    let active = true;
     queueMicrotask(() => {
-      void loadProducts();
+      if (active) setLoading(true);
     });
-  }, [loadProducts]);
+    void cachedClientFetch(`sheet:${sheets.spreadsheetId}:products`, async () => {
+      const response = await fetch(`/api/sheets/products?spreadsheetId=${encodeURIComponent(sheets.spreadsheetId)}`);
+      const payload = (await response.json()) as { products?: ProductListRow[]; error?: string };
+      if (!response.ok || payload.error) throw new Error(payload.error ?? "โหลดรายการสินค้าไม่สำเร็จ");
+      return payload;
+    }).then((data) => {
+      if (active) setProducts(data.products ?? []);
+    }).catch((error: unknown) => {
+      if (active) setMessage(error instanceof Error ? error.message : "โหลดรายการสินค้าไม่สำเร็จ");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [sheets.signedIn, sheets.spreadsheetId]);
 
   const filtered = useMemo(
     () => filterProductList(products, searchQuery),
@@ -157,7 +149,7 @@ export function ProductsScreen() {
       <ProductCartOverlay
         open={cartOpen}
         onDismiss={() => setCartOpen(false)}
-        accountId={app.accountId}
+        accountId={sheets.accountId}
         signedIn={sheets.signedIn}
       />
       {message ? (
@@ -180,7 +172,7 @@ export function ProductsScreen() {
 
         {loading ? <p className="text-sm text-muted">กำลังโหลด…</p> : null}
 
-        {!loading && filtered.length === 0 ? (
+        {!message && !loading && filtered.length === 0 ? (
           <EmptyState
             unframed
             title={products.length === 0 ? "ยังไม่มีสินค้าในชีต" : "ไม่พบผลลัพธ์"}

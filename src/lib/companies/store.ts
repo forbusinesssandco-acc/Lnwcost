@@ -1,3 +1,4 @@
+import { driveFileIdFromUrl } from "@/lib/drive/file-url";
 import { ISSUED_DOC_KINDS } from "@/constants/sheets";
 import { activeCompanyAccount, openCompanyDb, requireCompanyAccount } from "@/lib/companies/account-db";
 import { dataUrlToBlob, isUsableImageBlob, keptCompanyImageBlob } from "@/lib/companies/blob-data-url";
@@ -395,7 +396,8 @@ export async function rememberIssuedDocsFromSnapshot(
   snapshot: { tabs: Record<string, Record<string, string>[]> },
   driveFileIds: string[],
 ): Promise<void> {
-  const driveFileId = driveFileIds[0]?.trim() ?? "";
+  const issuedRows = ISSUED_DOC_KINDS.flatMap((kind) => snapshot.tabs[issuedDocTabTitle(kind) ?? ""] ?? []);
+  const singleFile = issuedRows.length === 1 && driveFileIds.length === 1 ? driveFileIds[0] : undefined;
   for (const kind of ISSUED_DOC_KINDS) {
     const tab = issuedDocTabTitle(kind);
     if (!tab) continue;
@@ -405,6 +407,7 @@ export async function rememberIssuedDocsFromSnapshot(
       const companyId = id.includes(":") ? id.slice(0, id.indexOf(":")) : "";
       if (!id || !number || !companyId) continue;
       const driveUrl = (row.drive_url ?? "").trim() || undefined;
+      const driveFileId = driveUrl ? driveFileIdFromUrl(driveUrl) : singleFile;
       if (kind === "po") {
         await rememberIssuedPo({
           id,

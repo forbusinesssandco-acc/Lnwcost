@@ -41,6 +41,7 @@ export function applyItemNameInput(draft: ProjectExpenseDraftEntry, name: string
 }
 
 export type ProjectExpenseDraftSlot = {
+  verifyBeforeRetry?: boolean;
   draft: ProjectExpenseDraftEntry;
   markupPct: number;
 };

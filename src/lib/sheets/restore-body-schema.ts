@@ -4,6 +4,7 @@ const cell = z.string().max(10_000);
 const row = z.record(z.string().max(80), cell);
 
 export const restoreSnapshotSchema = z.object({
+  driveByDocId: z.record(z.string().max(300), z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/)).optional(),
   docIds: z.array(z.string().min(1).max(300)).max(100),
   tabs: z
     .record(z.string().max(80), z.array(row).max(5_000))

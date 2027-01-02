@@ -136,6 +136,7 @@ export async function appendManualProjectExpense(
   spreadsheetId: string,
   title: string,
   input: ManualProjectExpenseInput,
+  expectedCount?: number,
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
   if (!isProjectCostTab(trimmed)) throw new Error("โปรเจกต์ไม่ถูกต้อง");
@@ -146,7 +147,10 @@ export async function appendManualProjectExpense(
     input.markupPct !== undefined
       ? Math.min(999, Math.max(0, input.markupPct))
       : DEFAULT_PROJECT_MARKUP_PCT;
-  const sheetValues = await readTabValues(token, spreadsheetId, trimmed);
+  const sheetValues = await readTabValues(token, spreadsheetId, trimmed, true);
+  if (expectedCount !== undefined && listExpenseRowsFromGrid(sheetValues).length !== expectedCount) {
+    throw new Error("จำนวนแถวในชีตเปลี่ยนไปแล้ว กรุณาโหลดหน้าใหม่และตรวจสอบรายการก่อนบันทึก");
+  }
   const lineNo = nextProjectLineNo(sheetValues);
   const purchaseDate =
     formatProjectPurchaseDate(input.purchaseDate) ||
@@ -169,13 +173,18 @@ export async function appendManualProjectExpense(
   return readProjectDetail(token, spreadsheetId, trimmed);
 }
 
-/** ดัชนีแถวที่จะลบ — `expectName` กันเลขแถวค้าง (แท็บ/เครื่องอื่นลบไปก่อน) ชี้ไปลบรายการอื่น */
-export function expenseRowIndexToDelete(values: string[][], sheetRow: number, expectName?: string): number {
+/** Compare the same padded columns shown when the user selected this row. */
+export function expenseRowIndexToDelete(
+  values: string[][], sheetRow: number, expectName?: string, expectedValues?: string[],
+): number {
   if (!Number.isFinite(sheetRow) || sheetRow < 2) throw new Error("แถวไม่ถูกต้อง");
   const index = sheetRow - 1;
   const offset = values.length > 0 ? sheetDataRowOffset(values) : 1;
   if (index < offset || index >= values.length) throw new Error("ไม่พบแถวในชีต");
-  if (expectName !== undefined && (values[index]?.[1] ?? "").trim() !== expectName.trim()) {
+  if (
+    (expectName !== undefined && (values[index]?.[1] ?? "").trim() !== expectName.trim()) ||
+    (expectedValues && PROJECT_COST_HEADERS.some((_, col) => (values[index]?.[col] ?? "") !== expectedValues[col]))
+  ) {
     throw new Error("รายการในชีตเปลี่ยนไปแล้ว โหลดหน้าใหม่แล้วลบอีกครั้ง");
   }
   return index;
@@ -186,12 +195,13 @@ export async function deleteProjectExpenseRow(
   spreadsheetId: string,
   title: string,
   sheetRow: number,
-  expectName?: string,
+  expectName: string,
+  expectedValues: string[],
 ): Promise<ProjectDetail> {
   const trimmed = title.trim();
   if (!isProjectCostTab(trimmed)) throw new Error("โปรเจกต์ไม่ถูกต้อง");
-  const values = await readTabValues(token, spreadsheetId, trimmed);
-  const index = expenseRowIndexToDelete(values, sheetRow, expectName);
+  const values = await readTabValues(token, spreadsheetId, trimmed, true);
+  const index = expenseRowIndexToDelete(values, sheetRow, expectName, expectedValues);
   const next = values.filter((_, rowIndex) => rowIndex !== index);
   await ensureProjectCostTabNumberFormat(token, spreadsheetId, trimmed);
   await replaceTabGrid(token, spreadsheetId, trimmed, renumberExpenseGrid(next), "USER_ENTERED");

@@ -20,6 +20,7 @@ const bodySchema = z.object({
     .array(z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/))
     .max(100)
     .optional(),
+  driveByDocId: z.record(z.string().max(80), z.string().regex(/^[a-zA-Z0-9_-]{10,128}$/)).optional(),
   workbookOnly: z.boolean().optional(),
 });
 
@@ -52,6 +53,11 @@ export async function POST(request: Request) {
       session.sub,
       { workbookOnly: parsed.data.workbookOnly },
     );
+    const files = parsed.data.workbookOnly ? [] : parsed.data.driveFileIds ?? [];
+    if (snapshot && parsed.data.driveByDocId) {
+      snapshot.driveByDocId = Object.fromEntries(Object.entries(parsed.data.driveByDocId)
+        .filter(([docId, id]) => snapshot.docIds.includes(docId) && files.includes(id)));
+    }
     if (snapshot) {
       const docIds = docIdsFromDeleteSnapshot(snapshot);
       if (docIds.length > 0) {
@@ -65,7 +71,7 @@ export async function POST(request: Request) {
         googleSub: session.sub,
         spreadsheetId,
         snapshot,
-        driveFileIds: parsed.data.driveFileIds ?? [],
+        driveFileIds: snapshot.driveByDocId ? Object.values(snapshot.driveByDocId) : files,
       });
     }
     logDone(guard.requestId, route, 200);

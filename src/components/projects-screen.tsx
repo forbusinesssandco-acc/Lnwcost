@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppDialogShell } from "@/components/app-dialog-shell";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DismissibleOverlay } from "@/components/dismissible-overlay";
@@ -20,7 +20,6 @@ import {
   operateRecordRowClass,
 } from "@/components/ui";
 import { BentoTile, focusRing } from "@/components/ui-surface";
-import { useApp } from "@/components/app-state";
 import { useActiveProject } from "@/hooks/use-active-project";
 import { useGoogleSheets } from "@/hooks/useGoogleSheets";
 import { DEFAULT_PROJECT_MARKUP_PCT, isProjectCostTab } from "@/constants/projects";
@@ -46,8 +45,12 @@ function projectHref(title: string) {
 }
 
 export function ProjectsScreen() {
-  const app = useApp();
   const sheets = useGoogleSheets();
+  return <SheetProjects key={JSON.stringify([sheets.accountId, sheets.spreadsheetId])} sheets={sheets} />;
+}
+
+function SheetProjects({ sheets }: { sheets: ReturnType<typeof useGoogleSheets> }) {
+  const loadSequence = useRef(0);
   const router = useRouter();
   const { activeProjectTab, setActiveProjectTab } = useActiveProject();
   const [sheetProjects, setSheetProjects] = useState<ProjectRow[]>([]);
@@ -66,6 +69,7 @@ export function ProjectsScreen() {
 
   const load = useCallback(() => {
     if (!sheets.signedIn || !sheets.spreadsheetId) return;
+    const sequence = ++loadSequence.current;
     const spreadsheetId = sheets.spreadsheetId;
     setLoading(true);
     void cachedClientFetch(`sheet:${spreadsheetId}:projects`, async () => {
@@ -75,13 +79,18 @@ export function ProjectsScreen() {
       return data;
     })
       .then((data) => {
+        if (sequence !== loadSequence.current) return;
         setSheetProjects(data.projects ?? []);
         setMessage("");
       })
       .catch((error: unknown) => {
+        if (sequence !== loadSequence.current) return;
+        setSheetProjects([]);
         setMessage(error instanceof Error ? error.message : "โหลดรายการโปรเจกต์ไม่สำเร็จ");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (sequence === loadSequence.current) setLoading(false);
+      });
   }, [sheets.signedIn, sheets.spreadsheetId]);
 
   const projects = useMemo(() => {
@@ -96,9 +105,11 @@ export function ProjectsScreen() {
   }, [sheetProjects, sheets.accountId, sheets.spreadsheetId]);
 
   useEffect(() => {
+    let active = true;
     queueMicrotask(() => {
-      load();
+      if (active) load();
     });
+    return () => { active = false; };
   }, [load]);
 
   async function confirmDeleteProject() {
@@ -242,7 +253,7 @@ export function ProjectsScreen() {
     }
   }
 
-  if (!app.ready) {
+  if (!sheets.ready) {
     return (
       <div className="bento-home pb-6 md:pb-8">
         <BentoTile plain span="bento-span-6">
