@@ -8,10 +8,12 @@ const companies = [{ legalName: "บริษัท โฟร์ เอ็นจ
 function queueFromDraft(draft: QueueRecord["draft"]): QueueRecord {
   return {
     id: "q1",
+    accountId: "test",
+    hash: draft.contentHash,
+    status: "queued",
     fileName: "in.pdf",
     mimeType: "application/pdf",
     draft,
-    createdAt: "",
     updatedAt: "",
   };
 }
